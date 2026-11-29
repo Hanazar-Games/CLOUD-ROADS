@@ -69,6 +69,26 @@ test('track alignment wraps across north, follows ground steering and freezes on
   }
 });
 
+test('the vertical tail reduces sideslip with a neutral rudder and weakens as airflow falls', () => {
+  for (const direction of [-1, 1]) {
+    const flights = [220, 20].map(speed => {
+      const flight = createAircraftFlight('su30', true, { physics: { mode: 'maneuver', stability: 0 } });
+      Object.assign(flight, { y: 3000, heading: direction * .3, trackHeading: 0, speed });
+      updateAircraftFlight(flight, {}, 1 / 120);
+      assert.ok(direction * flight.yawRate < 0);
+      return flight;
+    });
+    assert.ok(Math.abs(flights[0].yawRate) > Math.abs(flights[1].yawRate) * 4);
+    advance(flights[0], .5);
+    assert.ok(direction * flights[0].heading < .3);
+    const inverted = createAircraftFlight('su30', true, { physics: { mode: 'maneuver', stability: 0 } });
+    Object.assign(inverted, { y: 3000, heading: direction * .3, trackHeading: 0, roll: Math.PI });
+    updateAircraftFlight(inverted, {}, 1 / 120);
+    assert.ok(direction * inverted.yawRate > 0);
+    assert.ok(direction * inverted.heading < .3);
+  }
+});
+
 test('sideslip dissipates energy and inertial turns remain consistent across frame rates', () => {
   for (const { id } of AIRCRAFT) {
     const flights = [0, .4].map(heading => {

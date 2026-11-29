@@ -26,10 +26,11 @@ test('rudder pedals move in opposite directions and retain unchanged instance tr
       const matrix = new THREE.Matrix4();pedals.getMatrixAt(index, matrix);
       return new THREE.Vector3().setFromMatrixPosition(matrix).z;
     });
-    const rest = positions();
+    const rest = positions(), bounds = pedals.boundingSphere.clone();
     updateCockpitControls(cockpit, flight, { yaw: 1 });
     const right = positions();
     assert.ok(right[0] > rest[0] && right[1] < rest[1]);
+    assert.ok(pedals.boundingSphere.equals(bounds));
     const version = pedals.instanceMatrix.version;
     updateCockpitControls(cockpit, flight, { yaw: 1 });
     assert.equal(pedals.instanceMatrix.version, version);
@@ -62,7 +63,10 @@ test('each cockpit has a clear forward window, distinct controls and a seat insi
     const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, -1), .01, 5);
     assert.equal(ray.intersectObject(cockpit, true).length, 0, 'forward eye line must remain unobstructed');
     assert.ok(cockpit.userData.controls.stick);
-    assert.equal(cockpit.userData.controls.throttles.length, aircraft.engines);
+    const { throttleLevers } = cockpit.userData.controls;
+    assert.equal(throttleLevers.children.length, 2, 'all throttle levers share two material batches');
+    const throttleSize = new THREE.Box3().setFromObject(throttleLevers).getSize(new THREE.Vector3());
+    assert.ok(Math.abs(throttleSize.x - ((aircraft.engines - 1) * .1 + .066)) < .002, aircraft.id);
     assert.ok(cockpitSeat(aircraft).every(Number.isFinite));
     assert.ok(Math.abs(cockpitSeat(aircraft)[2]) < aircraft.length / 2);
     if (aircraft.cockpit === 'transport') {
@@ -81,11 +85,11 @@ test('cockpit controls reflect the aircraft and release independently from throt
   updateCockpitControls(cockpit, flight, { pitch: .5, roll: -.7 });
   const controls = cockpit.userData.controls;
   assert.ok(controls.stick.rotation.x > 0); assert.ok(controls.stick.rotation.z > 0);
-  assert.ok(controls.throttles.every(lever => lever.rotation.x < 0));
-  const angle = controls.throttles[0].rotation.x;
+  assert.ok(controls.throttleLevers.rotation.x < 0);
+  const angle = controls.throttleLevers.rotation.x;
   updateCockpitControls(cockpit, flight, {});
   assert.ok(Math.abs(controls.stick.rotation.x) < 1e-9); assert.ok(Math.abs(controls.stick.rotation.z) < 1e-9);
-  assert.equal(controls.throttles[0].rotation.x, angle);
+  assert.equal(controls.throttleLevers.rotation.x, angle);
   disposeAircraftObject(cockpit);
 });
 

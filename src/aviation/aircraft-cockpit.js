@@ -11,16 +11,21 @@ export const COCKPIT_SWITCHES = Object.freeze([
 ]);
 const switchColor = new THREE.Color();
 const pedalTransform = new THREE.Object3D();
+const PEDAL_TRAVEL = .08;
 
 function updateRudderPedals(pedals, yaw) {
   if (pedals.userData.yaw === yaw) return;
   for (let index = 0; index < 2; index++) {
     const side = index * 2 - 1;
-    pedalTransform.position.set(side * .18, -1.31, -1.28 - side * yaw * .08);
+    pedalTransform.position.set(side * .18, -1.31, -1.28 - side * yaw * PEDAL_TRAVEL);
     pedalTransform.rotation.set(-.28, 0, 0);pedalTransform.updateMatrix();
     pedals.setMatrixAt(index, pedalTransform.matrix);
   }
-  pedals.userData.yaw = yaw;pedals.instanceMatrix.needsUpdate = true;pedals.computeBoundingSphere();
+  pedals.userData.yaw = yaw;pedals.instanceMatrix.needsUpdate = true;
+  if (!pedals.boundingSphere) {
+    pedals.computeBoundingSphere();
+    pedals.boundingSphere.radius += PEDAL_TRAVEL;
+  }
 }
 export const cockpitWidth = aircraft => aircraft.cockpit === 'airliner' ? aircraft.length < 50 ? 3.6 : 4.2 : aircraft.cockpit === 'transport' ? 3.4 : 2.05;
 export const cockpitSwitchSpacing = aircraft => Math.min(cockpitWidth(aircraft) * .62, 2) / COCKPIT_SWITCH_COLUMNS;
@@ -46,9 +51,10 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
     seat: new THREE.MeshStandardMaterial({ color: airliner ? 0x3e5c6b : 0x526653, roughness: 1 }),
     amber: new THREE.MeshBasicMaterial({ color: 0xd9ad63 }),
   };
-  const box = (parent, material, position, size) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), materials[material]); mesh.position.set(...position); parent.add(mesh); return mesh;
+  const detail = (parent, material, position, geometry) => {
+    const mesh = new THREE.Mesh(geometry, materials[material]); mesh.position.set(...position); parent.add(mesh); return mesh;
   };
+  const box = (parent, material, position, size) => detail(parent, material, position, new THREE.BoxGeometry(...size));
   function bar(from, to, radius = .035) {
     const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), delta = b.sub(a);
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, delta.length(), 8), materials.dark);
@@ -104,14 +110,18 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
   box(stick, 'dark', [0, .2, 0], [.055, .4, .055]);
   if (yoke) {
     box(stick, 'dark', [0, .4, 0], [.42, .055, .055]);
-    for (const x of [-.21, .21]) box(stick, 'dark', [x, .47, 0], [.055, .18, .055]);
-  } else box(stick, 'dark', [0, .44, -.02], [.09, .16, .13]);
+    const grip = new THREE.CapsuleGeometry(.028, .124, 2, 8);
+    for (const x of [-.21, .21]) detail(stick, 'dark', [x, .47, 0], grip);
+  } else detail(stick, 'dark', [0, .44, -.02], new THREE.CapsuleGeometry(.043, .074, 2, 8).scale(1, 1, 1.35));
   batchMeshes(stick);
-  const throttles = Array.from({ length: aircraft.engines }, (_, index) => {
-    const lever = new THREE.Group(); lever.position.set(throttleX + index * .1, -1, -1.08); root.add(lever);
-    box(lever, 'trim', [0, .12, 0], [.025, .24, .025]);
-    box(lever, 'dark', [0, .24, 0], [.075, .065, .1]); batchMeshes(lever); return lever;
-  });
+  const throttleLevers = new THREE.Group();
+  throttleLevers.name = 'throttle-quadrant'; throttleLevers.position.set(throttleX, -1, -1.08); root.add(throttleLevers);
+  const throttleGrip = new THREE.CapsuleGeometry(.033, .034, 2, 8).rotateX(Math.PI / 2);
+  for (let i = 0; i < aircraft.engines; i++) {
+    box(throttleLevers, 'trim', [i * .1, .12, 0], [.025, .24, .025]);
+    detail(throttleLevers, 'dark', [i * .1, .24, 0], throttleGrip);
+  }
+  batchMeshes(throttleLevers);
   const gear = new THREE.Group(); gear.position.set(width * .4, -.91, -1.26); panel.add(gear);
   box(gear, 'trim', [0, .05, 0], [.02, .12, .02]); box(gear, 'amber', [0, .12, 0], [.08, .055, .04]); batchMeshes(gear);
   const switches = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6 }), COCKPIT_SWITCHES.length);
@@ -130,17 +140,17 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
   switches.computeBoundingSphere();panel.add(switches);batchMeshes(labels);panel.add(labels);
   const pedals = new THREE.InstancedMesh(new THREE.BoxGeometry(.16, .045, .25), materials.trim, 2);
   pedals.name = 'rudder-pedals';updateRudderPedals(pedals, 0);root.add(pedals);
-  root.userData.controls = { stick, throttles, pedals, gear, switches, switchStates: [] };
+  root.userData.controls = { stick, throttleLevers, pedals, gear, switches, switchStates: [] };
   root.userData.display = screen;
   root.userData.panel = panel;
   return root;
 }
 
 export function updateCockpitControls(root, flight, input = {}) {
-  const { stick, throttles, pedals, gear, switches, switchStates } = root.userData.controls;
+  const { stick, throttleLevers, pedals, gear, switches, switchStates } = root.userData.controls;
   stick.rotation.set((input.pitch || 0) * .22, 0, -(input.roll || 0) * .28);
   updateRudderPedals(pedals, Math.max(-1, Math.min(1, input.yaw || 0)));
-  for (const lever of throttles) lever.rotation.x = .35 - flight.throttle * .8;
+  throttleLevers.rotation.x = .35 - flight.throttle * .8;
   gear.rotation.x = flight.gearDown ? .5 : -.5;
   const systems = flight.systems;
   const power = aircraftElectrical(flight);

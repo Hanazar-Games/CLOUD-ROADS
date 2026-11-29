@@ -27,6 +27,8 @@ it('keeps the full 160 km skyline below 5000 vertices', () => {
   const height = new HeightFunction('HORIZON-BUDGET');
   const data = buildFlightHorizon(height, DEFAULT_OPTIONS.terrain, 0, 0, 256, 160000);
   expect(data.positions.length / 3).toBeLessThan(5000);
+  expect(data.indices).toBeInstanceOf(Uint16Array);
+  expect(data.indices.every(index => index < data.positions.length / 3)).toBe(true);
 });
 
 it('shades coarse terrain from its mesh slope without stretching fine surface normals into distant bands', () => {

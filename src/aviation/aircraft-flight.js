@@ -9,7 +9,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const axis = value => Number.isFinite(value) ? clamp(value, -1, 1) : 0;
 const pose = new Quaternion(), rotation = new Quaternion(), angles = new Euler(0, 0, 0, 'YXZ');
 const angular = new Vector3(), forward = new Vector3(), up = new Vector3(), right = new Vector3(), from = new Vector3();
-const flow = { angle: 0, highAngle: false, separation: 0 };
+const flow = { angle: 0, highAngle: false, separation: 0, sideFlow: 0 };
 export const AIRCRAFT_STEP = 1 / 120;
 export const AIRCRAFT_PHYSICS_DEFAULTS = Object.freeze({ mode: 'assisted', pitchRate: 1, rollRate: 1, yawRate: 1, response: 1, stability: 1, gravity: 1, thrust: 1, engineResponse: 1, mass: 1, drag: 1, lift: 1, maxSpeed: 1, airBrake: 1, wheelBrake: 1, pitchLimit: 1, bankLimit: 1, flightPath: 1, lateralResponse: 1, stallAngle: 1, inducedDrag: 1, loadLimit: 1,
   negativeStall: 1, stallLiftLoss: .85, stallAuthority: .75, stallRecovery: 1, stallDrag: 1, airDensity: 0, thrustLapse: .65 });
@@ -218,7 +218,9 @@ function stepFlight(flight, input, dt) {
     const response = 1 - Math.exp(-performance.response * 3 * dt);
     flight.pitchRate += (clamp(pitchTarget, -pitchLimit, pitchLimit) - flight.pitchRate) * response;
     flight.rollRate += (clamp(rollTarget, -rollLimit, rollLimit) - flight.rollRate) * response;
-    flight.yawRate += (yawInput * aircraft.yawRate * physics.yawRate * authority - flight.yawRate) * response;
+    // The vertical tail restores heading toward the relative airflow even without the yaw damper.
+    const yawStability = airflow.sideFlow * .7 * (1 - Math.abs(yawInput));
+    flight.yawRate += ((yawInput + yawStability) * aircraft.yawRate * physics.yawRate * authority - flight.yawRate) * response;
     if (physics.mode === 'limited') {
       flight.pitchRate = limitAttitudeRate(flight.pitch, flight.pitchRate, performance.pitchLimit, pitchLimit, dt);
       flight.rollRate = limitAttitudeRate(flight.roll, flight.rollRate, performance.bankLimit, rollLimit, dt);
