@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Line, LineBasicMaterial, Points, PointsMaterial, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Line, LineBasicMaterial, Points, PointsMaterial, type Object3D } from 'three';
 import { MAX_ROAD_SEGMENTS, type RoadSpine } from './RoadSpine';
 import { ROAD_SAMPLES } from './RoadSegment';
 
@@ -11,7 +11,7 @@ export class RoadDebug {
   private anchorZ = 0;
   enabled = false;
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.line.geometry.setAttribute('position', new BufferAttribute(new Float32Array((MAX_ROAD_SEGMENTS * ROAD_SAMPLES + 1) * 3), 3).setUsage(DynamicDrawUsage));
     this.points.geometry.setAttribute('position', new BufferAttribute(new Float32Array((MAX_ROAD_SEGMENTS + 1) * 3), 3).setUsage(DynamicDrawUsage));
     this.line.geometry.setDrawRange(0, 0);

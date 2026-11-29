@@ -96,7 +96,7 @@ export class ParkedVehicles {
   private garageEntries: readonly (readonly ParkedEntry[])[] = [];
   private extraEntries: ParkedEntry[] = [];
   private anchorX = 0; private anchorZ = 0;
-  constructor(private readonly scene: Scene, seed: string, gravity = 9.81, private readonly sharedLoads?: ModelLoadQueue) {
+  constructor(private readonly scene: Object3D, seed: string, gravity = 9.81, private readonly sharedLoads?: ModelLoadQueue) {
     this.fogLamps = new FogLampBatch(scene, 64, 'parked-fog-lamps');
     this.fleet = new ParkedFleet(seed, gravity);
     this.material.onBeforeCompile = shader => {

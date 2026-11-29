@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshStandardMaterial, type Scene } from 'three';
+import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshStandardMaterial, type Object3D } from 'three';
 import type { Junction, NetworkRoute } from './RoadNetwork';
 import type { RoadSample } from './RoadSegment';
 import { roadFrame } from './RoadFrame';
@@ -17,7 +17,7 @@ export class JunctionMesh {
   private x = 0;
   private z = 0;
 
-  constructor(scene: Scene, options: Readonly<WorldOptions>) {
+  constructor(scene: Object3D, options: Readonly<WorldOptions>) {
     addRetroreflection(this.markings.material);
     this.profile = roadProfile(options);
     for (const mesh of [this.parts, this.markings]) { mesh.count = 0; mesh.visible = false; mesh.receiveShadow = true; scene.add(mesh); }

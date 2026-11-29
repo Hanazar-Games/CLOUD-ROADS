@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type Scene } from 'three';
+import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type Object3D } from 'three';
 import { TunnelMesh } from '../tunnel/TunnelMesh';
 import type { RoadTerrain } from './RoadGenerator';
 import type { RoadCorridor } from './RoadCorridor';
@@ -16,7 +16,7 @@ export class CrossingMesh {
   private anchorZ = 0;
   private version = 0;
 
-  constructor(scene: Scene, seed: string, options: Readonly<WorldOptions> = CROSSING_OPTIONS) {
+  constructor(scene: Object3D, seed: string, options: Readonly<WorldOptions> = CROSSING_OPTIONS) {
     this.parts.count = 0;
     this.parts.castShadow = this.parts.receiveShadow = true;
     this.parts.instanceMatrix.setUsage(DynamicDrawUsage);

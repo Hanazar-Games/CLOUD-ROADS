@@ -52,7 +52,7 @@ test('wheel braking and air braking tune the corresponding systems', () => {
       const flight = createAircraftFlight('su30', airborneStart, { physics: { [key]: value } });
       Object.assign(flight, { status: 'running', throttle: 0, speed: airborneStart ? 220 : 60 });
       if (airborneStart) { flight.y = 3000; toggleAircraftSpeedBrake(flight); }
-      advance(flight, { brake: !airborneStart }, 1);
+      advance(flight, { brake: !airborneStart }, airborneStart ? 1.5 : 1);
       return flight;
     });
     assert.ok(flights[1].speed < flights[0].speed - 10, key);

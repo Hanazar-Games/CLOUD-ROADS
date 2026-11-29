@@ -663,7 +663,7 @@ export class Game {
       try {
         this.aviation = createAviationSession({ scene: this.scene, camera: this.camera, renderer: this.renderer, world: this.world, audio: this.audio, departure,
           resize: (width, height) => this.clouds.resize(width, height),
-          render: (dt, running, distance, overview, cloudSteps) => {
+          render: (dt, running, distance, overview, cloudSteps, highAltitude) => {
             this.clouds.material.uniforms.cloudSteps.value = cloudSteps;
             this.interior.update(undefined, this.camera.position);
             this.weather.update(running ? dt : 0, this.camera, this.world.shelter, this.world.origin);
@@ -674,8 +674,10 @@ export class Game {
               uniforms.cloudsEnabled.value = false; uniforms.immersion.value = uniforms.mistStrength.value = 0;
               uniforms.fogRange.value.set(distance * .5, distance);
             }
-            this.world.furniture.illuminate(this.camera, this.sky.sun.night, this.world.tunnelMesh.lampPositions, this.world.origin.x, this.world.origin.z, this.world.serviceMesh.lampPositions);
-            this.world.modelLoads.pump();
+            if (!highAltitude) {
+              this.world.furniture.illuminate(this.camera, this.sky.sun.night, this.world.tunnelMesh.lampPositions, this.world.origin.x, this.world.origin.z, this.world.serviceMesh.lampPositions);
+              this.world.modelLoads.pump();
+            }
             this.renderer.info.reset(); this.clouds.render(this.renderer, this.scene, this.camera);
             this.weather.render(this.renderer, this.camera, this.clouds.target.depthTexture!);
           }, onExit: restore });

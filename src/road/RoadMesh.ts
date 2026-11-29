@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector4, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector4, type Object3D } from 'three';
 import { barrierGeometry } from './RoadHardwareGeometry';
 import { createRoadMaterial } from './RoadMaterial';
 import { MAX_ROAD_SEGMENTS, type RoadSpine } from './RoadSpine';
@@ -24,7 +24,7 @@ export class RoadMesh {
   private readonly parkingAccess = Array.from({ length: 4 }, () => new Vector4(-1, -1, 0, 0));
   private readonly direction = { value: 1 };
 
-  constructor(scene: Scene, options: Readonly<WorldOptions> = DEFAULT_OPTIONS, capacity = MAX_ROAD_SEGMENTS, textures?: PavementTextures) {
+  constructor(scene: Object3D, options: Readonly<WorldOptions> = DEFAULT_OPTIONS, capacity = MAX_ROAD_SEGMENTS, textures?: PavementTextures) {
     this.profile = roadProfile(options);
     this.barriers = new InstancedMesh(barrierGeometry(), new MeshStandardMaterial({ color: 0xbfc2c1, roughness: 0.94 }),
       options.roadType === 'highway' ? capacity * ROAD_SAMPLES * 2 : 1);

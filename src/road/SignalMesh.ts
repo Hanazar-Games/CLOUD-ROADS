@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, type Scene } from 'three';
+import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, type Object3D } from 'three';
 import type { Junction } from './RoadNetwork';
 import type { TrafficSignals } from '../traffic/TrafficSignals';
 import { addRetroreflection } from '../render/ReflectiveMaterial';
@@ -15,7 +15,7 @@ export class SignalMesh {
   private readonly matrix = new Matrix4();
   private readonly color = new Color();
   private sites: readonly Junction[] = [];
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     addRetroreflection(this.markings.material);
     for (const mesh of [this.parts, this.pavement, this.markings, this.bulbs]) { mesh.count = 0; mesh.visible = false; scene.add(mesh); }
     this.parts.castShadow = this.parts.receiveShadow = this.pavement.receiveShadow = true;

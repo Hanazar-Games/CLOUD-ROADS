@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Shape, Vector2, type BufferGeometry, type Scene } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Shape, Vector2, type BufferGeometry, type Object3D } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAX_ROAD_SEGMENTS } from '../road/RoadSpine';
 import { ROAD_SAMPLES, type RoadSample } from '../road/RoadSegment';
@@ -47,7 +47,7 @@ export class BridgeMesh {
   private anchorZ = 0;
   private supports = 0;
 
-  constructor(scene: Scene, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(scene: Object3D, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
     this.profile = roadProfile(options);
     this.jointDetails = new NearbyDetails(scene, expansionJointGeometry(this.profile.halfWidth * 2), 'bridge-expansion-joints');
     this.drainDetails = new NearbyDetails(scene, drainGrateGeometry(), 'bridge-drain-grates');

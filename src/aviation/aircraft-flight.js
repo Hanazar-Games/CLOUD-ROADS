@@ -73,7 +73,7 @@ export function createAircraftFlight(id = 'a380', airborne = false, { runwayDire
     aircraft, airport: site, runwayIndex, status: airborne ? 'running' : 'ready', x: RUNWAY.x, y: site.elevation + (airborne ? 420 : aircraft.gearHeight + RUNWAY.surfaceHeight), z: airborne ? RUNWAY.center : south ? RUNWAY.end + 180 : RUNWAY.start - 180,
     heading: south ? Math.PI : 0, trackHeading: south ? Math.PI : 0, trackTurnRate: 0, sideslip: 0, pitch: 0, roll: 0, speed: 0,
     verticalSpeed: 0, throttle: airborne ? .65 : 0, engineOutput: airborne ? .65 : 0, gearDown: !airborne, gearPosition: airborne ? 0 : 1, onGround: !airborne,
-    flaps: 0, speedBrake: false, runwayDirection: south ? '18' : '36',
+    flaps: 0, speedBrake: false, speedBrakePosition: 0, runwayDirection: south ? '18' : '36',
     hasFlown: airborne, stalling: false, elapsed: 0, distance: 0, gates: 0, events: [], reason: '', touchdownSpeed: 0,
     pitchRate: 0, rollRate: 0, yawRate: 0, angleOfAttack: 0, flowSeparation: 0, stallType: '', loadFactor: airborne ? 1 : 0,
     systems: createAircraftSystems(systems),
@@ -142,7 +142,7 @@ export function recoverAircraftFlight(flight, reason = '已恢复安全高度，
   Object.assign(flight, { y: floor + Math.max(250, aircraft.length * 2), pitch: .04, roll: 0, pitchRate: 0, rollRate: 0, yawRate: 0,
     verticalSpeed: 0, trackHeading: flight.heading, trackTurnRate: 0, sideslip: 0, angleOfAttack: .04, loadFactor: 1, onGround: false,
     hasFlown: true, stalling: false, stallType: '', flowSeparation: 0,
-    throttle: .7, engineOutput: .7, speedBrake: false, status: 'running' });
+    throttle: .7, engineOutput: .7, speedBrake: false, speedBrakePosition: 0, status: 'running' });
   flight.speed = Math.min(flight.performance.maxSpeed, Math.max(aircraft.cruiseSpeed, flight.performance.stall * 1.5) / Math.sqrt(aircraftDensity(flight)));
   const systems = flight.systems;
   systems.autopilot.mode = 'off'; systems.autopilot.reason = 'recovery';
@@ -190,7 +190,7 @@ function stepFlight(flight, input, dt) {
   flight.throttle = clamp(flight.throttle + axis(input.throttle) * dt * throttleRate, 0, 1);
   flight.engineOutput += ((flight.systems.engineOn ? flight.throttle : 0) - flight.engineOutput) * (1 - Math.exp(-performance.engineResponse * dt));
   const airflow = aircraftAirflow(flight, flow);
-  const authority = clamp((airspeed / stall) ** 2, .03, 1) * (1 - Math.max(airflow.separation, flight.flowSeparation) * (1 - physics.stallAuthority));
+  const authority = clamp((airspeed / (stall * 1.15)) ** 2, .03, 1) * (1 - Math.max(airflow.separation, flight.flowSeparation) * (1 - physics.stallAuthority));
   const pitchInput = controls.pitch, rollInput = controls.roll, yawInput = controls.yaw;
   if (flight.onGround) {
     const rotationAuthority = clamp((airspeed / takeoff) ** 2, 0, 1);
@@ -246,8 +246,12 @@ function stepFlight(flight, input, dt) {
   const inducedDrag = flight.onGround ? 0 : aircraft.turnDrag * physics.inducedDrag * (
     .35 * (aerodynamicLoad ** 2 - 1) * Math.min(4, (baseStall / Math.max(airspeed, 1)) ** 2)
     + (3 * separation * physics.stallDrag + 1.5 * Math.sin(flight.sideslip) ** 2) * Math.min(4, (airspeed / baseStall) ** 2));
-  const drag = performance.drag * (1 + flight.gearPosition * .55) * (1 + flight.flaps * .35 + (flight.speedBrake ? .8 * physics.airBrake : 0)) * airspeed ** 2 + inducedDrag;
-  const braking = flight.onGround ? controls.wheelBrake * performance.wheelBrake : (controls.brake || flight.speedBrake ? performance.airBrake * density : 0);
+  const brakeTarget = Number(flight.speedBrake || !flight.onGround && controls.brake);
+  const brakeStep = dt / (brakeTarget ? .55 : .4);
+  flight.speedBrakePosition += clamp(brakeTarget - flight.speedBrakePosition, -brakeStep, brakeStep);
+  const drag = performance.drag * (1 + flight.gearPosition * .55) * (1 + flight.flaps * .35) * airspeed ** 2 + inducedDrag;
+  const airBrakeDrag = performance.airBrake * flight.speedBrakePosition * Math.min(2, (airspeed / aircraft.cruiseSpeed) ** 2);
+  const braking = flight.onGround ? controls.wheelBrake * performance.wheelBrake : 0;
   const bankCos = Math.cos(flight.roll), bankSin = Math.sin(flight.roll);
   const pitchCos = Math.cos(flight.pitch), pitchSin = Math.sin(flight.pitch);
   const pathSine = clamp(flight.verticalSpeed / Math.max(flight.speed, .01), -1, 1);
@@ -258,7 +262,7 @@ function stepFlight(flight, input, dt) {
   const liftAlongTrack = -pitchSin * bankCos * slipCos - bankSin * slipSin;
   const liftAcrossTrack = bankSin * slipCos - pitchSin * bankCos * slipSin;
   const thrust = availableAcceleration(flight, density) * flight.engineOutput * (flight.systems.reverse ? -aircraft.reverseThrust * flight.systems.settings.reversePower : 1);
-  const tangentialAcceleration = thrust - drag - braking;
+  const tangentialAcceleration = thrust - drag - airBrakeDrag - braking;
   const verticalAcceleration = normal * pathCos * (pitchCos * bankCos * pathCos - liftAlongTrack * pathSine) - gravity + tangentialAcceleration * pathSine;
   const gravityPath = clamp((flight.verticalSpeed + verticalAcceleration * dt * .5) / Math.max(flight.speed, .01), -1, 1);
   const acceleration = tangentialAcceleration - (flight.onGround ? .45 : gravity * gravityPath);
@@ -269,7 +273,7 @@ function stepFlight(flight, input, dt) {
   if (flight.onGround) {
     const steering = clamp(yawInput + rollInput * .75, -1, 1) * .82 / (1 + (speed / 18) ** 2);
     flight.heading += clamp(Math.tan(steering) * speed / Math.max(3, aircraft.length * .3), -.8, .8) * dt;
-    if (speed * airspeedScale >= takeoff && flight.pitch > .045 && !controls.brake && !flight.speedBrake && !flight.systems.reverse) {
+    if (speed * airspeedScale >= takeoff && flight.pitch > .045 && !controls.brake && !flight.speedBrake && flight.speedBrakePosition <= .05 && !flight.systems.reverse) {
       flight.onGround = false;
       flight.verticalSpeed = Math.max(1, speed * Math.sin(flight.pitch) * .4);
       flight.events.push('takeoff');

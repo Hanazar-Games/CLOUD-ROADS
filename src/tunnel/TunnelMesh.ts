@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, RingGeometry, Vector2, type Scene } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, RingGeometry, Vector2, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BiomeSystem } from '../biome/BiomeSystem';
 import type { RoadCorridor } from '../road/RoadCorridor';
@@ -60,7 +60,7 @@ export class TunnelMesh {
   private readonly matrix = new Matrix4();
   private readonly color = new Color();
 
-  constructor(scene: Scene, seed: string, options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(scene: Object3D, seed: string, options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
     this.profile = roadProfile(options);
     this.cabinetDetails = new NearbyDetails(scene, emergencyCabinetGeometry(), 'tunnel-emergency-cabinets', 32);
     this.biomes = new BiomeSystem(seed, options.terrain);

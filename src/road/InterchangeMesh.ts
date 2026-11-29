@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector2, type Scene } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector2, type Object3D } from 'three';
 import type { HighwayInterchange } from './HighwayInterchange';
 import type { ServicePoint } from '../service/ServiceTerrain';
 import type { RoadCorridor } from './RoadCorridor';
@@ -25,7 +25,7 @@ export class InterchangeMesh {
   private blocked: boolean[] = [];
   private x = 0; private z = 0;
 
-  constructor(scene: Scene, textures?: PavementTextures) {
+  constructor(scene: Object3D, textures?: PavementTextures) {
     this.pavement = new Mesh(new BufferGeometry(), createPavementMaterial(this.pavementOrigin, textures));
     addRetroreflection(this.markings.material);
     this.pavement.name = 'interchange-ramp-pavement';

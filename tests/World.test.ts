@@ -88,6 +88,25 @@ it('keeps flight terrain centered on the aircraft and streams before distant roa
   world.dispose();
 });
 
+it('skips ground roads and renders only the basic terrain path at cruise altitude', () => {
+  const scene = new Scene(), world = new World(scene, 'FLIGHT-ONLY'), camera = new PerspectiveCamera();
+  const scenery = scene.getObjectByName('ground-scenery')!;
+  const generateRoads = vi.spyOn(world.network, 'update');
+  const updateTerrain = vi.spyOn(world.chunks, 'update');
+  const position = { x: 128, y: 5500, z: 128 };
+  world.update(camera, false, 0, position, false, 200, true);
+  expect(generateRoads).not.toHaveBeenCalled();
+  expect(scenery.visible).toBe(false);
+  const basic = updateTerrain.mock.calls.at(-1)![3]!;
+  expect(basic.forChunk(0, 0)).toHaveLength(0);
+  expect(basic.services.forChunk(0, 0)).toHaveLength(0);
+  world.update(camera, false, 0, { ...position, y: 450 }, true, 70);
+  expect(generateRoads).toHaveBeenCalledOnce();
+  expect(scenery.visible).toBe(true);
+  expect(updateTerrain.mock.calls.at(-1)![3]).not.toBe(basic);
+  world.dispose();
+});
+
 it('pauses and cancels service searches, visits consecutive sites and replays the first location', () => {
   const scene = new Scene(), world = new World(scene, 'CLOUD-ROAD-001'), camera = new PerspectiveCamera();
   world.resetCamera(camera);

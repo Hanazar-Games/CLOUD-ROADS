@@ -1,4 +1,4 @@
-import { BoxGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Vector3, type MeshStandardMaterial, type Scene } from 'three';
+import { BoxGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import type { RoadSample } from '../road/RoadSegment';
 import { roadProfile } from '../road/RoadProfile';
 import { roadFrame } from '../road/RoadFrame';
@@ -20,7 +20,7 @@ export class ArchBridgeMesh {
   private anchorX = 0;
   private anchorZ = 0;
 
-  constructor(scene: Scene, material: MeshStandardMaterial, options: Readonly<WorldOptions>) {
+  constructor(scene: Object3D, material: MeshStandardMaterial, options: Readonly<WorldOptions>) {
     this.profile = roadProfile(options);
     this.depth = bridgeDeckDepth(options);
     this.ribs = new InstancedMesh(this.geometry, material, 32768);

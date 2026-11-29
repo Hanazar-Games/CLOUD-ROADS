@@ -67,6 +67,10 @@ it('confirms actual horizon coverage, replaces stale teleport work and reuses GP
   horizon.update(13000, 0, 30000);
   worker.onmessage!({ data: { ...worker.messages[2], result } });
   expect(Reflect.get(mesh, 'geometry')).toBe(geometry);
+  for (const x of [13070, 13030, 13120, 13015, 13168]) horizon.update(x, 0, 30000);
+  expect(worker.messages).toHaveLength(3);
+  horizon.update(13200, 0, 30000);
+  expect(worker.messages).toHaveLength(4);
   horizon.dispose(); expect(scene.children).toHaveLength(0);
 });
 

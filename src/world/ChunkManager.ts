@@ -10,6 +10,7 @@ import type { SeasonState } from '../season/SeasonState';
 import { seasonMaterial } from '../season/SeasonMaterial';
 
 const POOL_LIMITS: Record<TerrainCells, number> = { 64: 25, 16: 56, 8: 208 };
+const PREFETCH_LIMIT = 128;
 interface TerrainRequest extends ChunkRequest { signature: string }
 const matches = (a: TerrainRequest | undefined, b: TerrainRequest): boolean => a?.cells === b.cells && a.signature === b.signature && (a.vegetation !== false) === (b.vegetation !== false);
 
@@ -26,8 +27,9 @@ export class ChunkManager {
   private ahead = new Map<string, TerrainRequest>();
   private desired = new Map<string, TerrainRequest>();
   private plan: TerrainRequest[] = [];
-  private priority = new Map<string, number>();
+  private readonly priority = new Map<string, number>();
   private queue: TerrainRequest[] = [];
+  private dispatchNeeded = false;
   private center = '';
   private plannedRoad: RoadCorridor | null = null;
   private direction = NaN;
@@ -106,33 +108,49 @@ export class ChunkManager {
     if (center !== this.center || direction !== this.direction || corridor !== this.plannedRoad) {
       this.center = center;
       this.direction = direction; this.plannedRoad = corridor;
-      const prepare = (requests: ChunkRequest[]): TerrainRequest[] => requests.map(request => ({ ...request, vegetation: this.maxCells === 64,
-        cells: this.maxCells === 64 && corridor?.needsDetail(request.x, request.z) ? 64 : request.cells, signature: corridor?.signature(request.x, request.z) ?? '' }));
-      this.plan = prepare(planChunks(x, z, forward, this.viewRadius, this.maxCells, this.fineRadius));
+      this.dispatchNeeded = true;
+      const surfaces = new Map<string, { signature: string; detailed: boolean }>();
+      const prepare = (request: ChunkRequest): TerrainRequest => {
+        let surface = surfaces.get(request.key);
+        if (!surface) {
+          surface = { signature: corridor?.signature(request.x, request.z) ?? '',
+            detailed: this.maxCells === 64 && !!corridor?.needsDetail(request.x, request.z) };
+          surfaces.set(request.key, surface);
+        }
+        return { ...request, vegetation: this.maxCells === 64, cells: surface.detailed ? 64 : request.cells, signature: surface.signature };
+      };
+      this.plan = planChunks(x, z, forward, this.viewRadius, this.maxCells, this.fineRadius).map(prepare);
       this.desired = new Map(this.plan.map((request) => [request.key, request]));
-      this.priority = new Map(this.plan.map((request, index) => [request.key, index]));
       const angle = direction * 2 * Math.PI / bearings;
       const next = new Map<string, TerrainRequest>();
-      if (corridor) for (let step = 1; step <= (this.flightAhead || this.preload); step++) {
+      if (corridor) for (let step = 1; step <= (this.flightAhead || this.preload) && next.size < PREFETCH_LIMIT; step++) {
         const halfSweep = this.flightTurn ? this.flightTurn * Math.PI / 24 * step / this.flightAhead : 0;
         const distance = CHUNK_SIZE * step * (halfSweep ? Math.sin(halfSweep) / halfSweep : 1);
         const dx = Math.sin(angle + halfSweep), dz = -Math.cos(angle + halfSweep);
         const targetX = x + distance * (this.flightAhead ? dx : Math.round(dx));
         const targetZ = z + distance * (this.flightAhead ? dz : Math.round(dz));
-        for (const request of prepare(planChunks(targetX, targetZ, forward, this.flightAhead ? 1 : this.viewRadius, this.maxCells, this.fineRadius)))
-          if (!matches(this.desired.get(request.key), request) && !next.has(request.key) && next.size < 128) next.set(request.key, request);
+        for (const candidate of planChunks(targetX, targetZ, forward, this.flightAhead ? 1 : this.viewRadius, this.maxCells, this.fineRadius)) {
+          if (next.has(candidate.key)) continue;
+          const request = prepare(candidate);
+          if (!matches(this.desired.get(request.key), request)) next.set(request.key, request);
+          if (next.size === PREFETCH_LIMIT) break;
+        }
       }
       this.ahead = next;
       if (this.flightAhead) {
         const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
-        const core: TerrainRequest[] = [], remaining: TerrainRequest[] = [];
+        const nearest: TerrainRequest[] = [], core: TerrainRequest[] = [], remaining: TerrainRequest[] = [];
         for (const request of this.plan) {
           const ring = Math.max(Math.abs(request.x - cx), Math.abs(request.z - cz));
-          (ring <= 2 ? core : remaining).push(request);
+          (ring <= 1 ? nearest : ring <= 2 ? core : remaining).push(request);
         }
         const ahead = [...this.ahead.values()];
-        this.queue = [...core, ...ahead.slice(0, 18), ...remaining, ...ahead.slice(18)];
+        this.queue = [...nearest, ...core, ...ahead.slice(0, 18), ...remaining, ...ahead.slice(18)];
       } else this.queue = [...this.plan, ...this.ahead.values()];
+      this.priority.clear();
+      for (const [index, request] of this.queue.entries()) {
+        if (matches(this.desired.get(request.key), request)) this.priority.set(request.key, index);
+      }
       for (let i = this.ready.length - 1; i >= 0; i--) if (!matches(this.desired.get(this.ready[i].request.key), this.ready[i].request)) this.ready.splice(i, 1);
       for (const [key, result] of this.prefetched) {
         if (matches(this.desired.get(key), result.request)) { this.ready.push(result); this.prefetched.delete(key); }
@@ -149,6 +167,7 @@ export class ChunkManager {
   pump(): void {
     if (this.disposed) return;
     const started = performance.now();
+    const bufferedResults = this.ready.length;
     if (this.ready.length > 1) {
       this.ready.sort((a, b) => this.priority.get(a.request.key)! - this.priority.get(b.request.key)!);
     }
@@ -169,7 +188,8 @@ export class ChunkManager {
     }
     this.vegetation.update(this.originX, this.originZ);
     const corridor = this.plannedRoad, capacity = this.backend.capacity;
-    if (this.error || !corridor) return;
+    if ((!this.dispatchNeeded && this.ready.length === bufferedResults) || this.error || !corridor) return;
+    this.dispatchNeeded = false;
     // Flight streaming can fill worker slots while finished tiles wait to upload.
     const buffered = this.flightAhead ? capacity * 2 : capacity;
     for (const request of this.queue) {
@@ -181,8 +201,9 @@ export class ChunkManager {
       void this.backend.generate(chunkRequest, this.seed, corridor.forChunk(request.x, request.z), corridor.services.forChunk(request.x, request.z)).then((data) => {
         this.pending.delete(request.key);
         if (this.disposed) return;
+        this.dispatchNeeded = true;
         if (matches(this.desired.get(request.key), request)) this.ready.push({ request, data });
-        else if (matches(this.ahead.get(request.key), request) && this.prefetched.size < 128) this.prefetched.set(request.key, { request, data });
+        else if (matches(this.ahead.get(request.key), request) && this.prefetched.size < PREFETCH_LIMIT) this.prefetched.set(request.key, { request, data });
       }, (error: unknown) => {
         this.pending.delete(request.key);
         if (!this.disposed) this.error = error instanceof Error ? error.message : String(error);

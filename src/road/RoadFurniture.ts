@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshStandardMaterial, PointLight, type PerspectiveCamera, type Scene } from 'three';
+import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshStandardMaterial, PointLight, type PerspectiveCamera, type Object3D } from 'three';
 import type { BridgeSpan } from '../bridge/BridgeDetector';
 import type { TunnelSpan } from '../tunnel/TunnelDetector';
 import type { TunnelLamp } from '../tunnel/TunnelMesh';
@@ -33,7 +33,7 @@ export class RoadFurniture {
   private anchorX = 0;
   private anchorZ = 0;
 
-  constructor(scene: Scene, private readonly seed: string, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(scene: Object3D, private readonly seed: string, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
     this.profile = roadProfile(options);
     if (options.roadType === 'avenue') {
       this.poles.material.color.setHex(0x33444d);

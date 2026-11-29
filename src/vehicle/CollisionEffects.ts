@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, MeshBasicMaterial, Object3D, type Scene } from 'three';
+import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, MeshBasicMaterial, Object3D } from 'three';
 import type { CollisionEvent } from './VehicleContact';
 
 type Position = { x: number; y: number; z: number };
@@ -14,7 +14,7 @@ export class CollisionEffects {
   private readonly debris = new Color(0x747f85);
   private cursor = 0;
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.mesh.count = 0; this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); scene.add(this.mesh);
   }

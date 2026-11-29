@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, MeshStandardMaterial, Vector3, type Scene } from 'three';
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, MeshStandardMaterial, Vector3, type Object3D } from 'three';
 import type { BridgeSpan } from '../bridge/BridgeDetector';
 import type { TunnelSpan } from '../tunnel/TunnelDetector';
 import type { ServiceArea } from '../service/ServicePlanner';
@@ -25,7 +25,7 @@ export class RoadsideScenery {
   private version = -1;
   private x = 0; private z = 0;
 
-  constructor(scene: Scene, private readonly seed: string, private readonly options: Readonly<WorldOptions>) {
+  constructor(scene: Object3D, private readonly seed: string, private readonly options: Readonly<WorldOptions>) {
     this.profile = roadProfile(options);
     for (const mesh of this.batches) { mesh.count = 0; mesh.castShadow = mesh.receiveShadow = true; }
     for (const mesh of [...this.batches, this.wires]) { mesh.visible = false; scene.add(mesh); }

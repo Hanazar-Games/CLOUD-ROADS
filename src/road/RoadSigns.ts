@@ -1,4 +1,4 @@
-import { BoxGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, PlaneGeometry, type Scene } from 'three';
+import { BoxGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, PlaneGeometry, type Object3D } from 'three';
 import type { ServiceArea } from '../service/ServicePlanner';
 import { padPoint, type ServicePoint } from '../service/ServiceTerrain';
 import type { TunnelSpan } from '../tunnel/TunnelDetector';
@@ -24,7 +24,7 @@ export class RoadSigns {
   private anchorX = 0;
   private anchorZ = 0;
 
-  constructor(scene: Scene, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(scene: Object3D, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
     this.profile = roadProfile(options);
     this.boards.geometry.setAttribute('signTile', this.tiles);
     this.boards.material.onBeforeCompile = shader => {

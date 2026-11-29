@@ -1,4 +1,4 @@
-import { Vector3, type PerspectiveCamera, type Scene } from 'three';
+import { Group, Vector3, type PerspectiveCamera, type Scene } from 'three';
 import { HeightFunction } from '../terrain/HeightFunction';
 import { TerrainWorkers } from '../terrain/TerrainWorkers';
 import { ChunkManager } from './ChunkManager';
@@ -111,6 +111,8 @@ export class World {
   roadReady = false;
   private readonly forward = new Vector3();
   private corridor = new RoadCorridor([]);
+  private readonly basicTerrain = new RoadCorridor([]);
+  private readonly groundScenery = new Group();
   private corridorVersion = -1;
   private networkVersion = -1;
   private renderX = Infinity;
@@ -118,34 +120,36 @@ export class World {
   private garageEntrance?: ServiceArea;
   private garagePlacementVersion = -1;
 
-  constructor(private readonly scene: Scene, readonly seed: string, readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(scene: Scene, readonly seed: string, readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+    this.groundScenery.name = 'ground-scenery';
+    scene.add(this.groundScenery);
     this.height = new HeightFunction(seed, options.terrain, options.roadType, options);
     this.airports = new AirportWorld(scene, this.height, (x, z) => this.groundHeight(x, z));
     this.garage = new Garage(seed, { x: 640, y: this.height.sample(640, 128), z: 128 });
     this.garages = [this.garage];
-    this.garageMesh = new GarageMesh(scene, this.garage);
+    this.garageMesh = new GarageMesh(this.groundScenery, this.garage);
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
     this.biomes = new BiomeSystem(seed, options.terrain);
     this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options));
     this.network = new RoadNetwork(seed, this.height, options, new RoadSpine(seed, this.height, options));
     for (const route of this.network.routes) route.road.openings.push({ start: 0, end: 24, side: 0 });
-    this.roadDebug = new RoadDebug(scene);
-    this.roadMesh = new RoadMesh(scene, options, undefined, this.pavementTextures);
-    this.bridgeMesh = new BridgeMesh(scene, options);
-    this.tunnelMesh = new TunnelMesh(scene, seed, options);
-    this.furniture = new RoadFurniture(scene, seed, options);
-    this.roadside = new RoadsideScenery(scene, seed, options);
-    this.serviceMesh = new ServiceMesh(scene, options, this.height, this.pavementTextures);
-    this.parkedVehicles = new ParkedVehicles(scene, seed, surfaceGravity(options.terrain), this.modelLoads);
+    this.roadDebug = new RoadDebug(this.groundScenery);
+    this.roadMesh = new RoadMesh(this.groundScenery, options, undefined, this.pavementTextures);
+    this.bridgeMesh = new BridgeMesh(this.groundScenery, options);
+    this.tunnelMesh = new TunnelMesh(this.groundScenery, seed, options);
+    this.furniture = new RoadFurniture(this.groundScenery, seed, options);
+    this.roadside = new RoadsideScenery(this.groundScenery, seed, options);
+    this.serviceMesh = new ServiceMesh(this.groundScenery, options, this.height, this.pavementTextures);
+    this.parkedVehicles = new ParkedVehicles(this.groundScenery, seed, surfaceGravity(options.terrain), this.modelLoads);
     this.traffic = new TrafficSystem(seed, options);
     this.signals = new TrafficSignals(options); this.traffic.signals = this.signals;
-    this.signalMesh = new SignalMesh(scene);
-    this.trafficVehicles = new TrafficVehicles(scene, this.traffic, this.modelLoads);
-    this.collisionEffects = new CollisionEffects(scene);
-    this.signs = new RoadSigns(scene, options);
-    this.crossingMesh = new CrossingMesh(scene, seed, options);
-    this.junctionMesh = new JunctionMesh(scene, options);
-    this.interchangeMesh = new InterchangeMesh(scene, this.pavementTextures);
+    this.signalMesh = new SignalMesh(this.groundScenery);
+    this.trafficVehicles = new TrafficVehicles(this.groundScenery, this.traffic, this.modelLoads);
+    this.collisionEffects = new CollisionEffects(this.groundScenery);
+    this.signs = new RoadSigns(this.groundScenery, options);
+    this.crossingMesh = new CrossingMesh(this.groundScenery, seed, options);
+    this.junctionMesh = new JunctionMesh(this.groundScenery, options);
+    this.interchangeMesh = new InterchangeMesh(this.groundScenery, this.pavementTextures);
     this.season = new SeasonState(options.terrain);
     this.traffic.surfaceGrip = (height, sheltered) => this.season.grip(height, sheltered);
     this.chunks.setSeason(this.season);
@@ -183,13 +187,20 @@ export class World {
     if (travelHeading !== undefined) this.forward.set(Math.sin(travelHeading), 0, -Math.cos(travelHeading));
     const x = camera.position.x + this.origin.x, z = camera.position.z + this.origin.z;
     const position = travelPosition ?? { x, y: camera.position.y, z };
-    if (streamOnly && !rebased) {
+    const enteringGround = !highAltitude && !this.groundScenery.visible;
+    this.groundScenery.visible = !highAltitude;
+    if (highAltitude) {
+      this.shelter = 0;
+      this.chunks.update(position.x, position.z, this.forward, this.basicTerrain);
+      return;
+    }
+    if (streamOnly && !rebased && !enteringGround) {
       this.chunks.update(position.x, position.z, this.forward, this.corridor);
       return;
     }
     const fastFlight = (flightSpeed ?? 0) >= FAST_FLIGHT_SPEED;
-    if (!highAltitude) this.roadReady = this.network.update(position.x, position.z, travelPosition?.y, Math.max(4000, (this.chunks.viewRadius + 2) * 256 + 1600));
-    if (!highAltitude && this.roadReady && !this.garageEntrance && this.garagePlacementVersion !== this.network.version) {
+    this.roadReady = this.network.update(position.x, position.z, travelPosition?.y, Math.max(4000, (this.chunks.viewRadius + 2) * 256 + 1600));
+    if (this.roadReady && !this.garageEntrance && this.garagePlacementVersion !== this.network.version) {
       this.garagePlacementVersion = this.network.version;
       for (const route of [this.network.active, ...this.network.routes.filter(route => route !== this.network.active && route.ready)]) {
         const crossings = this.crossingPlanner.plan([route.road.samples], RoadCorridor.fromSamples(route.road.samples, route.bridges, this.options, route.tunnels));
@@ -200,7 +211,7 @@ export class World {
     }
     const routeRefreshDistance = fastFlight ? Math.max(384, (flightSpeed ?? 0) * .9) : 128;
     const roadChanged = this.networkVersion !== this.network.version;
-    if (!highAltitude && this.roadReady && ((!fastFlight && roadChanged) || Math.hypot(position.x - this.renderX, position.z - this.renderZ) > routeRefreshDistance)) {
+    if (this.roadReady && ((!fastFlight && roadChanged) || Math.hypot(position.x - this.renderX, position.z - this.renderZ) > routeRefreshDistance)) {
       const entrance = this.garageEntrance;
       if (entrance?.accessWindows) {
         const route = this.network.routes.find(r => r.id === (entrance.sample.routeId ?? 'root'));
@@ -231,7 +242,7 @@ export class World {
     this.roadDebug.update({ version: this.corridorVersion, segments: this.road.segments, samples: this.road.samples }, this.origin.x, this.origin.z, nearRoute);
     for (const [i, route] of this.renderRoutes.entries()) {
       let mesh = i === 0 ? this.roadMesh : this.extraRoads.get(route.id);
-      if (!mesh) { mesh = new RoadMesh(this.scene, this.options, 64, this.pavementTextures); mesh.setSeason(this.season); this.extraRoads.set(route.id, mesh); }
+      if (!mesh) { mesh = new RoadMesh(this.groundScenery, this.options, 64, this.pavementTextures); mesh.setSeason(this.season); this.extraRoads.set(route.id, mesh); }
       mesh.update(route.source, this.origin.x, this.origin.z, nearRoute, route.services, route.tunnels);
       mesh.mesh.material.roughness = this.roadMesh.mesh.material.roughness;
     }
@@ -250,7 +261,7 @@ export class World {
     this.interchangeMesh.update(this.network.junctions.flatMap(j => j.interchange ? [j.interchange] : []), this.origin, this.corridor, this.height, this.detailLevel);
     for (const details of [this.bridgeMesh.jointDetails, this.bridgeMesh.drainDetails, this.tunnelMesh.cabinetDetails,
       this.crossingMesh.tunnels.cabinetDetails, this.serviceMesh.chargerDetails, this.serviceMesh.picnicDetails])
-      details.update({ x, y: camera.position.y, z }, this.origin.x, this.origin.z, this.detailLevel, nearRoute && !highAltitude, this.detailDistance);
+      details.update({ x, y: camera.position.y, z }, this.origin.x, this.origin.z, this.detailLevel, nearRoute, this.detailDistance);
     this.signs.update(this.road.samples, this.tunnels, this.services, this.corridorVersion, this.origin.x, this.origin.z, this.passes, this.network.junctions.filter(j => j.interchange || j.route === this.network.active.id));
     this.shelter = this.tunnelShelter(x, camera.position.y, z);
     if (explore && this.scout) this.advanceServiceView(camera);
@@ -310,7 +321,7 @@ export class World {
     }
     const garages = this.renderServices.flatMap(site => site.garages ?? []);
     for (const [garage, mesh] of this.serviceGarages) if (!garages.includes(garage)) { mesh.dispose(); this.serviceGarages.delete(garage); }
-    for (const garage of garages) if (!this.serviceGarages.has(garage)) this.serviceGarages.set(garage, new GarageMesh(this.scene, garage));
+    for (const garage of garages) if (!this.serviceGarages.has(garage)) this.serviceGarages.set(garage, new GarageMesh(this.groundScenery, garage));
     this.garages = [this.garage, ...garages];
     const interchanges = this.network.junctions.filter(j => j.interchange).map(j => ({ id: -1, sample: j.sample, start: j.distance - INTERCHANGE_EXTENT, end: j.distance + INTERCHANGE_EXTENT, ground: j.interchange!.ground }));
     const garageAccess = this.garages.map(garage => garage === this.garage && this.garageEntrance ? this.garageEntrance
@@ -584,5 +595,6 @@ export class World {
     this.junctionMesh.dispose();
     this.signalMesh.dispose();
     this.interchangeMesh.dispose();
+    this.groundScenery.removeFromParent();
   }
 }

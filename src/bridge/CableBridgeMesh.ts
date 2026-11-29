@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3, type Scene } from 'three';
+import { BoxGeometry, CylinderGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3, type Object3D } from 'three';
 import type { RoadSample } from '../road/RoadSegment';
 import type { BridgeSpan } from './BridgeDetector';
 import type { RoadTerrain } from '../road/RoadGenerator';
@@ -56,7 +56,7 @@ export class CableBridgeMesh {
   private readonly matrix = new Matrix4();
   private anchorX = 0; private anchorZ = 0;
   private readonly profile;
-  constructor(scene: Scene, material: MeshStandardMaterial, private readonly options: Readonly<WorldOptions>) {
+  constructor(scene: Object3D, material: MeshStandardMaterial, private readonly options: Readonly<WorldOptions>) {
     this.profile = roadProfile(options);
     this.towers = new InstancedMesh(new BoxGeometry(), material, 1024);
     this.stays = new InstancedMesh(new CylinderGeometry(0.5, 0.5, 1, 6), new MeshStandardMaterial({ color: 0xc6ced0, metalness: 0.55, roughness: 0.45 }), 8192);

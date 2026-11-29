@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, type Scene } from 'three';
+import { BoxGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, type Object3D } from 'three';
 import { buildVehicleTemplate } from '../service/ParkedVehicles';
 import { ModelLoadQueue } from '../render/ModelLoadQueue';
 import { MAX_TRAFFIC, type TrafficSystem } from './TrafficSystem';
@@ -22,7 +22,7 @@ export class TrafficVehicles {
   private readonly local = new Matrix4();
   private readonly color = new Color();
   private readonly fogLamps: FogLampBatch;
-  constructor(private readonly scene: Scene, readonly traffic: TrafficSystem, private readonly sharedLoads?: ModelLoadQueue) {
+  constructor(private readonly scene: Object3D, readonly traffic: TrafficSystem, private readonly sharedLoads?: ModelLoadQueue) {
     this.fogLamps = new FogLampBatch(scene, MAX_TRAFFIC, 'traffic-fog-lamps');
     this.material.onBeforeCompile = shader => {
       shader.vertexShader = `attribute float paintMask; attribute float glassMask; varying float vTrafficGlass;

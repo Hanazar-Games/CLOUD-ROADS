@@ -1,5 +1,5 @@
 import { Scene } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ChunkManager } from '../src/world/ChunkManager';
 import { planChunks, type ChunkRequest } from '../src/world/ChunkPlanner';
 import { TerrainGenerator, type TerrainData } from '../src/terrain/TerrainGenerator';
@@ -25,6 +25,48 @@ class DeferredTerrain implements TerrainBackend {
 }
 
 describe('ChunkManager lifecycle', () => {
+  it('does not scan a settled request queue again until the streaming plan changes', async () => {
+    const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
+    manager.setViewRadius(3); manager.setPreload(0); manager.uploadBudget = Infinity;
+    const forward = { x: 0, z: -1 };
+    manager.setFlightStreaming(1700, 180);
+    for (let frame = 0; frame < 50; frame++) {
+      manager.update(128, 128, forward, emptyCorridor); await backend.complete();
+    }
+    expect(manager.stats.active).toBe(49);
+    expect(backend.jobs).toHaveLength(0);
+    const scans = vi.spyOn(Reflect.get(manager, 'queue') as ChunkRequest[], Symbol.iterator);
+    for (let frame = 0; frame < 12; frame++) manager.pump();
+    expect(scans).not.toHaveBeenCalled();
+    manager.update(128 + 6 * 256, 128, forward, emptyCorridor);
+    expect(backend.jobs).toHaveLength(backend.capacity);
+    manager.dispose();
+  });
+
+  it('plans each flight tile surface once and restores the nearest descent tiles first', async () => {
+    const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
+    const corridor = new RoadCorridor([]), signature = vi.spyOn(corridor, 'signature');
+    const forward = { x: 0, z: -1 };
+    manager.setViewRadius(3); manager.uploadBudget = Infinity;
+    manager.setFlightStreaming(1800, 230);
+    for (let frame = 0; frame < 6; frame++) {
+      manager.update(128, 128, forward, corridor); await backend.complete();
+    }
+    expect(new Set(signature.mock.calls.map(([x, z]) => `${x},${z}`)).size).toBe(signature.mock.calls.length);
+    expect(manager.readyAt(128, 128).ready).toBe(true);
+    const basicTiles = manager.stats.active;
+    manager.setFlightStreaming(120, 200, true);
+    const requested: ChunkRequest[] = [];
+    for (let frame = 0; frame < 6; frame++) {
+      manager.update(128, 128, forward, corridor);
+      expect(manager.stats.active).toBeGreaterThanOrEqual(basicTiles);
+      requested.push(...backend.jobs.map(job => job.request)); await backend.complete();
+    }
+    expect(requested.slice(0, 9).every(tile => tile.cells === 64 && Math.max(Math.abs(tile.x), Math.abs(tile.z)) <= 1)).toBe(true);
+    expect(manager.readyAt(128, 128).ready).toBe(true);
+    manager.dispose();
+  });
+
   it('keeps flight terrain workers busy without exceeding the upload or result budget', async () => {
     const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
     manager.setViewRadius(3); manager.uploadLimit = 1; manager.uploadBudget = Infinity;

@@ -729,7 +729,10 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     setAttribute(action('gear'), 'aria-label', `起落架${gearLabel}`);
     disable(action('gear'), flight.onGround || flight.status !== 'running');
     text(action('flaps'), `襟翼：${flapNames[flight.flaps]}`); disable(action('flaps'), flight.status !== 'running');
-    text(action('speed-brake'), `减速板：${flight.speedBrake ? '展开' : '收起'}`); setAttribute(action('speed-brake'), 'aria-pressed', flight.speedBrake); disable(action('speed-brake'), flight.status !== 'running');
+    const brakePercent = Math.round(flight.speedBrakePosition * 100);
+    const brakeExtended = flight.speedBrake || !flight.onGround && flight.systems.controls.brake;
+    const brakeLabel = brakeExtended ? brakePercent === 100 ? '展开' : `展开 ${brakePercent}%` : brakePercent ? `收起中 ${brakePercent}%` : '收起';
+    text(action('speed-brake'), `减速板：${brakeLabel}`); setAttribute(action('speed-brake'), 'aria-pressed', flight.speedBrake); disable(action('speed-brake'), flight.status !== 'running');
     const training = world.trainingEnabled, home = returning || training && flight.gates === AIR_GATES.length;
     world.navigationHome = home;
     text(values.progress, home ? '返航导航 · 切回探索' : training ? `导航环 ${flight.gates}/6 · 返航 ↗` : '自由探索 · 返航导航 ↗');
@@ -741,9 +744,10 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     $('.av-navigation').classList.toggle('av-warning', flight.stalling);
     const gate = !home && training ? AIR_GATES[flight.gates] : null;
     if (flight.onGround) {
-      text(values.guide, flight.systems.parkingBrake ? '驻车制动锁定 · 按 N 释放' : !flight.systems.engineOn ? engineStartAvailability(flight) ? '发动机关闭 · 按 I 检查电源与 APU' : '发动机关闭 · 按 K 启动' : flight.systems.reverse ? '反推展开 · 起飞前按 M 收起' : !departing ? flight.systems.autoBrakeActive ? '自动轮刹制动中' : '可以停车滑行，或加油门再次起飞' : flight.speedBrake ? '按 B 收起减速板后再起飞' : airspeed < envelope.takeoff ? '推满油门，沿中线加速' : '拉升机头，离开跑道');
+      text(values.guide, flight.systems.parkingBrake ? '驻车制动锁定 · 按 N 释放' : !flight.systems.engineOn ? engineStartAvailability(flight) ? '发动机关闭 · 按 I 检查电源与 APU' : '发动机关闭 · 按 K 启动' : flight.systems.reverse ? '反推展开 · 起飞前按 M 收起' : !departing ? flight.systems.autoBrakeActive ? '自动轮刹制动中' : '可以停车滑行，或加油门再次起飞'
+        : flight.speedBrake ? '按 B 收起减速板后再起飞' : flight.speedBrakePosition > .05 ? '减速板收起中 · 等待起飞' : airspeed < envelope.takeoff ? '推满油门，沿中线加速' : '拉升机头，离开跑道');
       const remaining = Math.max(0, Math.cos(flight.heading) >= 0 ? flight.z - RUNWAY.end : RUNWAY.start - flight.z);
-      text(values.target, !departing ? `跑道剩余 ${Math.round(remaining)} m · 空格制动 · 再起飞前收反推与减速板` : `起飞 ≥ ${Math.round(envelope.takeoff * 3.6)} km/h · 剩余 ${Math.round(remaining)} m · ${aircraftControlHelp(controlSettings).pitch.split(' / ')[0]} 拉升`);
+      text(values.target, !departing ? `跑道剩余 ${Math.round(remaining)} m · 空格制动 · 再起飞前收反推与减速板` : `起飞 EAS ≥ ${Math.round(envelope.takeoff * 3.6)} km/h · 剩余 ${Math.round(remaining)} m · ${aircraftControlHelp(controlSettings).pitch.split(' / ')[0]} 拉升`);
       if (!flight.airport.runways.some(runway => Math.abs(flight.x - runway.x) <= runway.width / 2 && flight.z >= runway.end && flight.z <= runway.start)) {
         text(values.phase, '机坪与滑行道 / TAXI');
         if (!flight.systems.parkingBrake) text(values.guide, '低油门滑行 · Q / E 控制前轮转向');

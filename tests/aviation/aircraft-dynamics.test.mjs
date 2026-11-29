@@ -245,9 +245,31 @@ test('airbrakes still dissipate energy in a vertical descent', () => {
   const flights = [false, true].map(speedBrake => {
     const flight = createAircraftFlight('su30', true, { physics: { mode: 'maneuver', stability: 0, thrust: 0 } });
     Object.assign(flight, { y: 3000, speed: 120, verticalSpeed: -120, pitch: -Math.PI / 2, speedBrake });
-    advance(flight, .2);return flight;
+    advance(flight, 1);return flight;
   });
   assert.ok(flights[1].speed < flights[0].speed - 1);
+});
+
+test('speed brake deploys and retracts gradually, and slows a faster flight more strongly', () => {
+  const loss = speed => {
+    const flights = [false, true].map(speedBrake => {
+      const flight = createAircraftFlight('su30', true, { physics: { mode: 'maneuver', stability: 0, thrust: 0 } });
+      Object.assign(flight, { y: 3000, speed, speedBrake });
+      advance(flight, .25);
+      if (speedBrake) assert.ok(flight.speedBrakePosition > .4 && flight.speedBrakePosition < .5);
+      advance(flight, .5);
+      if (speedBrake) assert.equal(flight.speedBrakePosition, 1);
+      return flight;
+    });
+    const difference = flights[0].speed - flights[1].speed;
+    flights[1].speedBrake = false;
+    advance(flights[1], .2);
+    assert.ok(Math.abs(flights[1].speedBrakePosition - .5) < 1e-8);
+    advance(flights[1], .3);
+    assert.equal(flights[1].speedBrakePosition, 0);
+    return difference;
+  };
+  assert.ok(loss(220) > loss(110) * 2);
 });
 
 test('airbrake drag in a steep glide acts along the actual flight path', () => {

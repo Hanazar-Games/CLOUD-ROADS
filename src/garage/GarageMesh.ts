@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, type Scene } from 'three';
+import { BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Garage, GARAGE_SEGMENTS, GARAGE_STOREY, GARAGE_RAMPS, garageColumns, garageSlots } from './Garage';
 import { garageAtlas, garageColors } from './GarageAtlas';
@@ -40,7 +40,7 @@ export class GarageMesh {
   private readonly signs;
   cacheLimit = 4;
 
-  constructor(scene: Scene, readonly garage: Garage) {
+  constructor(scene: Object3D, readonly garage: Garage) {
     this.root.name = 'underground-garage';
     this.atlas = garageAtlas(garage.levels);
     this.signs = new MeshBasicMaterial({ map: this.atlas, transparent: true, side: DoubleSide, depthWrite: false });

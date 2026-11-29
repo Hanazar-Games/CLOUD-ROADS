@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Mesh, Vector3, type MeshStandardMaterial, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import type { RoadSample } from '../road/RoadSegment';
 import type { RoadTerrain } from '../road/RoadGenerator';
 import type { RoadCorridor } from '../road/RoadCorridor';
@@ -11,7 +11,7 @@ export class BridgeAbutments {
   readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
   endCount = 0;
   private anchorX = 0; private anchorZ = 0;
-  constructor(scene: Scene, material: MeshStandardMaterial, private readonly options: Readonly<WorldOptions>) {
+  constructor(scene: Object3D, material: MeshStandardMaterial, private readonly options: Readonly<WorldOptions>) {
     this.mesh = new Mesh(new BufferGeometry(), material); this.mesh.visible = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true; scene.add(this.mesh);
   }

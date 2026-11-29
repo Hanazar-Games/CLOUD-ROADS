@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshBasicMaterial, type Scene } from 'three';
+import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshBasicMaterial, type Object3D } from 'three';
 import type { VehiclePhysics } from './VehiclePhysics';
 
 export class FogLampBatch {
@@ -7,7 +7,7 @@ export class FogLampBatch {
   private readonly local = new Matrix4();
   private readonly color = new Color();
 
-  constructor(scene: Scene, capacity: number, name: string) {
+  constructor(scene: Object3D, capacity: number, name: string) {
     this.mesh = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial({ toneMapped: false }), capacity * 4);
     this.mesh.name = name; this.mesh.count = 0; this.mesh.visible = false;
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); scene.add(this.mesh);

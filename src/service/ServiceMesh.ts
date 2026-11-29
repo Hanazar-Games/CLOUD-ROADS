@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector2, type Scene } from 'three';
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector2, type Object3D } from 'three';
 import { RoadIndex } from '../road/RoadIndex';
 import type { ServiceArea } from './ServicePlanner';
 import { padPoint, type ServicePad, type ServicePoint, type ServiceCrossover } from './ServiceTerrain';
@@ -55,7 +55,7 @@ export class ServiceMesh {
   private anchorX = 0;
   private anchorZ = 0;
 
-  constructor(scene: Scene, private readonly options: Readonly<WorldOptions>, private readonly terrain: RoadTerrain, textures?: PavementTextures) {
+  constructor(scene: Object3D, private readonly options: Readonly<WorldOptions>, private readonly terrain: RoadTerrain, textures?: PavementTextures) {
     this.pavement = new Mesh(new BufferGeometry(), createPavementMaterial(this.pavementOrigin, textures));
     this.chargerDetails = new NearbyDetails(scene, chargerDetailGeometry(), 'service-charger-details', 24);
     this.picnicDetails = new NearbyDetails(scene, picnicDetailGeometry(), 'service-picnic-details', 24);

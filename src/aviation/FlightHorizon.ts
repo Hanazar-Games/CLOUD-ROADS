@@ -4,6 +4,9 @@ import { runtimeLog } from '../debug/RuntimeLog';
 import type { FlightHorizonData } from './FlightHorizonData';
 import type { HorizonRequest } from './FlightHorizonWorker';
 
+const CENTER_SPACING = 512;
+const RECENTER_DISTANCE = 384;
+
 export class FlightHorizon {
   private readonly worker = new Worker(new URL('./FlightHorizonWorker.ts', import.meta.url), { type: 'module' });
   private readonly mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
@@ -46,7 +49,10 @@ export class FlightHorizon {
 
   update(x: number, z: number, far: number): void {
     this.place();
-    this.target = { x: Math.round(x / 512) * 512, z: Math.round(z / 512) * 512, far };
+    const target = this.target;
+    if (!target || target.far !== far || Math.max(Math.abs(x - target.x), Math.abs(z - target.z)) > RECENTER_DISTANCE) {
+      this.target = { x: Math.round(x / CENTER_SPACING) * CENTER_SPACING, z: Math.round(z / CENTER_SPACING) * CENTER_SPACING, far };
+    }
     this.request();
   }
 

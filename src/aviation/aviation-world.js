@@ -272,8 +272,11 @@ export class AviationWorld {
       if (!this.cameraLocked && flight.status !== 'ready' && flight.physics.mode === 'maneuver' && !this.mouseAiming) this.camera.up.applyQuaternion(this.aircraftRoot.quaternion);
       this.camera.lookAt(target);
     }
-    const fov = inside ? view.cockpitFov : view.exteriorFov + (view.speedFov ? Math.min(view.speedFovAmount, flight.speed / flight.performance.maxSpeed * view.speedFovAmount) : 0);
-    if (Math.abs(this.camera.fov - fov) > .1) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    const speedFov = !inside && this.cameraMode !== 8 && view.speedFov;
+    const boost = speedFov ? Math.min(1, flight.speed / flight.performance.maxSpeed) * view.speedFovAmount : 0;
+    this.speedFovBoost = this.resetCamera || !speedFov ? boost : THREE.MathUtils.lerp(this.speedFovBoost ?? 0, boost, -Math.expm1(-dt * 6));
+    const fov = inside ? view.cockpitFov : view.exteriorFov + this.speedFovBoost;
+    if (Math.abs(this.camera.fov - fov) > .01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     if (inside && Math.abs(this.cockpitCamera.fov - fov) > .1) { this.cockpitCamera.fov = fov; this.cockpitCamera.updateProjectionMatrix(); }
     this.resetCamera = false;
     this.host.renderWorld(dt, flight, this.cameraMode);

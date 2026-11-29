@@ -1,4 +1,4 @@
-import { DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3, type BufferGeometry, type Scene } from 'three';
+import { DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { roadFrame } from '../road/RoadFrame';
 import type { RoadSample } from '../road/RoadSegment';
 
@@ -14,7 +14,7 @@ export class NearbyDetails {
   private level = -1;
   private distanceScale = 1;
 
-  constructor(scene: Scene, geometry: BufferGeometry, name: string, capacity = 64) {
+  constructor(scene: Object3D, geometry: BufferGeometry, name: string, capacity = 64) {
     this.mesh = new InstancedMesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.25 }), capacity);
     this.mesh.name = name; this.mesh.count = 0; this.mesh.visible = false; this.mesh.receiveShadow = true;
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); scene.add(this.mesh);

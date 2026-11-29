@@ -144,7 +144,8 @@ test('distance, elevation, orbit and field of view affect real camera geometry',
   assert.equal(world.camera.fov, 80);
   world.viewSettings.speedFov = true; world.viewSettings.speedFovAmount = 30;
   flight.speed = flight.performance.maxSpeed;
-  world.render(flight, 1 / 60); assert.equal(world.camera.fov, 110);
+  world.render(flight, 1 / 60); assert.ok(world.camera.fov > 80 && world.camera.fov < 90);
+  world.render(flight, 2); assert.ok(Math.abs(world.camera.fov - 110) < .01);
   flight.y = 8; flight.roll = Math.PI; flight.physics.mode = 'maneuver';
   world.setCameraMode(5); world.render(flight, 1 / 60);
   assert.ok(world.camera.position.y >= 4);
