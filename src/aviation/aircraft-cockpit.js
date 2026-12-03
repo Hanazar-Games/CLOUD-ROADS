@@ -9,6 +9,10 @@ export const COCKPIT_SWITCHES = Object.freeze([
   { action: 'ap-level', label: 'AP LVL' }, { action: 'ap-hold', label: 'AP HOLD' }, { action: 'autothrottle', label: 'A/THR' }, { action: 'gear', label: 'GEAR' }, { action: 'flaps', label: 'FLAP' }, { action: 'speed-brake', label: 'BRK' },
   ...Object.entries(AIRCRAFT_SYSTEM_SWITCHES).map(([action, control]) => ({ action, label: control.label })),
 ]);
+const J20_CONSOLE_CONTROLS = [
+  ['parking', 'reverse', 'autobrake', 'go-around'],
+  ['trim-reset', 'ap-level', 'ap-hold', 'autothrottle'],
+];
 const switchColor = new THREE.Color();
 const pedalTransform = new THREE.Object3D();
 const PEDAL_TRAVEL = .08;
@@ -31,6 +35,7 @@ export const cockpitWidth = aircraft => aircraft.cockpit === 'airliner' ? aircra
 export const cockpitSwitchSpacing = aircraft => Math.min(cockpitWidth(aircraft) * .62, 2) / COCKPIT_SWITCH_COLUMNS;
 
 export function cockpitSeat(aircraft) {
+  if (aircraft.id === 'j20') return [0, .62, -aircraft.length * .278];
   return aircraft.cockpit === 'airliner' ? aircraft.length < 50 ? [-.85, 1.05, -aircraft.length * .4] : [-1.15, 2.2, -aircraft.length * .36] : aircraft.cockpit === 'transport' ? [-.55, .8, -aircraft.length * .28] : [0, .55, -aircraft.length * .24];
 }
 
@@ -43,9 +48,10 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
   const root = new THREE.Group(), shell = new THREE.Group(), panel = new THREE.Group(), dashboard = new THREE.Group();
   root.name = `${aircraft.id}-cockpit`; root.add(shell, panel);panel.add(dashboard);
   const airliner = aircraft.cockpit === 'airliner' || aircraft.cockpit === 'transport', yoke = aircraft.cockpit !== 'fighter';
+  const j20 = aircraft.id === 'j20';
   const width = cockpitWidth(aircraft);
   const materials = {
-    shell: new THREE.MeshStandardMaterial({ color: airliner ? 0x778084 : 0x314047, roughness: .8 }),
+    shell: new THREE.MeshStandardMaterial({ color: airliner ? 0x778084 : j20 ? 0x25343c : 0x314047, roughness: .8 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x172126, roughness: .9 }),
     trim: new THREE.MeshStandardMaterial({ color: 0xa3ada9, metalness: .4, roughness: .4 }),
     seat: new THREE.MeshStandardMaterial({ color: airliner ? 0x3e5c6b : 0x526653, roughness: 1 }),
@@ -67,13 +73,17 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
   const instrumentHousing = new THREE.Mesh(new THREE.ExtrudeGeometry(outline, { depth: .36, steps: 1, bevelEnabled: true, bevelSegments: 1, bevelSize: .015, bevelThickness: .015 }), materials.shell);
   instrumentHousing.position.z = -1.8;dashboard.add(instrumentHousing);
   box(dashboard, 'dark', [0, -.32, -1.56], [width + .08, .1, .55]);
-  box(dashboard, 'dark', [airliner ? -.16 : 0, .46, -1.3], [Math.min(width * .62, 2) + .03, .24, .14]);
+  box(dashboard, 'dark', [airliner ? -.16 : 0, .46, -1.3], [j20 ? .92 : Math.min(width * .62, 2) + .03, j20 ? .27 : .24, .14]);
+  if (j20) box(dashboard, 'dark', [0, -.35, -1.29], [.92, .09, .1]);
   box(shell, 'shell', [-width / 2, -.7, -.1], [.16, 1, 3.3]);
   box(shell, 'shell', [width / 2, -.7, -.1], [.16, 1, 3.3]);
   box(shell, 'dark', [0, -1.45, -.1], [width, .1, 3.3]);
-  const frame = airliner ? [[-1.9, -.27, -1.58], [-1.55, 1.05, -1.15], [.6, 1.05, -1.45], [2.05, 1.05, -1.15], [2.1, -.27, -1.58]] : [[-.99, -.28, -1.5], [-.75, .65, -1.25], [0, 1.05, -1.1], [.75, .65, -1.25], [.99, -.28, -1.5]];
+  const frame = airliner ? [[-1.9, -.27, -1.58], [-1.55, 1.05, -1.15], [.6, 1.05, -1.45], [2.05, 1.05, -1.15], [2.1, -.27, -1.58]]
+    : j20 ? [[-.99, -.28, -1.5], [-.91, .38, -1.34], [-.59, .81, -1.21], [0, .98, -1.17], [.59, .81, -1.21], [.91, .38, -1.34], [.99, -.28, -1.5]]
+      : [[-.99, -.28, -1.5], [-.75, .65, -1.25], [0, 1.05, -1.1], [.75, .65, -1.25], [.99, -.28, -1.5]];
   if (airliner) for (const point of frame) point[0] *= width / 4.2;
   for (let i = 1; i < frame.length; i++) bar(frame[i - 1], frame[i], airliner ? .045 : .035);
+  if (j20) for (const side of [-1, 1]) bar([side * .31, .575, -1.3], [side * .43, .855, -1.2], .024);
   if (airliner) {
     const centerPost = .6 * width / 4.2;
     bar([centerPost, -.27, -1.58], [centerPost, 1.05, -1.45], .04);
@@ -85,11 +95,27 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
     box(shell, 'shell', [-.65, -1.08, -.15], [.35, .32, 1.2]);
     box(shell, 'shell', [.65, -1.08, -.15], [.35, .32, 1.2]);
     box(shell, 'seat', [0, -.75, .55], [.6, 1.1, .16]);
+    if (j20) {
+      for (const side of [-1, 1]) {
+        box(dashboard, 'shell', [side * .78, -.875, -.53], [.32, .17, .84]);
+        box(dashboard, 'dark', [side * .78, -.795, -.54], [.27, .015, .74]);
+        for (const x of [.675, .885]) for (const z of [-.88, -.2]) {
+          detail(dashboard, 'trim', [side * x, -.786, z], new THREE.CylinderGeometry(.009, .009, .008, 6));
+        }
+        box(shell, 'dark', [side * .96, -.665, -.35], [.075, .1, 1.58]);
+        box(shell, 'trim', [side * .96, -.612, -.35], [.024, .013, 1.36]);
+        bar([side * .92, -.61, .42], [side * .66, .63, .52], .035);
+        box(shell, 'seat', [side * .29, -.985, .15], [.13, .2, .75]);
+        box(shell, 'trim', [side * .16, -.43, .455], [.045, .43, .023]);
+      }
+      box(shell, 'seat', [0, -1.06, .13], [.5, .17, .75]);
+      box(shell, 'seat', [0, -.15, .65], [.41, .31, .18]);
+    }
   }
   for (const side of [-1, 1]) for (let i = 0; i < 9; i++) {
     box(dashboard, i % 3 ? 'trim' : 'amber', [side * width * .38, -.292, -1.43 + i * .025], [.045, .025, .012]);
   }
-  const screenWidth = airliner ? 3 : width * .92, pixels = airliner ? 1536 : 960, tiles = airliner ? 4 : 3;
+  const screenWidth = airliner ? 3 : width * (j20 ? .97 : .92), pixels = airliner ? 1536 : 960, tiles = airliner ? 4 : 3;
   const gap = 16 / pixels * screenWidth, tileWidth = (screenWidth - gap * (tiles + 1)) / tiles, tileHeight = .64 * (1 - 36 / 320);
   for (let i = 0; i < tiles; i++) {
     const x = -screenWidth / 2 + gap + tileWidth / 2 + i * (tileWidth + gap);
@@ -106,6 +132,19 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
   batchMeshes(shell);batchMeshes(dashboard);
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(screenWidth, .64), new THREE.MeshBasicMaterial({ map: texture, color: texture ? 0xffffff : 0x0d2730, toneMapped: false }));
   screen.name = 'live-flight-displays'; screen.position.set(0, -.7, -1.411); panel.add(screen);
+  if (j20) {
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(.46, .25), new THREE.MeshBasicMaterial({
+      color: 0x80ffd1, transparent: true, opacity: .12, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    glass.name = 'j20-hud-combiner'; glass.position.set(0, -.17, -1.19); panel.add(glass);
+    const marks = new THREE.BufferGeometry().setFromPoints([
+      [-.18, -.16], [-.07, -.16], [.07, -.16], [.18, -.16], [0, -.175], [0, -.145],
+      [-.025, -.12], [.025, -.12],
+    ].map(([x, y]) => new THREE.Vector3(x, y, -1.18)));
+    const reticle = new THREE.LineSegments(marks, new THREE.LineBasicMaterial({ color: 0x70f4b9, transparent: true, opacity: .8, depthWrite: false }));
+    reticle.raycast = () => {};
+    panel.add(reticle);
+  }
   const stick = new THREE.Group(); stick.position.set(0, -1.17, -1.05); root.add(stick);
   box(stick, 'dark', [0, .2, 0], [.055, .4, .055]);
   if (yoke) {
@@ -126,15 +165,34 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
   box(gear, 'trim', [0, .05, 0], [.02, .12, .02]); box(gear, 'amber', [0, .12, 0], [.08, .055, .04]); batchMeshes(gear);
   const switches = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6 }), COCKPIT_SWITCHES.length);
   const button = new THREE.Object3D(), spacing = cockpitSwitchSpacing(aircraft);
+  const labelOffset = new THREE.Vector3();
   const labels = new THREE.Group(), labelMaterial = labelsTexture ? new THREE.MeshBasicMaterial({ map: labelsTexture, toneMapped: false }) : null;
   COCKPIT_SWITCHES.forEach((control, index) => {
     const overhead = index >= 12;
-    button.position.set((index % COCKPIT_SWITCH_COLUMNS - (COCKPIT_SWITCH_COLUMNS - 1) / 2) * spacing - (airliner ? .16 : 0), overhead ? .4 + Math.floor((index - 12) / COCKPIT_SWITCH_COLUMNS) * .12 : -.23 - Math.floor(index / COCKPIT_SWITCH_COLUMNS) * .1, overhead ? -1.2 : -1.25);button.scale.set(spacing * .72, .055, .04);button.updateMatrix();switches.setMatrixAt(index, button.matrix);
+    const consoleIndex = j20 ? J20_CONSOLE_CONTROLS.findIndex(actions => actions.includes(control.action)) : -1;
+    button.rotation.x = consoleIndex >= 0 ? -Math.PI / 2 : 0;
+    if (consoleIndex >= 0) {
+      const row = J20_CONSOLE_CONTROLS[consoleIndex].indexOf(control.action);
+      button.position.set((consoleIndex * 2 - 1) * .78, -.768, -.81 + row * .18);
+    } else if (j20 && overhead) {
+      const slot = index - 12, row = slot < 4 ? 0 : slot < 7 ? 1 : 2;
+      const column = row === 0 ? slot - 1.5 : slot - (row === 1 ? 5 : 8);
+      button.position.set(column * spacing, .37 + row * .09, -1.2);
+    } else if (j20) {
+      button.position.set(((index === 0 ? 0 : index - 8) - 1.5) * spacing, -.35, -1.22);
+    } else {
+      button.position.set((index % COCKPIT_SWITCH_COLUMNS - (COCKPIT_SWITCH_COLUMNS - 1) / 2) * spacing - (airliner ? .16 : 0), overhead ? .4 + Math.floor((index - 12) / COCKPIT_SWITCH_COLUMNS) * .12 : -.23 - Math.floor(index / COCKPIT_SWITCH_COLUMNS) * .1, overhead ? -1.2 : -1.25);
+    }
+    button.scale.set(spacing * .72, .055, .04);
+    button.updateMatrix();switches.setMatrixAt(index, button.matrix);
     switches.setColorAt(index, switchColor.set(0x29434c));
     if (labelMaterial) {
       const geometry = new THREE.PlaneGeometry(spacing * .68, .045), uv = geometry.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setX(i, (index + uv.getX(i)) / switches.count);
-      const label = new THREE.Mesh(geometry, labelMaterial);label.position.copy(button.position);label.position.z += .021;labels.add(label);
+      const label = new THREE.Mesh(geometry, labelMaterial);
+      label.quaternion.copy(button.quaternion);
+      label.position.copy(button.position).add(labelOffset.set(0, 0, .021).applyQuaternion(button.quaternion));
+      labels.add(label);
     }
   });
   switches.computeBoundingSphere();panel.add(switches);batchMeshes(labels);panel.add(labels);
@@ -206,7 +264,7 @@ export function drawCockpitDisplay(ctx, flight) {
   text(`AOA ${data.aoa}  G ${data.load}`, second + 14, 258, 18, flight.stalling ? '#ff805c' : '#96efb0');
   text(data.warning, second + 14, height - 39, 20, flight.stalling ? '#ff805c' : '#96efb0');
   const third = gap * 3 + tile * 2;
-  text(airliner ? 'ENGINE / ECAM' : 'ENGINE / NAV', third + 14, 47, 20);
+  text(flight.aircraft.engineModel ? 'WS-15 / TWIN ENGINE' : airliner ? 'ENGINE / ECAM' : 'ENGINE / NAV', third + 14, 47, 20);
   text(`${data.reverse ? 'REV ' : ''}${data.engine}%`, third + 14, 103, data.reverse ? 30 : 40, data.reverse ? '#ffcf86' : '#c8eee4');
   for (let i = 0; i < engines; i++) {
     const barX = third + 18 + i * tile * .34 / engines, barWidth = Math.min(24, tile * .34 / engines - 4), output = Math.min(100, data.engine) * .96;

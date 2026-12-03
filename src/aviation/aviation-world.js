@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { airportHeight } from './airport.js';
 import { cockpitSeat, cockpitSwitchSpacing, createAircraftCockpit, updateCockpitControls, drawCockpitDisplay, COCKPIT_SWITCHES } from './aircraft-cockpit.js';
-import { disposeAircraftObject, loadAircraftModel, updateAircraftGearModel } from './aircraft-models.js';
+import { disposeAircraftObject, loadAircraftModel, updateAircraftControlSurfaces, updateAircraftGearModel } from './aircraft-models.js';
 import { createAircraftLights, updateAircraftLights } from './aircraft-lights.js';
 import { aircraftElectrical } from './aircraft-systems.js';
 
@@ -116,15 +116,37 @@ export class AviationWorld {
     if (this.disposed || controller !== this.loadController) return false;
     await this.renderer.compileAsync(cockpit, this.cockpitCamera, this.cockpitScene);
     if (this.disposed || controller !== this.loadController) return false;
-    this.displayTime = 1; this.lookAngle = 0; this.lookTarget = 0;
+    this.displayTime = 1; this.lookAngle = 0; this.lookCockpit('center');
     return true;
   }
 
   setCameraMode(mode) {
     this.cameraMode = AVIATION_CAMERAS[mode] ? mode : 0;
     this.cameraLocked = false; this.lockedOffset = null;
-    this.resetCamera = true; this.lookTarget = 0; this.lookAngle = 0;
+    this.resetCamera = true; this.lookAngle = 0; this.lookCockpit('center');
     this.viewSettings.orbitTilt = 0;
+  }
+
+  lookCockpit(direction, aircraft) {
+    const side = direction === 'left' ? 1 : direction === 'right' ? -1 : 0;
+    const sideConsole = side !== 0 && aircraft?.id === 'j20';
+    const overhead = direction === 'overhead';
+    this.lookTarget = side * this.viewSettings.lookAngle * Math.PI / 180;
+    this.cockpitPitch = overhead ? 24 : sideConsole ? -49 : 0;
+    this.cockpitEyeTarget ??= new THREE.Vector3();
+    this.cockpitEyeTarget.set(sideConsole ? -.12 * side : 0, overhead ? -.12 : sideConsole ? .04 : 0, overhead ? .16 : 0);
+  }
+
+  panCockpit(dx, dy) {
+    if (this.cameraMode !== 2 || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    this.cockpitEyeTarget ??= new THREE.Vector3();
+    const eye = this.cockpitEyeTarget;
+    eye.x = THREE.MathUtils.clamp(eye.x + dx * .003, -.36, .36);
+    eye.y = THREE.MathUtils.clamp(eye.y - dy * .003, -.22, .22);
+  }
+
+  cockpitLookCentered() {
+    return !this.lookTarget && !this.cockpitPitch && !this.cockpitEyeTarget?.lengthSq();
   }
 
   orbitCamera(dx, dy) {
@@ -132,7 +154,7 @@ export class AviationWorld {
     const view = this.viewSettings;
     if (this.cameraMode === 2) {
       this.lookTarget = THREE.MathUtils.clamp(this.lookTarget - dx * .005, -Math.PI * .85, Math.PI * .85);
-      view.lookPitch = THREE.MathUtils.clamp(view.lookPitch - dy * .2, -60, 70);
+      this.cockpitPitch = THREE.MathUtils.clamp((this.cockpitPitch ?? 0) + view.lookPitch - dy * .2, -75, 75) - view.lookPitch;
     } else {
       this.cameraLocked = false; this.lockedOffset = null;
       view.orbitAngle = ((view.orbitAngle - dx * .25 + 180) % 360 + 360) % 360 - 180;
@@ -200,6 +222,7 @@ export class AviationWorld {
     if (this.model) {
       this.model.visible = !inside;
       updateAircraftGearModel(this.model, flight.gearPosition);
+      updateAircraftControlSurfaces(this.model, flight.systems.controls, dt);
       if (flight.status === 'running') for (const propeller of this.model.userData.propellers) propeller.rotation.z = (propeller.rotation.z + flight.engineOutput * dt * 70) % (Math.PI * 2);
     }
     if (this.lastGates !== flight.gates || this.lastTraining !== this.trainingEnabled) {
@@ -232,13 +255,18 @@ export class AviationWorld {
     if (inside && this.cockpit) {
       offset.set(...cockpitSeat(flight.aircraft)).applyQuaternion(this.aircraftRoot.quaternion);
       this.cockpit.position.copy(this.aircraftRoot.position).add(offset); this.cockpit.quaternion.copy(this.aircraftRoot.quaternion);
-      offset.set(0, view.seatHeight, view.seatForward).applyQuaternion(this.aircraftRoot.quaternion);
+      const lookBlend = this.resetCamera ? 1 : -Math.expm1(-dt * view.lookResponse);
+      this.cockpitEye ??= new THREE.Vector3();
+      this.cockpitEyeTarget ??= new THREE.Vector3();
+      this.cockpitEye.lerp(this.cockpitEyeTarget, lookBlend);
+      offset.set(this.cockpitEye.x, view.seatHeight + this.cockpitEye.y, view.seatForward + this.cockpitEye.z).applyQuaternion(this.aircraftRoot.quaternion);
       this.camera.position.copy(this.cockpit.position).add(offset);
       this.cockpit.userData.panel.scale.setScalar(view.panelScale);
       this.cockpit.userData.panel.position.set(0, view.panelHeight, view.panelDistance);
-      this.lookAngle += ((look ?? this.lookTarget) - this.lookAngle) * (this.resetCamera ? 1 : 1 - Math.exp(-dt * view.lookResponse));
-      this.lookPitchAngle ??= view.lookPitch;
-      this.lookPitchAngle += (view.lookPitch - this.lookPitchAngle) * (this.resetCamera ? 1 : 1 - Math.exp(-dt * view.lookResponse));
+      this.lookAngle += ((look ?? this.lookTarget) - this.lookAngle) * lookBlend;
+      const lookPitch = THREE.MathUtils.clamp(view.lookPitch + (this.cockpitPitch ?? 0), -75, 75);
+      this.lookPitchAngle ??= lookPitch;
+      this.lookPitchAngle += (lookPitch - this.lookPitchAngle) * lookBlend;
       cockpitLook.setFromEuler(lookRotation.set(-.08 + this.lookPitchAngle * Math.PI / 180, this.lookAngle, 0));
       this.camera.quaternion.copy(this.aircraftRoot.quaternion).multiply(cockpitLook);
       updateCockpitControls(this.cockpit, flight, flight.systems.controls);

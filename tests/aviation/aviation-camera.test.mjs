@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { AviationWorld, AVIATION_CAMERAS, AVIATION_VIEW_DEFAULTS } from '../../src/aviation/aviation-world.js';
 import { AIRCRAFT, createAircraftFlight } from '../../src/aviation/aircraft-flight.js';
 import { AviationRenderClock } from '../../src/aviation/aviation-render-clock.js';
-import { createAircraftCockpit } from '../../src/aviation/aircraft-cockpit.js';
+import { COCKPIT_SWITCHES, createAircraftCockpit } from '../../src/aviation/aircraft-cockpit.js';
 import { disposeAircraftObject } from '../../src/aviation/aircraft-models.js';
 
 function fixture(id = 'su30') {
@@ -80,7 +80,8 @@ test('drag orbit and zoom affect exterior and cockpit views with safe limits', (
   world.zoomCamera(-1e8); assert.equal(world.viewSettings.chaseDistance, .6);
   world.setCameraMode(2); world.orbitCamera(1e5, 1e5);
   assert.ok(Math.abs(world.lookTarget) <= Math.PI * .85);
-  assert.ok(Math.abs(world.viewSettings.lookPitch) <= 70);
+  assert.equal(world.cockpitPitch, -75);
+  assert.equal(world.viewSettings.lookPitch, 0);
   world.zoomCamera(-1e8); assert.equal(world.viewSettings.cockpitFov, 40);
   world.zoomCamera(1e8); assert.equal(world.viewSettings.cockpitFov, 100);
   world.setCameraMode(0); assert.equal(world.viewSettings.orbitTilt, 0);
@@ -183,6 +184,56 @@ test('seat adjustment changes the eye position while the cockpit remains attache
   assert.equal(world.cockpit.userData.panel.position.y, -.1);
   assert.equal(world.cockpit.userData.panel.position.z, .1);
   disposeAircraftObject(world.cockpit);
+});
+
+test('J-20 cockpit views frame and reach every switch while banked, including on a narrow screen', () => {
+  const { world, flight } = fixture('j20');
+  Object.assign(flight, { pitch: .28, roll: 1.6, heading: 1.1 });
+  const cockpit = world.cockpit = createAircraftCockpit(flight.aircraft);
+  const camera = world.cockpitCamera = new THREE.PerspectiveCamera(68, 1, .06, 8);
+  world.renderer.clearDepth = () => {};
+  world.cockpitContext = new Proxy({ canvas: { width: 960, height: 320 } }, { get: (object, key) => object[key] ?? (() => {}) });
+  world.cockpitTexture = {};
+  world.displayHz = 10; world.displayTime = 0;
+  world.setCameraMode(2);
+  const actionsByView = {
+    center: ['engine', 'gear', 'flaps', 'speed-brake'],
+    left: ['parking', 'reverse', 'autobrake', 'go-around'],
+    right: ['trim-reset', 'ap-level', 'ap-hold', 'autothrottle'],
+    overhead: COCKPIT_SWITCHES.slice(12).map(control => control.action),
+  };
+  assert.equal(new Set(Object.values(actionsByView).flat()).size, COCKPIT_SWITCHES.length);
+  const matrix = new THREE.Matrix4(), ray = new THREE.Raycaster(), point = new THREE.Vector3();
+  const { switches } = cockpit.userData.controls;
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    world.renderer.domElement = { getBoundingClientRect: () => ({ left: 0, top: 0, width, height }) };
+    camera.aspect = width / height; camera.updateProjectionMatrix();
+    for (const [view, actions] of Object.entries(actionsByView)) {
+      world.lookCockpit(view, flight.aircraft); world.render(flight, 2);
+      cockpit.updateMatrixWorld(true); camera.updateMatrixWorld(true);
+      for (const action of actions) {
+        const index = COCKPIT_SWITCHES.findIndex(control => control.action === action);
+        switches.getMatrixAt(index, matrix);
+        point.setFromMatrixPosition(matrix).applyMatrix4(switches.matrixWorld).project(camera);
+        assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1 && Math.abs(point.z) < 1, `${action} is in view at ${width}px`);
+        ray.setFromCamera(point, camera);
+        const [hit] = ray.intersectObject(cockpit, true);
+        assert.equal(hit?.object, switches, `${action} is unobstructed`);
+        assert.equal(world.pickCockpitControl((point.x + 1) * width / 2, (1 - point.y) * height / 2), action);
+      }
+    }
+  }
+  world.lookCockpit('center'); world.render(flight, 2);
+  assert.equal(world.cockpitLookCentered(), true);
+  const center = camera.position.clone(), orientation = camera.quaternion.clone();
+  world.panCockpit(120, 60); world.render(flight, 2);
+  const local = camera.position.clone().sub(center).applyQuaternion(world.aircraftRoot.quaternion.clone().invert());
+  assert.ok(local.distanceTo(new THREE.Vector3(.36, -.18, 0)) < 1e-7);
+  assert.ok(camera.quaternion.angleTo(orientation) < 1e-7);
+  assert.equal(world.cockpitLookCentered(), false);
+  world.lookCockpit('center'); world.render(flight, 2);
+  assert.ok(camera.position.distanceTo(center) < 1e-7);
+  disposeAircraftObject(cockpit);
 });
 
 test('render limiting keeps elapsed animation time and does not drift on mismatched refresh rates', () => {

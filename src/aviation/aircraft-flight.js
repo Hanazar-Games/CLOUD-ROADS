@@ -12,7 +12,7 @@ const angular = new Vector3(), forward = new Vector3(), up = new Vector3(), righ
 const flow = { angle: 0, highAngle: false, separation: 0, sideFlow: 0 };
 export const AIRCRAFT_STEP = 1 / 120;
 export const AIRCRAFT_PHYSICS_DEFAULTS = Object.freeze({ mode: 'assisted', pitchRate: 1, rollRate: 1, yawRate: 1, response: 1, stability: 1, gravity: 1, thrust: 1, engineResponse: 1, mass: 1, drag: 1, lift: 1, maxSpeed: 1, airBrake: 1, wheelBrake: 1, pitchLimit: 1, bankLimit: 1, flightPath: 1, lateralResponse: 1, stallAngle: 1, inducedDrag: 1, loadLimit: 1,
-  negativeStall: 1, stallLiftLoss: .85, stallAuthority: .75, stallRecovery: 1, stallDrag: 1, airDensity: 0, thrustLapse: .65 });
+  stallEnabled: true, negativeStall: 1, stallLiftLoss: .85, stallAuthority: .75, stallRecovery: 1, stallDrag: 1, airDensity: 0, thrustLapse: .65 });
 export const AIRCRAFT_PHYSICS_LIMITS = Object.freeze({ pitchRate: [.2, 3], rollRate: [.2, 3], yawRate: [.2, 3], response: [.25, 3], stability: [0, 1], gravity: [.5, 1.5], thrust: [0, 3], engineResponse: [.25, 3], mass: [.5, 2], drag: [.25, 2], lift: [.5, 1.75], maxSpeed: [.5, 2], airBrake: [.25, 2], wheelBrake: [.5, 2], pitchLimit: [.4, 1.5], bankLimit: [.4, 1.25], flightPath: [.4, 1.8], lateralResponse: [.25, 3], stallAngle: [.6, 1.6], inducedDrag: [.25, 3], loadLimit: [.5, 1.5],
   negativeStall: [.6, 1.5], stallLiftLoss: [.4, .98], stallAuthority: [.25, 1], stallRecovery: [.25, 3], stallDrag: [.25, 3], airDensity: [0, 1], thrustLapse: [0, 1] });
 export const AIRCRAFT_PRESETS = Object.freeze([
@@ -23,15 +23,25 @@ export const AIRCRAFT_PRESETS = Object.freeze([
   { id: 'altitude', name: '高空气动', physics: { airDensity: 1 } },
 ].map(preset => Object.freeze({ ...preset, physics: Object.freeze({ ...AIRCRAFT_PHYSICS_DEFAULTS, ...preset.physics }) })));
 
+export const aircraftPhysicsDefaults = aircraft => ({ ...AIRCRAFT_PHYSICS_DEFAULTS, ...aircraft.physicsDefaults });
+
 export function setAircraftPhysics(flight, settings = {}) {
-  const physics = { ...AIRCRAFT_PHYSICS_DEFAULTS, ...flight.physics, ...settings };
-  if (!['assisted', 'limited', 'maneuver'].includes(physics.mode)) physics.mode = 'assisted';
+  const { aircraft } = flight;
+  const defaults = aircraftPhysicsDefaults(aircraft);
+  const physics = { ...defaults, ...flight.physics, ...settings };
+  if (!['assisted', 'limited', 'maneuver'].includes(physics.mode)) physics.mode = defaults.mode;
+  if (typeof physics.stallEnabled !== 'boolean') physics.stallEnabled = defaults.stallEnabled;
   for (const key of Object.keys(AIRCRAFT_PHYSICS_LIMITS)) {
     const [low, high] = AIRCRAFT_PHYSICS_LIMITS[key];
-    physics[key] = Number.isFinite(physics[key]) ? clamp(physics[key], low, high) : AIRCRAFT_PHYSICS_DEFAULTS[key];
+    physics[key] = Number.isFinite(physics[key]) ? clamp(physics[key], low, high) : defaults[key];
   }
   flight.physics = physics;
-  const aircraft = flight.aircraft, liftScale = Math.sqrt(physics.mass * physics.gravity / physics.lift);
+  if (!physics.stallEnabled) {
+    flight.flowSeparation = 0;
+    flight.stallType = '';
+    flight.stalling = false;
+  }
+  const liftScale = Math.sqrt(physics.mass * physics.gravity / physics.lift);
   const stallAngle = (aircraft.cockpit === 'fighter' ? .42 : aircraft.cockpit === 'light' ? .3 : .26) * physics.stallAngle;
   flight.performance = {
     acceleration: aircraft.acceleration * physics.thrust / physics.mass, engineResponse: aircraft.engineResponse * physics.engineResponse, drag: aircraft.drag * physics.drag / physics.mass,
@@ -41,7 +51,7 @@ export function setAircraftPhysics(flight, settings = {}) {
     flightPath: .8 * physics.flightPath / physics.mass, lateralResponse: aircraft.response * physics.lateralResponse / physics.mass,
     airBrake: 7 * physics.airBrake / physics.mass, wheelBrake: 18 * physics.wheelBrake / physics.mass,
     stallAngle, negativeStallAngle: stallAngle * .85 * physics.negativeStall,
-    loadLimit: (aircraft.cockpit === 'fighter' ? 9 : aircraft.cockpit === 'light' ? 6 : aircraft.cockpit === 'airliner' ? 2.5 : 3.5) * physics.loadLimit,
+    loadLimit: (aircraft.loadLimit ?? (aircraft.cockpit === 'fighter' ? 9 : aircraft.cockpit === 'light' ? 6 : aircraft.cockpit === 'airliner' ? 2.5 : 3.5)) * physics.loadLimit,
   };
   return physics;
 }
@@ -49,6 +59,15 @@ export function setAircraftPhysics(flight, settings = {}) {
 export const AIRCRAFT = Object.freeze([
   Object.freeze({ id: 'a380', engineType: 'jet', name: 'Airbus A380', subtitle: '新加坡航空 · 四发远程客机', role: '稳定巡航', configuration: '四发客机', cockpit: 'airliner', engines: 4, engineResponse: .65, reverseThrust: .35, turnDrag: 1.4, cruiseSpeed: 135, length: 72.7, span: 79.8, gearHeight: 8.2, takeoff: 78, stall: 65, flapLimit: 135, maxSpeed: 285, landingSpeed: 105, acceleration: 4.8, drag: .000045, pitchLimit: .38, bankLimit: .8, pitchRate: .22, rollRate: .48, response: 1.7, yawRate: .06, sinkLimit: 7 }),
   Object.freeze({ id: 'su30', engineType: 'fighter', name: 'Su-30', subtitle: '双发双座 · 原创低多边形模型', role: '高速机动', configuration: '双发战斗机', cockpit: 'fighter', engines: 2, engineResponse: 1.4, turnDrag: 1.8, cruiseSpeed: 220, length: 21.9, span: 14.7, gearHeight: 2.7, takeoff: 65, stall: 53, flapLimit: 165, maxSpeed: 650, landingSpeed: 135, acceleration: 16, drag: .000036, pitchLimit: .65, bankLimit: 1.18, pitchRate: .85, rollRate: 1.8, response: 2.9, yawRate: .16, sinkLimit: 10 }),
+  Object.freeze({
+    id: 'j20', engineType: 'fighter', name: 'Chengdu J-20', subtitle: '歼-20 · 单座双发 · 原创飞行展示模型',
+    role: '高机动', configuration: '鸭式布局', cockpit: 'fighter', engines: 2, engineModel: 'WS-15 峨眉',
+    engineResponse: 2.15, turnDrag: 2.2, cruiseSpeed: 250, length: 20.3, span: 12.88, gearHeight: 2.1,
+    takeoff: 64, stall: 51, flapLimit: 170, maxSpeed: 2515 / 3.6, landingSpeed: 126,
+    acceleration: 27, drag: .000044, pitchLimit: .79, bankLimit: 1.25, pitchRate: 1.35, rollRate: 2.65,
+    response: 3.75, yawRate: .235, loadLimit: 10.5, sinkLimit: 10,
+    physicsDefaults: Object.freeze({ mode: 'maneuver', stability: 0 }),
+  }),
   Object.freeze({ id: 't6', engineType: 'propeller', name: '星雀 T-6', subtitle: '原创低翼教练机 · 轻巧慢飞', role: '入门练习', configuration: '单发螺旋桨', cockpit: 'light', engines: 1, engineResponse: 2.7, turnDrag: 1.1, cruiseSpeed: 52, length: 9.2, span: 11.8, gearHeight: 1.65, takeoff: 33, stall: 25, flapLimit: 55, maxSpeed: 105, landingSpeed: 48, acceleration: 3.9, drag: .0002, pitchLimit: .45, bankLimit: .9, pitchRate: .55, rollRate: 1.2, response: 2.8, yawRate: .2, sinkLimit: 5 }),
   Object.freeze({ id: 'b62', engineType: 'jet', name: '云帆 B-62', subtitle: '原创公务机 · 后置双发与翼梢小翼', role: '高速巡航', configuration: '双发公务机', cockpit: 'transport', engines: 2, engineResponse: 1.1, reverseThrust: .3, turnDrag: 1.5, cruiseSpeed: 140, length: 20.4, span: 21.1, gearHeight: 2.35, takeoff: 55, stall: 44, flapLimit: 110, maxSpeed: 285, landingSpeed: 82, acceleration: 8.5, drag: .00007, pitchLimit: .45, bankLimit: .95, pitchRate: .4, rollRate: .85, response: 2.2, yawRate: .1, sinkLimit: 6 }),
   Object.freeze({ id: 'c24', engineType: 'turboprop', name: '山海 C-24', subtitle: '原创运输机 · 高翼双涡桨与后货舱', role: '低空运输', configuration: '双发涡桨', cockpit: 'transport', engines: 2, engineResponse: 1.7, reverseThrust: .4, turnDrag: 1.6, cruiseSpeed: 90, length: 25.6, span: 29.2, gearHeight: 3.4, takeoff: 44, stall: 36, flapLimit: 85, maxSpeed: 175, landingSpeed: 70, acceleration: 6.2, drag: .0001, pitchLimit: .4, bankLimit: .8, pitchRate: .3, rollRate: .65, response: 1.9, yawRate: .09, sinkLimit: 6 }),
@@ -313,7 +332,7 @@ function stepFlight(flight, input, dt) {
   const extentY = Math.abs(bankSin * pitchCos) * sideways + Math.abs(pitchSin) * lengthwise + Math.abs(bankCos * pitchCos) * depth;
   const contactHeight = surface + (flight.onGround ? aircraft.gearHeight : Math.max(depth + (aircraft.gearHeight - depth) * flight.gearPosition, extentY));
   if (flight.onGround) flight.y = contactHeight;
-  flight.stallType = flight.onGround ? '' : flow.highAngle ? flight.angleOfAttack < 0 ? 'negative' : 'positive'
+  flight.stallType = flight.onGround || !physics.stallEnabled ? '' : flow.highAngle ? flight.angleOfAttack < 0 ? 'negative' : 'positive'
     : speed * airspeedScale < stall ? 'slow' : flight.flowSeparation > .25 ? 'recovering' : '';
   flight.stalling = !!flight.stallType;
   if (flight.y > surface + aircraft.gearHeight + 20) flight.hasFlown = true;

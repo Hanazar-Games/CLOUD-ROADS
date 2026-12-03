@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 export const AIRCRAFT_MODEL_URLS = {
   a380: new URL('../../assets/aircraft/a380.glb', import.meta.url).href,
   su30: new URL('../../assets/aircraft/su30.glb', import.meta.url).href,
+  j20: new URL('../../assets/aircraft/j20.glb', import.meta.url).href,
   t6: new URL('../../assets/aircraft/t6.glb', import.meta.url).href,
   b62: new URL('../../assets/aircraft/b62.glb', import.meta.url).href,
   c24: new URL('../../assets/aircraft/c24.glb', import.meta.url).href,
@@ -53,10 +54,11 @@ export function normalizeAircraftModel(scene, aircraft) {
   scene.position.x -= center.x;
   scene.position.z -= center.z;
   scene.position.y -= bounds.min.y + aircraft.gearHeight;
-  const gear = [], propellers = [];
+  const gear = [], propellers = [], controlSurfaces = [];
   scene.traverse(object => {
     if (object.name === 'gears' || object.name === 'landing-gear') gear.push(object);
     if (object.name.startsWith('propeller-')) propellers.push(object);
+    if (/^(canard|elevon)-(port|starboard)$/.test(object.name)) controlSurfaces.push(object);
     if (object.isMesh) { object.castShadow = false; object.receiveShadow = false; }
   });
   model.updateMatrixWorld(true);
@@ -64,8 +66,16 @@ export function normalizeAircraftModel(scene, aircraft) {
     const localBounds = new THREE.Box3().setFromObject(part).applyMatrix4(part.matrixWorld.clone().invert());
     part.userData.retraction = { position: part.position.clone(), scale: part.scale.clone(), top: localBounds.max.y };
   }
-  model.userData.gear = gear; model.userData.propellers = propellers;
+  model.userData.gear = gear; model.userData.propellers = propellers; model.userData.controlSurfaces = controlSurfaces;
   return model;
+}
+
+export function updateAircraftControlSurfaces(model, controls, dt) {
+  for (const part of model.userData.controlSurfaces ?? []) {
+    const side = part.name.endsWith('port') ? -1 : 1;
+    const target = part.name.startsWith('canard') ? controls.pitch * .22 : (controls.pitch - side * controls.roll) * .17;
+    part.rotation.x = THREE.MathUtils.lerp(part.rotation.x, target, -Math.expm1(-dt * 14));
+  }
 }
 
 export function updateAircraftGearModel(model, position) {

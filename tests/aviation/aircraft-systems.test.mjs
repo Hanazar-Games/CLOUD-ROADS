@@ -86,7 +86,7 @@ test('autopilot retains captured low and high altitudes and accepts targets abov
 
 test('every aircraft holds altitude and converges toward selected heading in stable cruise', () => {
   for (const aircraft of AIRCRAFT) {
-    const flight = createAircraftFlight(aircraft.id, true);flight.y = 3000;
+    const flight = createAircraftFlight(aircraft.id, true, { physics: { mode: 'assisted', stability: 1 } });flight.y = 3000;
     setAutopilot(flight, 'hold');setAutopilotTarget(flight, 'heading', 15);advance(flight, 45);
     assert.equal(flight.status, 'running', aircraft.id);assert.equal(flight.systems.autopilot.mode, 'hold', aircraft.id);
     assert.ok(Math.abs(flight.y - 3000) < 35, `${aircraft.id}: altitude ${flight.y}`);
@@ -96,7 +96,7 @@ test('every aircraft holds altitude and converges toward selected heading in sta
 
 test('autopilot refuses excessive angle of attack and disconnects when airflow separates', () => {
   for (const aircraft of AIRCRAFT) {
-    const flight = createAircraftFlight(aircraft.id, true);
+    const flight = createAircraftFlight(aircraft.id, true, { physics: { mode: 'assisted', stability: 1 } });
     Object.assign(flight, { y: 3000, speed: flight.performance.stall * 2, pitch: .3, verticalSpeed: -flight.speed * .3 });
     assert.equal(autopilotAvailability(flight).reason, 'aoa', aircraft.id);
     assert.equal(setAutopilot(flight, 'hold'), false);
@@ -147,7 +147,7 @@ test('system tuning and autopilot remain consistent across simulation step sizes
 
 test('autopilot engagement uses the current bank and flap stall envelope for every aircraft', () => {
   for (const aircraft of AIRCRAFT) {
-    const flight = createAircraftFlight(aircraft.id, true);flight.y = 3000;
+    const flight = createAircraftFlight(aircraft.id, true, { physics: { mode: 'assisted', stability: 1 } });flight.y = 3000;
     flight.roll = 50 * Math.PI / 180;flight.speed = flight.performance.stall * 1.2;
     assert.ok(flight.speed < aircraftEnvelope(flight).stall * 1.15);
     assert.equal(setAutopilot(flight, 'hold'), false, `${aircraft.id}: banked stall margin`);
@@ -218,7 +218,7 @@ test('takeover threshold stays independent of high sensitivity and respects the 
 
 test('pause preserves autopilot but a collision clears its active state for every aircraft', () => {
   for (const aircraft of AIRCRAFT) {
-    const flight = createAircraftFlight(aircraft.id, true);flight.y = 3000;
+    const flight = createAircraftFlight(aircraft.id, true, { physics: { mode: 'assisted', stability: 1 } });flight.y = 3000;
     assert.equal(setAutopilot(flight, 'hold'), true);flight.status = 'paused';advance(flight, 1);
     assert.equal(flight.systems.autopilot.mode, 'hold');
     flight.status = 'running';flight.x = 4000;flight.z = -6000;flight.y = airportHeight(flight.x, flight.z) + .1;

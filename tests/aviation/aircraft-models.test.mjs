@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { AIRCRAFT } from '../../src/aviation/aircraft-flight.js';
-import { normalizeAircraftModel, disposeAircraftObject, loadAircraftModel, updateAircraftGearModel } from '../../src/aviation/aircraft-models.js';
+import { normalizeAircraftModel, disposeAircraftObject, loadAircraftModel, updateAircraftControlSurfaces, updateAircraftGearModel } from '../../src/aviation/aircraft-models.js';
 
 async function asset(id) {
   const file = await readFile(new URL(`../../assets/aircraft/${id}.glb`, import.meta.url));
@@ -48,14 +48,29 @@ test('every GLB normalizes to aircraft dimensions with independent gear and prop
 
 test('original fleet assets are compact, attributed and have distinct geometry', async () => {
   const meshes = new Set();
-  for (const id of ['t6', 'b62', 'c24', 'd9', 'r220', 'w350', 'p72', 'f26', 'j90', 'l440']) {
+  for (const id of ['t6', 'b62', 'c24', 'd9', 'r220', 'w350', 'p72', 'f26', 'j90', 'l440', 'j20']) {
     const { file, json } = await asset(id);
     assert.equal(json.nodes[0].extras.license, 'CC0-1.0');
     assert.ok(file.length < 250000);
     assert.ok(json.meshes.length < 18);
     meshes.add(file.toString('base64'));
   }
-  assert.equal(meshes.size, 10);
+  assert.equal(meshes.size, 11);
+});
+
+test('J-20 canards and elevons animate on their independent GLB pivots', async () => {
+  const { file } = await asset('j20');
+  const { scene } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
+  const model = normalizeAircraftModel(scene, AIRCRAFT.find(({ id }) => id === 'j20'));
+  const surfaces = Object.fromEntries(model.userData.controlSurfaces.map(surface => [surface.name, surface]));
+  assert.equal(Object.keys(surfaces).length, 4);
+  updateAircraftControlSurfaces(model, { pitch: .5, roll: 1 }, .3);
+  assert.ok(surfaces['canard-port'].rotation.x > .1);
+  assert.equal(surfaces['canard-port'].rotation.x, surfaces['canard-starboard'].rotation.x);
+  assert.ok(surfaces['elevon-port'].rotation.x > 0 && surfaces['elevon-starboard'].rotation.x < 0);
+  updateAircraftControlSurfaces(model, { pitch: 0, roll: 0 }, 1);
+  assert.ok(Object.values(surfaces).every(surface => Math.abs(surface.rotation.x) < .000001));
+  disposeAircraftObject(model);
 });
 
 test('gear animation keeps its upper attachment fixed and restores the original model exactly', async () => {

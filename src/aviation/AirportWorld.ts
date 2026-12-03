@@ -3,7 +3,7 @@ import type { HeightFunction } from '../terrain/HeightFunction';
 import { AIRPORTS } from './airport.js';
 import { createAirportLod, setAirportDetailDistance } from './airport-view.js';
 import { createRunway } from './runway-view.js';
-import { disposeAircraftObject, loadAircraftModel, updateAircraftGearModel } from './aircraft-models.js';
+import { disposeAircraftObject, loadAircraftModel, updateAircraftControlSurfaces, updateAircraftGearModel } from './aircraft-models.js';
 import { AIRCRAFT } from './aircraft-flight.js';
 import { AIRPORT_STAND, airportPavementHeight, constrainAirport } from './AirportGround';
 import { createAirportAccess } from './AirportAccessView';
@@ -84,6 +84,7 @@ export class AirportWorld {
     model.position.set(AIRPORT_STAND.x, site.elevation + .34 + aircraft.gearHeight, AIRPORT_STAND.z);
     model.rotation.set(0, -Math.PI / 2, 0); model.visible = this.groundAircraftVisible;
     updateAircraftGearModel(model, 1);
+    updateAircraftControlSurfaces(model, { pitch: 0, roll: 0 }, 3);
     this.roots[0].add(model); this.parkedAircraft = model; this.aircraftState = 'ready';
     return true;
   }

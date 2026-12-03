@@ -169,7 +169,7 @@ test('new cockpit switches show armed autobrake, active speed hold and unavailab
 
 test('cockpit lamps mark blocked operations and keep active automation available for disengagement', () => {
   for (const aircraft of AIRCRAFT) {
-    const flight = createAircraftFlight(aircraft.id), cockpit = createAircraftCockpit(aircraft);
+    const flight = createAircraftFlight(aircraft.id, false, { physics: { mode: 'assisted' } }), cockpit = createAircraftCockpit(aircraft);
     const color = action => cockpit.userData.controls.switchStates[COCKPIT_SWITCHES.findIndex(control => control.action === action)];
     updateCockpitControls(cockpit, flight);
     for (const action of ['ap-level', 'ap-hold', 'autothrottle', 'gear']) assert.equal(color(action), 0x59646b, `${aircraft.id}: ${action} on the ground`);

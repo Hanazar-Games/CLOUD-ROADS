@@ -9,7 +9,7 @@ test('teleports from the road world, changes the parked aircraft and boards from
   await expect(page.locator('#aviation')).toHaveCount(0);
   await expect(page.locator('#airport-dock')).toBeVisible();
   await expect(page.locator('#airport-dock')).toHaveAttribute('data-state', 'ready');
-  await expect(page.locator('#airport-aircraft option')).toHaveCount(12);
+  await expect(page.locator('#airport-aircraft option')).toHaveCount(13);
   await page.locator('#airport-aircraft').selectOption('su30');
   await expect(page.locator('#airport-dock')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#airport-board')).toBeEnabled();

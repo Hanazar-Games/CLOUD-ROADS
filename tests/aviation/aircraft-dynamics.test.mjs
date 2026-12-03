@@ -152,8 +152,8 @@ test('spooling and turning remain consistent across frame rates and pause cannot
 });
 
 test('the fleet includes six distinct airliners with safe starts and working custom settings', () => {
-  assert.equal(AIRCRAFT.length, 12);
-  assert.equal(new Set(AIRCRAFT.map(aircraft => aircraft.id)).size, 12);
+  assert.equal(AIRCRAFT.length, 13);
+  assert.equal(new Set(AIRCRAFT.map(aircraft => aircraft.id)).size, 13);
   assert.equal(AIRCRAFT.filter(aircraft => aircraft.cockpit === 'airliner').length, 6);
   for (const aircraft of AIRCRAFT) {
     assert.ok(aircraft.engines >= 1 && aircraft.engineResponse > 0 && aircraft.turnDrag > 0);
@@ -167,6 +167,62 @@ test('the fleet includes six distinct airliners with safe starts and working cus
       assert.ok(Number.isFinite(flight.engineOutput));
     }
   }
+});
+
+test('Chengdu J-20 has the highest stock maneuver rates and reaches its 2515 km/h flight limit', () => {
+  const flight = createAircraftFlight('j20', true);
+  const { aircraft } = flight;
+  assert.equal(aircraft.name, 'Chengdu J-20');
+  assert.equal(aircraft.engines, 2);
+  assert.equal(aircraft.engineModel, 'WS-15 峨眉');
+  for (const axis of ['pitchRate', 'rollRate', 'yawRate', 'response']) {
+    assert.ok(AIRCRAFT.every(other => other === aircraft || aircraft[axis] > other[axis]), axis);
+  }
+  flight.y = 10000; flight.throttle = 1;
+  advance(flight, 40);
+  assert.equal(flight.status, 'running');
+  assert.equal(flight.speed * 3.6, 2515);
+  assert.equal(flight.performance.maxSpeed * 3.6, 2515);
+});
+
+test('J-20 defaults to full roll and yaw with no attitude recovery assist', () => {
+  for (const [axis, angle] of [['roll', 'roll'], ['yaw', 'heading']]) {
+    const flight = createAircraftFlight('j20', true);
+    assert.equal(flight.physics.mode, 'maneuver');
+    assert.equal(flight.physics.stability, 0);
+    flight.y = 10000;
+    let traveled = 0;
+    for (let step = 0; step < 4000 && traveled < 2 * Math.PI; step++) {
+      const previous = flight[angle];
+      updateAircraftFlight(flight, { [axis]: 1 }, 1 / 120);
+      const delta = flight[angle] - previous;
+      traveled += Math.atan2(Math.sin(delta), Math.cos(delta));
+    }
+    assert.ok(traveled >= 2 * Math.PI, `${axis} completes an unrestricted turn`);
+  }
+});
+
+test('J-20 can pull through the critical angle, and stall simulation can be switched off and back on', () => {
+  const flight = createAircraftFlight('j20', true);
+  flight.y = 10000;
+  assert.equal(flight.physics.stallEnabled, true);
+  advance(flight, .9, { pitch: 1 });
+  assert.ok(flight.pitch > flight.performance.pitchLimit);
+  assert.ok(flight.angleOfAttack > flight.performance.stallAngle);
+  assert.equal(flight.stallType, 'positive');
+  assert.ok(flight.flowSeparation > 0);
+
+  setAircraftPhysics(flight, { stallEnabled: false });
+  assert.equal(flight.stalling, false);
+  const stalledPitch = flight.pitch;
+  updateAircraftFlight(flight, { pitch: 1 }, 1 / 120);
+  assert.ok(flight.pitch > stalledPitch);
+  assert.equal(flight.stallType, '');
+  assert.equal(flight.flowSeparation, 0);
+  setAircraftPhysics(flight, { stallEnabled: true });
+  updateAircraftFlight(flight, {}, 1 / 120);
+  assert.equal(flight.stallType, 'positive');
+  assert.ok(flight.flowSeparation > 0);
 });
 
 test('steep braking cannot move farther than the integrated airspeed permits', () => {

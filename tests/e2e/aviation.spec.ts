@@ -9,6 +9,45 @@ async function openFlightSettings(page: Page) {
   await page.locator('[data-action="hangar"]').click();
 }
 
+test('Chengdu J-20 loads with its own engine readout, performance and cockpit', async ({ page }, info) => {
+  await page.goto('/?seed=CLOUD-J20');
+  await openFlightSettings(page);
+  await page.locator('[data-aircraft="j20"]').click();
+  await expect(page.locator('[data-aircraft="j20"]')).toHaveText(/Chengdu J-20/);
+  await expect(page.locator('.av-load-status')).toHaveAttribute('data-state', 'ready', { timeout: 30000 });
+  await expect(page.locator('[data-value="specs"]')).toContainText('2 × WS-15 峨眉');
+  await expect(page.locator('[data-value="specs"]')).toContainText('2515 km/h');
+  await expect(page.locator('[data-setting="flight-mode"]')).toHaveValue('maneuver');
+  await expect(page.locator('[data-setting="mouse-aim"]')).toHaveValue('off');
+  await page.locator('#av-aero summary').click();
+  const stall = page.getByRole('checkbox', { name: '模拟失速' });
+  await expect(stall).toBeChecked();
+  await stall.uncheck();
+  await expect(page.locator('[data-value="tuning-name"]')).toContainText('自定义调校');
+  await page.locator('[data-flight-preset="standard"]').click();
+  await expect(stall).toBeChecked();
+  await expect(page.locator('[data-setting="flight-mode"]')).toHaveValue('maneuver');
+  await page.locator('[data-action="airborne"]').click();
+  await expect(page.locator('.av-panel')).toBeHidden();
+  await expect(page.locator('[data-value="engine-model"]')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('j20-exterior.png') });
+  await page.locator('[data-throttle="1"]').click();
+  const engine = page.locator('[data-value="engine"]');
+  await expect.poll(async () => Number.parseInt(await engine.textContent() ?? '0', 10), { timeout: 10000 }).toBeGreaterThan(90);
+  await page.keyboard.press('KeyV');
+  await expect(page.locator('#aviation')).toHaveClass(/av-cockpit/);
+  await page.screenshot({ path: info.outputPath('j20-cockpit.png') });
+  await page.getByRole('button', { name: '驾驶舱向左看' }).click();
+  await page.waitForTimeout(750); // Wait for the cockpit camera to finish moving before clicking a 3D switch.
+  await page.screenshot({ path: info.outputPath('j20-left-console.png') });
+  await page.locator('.av-viewport canvas').click({ position: { x: 712, y: 350 } });
+  await expect(page.locator('.av-notice')).toContainText('自动刹车：低档');
+  await page.getByRole('button', { name: '驾驶舱查看头顶开关' }).click();
+  await page.waitForTimeout(750);
+  await page.screenshot({ path: info.outputPath('j20-overhead.png') });
+  await page.getByRole('button', { name: '驾驶舱视线回正' }).click();
+});
+
 test('free flight supports orbit, zoom, airport overview, recovery and repeat departures', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-FREE-FLIGHT');
@@ -53,7 +92,7 @@ test('all aircraft and airports load after teleporting within the road world', a
   await expect(page.locator('#aviation #world')).toHaveCount(1);
   await expect(page.locator('#app')).toHaveAttribute('inert');
   const choices = page.locator('[data-aircraft]');
-  await expect(choices).toHaveCount(12);
+  await expect(choices).toHaveCount(13);
   for (let i = 0; i < 12; i++) {
     await choices.nth(i).click();
     await expect(page.locator('.av-load-status')).toHaveAttribute('data-state', 'ready', { timeout: 30000 });
@@ -196,6 +235,45 @@ test('touch flight fits a phone and keeps the exit and throttle reachable', asyn
     await page.screenshot({ path: test.info().outputPath('flight-phone.png') });
     await page.locator('[data-action="exit"]').tap();
     await expect(page.locator('#error')).toBeHidden();
+  } finally { await context.close(); }
+});
+
+test('J-20 cockpit inspection lets a phone tap the 3D switches behind the flight tools', async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await page.goto('/?seed=CLOUD-J20-TOUCH');
+    await openFlightSettings(page);
+    await page.locator('[data-aircraft="j20"]').tap();
+    await expect(page.locator('.av-load-status')).toHaveAttribute('data-state', 'ready', { timeout: 30000 });
+    await page.locator('[data-action="airborne"]').tap();
+    await page.locator('[data-action="camera"]').tap();
+    await page.locator('[data-camera="2"]').tap();
+
+    const inspection = page.getByRole('button', { name: '开关视图' });
+    const throttle = page.locator('[data-control="throttle"]');
+    const stick = page.locator('.av-stick-pad');
+    await expect(throttle).toBeVisible();
+    await expect(stick).toBeVisible();
+    await inspection.tap();
+    await expect(inspection).toHaveAttribute('aria-pressed', 'true');
+    await expect(throttle).toBeHidden();
+    await expect(stick).toBeHidden();
+    await expect(page.getByRole('button', { name: '驾驶舱查看头顶开关' })).toBeInViewport({ ratio: 1 });
+    await page.locator('.av-viewport canvas').tap({ position: { x: 355, y: 550 } });
+    await expect(page.locator('.av-notice')).toContainText('减速板展开');
+    await page.screenshot({ path: info.outputPath('j20-phone-cockpit-inspection.png') });
+
+    await inspection.tap();
+    await expect(throttle).toBeVisible();
+    await expect(stick).toBeVisible();
+    await expect(page.locator('[data-action="speed-brake"]')).toHaveAttribute('aria-pressed', 'true');
+    await inspection.tap();
+    await page.locator('[data-action="camera"]').tap();
+    await page.locator('[data-camera="0"]').tap();
+    await expect(inspection).toBeHidden();
+    await expect(throttle).toBeVisible();
+    await expect(stick).toBeVisible();
   } finally { await context.close(); }
 });
 

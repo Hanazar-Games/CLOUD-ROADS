@@ -20,11 +20,12 @@ export function aircraftAirflow(flight, result = {}) {
   const wingNormal = (vertical * pitchCos - ahead * pitchSin) * rollCos + lateral * Math.sin(flight.roll);
   const angle = Math.atan2(-wingNormal, chord);
   const limit = angle < 0 ? flight.performance.negativeStallAngle : flight.performance.stallAngle;
-  const excess = Math.max(0, Math.min(1, (Math.abs(angle) / limit - 1) / .75));
+  const highAngle = flight.physics.stallEnabled !== false && Math.abs(angle) > limit;
+  const excess = highAngle ? Math.min(1, (Math.abs(angle) / limit - 1) / .75) : 0;
   result.angle = angle;
   result.sideFlow = lateral * rollCos;
   result.separation = excess * excess * (3 - 2 * excess);
-  result.highAngle = Math.abs(angle) > limit;
+  result.highAngle = highAngle;
   return result;
 }
 

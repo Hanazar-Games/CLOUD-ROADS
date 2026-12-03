@@ -1,5 +1,5 @@
 import './aviation.css';
-import { AIRCRAFT, AIRCRAFT_STEP, AIRCRAFT_PHYSICS_DEFAULTS, AIRCRAFT_PHYSICS_LIMITS, AIRCRAFT_PRESETS, setAircraftPhysics, createAircraftFlight, updateAircraftFlight, recoverAircraftFlight, toggleAircraftGear, toggleAircraftPause, aircraftEnvelope, setAircraftFlaps, toggleAircraftSpeedBrake } from './aircraft-flight.js';
+import { AIRCRAFT, AIRCRAFT_STEP, AIRCRAFT_PHYSICS_DEFAULTS, AIRCRAFT_PHYSICS_LIMITS, AIRCRAFT_PRESETS, aircraftPhysicsDefaults, setAircraftPhysics, createAircraftFlight, updateAircraftFlight, recoverAircraftFlight, toggleAircraftGear, toggleAircraftPause, aircraftEnvelope, setAircraftFlaps, toggleAircraftSpeedBrake } from './aircraft-flight.js';
 import { AviationWorld, AVIATION_CAMERAS, AVIATION_VIEW_DEFAULTS } from './aviation-world.js';
 import { AviationRenderClock } from './aviation-render-clock.js';
 import { AVIATION_ENVIRONMENT_DEFAULTS } from './aviation-world.js';
@@ -40,7 +40,7 @@ const physicsFields = [...maneuverFields, ...powerFields, ...aeroFields];
 const flightModeHelp = {
   assisted: '稳定飞行辅助俯仰。按住滚转键或持续推杆可整周滚转，松手后按回正辅助强度调平。鼠标瞄准和自动驾驶按目标坡度转向。',
   limited: '限角机动按输入控制旋转速率，在设定的俯仰和坡度边界停止。偏航仍可转过整周。',
-  maneuver: '自由机动支持整周滚转、倒飞和筋斗。用方向键或触屏摇杆接管后可连续旋转。',
+  maneuver: '自由机动支持连续偏航、整周滚转、倒飞和筋斗。方向键和触屏摇杆直接控制三轴旋转速率。',
 };
 const degrees = angle => (angle * 180 / Math.PI).toFixed(1);
 const stallRange = ({ negativeStallAngle, stallAngle }) => `−${degrees(negativeStallAngle)}° 至 +${degrees(stallAngle)}°`;
@@ -111,7 +111,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     <section id="av-camera-panel" class="av-camera-panel" aria-label="飞行镜头" hidden><div class="av-camera-heading"><strong>选择飞行镜头</strong><button data-action="camera-close" aria-label="关闭镜头面板">×</button></div><div class="av-camera-presets" role="group" aria-label="镜头机位">${cameraNames.map((name, mode) => `<button data-camera="${mode}" aria-pressed="${mode === 0}">${name}</button>`).join('')}</div><div class="av-camera-actions"><button data-action="camera-lock" aria-pressed="false">锁定方位 · L</button><button data-action="camera-center">镜头回正 · R</button><button data-action="recover">安全恢复飞行</button></div><p data-value="camera-note">右键拖动环绕，滚轮缩放；触屏拖动画面观察。C 切换九种镜头，V 进出驾驶舱。</p></section>
     <div class="av-instruments" aria-label="飞行仪表"><div><small>真空速 <span>KM/H</span></small><strong data-value="speed">0</strong><small class="av-equivalent-speed" data-value="equivalent-speed" hidden></small></div><div><small>高度 <span>M</span></small><strong data-value="altitude">0</strong></div><div><small>升降率 <span>M/S</span></small><strong data-value="vertical">0</strong></div><div><small>航向 <span>DEG</span></small><strong data-value="heading">000</strong></div><section class="av-system-status" aria-label="自动驾驶与保速状态"><span data-value="ap-mode">手动飞行</span><span data-value="ap-status"></span><button data-system-action="ap-off" aria-label="退出自动驾驶与自动油门并手动接管，快捷键 Backspace" hidden>接管 ⌫</button></section></div>
     <div class="av-navigation"><small data-value="phase">飞机机库</small><strong data-value="guide">当前世界 · 自由探索</strong><span data-value="target">不限时飞行 · 随时返航与再次起飞</span><span data-value="aero" class="av-aero-readout">迎角 0.0° · 载荷 0.0 G</span><div class="av-attitude" aria-label="姿态仪"><div class="av-horizon"><i></i></div><b aria-hidden="true">— ⌄ —</b></div><span data-value="bank">机翼水平 · 机头水平</span></div>
-    <div class="av-flight-tools"><label>油门 <output data-value="throttle">0%</output><input data-control="throttle" type="range" min="0" max="100" value="0" aria-label="飞机油门"><small class="av-engine-readout">发动机输出 <output data-value="engine">0%</output></small></label><div class="av-throttle-presets" role="group" aria-label="快捷油门"><button data-throttle="0" aria-label="油门怠速，快捷键 1">怠速</button><button data-throttle="0.65" aria-label="油门 65%，快捷键 2">65%</button><button data-throttle="1" aria-label="油门全开，快捷键 3">全开</button></div><div class="av-systems"><button data-action="gear" aria-pressed="true">轮：放下</button><button data-action="flaps">襟翼：收起</button><button data-action="speed-brake" aria-pressed="false">减速板：收起</button></div><button data-action="navigation" data-value="progress" aria-pressed="false">自由探索 · 返航导航 ↗</button><div class="av-look" role="group" aria-label="驾驶舱观察方向" hidden><button data-action="look-left" aria-label="驾驶舱向左看">左看</button><button data-action="look-center" aria-label="驾驶舱视线回正">正前</button><button data-action="look-right" aria-label="驾驶舱向右看">右看</button></div></div>
+    <div class="av-flight-tools"><label>油门 <output data-value="throttle">0%</output><input data-control="throttle" type="range" min="0" max="100" value="0" aria-label="飞机油门"><small class="av-engine-readout">发动机输出 <output data-value="engine">0%</output></small><span class="av-engine-detail" data-value="engine-detail" hidden><span data-value="engine-model"></span><span class="av-engine-bars" aria-hidden="true"><i></i><i></i></span></span></label><div class="av-throttle-presets" role="group" aria-label="快捷油门"><button data-throttle="0" aria-label="油门怠速，快捷键 1">怠速</button><button data-throttle="0.65" aria-label="油门 65%，快捷键 2">65%</button><button data-throttle="1" aria-label="油门全开，快捷键 3">全开</button></div><div class="av-systems"><button data-action="gear" aria-pressed="true">轮：放下</button><button data-action="flaps">襟翼：收起</button><button data-action="speed-brake" aria-pressed="false">减速板：收起</button></div><button data-action="navigation" data-value="progress" aria-pressed="false">自由探索 · 返航导航 ↗</button><div class="av-look" role="group" aria-label="驾驶舱观察" hidden><div class="av-look-presets"><button data-action="look-left" aria-label="驾驶舱向左看">左看</button><button data-action="look-center" aria-label="驾驶舱视线回正">正前</button><button data-action="look-right" aria-label="驾驶舱向右看">右看</button><button data-action="look-overhead" aria-label="驾驶舱查看头顶开关">顶板</button></div><button data-action="look-inspect" aria-pressed="false">开关视图</button></div></div>
     <div class="av-joystick" aria-label="触屏飞机操纵" role="group"><span>前推降 · 后拉升</span><div class="av-stick-pad"><i class="av-stick-cross"></i><b class="av-stick-knob"></b><small>左 / 右滚转</small></div><div class="av-rudder" role="group" aria-label="按住操作方向舵"><button data-hold="yaw-left" aria-label="按住左方向舵" aria-pressed="false">◀ 左舵</button><button data-hold="yaw-right" aria-label="按住右方向舵" aria-pressed="false">右舵 ▶</button></div></div>
     <button class="av-brake" data-hold="brake" aria-pressed="false">按住制动</button>
     <aside class="av-panel" aria-labelledby="av-panel-title" aria-describedby="av-panel-copy">
@@ -139,12 +139,13 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
       <p data-value="physics-help"></p>
       ${physicsControls(maneuverFields, 'av-physics-note')}
       <p id="av-physics-note">旋转速率影响满杆转动上限。回正辅助为 0% 时，松手停止继续转动并保留当前姿态。航迹响应决定飞行方向跟随姿态的快慢，侧滑时飞机会继续沿原有方向运动一段距离。</p></details>
-      <details id="av-aero" class="av-help av-physics"><summary>气动与失速 · ${aeroFields.length} 项</summary>
+      <details id="av-aero" class="av-help av-physics"><summary>气动与失速 · ${aeroFields.length + 1} 项</summary>
+      <label for="av-stall-enabled">模拟失速<input id="av-stall-enabled" data-setting="stall-enabled" type="checkbox" checked aria-describedby="av-aero-note"></label>
       <p data-value="aero-snapshot"></p>
       ${physicsControls(aeroFields, 'av-aero-note')}
-      <p id="av-aero-note">迎角取决于来流与机翼姿态。越过正或负临界迎角会引起气流分离，升力下降、阻力增加、舵效减弱。恢复到临界范围内后，气流按设定速度逐步恢复。气动过载上限限制机翼气动力。选择「高空气动」可启用随海拔下降的空气密度。等效空速 EAS 用于起降、失速和自动油门，真空速 TAS 用于计算移动距离。</p></details>
+      <p id="av-aero-note">开启失速模拟时，越过正或负临界迎角会引起气流分离，升力下降、阻力增加、舵效减弱。迎角回到临界范围后，气流逐步恢复。关闭后仍会模拟低空速带来的升力和舵效变化。气动过载上限限制机翼气动力。选择「高空气动」可启用随海拔下降的空气密度。等效空速 EAS 用于起降、失速和自动油门，真空速 TAS 用于计算移动距离。</p></details>
       <details id="av-controls" class="av-help"><summary>操作与键位</summary><p data-value="keys"></p>
-      <p data-value="lateral-keys"></p><p><b>1 / 2 / 3</b> 油门怠速 / 65% / 全开（支持数字小键盘）<br><b>G</b> 起落架 · <b>F</b> 切换三档襟翼 · <b>B</b> 减速板<br><b>Shift</b> 按住精细操纵，或点按顶部「标准操纵」切换<br><b>空格</b> 按住制动 · <b>C</b> 循环九种镜头<br><b>V</b> 驾驶舱 / 上次外部机位 · <b>Z / X</b> 按住左右观察<br><b>L</b> 锁定 / 释放外部方位 · <b>R</b> 镜头回正 · 右键拖动观察，滚轮缩放；触屏可拖动画面观察<br><b>Esc / P</b> 暂停并打开设置</p>
+      <p data-value="lateral-keys"></p><p><b>1 / 2 / 3</b> 油门怠速 / 65% / 全开（支持数字小键盘）<br><b>G</b> 起落架 · <b>F</b> 切换三档襟翼 · <b>B</b> 减速板<br><b>Shift</b> 按住精细操纵，或点按顶部「标准操纵」切换<br><b>空格</b> 按住制动 · <b>C</b> 循环九种镜头<br><b>V</b> 驾驶舱 / 上次外部机位 · <b>Z / X</b> 按住左右观察<br><b>L</b> 锁定 / 释放外部方位 · <b>R</b> 镜头回正 · 右键拖动转头，Shift + 右键拖动移动视点，滚轮缩放<br>触屏可拖动转头，或点按左看、右看和顶板切换观察位置<br><b>Esc / P</b> 暂停并打开设置</p>
       <p><b>I</b> 实时座舱系统 · <b>K</b> 发动机 · <b>N</b> 驻车制动<br><b>J</b> 机翼调平 · <b>H</b> 航向 / 高度保持<br><b>U</b> 自动油门保速 · <b>Y</b> 复飞全推力<br><b>M</b> 接地反推 · <b>O</b> 自动刹车关闭 / 低 / 高<br><b>Backspace</b> 退出 AP 与 A/THR，手动接管<br><b>[ / ]</b> 低头 / 抬头配平 · <b>, / .</b> 左右滚转配平<br><b>; / &#39;</b> 左右方向舵配平，按住连续调整 · <b>T</b> 三轴归零<br>完整系统参数位于「座舱系统、配平与自动驾驶」。</p>
       <label>键位预设<select data-setting="keys"><option value="flight">经典飞行</option><option value="wasd">WASD 升降</option></select></label><label>升降方向<select data-setting="pitch"><option value="normal">标准</option><option value="inverted">反向</option></select></label>
       <label>鼠标瞄准<select data-setting="mouse-aim"><option value="on">开启</option><option value="off">键盘 / 触屏操纵</option></select></label>
@@ -162,7 +163,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
       <label>地面模型精度<select data-setting="ground-detail"><option value="low">低模 · 默认省性能</option><option value="balanced">均衡 · 中等细节</option><option value="high">精细 · 近景高细节</option></select></label><label>远景云层采样<select data-setting="cloud-steps"><option value="6">6 步 · 极省电</option><option value="8">8 步 · 省电</option><option value="12">12 步 · 默认</option><option value="20">20 步 · 精细</option><option value="32">32 步 · 高精细</option></select></label><button data-action="environment-reset">恢复默认地景</button><p>默认远景 30 km，可调 30–160 km。出发前确认近景与远景已加载；飞行中按航向和速度提前准备约 8 秒地形，最多前探 4 km。高空地形使用简模并省略细小植被，下降后恢复；切换镜头不移动地面加载中心。云层采样越少越省性能，与地面设置独立。低模不影响飞机、座舱和物理碰撞。</p></details>
       <details id="av-graphics" class="av-help"><summary>画面</summary><label>渲染比例上限<select data-setting="quality"><option value="0.5">0.5× · 极省电</option><option value="0.75">0.75× · 省电</option><option value="1">1× · 原生</option><option value="1.25">1.25× · 标准</option><option value="1.75">1.75× · 精细</option><option value="2">2× · 高精细</option></select></label><label>画面帧率上限<select data-setting="frame-limit"><option value="30">30 FPS · 省电</option><option value="45">45 FPS</option><option value="60" selected>60 FPS · 标准</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="0">跟随屏幕刷新率</option></select></label><label>舱内仪表刷新<select data-setting="display-hz"><option value="5">5 Hz · 省电</option><option value="10" selected>10 Hz · 标准</option><option value="20">20 Hz · 精细</option></select></label><p>渲染比例不超过设备像素比。降低画面帧率或舱内仪表刷新可减少绘制负担，飞行物理与输入继续独立更新。</p></details>
       <details id="av-audio" class="av-help av-audio-settings"><summary>声音与混音</summary><label>背景音乐风格<select data-setting="music-style"><option value="aircraft">随机型</option><option value="calm">静谧巡航</option><option value="pulse">节奏飞行</option></select></label><label>背景音乐 <output data-volume-value="music"></output><input data-volume="music" type="range" min="0" max="100" aria-label="飞机背景音乐音量"></label><label>全部飞行音效 <output data-volume-value="sfx"></output><input data-volume="sfx" type="range" min="0" max="100" aria-label="飞机引擎与音效音量"></label>${soundLayers.map(([key, label]) => `<label>${label} <output data-sound-value="${key}"></output><input data-sound="${key}" type="range" min="0" max="100" aria-label="${label}音量"></label>`).join('')}<p>外部视角保留喷流与风声，驾驶舱内自动隔音。分项音量不影响失速和自动驾驶断开警报；全部飞行音效设为 0 会静音所有音效。</p><p data-value="audio-status" role="status" aria-live="polite"></p><button data-action="audio-retry" hidden>重新启用声音</button><small>暂停与离开页面时停止声音。警报暂时压低音乐。音乐和总音效音量与山路共用，音乐风格和分项混音仅保留在本次飞行模式。</small></details>
-      <details class="av-credits"><summary>模型署名</summary><p>Airbus A380：<a href="https://sketchfab.com/3d-models/singapore-airlines-a380-fd047ccf175c4db5b7e3e400c67c47a0" target="_blank" rel="noopener noreferrer">Singapore Airlines A380</a>，作者 zairiq-zairiq-123-pixar-cars-bfdi，用户提供，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>。游戏中调整了大小、朝向和起落架显示。</p><p>Su-30：本项目原创简化模型（CC0），依据双发、双垂尾与前翼轮廓制作。</p><p>${AIRCRAFT.filter(aircraft => !['a380', 'su30'].includes(aircraft.id)).map(aircraft => aircraft.name).join('、')}：本项目原创架空机型与简化 GLB，采用 CC0。</p></details>
+      <details class="av-credits"><summary>模型署名</summary><p>Airbus A380：<a href="https://sketchfab.com/3d-models/singapore-airlines-a380-fd047ccf175c4db5b7e3e400c67c47a0" target="_blank" rel="noopener noreferrer">Singapore Airlines A380</a>，作者 zairiq-zairiq-123-pixar-cars-bfdi，用户提供，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>。游戏中调整了大小、朝向和起落架显示。</p><p>Su-30：本项目原创简化模型（CC0），依据双发、双垂尾与前翼轮廓制作。</p><p>Chengdu J-20：本项目原创展示模型（CC0），座舱按游戏飞行操作设计。</p><p>${AIRCRAFT.filter(aircraft => !['a380', 'su30', 'j20'].includes(aircraft.id)).map(aircraft => aircraft.name).join('、')}：本项目原创架空机型与简化 GLB，采用 CC0。</p></details>
     </aside>
     <div class="av-notice" role="status" aria-live="polite"></div><footer class="av-footer"><span data-value="aircraft">Airbus A380</span><span data-value="keyhint"></span><span data-value="time">00:00</span></footer>`;
   document.body.append(root);
@@ -190,8 +191,10 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   const listeners = new AbortController(), held = new Set();
   const defaultMouseAim = matchMedia('(any-pointer: fine)').matches;
   const controlSettings = { ...AIRCRAFT_CONTROL_DEFAULTS, mouseAim: defaultMouseAim };
+  let mouseAimPreference;
+  const aircraftMouseAim = aircraft => defaultMouseAim && aircraft.id !== 'j20';
   const holdControls = Object.fromEntries([...root.querySelectorAll('[data-hold]')].map(button => [button.dataset.hold, { button, pointer: null, keys: new Set(), active: false }]));
-  const aircraftSettings = Object.fromEntries(AIRCRAFT.map(aircraft => [aircraft.id, { ...AIRCRAFT_PHYSICS_DEFAULTS }]));
+  const aircraftSettings = Object.fromEntries(AIRCRAFT.map(aircraft => [aircraft.id, aircraftPhysicsDefaults(aircraft)]));
   let physicsSettings = aircraftSettings.a380;
   const touchInput = { pitch: 0, roll: 0, yaw: 0, brake: false, precision: false }, input = {}, targetInput = {};
   const audioFrame = { status: 'menu', speed: 0, mission: flightMusic.a380, aircraft: AIRCRAFT[0], maxSpeed: AIRCRAFT[0].maxSpeed, engineOutput: 0, stalling: false, cockpit: true, onGround: true, gearPosition: 1, gearDown: true, flaps: 0, speedBrake: false, reverse: false };
@@ -249,7 +252,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     syncHold(control);
   }
 
-  function clearInput() {
+  function clearInput(centerCockpit = true) {
     const drag = cameraDrag; cameraDrag = null;
     if (drag && world.renderer.domElement.hasPointerCapture(drag.id)) world.renderer.domElement.releasePointerCapture(drag.id);
     held.clear(); releaseStick();
@@ -257,13 +260,13 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     touchInput.pitch = 0; touchInput.roll = 0; touchInput.yaw = 0; touchInput.brake = false;
     aircraftInput(held, touchInput, controlSettings, input);
     aircraftTrimInput(held, input); syncPrecision();
-    world.lookTarget = 0;
+    if (centerCockpit) world.lookCockpit('center');
     stopMouseAim();
   }
 
   function mouseAimAvailable() {
     if (disposed || graphicsLost || !controlSettings.mouseAim || flight.status !== 'running' || cameraDrag || !cameraPanel.hidden || !systemPanel.hidden) return false;
-    if (world.cameraMode === 2) return !world.lookTarget && !held.has('KeyZ') && !held.has('KeyX');
+    if (world.cameraMode === 2) return !root.classList.contains('av-inspecting') && world.cockpitLookCentered() && !held.has('KeyZ') && !held.has('KeyX');
     const { orbitAngle, orbitTilt } = world.viewSettings;
     return [0, 1, 7].includes(world.cameraMode) && !world.cameraLocked && Math.abs(orbitAngle) < 45 && Math.abs(orbitTilt) < .45;
   }
@@ -494,13 +497,18 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     const bankSummary = physicsSettings.mode === 'limited' ? `${bankDegrees}°` : `手动不限 · 辅助 ${bankDegrees}°`;
     text(values['tune-limits'], `${physicsSettings.mode === 'maneuver' ? '手动不限' : `${pitchDegrees}°`} / ${bankSummary}`);
     text(values['performance-note'], physicsSettings.thrust === 0 ? '发动机推力为零，可空中试飞练习滑翔；跑道起飞需要增加推力。' : envelope.takeoff > envelope.maxSpeed * Math.sqrt(density) ? '当前起飞参考超过速度上限，请提高上限或升力，或降低质量 / 重力。' : '低速参考已计入襟翼与坡度；高于参考速度仍可能大迎角失速。过载以当前重力为基准。加速参考未扣空气阻力，实际极速取决于推力与阻力。');
-    text(values.specs, `${aircraft.subtitle} · 翼展 ${aircraft.span} m · 起飞参考 ≥ ${speedText(envelope.takeoff)} · 速度上限 ${speedText(envelope.maxSpeed)}`);
+    text(values.specs, `${aircraft.subtitle}${aircraft.engineModel ? ` · ${aircraft.engines} × ${aircraft.engineModel}（游戏配置）` : ''} · 翼展 ${aircraft.span} m · 起飞参考 ≥ ${speedText(envelope.takeoff)} · 速度上限 ${speedText(envelope.maxSpeed)}`);
+  }
+
+  function presetPhysics(preset) {
+    return preset.id === 'standard' ? aircraftPhysicsDefaults(flight.aircraft) : preset.physics;
   }
 
   function syncPhysics(forceNumbers = false) {
     Object.assign(physicsSettings, setAircraftPhysics(flight, physicsSettings));
     if (physicsSettings.mode !== 'assisted' && flight.systems.autopilot.mode !== 'off') setAutopilot(flight, 'off');
     $('[data-setting="flight-mode"]').value = physicsSettings.mode;
+    $('[data-setting="stall-enabled"]').checked = physicsSettings.stallEnabled;
     for (const [key] of physicsFields) {
       const slider = $(`[data-physics="${key}"]`), number = $(`[data-physics-number="${key}"]`), percent = Math.round(physicsSettings[key] * 100);
       slider.value = percent;
@@ -509,7 +517,8 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     }
     let presetName = '自定义调校';
     for (const preset of AIRCRAFT_PRESETS) {
-      const selected = Object.keys(AIRCRAFT_PHYSICS_DEFAULTS).every(key => physicsSettings[key] === preset.physics[key]);
+      const configuration = presetPhysics(preset);
+      const selected = Object.keys(AIRCRAFT_PHYSICS_DEFAULTS).every(key => physicsSettings[key] === configuration[key]);
       $(`[data-flight-preset="${preset.id}"]`).setAttribute('aria-pressed', String(selected));
       if (selected) presetName = preset.id === 'standard' ? '标准调校' : preset.name;
     }
@@ -534,13 +543,20 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     else if (focused) action('camera').focus({ preventScroll: true });
   }
 
+  function setCockpitInspection(active) {
+    root.classList.toggle('av-inspecting', active);
+    setAttribute(action('look-inspect'), 'aria-pressed', active);
+    if (active) clearInput(false);
+  }
+
   function syncCameraUI() {
+    if (world.cameraMode !== 2 || flight.status !== 'running') setCockpitInspection(false);
     text(action('camera'), flight.status === 'ready' ? '预览机位' : `${cameraNames[world.cameraMode]}${world.cameraLocked ? ' · 锁' : ''} ▾`);
     for (const button of cameraPanel.querySelectorAll('[data-camera]')) button.setAttribute('aria-pressed', String(Number(button.dataset.camera) === world.cameraMode));
     action('camera-lock').disabled = world.cameraMode === 2 || world.cameraMode === 8;
     action('camera-lock').setAttribute('aria-pressed', String(world.cameraLocked));
     text(action('camera-lock'), world.cameraLocked ? '释放方位 · L' : '锁定方位 · L');
-    text(values['camera-note'], world.cameraMode === 2 ? '右键 / 触屏拖动转头，滚轮调整视角。Z / X 左右观察，R 回正，V 返回外部机位。' : world.cameraLocked ? '方位已锁定，地平线保持水平。镜头位置仍跟随飞机；L 释放，R 回正。' : '右键拖动环绕，滚轮缩放；触屏拖动画面观察。C 切换九种镜头，V 进出驾驶舱。');
+    text(values['camera-note'], world.cameraMode === 2 ? '右键或触屏拖动转头，Shift + 右键拖动移动视点。开关视图可收起叠加仪表和触屏操纵。R 回正，V 返回外部机位。' : world.cameraLocked ? '方位已锁定，地平线保持水平。镜头位置仍跟随飞机；L 释放，R 回正。' : '右键拖动环绕，滚轮缩放；触屏拖动画面观察。C 切换九种镜头，V 进出驾驶舱。');
     $('[data-setting="camera-mode"]').value = world.cameraMode;
   }
 
@@ -611,7 +627,8 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     pendingDeparture = null;
     physicsSettings = aircraftSettings[id];
     flight = createFlight(id, false, { airport: $('[data-setting="airport"]').value, departure: initialBoarding ? 'apron' : 'runway', runwayDirection: $('[data-setting="runway"]').value, physics: physicsSettings, systems: systemSettings }); loaded = false; returning = false;
-    syncPhysics();
+    controlSettings.mouseAim = mouseAimPreference ?? aircraftMouseAim(flight.aircraft);
+    syncControlHelp(); syncPhysics();
     text(loadStatus, '步骤 1 / 3 · 正在准备飞机模型…'); loadStatus.dataset.state = 'loading'; loadStatus.dataset.stage = 'model'; loadProgress.removeAttribute('value');
     action('runway').disabled = true; action('airborne').disabled = true; action('apron').disabled = true;
     for (const button of root.querySelectorAll('[data-aircraft]')) button.setAttribute('aria-pressed', String(button.dataset.aircraft === id));
@@ -721,6 +738,13 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     text(values.heading, String(Math.round(heading) % 360).padStart(3, '0'));
     text(values.throttle, `${Math.round(flight.throttle * 100)}%`);
     text(values.engine, `${flight.systems.reverse ? 'REV ' : ''}${Math.round(flight.engineOutput * physicsSettings.thrust * 100)}%`);
+    const { engineModel } = flight.aircraft;
+    setHidden(values['engine-detail'], !engineModel);
+    if (engineModel) {
+      text(values['engine-model'], `2 × ${engineModel} · 游戏配置`);
+      const output = flight.engineOutput.toFixed(3), detail = values['engine-detail'];
+      if (detail.style.getPropertyValue('--engine-output') !== output) detail.style.setProperty('--engine-output', output);
+    }
     text(values.aero, `迎角 ${(flight.angleOfAttack * 180 / Math.PI).toFixed(1)}° · 载荷 ${flight.loadFactor.toFixed(1)} G · 侧滑 ${(flight.sideslip * 180 / Math.PI).toFixed(1)}°`);
     const throttle = $('[data-control="throttle"]');
     setValue(throttle, Math.round(flight.throttle * 100));
@@ -812,7 +836,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     if (button.dataset.camera !== undefined) { chooseCamera(Number(button.dataset.camera)); setCameraPanel(false); root.focus({ preventScroll: true }); return; }
     if (button.dataset.aircraft) { if (button.dataset.aircraft !== flight.aircraft.id) selectAircraft(button.dataset.aircraft); return; }
     if (button.dataset.flightPreset) {
-      Object.assign(physicsSettings, AIRCRAFT_PRESETS.find(preset => preset.id === button.dataset.flightPreset).physics);
+      Object.assign(physicsSettings, presetPhysics(AIRCRAFT_PRESETS.find(preset => preset.id === button.dataset.flightPreset)));
       clearInput(); syncPhysics(true); return;
     }
     switch (button.dataset.action) {
@@ -840,13 +864,13 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
       case 'view-reset': for (const [key] of viewFields) world.viewSettings[key] = AVIATION_VIEW_DEFAULTS[key];world.viewSettings.speedFov = AVIATION_VIEW_DEFAULTS.speedFov;world.setCameraMode(world.cameraMode);syncViewSettings();dirty = true;break;
       case 'cockpit-reset': for (const [key] of cockpitFields) world.viewSettings[key] = AVIATION_VIEW_DEFAULTS[key];world.setCameraMode(world.cameraMode);syncViewSettings();dirty = true;break;
       case 'environment-reset': world.setEnvironment(AVIATION_ENVIRONMENT_DEFAULTS);syncEnvironmentSettings();dirty = true;break;
-      case 'look-left': world.lookTarget = world.viewSettings.lookAngle * Math.PI / 180; stopMouseAim(); dirty = true; break;
-      case 'look-center': world.lookTarget = 0; dirty = true; break;
-      case 'look-right': world.lookTarget = -world.viewSettings.lookAngle * Math.PI / 180; stopMouseAim(); dirty = true; break;
+      case 'look-inspect': setCockpitInspection(button.getAttribute('aria-pressed') === 'false'); break;
+      case 'look-left': case 'look-center': case 'look-right': case 'look-overhead':
+        world.lookCockpit(button.dataset.action.slice(5), flight.aircraft); stopMouseAim(); dirty = true; break;
       case 'precision': togglePrecision(); break;
       case 'sound': onToggleAudio(); updateUI(); break;
       case 'audio-retry': unlockAudio(); break;
-      case 'controls-reset': Object.assign(controlSettings, AIRCRAFT_CONTROL_DEFAULTS, { mouseAim: defaultMouseAim }); touchInput.precision = false; clearInput(); syncControlHelp(); dirty = true; break;
+      case 'controls-reset': mouseAimPreference = undefined; Object.assign(controlSettings, AIRCRAFT_CONTROL_DEFAULTS, { mouseAim: aircraftMouseAim(flight.aircraft) }); touchInput.precision = false; clearInput(); syncControlHelp(); dirty = true; break;
     }
   });
   listen(root, 'pointerdown', event => {
@@ -857,7 +881,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   listen(canvas, 'contextmenu', event => event.preventDefault());
   listen(canvas, 'pointerdown', event => {
     if (flight.status !== 'running' || graphicsLost || cameraDrag || !(event.button === 2 || event.pointerType === 'touch' && event.isPrimary)) return;
-    cameraDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false };
+    cameraDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, pan: world.cameraMode === 2 && event.button === 2 && event.shiftKey };
     stopMouseAim();
     suppressCockpitClick = false; canvas.setPointerCapture(event.pointerId);
     if (event.button === 2) event.preventDefault();
@@ -879,8 +903,13 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     if (event.pointerId !== drag.id || flight.status !== 'running') return;
     if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) drag.moved = true;
     if (drag.moved) {
-      event.preventDefault(); world.orbitCamera(event.clientX - drag.x, event.clientY - drag.y);
-      suppressCockpitClick = event.pointerType === 'touch'; syncViewSettings(); dirty = true;
+      event.preventDefault();
+      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      if (drag.pan) world.panCockpit(dx, dy);
+      else world.orbitCamera(dx, dy);
+      suppressCockpitClick = event.pointerType === 'touch';
+      if (world.cameraMode !== 2) syncViewSettings();
+      dirty = true;
     }
     drag.x = event.clientX; drag.y = event.clientY;
   });
@@ -951,6 +980,9 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     physicsSettings.mode = event.target.value; physicsSettings.stability = physicsSettings.mode === 'assisted' ? 1 : 0;
     clearInput(); syncPhysics();
   });
+  listen($('[data-setting="stall-enabled"]'), 'change', event => {
+    physicsSettings.stallEnabled = event.target.checked; syncPhysics();
+  });
   for (const [key] of physicsFields) {
     listen($(`[data-physics="${key}"]`), 'input', event => {
       physicsSettings[key] = Number(event.target.value) / 100; syncPhysics(true);
@@ -1007,7 +1039,8 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     world.setCameraMode(world.cameraMode); syncCameraUI(); dirty = true;
   });
   listen($('[data-setting="mouse-aim"]'), 'change', event => {
-    controlSettings.mouseAim = event.target.value === 'on';
+    mouseAimPreference = event.target.value === 'on';
+    controlSettings.mouseAim = mouseAimPreference;
     stopMouseAim(); syncFlightKeyHint();
   });
   for (const name of ['keys', 'pitch', 'lateral']) listen($(`[data-setting="${name}"]`), 'change', event => {
