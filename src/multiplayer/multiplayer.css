@@ -1,0 +1,37 @@
+#multiplayer-dialog {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  color: #e7f4f8;
+  background: #102632;
+  border: 1px solid #76e4ed66;
+  border-radius: 14px;
+  box-shadow: 0 20px 80px #0008;
+}
+#multiplayer-dialog::backdrop { background: #071820bb; backdrop-filter: blur(4px); }
+#multiplayer-dialog header, #multiplayer-dialog .room-state { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#multiplayer-dialog h2 { margin: 0; font-size: 20px; }
+#multiplayer-dialog section:not([hidden]), #multiplayer-join { display: grid; gap: 12px; }
+#multiplayer-dialog section { border-top: 1px solid #76e4ed29; padding-top: 16px; margin-top: 16px; }
+#multiplayer-join > div, #multiplayer-dialog .room-actions { display: flex; gap: 8px; }
+#multiplayer-dialog input, #multiplayer-dialog button {
+  min-height: 40px;
+  color: inherit;
+  background: #0c1d27;
+  border: 1px solid #76e4ed55;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font: inherit;
+}
+#multiplayer-dialog button { white-space: nowrap; cursor: pointer; }
+#multiplayer-dialog button:disabled { cursor: wait; opacity: .62; }
+#multiplayer-dialog :is(button, input):focus-visible { outline: 2px solid #82dfd3; outline-offset: 2px; }
+#multiplayer-dialog input { width: 100%; min-width: 0; }
+#multiplayer-code, #multiplayer-room-code { font: 650 17px ui-monospace, monospace; letter-spacing: .12em; }
+#multiplayer-room-code { color: #93eee3; }
+#multiplayer-dialog .room-world { overflow-wrap: anywhere; }
+#multiplayer-dialog :is(label, output, .room-world, #multiplayer-status, ul) { font-size: 13px; color: #b9d3df; }
+#multiplayer-players { margin: 0; padding-inline-start: 19px; line-height: 1.7; }
+#multiplayer-status { margin: 14px 0 0; }
+#multiplayer-status:empty { margin: 0; }
+#multiplayer-leave { justify-self: start; }

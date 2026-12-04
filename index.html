@@ -13,8 +13,47 @@
       <canvas id="world" aria-label="无限山地 3D 视图；拖动鼠标观察，WASD 飞行" tabindex="0"></canvas>
       <header class="masthead">
         <div class="brand"><svg viewBox="0 0 46 32" aria-hidden="true"><path d="M2 28 18 4 29 20 35 12 44 28" /></svg><span>CLOUD ROADS<small>INFINITE MOUNTAINS</small></span></div>
-        <div class="header-actions"><span class="phase"><i></i> ROAD TRIP <span id="phase-label">/ DRIVE</span></span><button id="drive-toggle" type="button" aria-pressed="false" disabled>开始驾驶</button><button id="aircraft-toggle" type="button">传送机场</button><button id="walk-toggle" type="button" aria-pressed="false" disabled>开始步行</button><button id="roadbook-open" type="button" aria-haspopup="dialog" aria-controls="roadbook-dialog">路书</button><button id="menu-open" type="button" aria-haspopup="dialog">菜单 · M</button><button id="controls-toggle" type="button" aria-expanded="false" aria-controls="explorer" aria-haspopup="dialog">设置</button><button id="release-open" type="button" aria-label="版本公告" aria-haspopup="dialog">版本公告</button></div>
+        <div class="header-actions"><span class="phase"><i></i> ROAD TRIP <span id="phase-label">/ DRIVE</span></span><button id="drive-toggle" type="button" aria-pressed="false" disabled>开始驾驶</button><button id="aircraft-toggle" type="button">传送机场</button><button id="metro-toggle" type="button">地铁站</button><button id="multiplayer-toggle" type="button" aria-haspopup="dialog" aria-controls="multiplayer-dialog">联机</button><button id="walk-toggle" type="button" aria-pressed="false" disabled>开始步行</button><button id="roadbook-open" type="button" aria-haspopup="dialog" aria-controls="roadbook-dialog">路书</button><button id="menu-open" type="button" aria-haspopup="dialog">菜单 · M</button><button id="controls-toggle" type="button" aria-expanded="false" aria-controls="explorer" aria-haspopup="dialog">设置</button><button id="release-open" type="button" aria-label="版本公告" aria-haspopup="dialog">版本公告</button></div>
       </header>
+      <section id="metro-dock" aria-label="地铁站" hidden>
+        <label>出发站 <select id="metro-departure"></select></label><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="metro-editor">编组与站距</button><button id="metro-board" type="button">登车驾驶</button>
+      </section>
+      <dialog id="metro-editor" aria-labelledby="metro-editor-title">
+        <header><h2 id="metro-editor-title">地铁编组与站距</h2><button id="metro-editor-close" type="button">返回车站</button></header>
+        <form id="metro-editor-form">
+          <fieldset><legend>列车编组</legend>
+            <label for="metro-car-length">单节车厢长度 <span>m</span></label><input id="metro-car-length" type="number" inputmode="decimal" required />
+            <label for="metro-cars">车厢节数 <span></span></label><input id="metro-cars" type="number" inputmode="numeric" required />
+            <label for="metro-doors">每节每侧车门组数 <span></span></label><input id="metro-doors" type="number" inputmode="numeric" required />
+          </fieldset>
+          <fieldset><legend>站间距</legend>
+            <label for="metro-first-gap">山路口至云海中央 <span>m</span></label><input id="metro-first-gap" type="number" inputmode="numeric" required />
+            <label for="metro-second-gap">云海中央至机场西 <span>m</span></label><input id="metro-second-gap" type="number" inputmode="numeric" required />
+          </fieldset>
+          <output id="metro-editor-preview"></output>
+          <p id="metro-editor-status" role="status"></p>
+          <div class="metro-editor-actions"><button id="metro-editor-defaults" type="button">恢复默认值</button><button id="metro-editor-apply" type="submit">应用配置</button></div>
+        </form>
+      </dialog>
+      <dialog id="multiplayer-dialog" aria-labelledby="multiplayer-title">
+        <header><h2 id="multiplayer-title">世界联机</h2><form method="dialog"><button aria-label="关闭联机面板">返回</button></form></header>
+        <section id="multiplayer-lobby">
+          <button id="multiplayer-create" type="button">用当前世界创建房间</button>
+          <form id="multiplayer-join">
+            <label for="multiplayer-code">房间码</label>
+            <div><input id="multiplayer-code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" required /><button id="multiplayer-submit" type="submit">加入房间</button></div>
+          </form>
+        </section>
+        <section id="multiplayer-connected" hidden>
+          <div class="room-state"><strong id="multiplayer-room-code"></strong><output id="multiplayer-count" aria-label="在线人数"></output></div>
+          <div class="room-world">地图种子 <span id="multiplayer-world" translate="no"></span></div>
+          <ul id="multiplayer-players" aria-label="房间玩家"></ul>
+          <label for="multiplayer-invite">邀请链接</label>
+          <div class="room-actions"><input id="multiplayer-invite" readonly /><button id="multiplayer-copy" type="button">复制链接</button></div>
+          <button id="multiplayer-leave" type="button">退出房间</button>
+        </section>
+        <p id="multiplayer-status" role="status"></p>
+      </dialog>
       <dialog id="explorer" class="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-help">
         <header class="settings-header"><div><p class="eyebrow">CLOUD ROADS / CONTROL CENTER</p><h2 id="settings-title">旅程设置</h2></div><button id="settings-close" type="button" aria-label="关闭设置">返回旅程 <kbd>Esc</kbd></button></header>
         <p id="settings-help">设置期间暂停行驶，声音可试听。拖动滑条或输入数值后按 Enter；Esc 取消编辑。Ctrl / ⌘ K 搜索。</p>

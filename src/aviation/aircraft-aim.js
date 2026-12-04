@@ -42,6 +42,26 @@ export class AircraftMouseAim {
   }
 }
 
+const stickThrow = .6;
+
+export class AircraftMouseStick {
+  point = { x: 0, y: 0 };
+
+  get roll() { return this.point.x / stickThrow; }
+  get pitch() { return this.point.y / stickThrow; }
+
+  reset() {
+    this.point.x = 0;
+    this.point.y = 0;
+  }
+
+  move(dx, dy, width, height) {
+    if (!Number.isFinite(dx + dy) || !(width > 0 && height > 0)) return;
+    this.point.x = clamp(this.point.x + dx * 2 / width, -stickThrow, stickThrow);
+    this.point.y = clamp(this.point.y - dy * 2 / height, -stickThrow, stickThrow);
+  }
+}
+
 const guidance = { pitch: 0, roll: 0, yaw: 0, override: 0 };
 
 export function aircraftAimControls(flight, aim, baseStall, gravity, density, airspeed) {

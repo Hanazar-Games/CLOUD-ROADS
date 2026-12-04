@@ -7,6 +7,7 @@ import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 import { generateVegetation } from '../vegetation/VegetationGenerator';
 import type { ServiceGround } from '../service/ServiceTerrain';
 import { excavateTunnelMouths } from './TunnelExcavation';
+import type { MetroLayout } from '../metro/MetroConfig';
 import { airportClearance } from '../aviation/AirportPlacement';
 
 export interface TerrainData {
@@ -23,8 +24,8 @@ export class TerrainGenerator {
   readonly height: HeightFunction;
   private readonly biomes: BiomeSystem;
 
-  constructor(private readonly seed: string, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
-    this.height = new HeightFunction(seed, options.terrain, options.roadType, options);
+  constructor(private readonly seed: string, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metroLayout?: MetroLayout) {
+    this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metroLayout);
     this.biomes = new BiomeSystem(seed, options.terrain);
   }
 
@@ -56,7 +57,9 @@ export class TerrainGenerator {
     }
     const plants = plantsEnabled ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity) : new Float32Array(0);
     let count = 0;
-    for (let i = 0; i < plants.length; i += 7) if (!airportClearance(this.height.airports, cx * CHUNK_SIZE + plants[i], cz * CHUNK_SIZE + plants[i + 2])) {
+    for (let i = 0; i < plants.length; i += 7) {
+      const x = cx * CHUNK_SIZE + plants[i], z = cz * CHUNK_SIZE + plants[i + 2];
+      if (airportClearance(this.height.airports, x, z) || this.height.metroLine.clearsVegetation(x, z)) continue;
       plants.copyWithin(count, i, i + 7); count += 7;
     }
     const vegetation = count === plants.length ? plants : plants.slice(0, count);

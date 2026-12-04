@@ -1,0 +1,85 @@
+import { CanvasTexture, MeshBasicMaterial, SRGBColorSpace } from 'three';
+import type { MetroPhysics } from './MetroPhysics';
+
+const width = 384, height = 192;
+const ink = '#c8e8ec', dim = '#85aeba', green = '#8cf3d2', amber = '#f5c781';
+type DisplayKind = 'speed' | 'controls';
+
+export function createCabDisplay(kind: DisplayKind) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return { kind, context, texture, material: new MeshBasicMaterial({ map: texture, toneMapped: false }), key: '' };
+}
+
+export type CabDisplay = NonNullable<ReturnType<typeof createCabDisplay>>;
+
+function background(ctx: CanvasRenderingContext2D, title: string): void {
+  ctx.fillStyle = '#0b1d2a';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#193341';
+  ctx.fillRect(0, 0, width, 36);
+  label(ctx, title, 16, 26, 21, ink);
+}
+
+function label(ctx: CanvasRenderingContext2D, value: string | number, x: number, y: number, size: number, color: string, bold = false): void {
+  ctx.textAlign = 'left';
+  ctx.fillStyle = color;
+  ctx.font = `${bold ? 'bold ' : ''}${size}px system-ui, sans-serif`;
+  ctx.fillText(String(value), x, y);
+}
+
+export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void {
+  const ctx = display.context;
+  const speed = Math.round(train.speed * 3.6), limit = Math.round(train.speedLimit * 3.6), permitted = Math.round(train.permittedSpeed * 3.6);
+  if (display.kind === 'speed') {
+    const key = `${speed}/${limit}/${permitted}`;
+    if (display.key === key) return;
+    display.key = key;
+    background(ctx, '速度监督');
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = '#305362';
+    ctx.beginPath();
+    ctx.arc(100, 111, 56, Math.PI * .78, Math.PI * 2.22);
+    ctx.stroke();
+    ctx.strokeStyle = speed > permitted + 1 ? '#fc897b' : green;
+    if (speed > 0) {
+      ctx.beginPath();
+      ctx.arc(100, 111, 56, Math.PI * .78, Math.PI * (.78 + 1.44 * Math.min(100, speed) / 100));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = amber;
+    const angle = Math.PI * (.78 + 1.44 * Math.min(permitted, 100) / 100);
+    ctx.beginPath();
+    ctx.moveTo(100 + Math.cos(angle) * 48, 111 + Math.sin(angle) * 48);
+    ctx.lineTo(100 + Math.cos(angle) * 66, 111 + Math.sin(angle) * 66);
+    ctx.stroke();
+    label(ctx, speed, speed < 10 ? 87 : 73, 121, 42, ink, true);
+    label(ctx, 'km/h', 77, 145, 20, dim);
+    label(ctx, '线路限速', 186, 80, 22, dim);
+    label(ctx, limit, 290, 87, 34, ink, true);
+    label(ctx, '允许速度', 186, 139, 22, dim);
+    label(ctx, permitted, 290, 146, 34, amber, true);
+  } else {
+    const notch = train.notch < 0 ? `制动 B${-train.notch}` : train.notch > 0 ? `牵引 P${train.notch}` : '滑行 N';
+    const status = train.emergency ? '紧急制动' : train.locked ? '车门联锁' : train.protectionBrake ? '限速制动' : '联锁正常';
+    const station = train.station ?? train.nextStation;
+    const distance = train.station ? '已停靠' : `${Math.round(station ? Math.abs(station.x - train.x) : train.endDistance)} m`;
+    const grade = `${(train.grade * 100).toFixed(1)}%`;
+    const key = `${notch}/${status}/${station?.id}/${distance}/${grade}`;
+    if (display.key === key) return;
+    display.key = key;
+    background(ctx, '列车状态');
+    label(ctx, notch, 17, 83, 28, green, true);
+    label(ctx, status, 207, 83, 26, train.locked || train.protectionBrake || train.emergency ? amber : dim, true);
+    label(ctx, station?.name ?? '线路终点', 17, 133, 25, ink, true);
+    label(ctx, distance, 207, 133, 25, ink, true);
+    label(ctx, '当前坡度', 17, 171, 20, dim);
+    label(ctx, grade, 207, 171, 20, dim);
+  }
+  display.texture.needsUpdate = true;
+}

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TerrainWorkers } from '../src/terrain/TerrainWorkers';
+import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 
 class FakeWorker {
   static instances: FakeWorker[] = [];
@@ -26,10 +27,12 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('ignores mismatched replies, resolves the correct job and clears its timer', async () => {
-  const workers = new TerrainWorkers();
+  const metroLayout = { firstGap: 800, secondGap: 1600 };
+  const workers = new TerrainWorkers(DEFAULT_OPTIONS, metroLayout);
   const data = { positions: new Float32Array(), normals: new Float32Array(), colors: new Float32Array() };
   const result = workers.generate(request, 'test', []);
   const worker = FakeWorker.instances[0];
+  expect(worker.postMessage).toHaveBeenCalledWith(expect.objectContaining({ metroLayout }));
   worker.onmessage!({ data: { id: 99, data } } as MessageEvent);
   expect(vi.getTimerCount()).toBe(1);
   worker.onmessage!({ data: { id: 0, data } } as MessageEvent);

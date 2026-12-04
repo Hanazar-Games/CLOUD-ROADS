@@ -225,6 +225,17 @@ test('J-20 can pull through the critical angle, and stall simulation can be swit
   assert.ok(flight.flowSeparation > 0);
 });
 
+test('J-20 keeps the commanded pitch direction when stalled at either sign of angle of attack', () => {
+  for (const [direction, stall] of [[1, 'positive'], [-1, 'negative']]) {
+    const flight = createAircraftFlight('j20', true);
+    Object.assign(flight, { y: 10000, speed: 300, pitch: direction * .8 });
+    advance(flight, .25, { pitch: direction * .08 });
+    assert.equal(flight.stallType, stall);
+    assert.ok(flight.flowSeparation > .5);
+    assert.ok(flight.pitch * direction > .8);
+  }
+});
+
 test('steep braking cannot move farther than the integrated airspeed permits', () => {
   for (const vertical of [-1, 1]) {
     const flight = createAircraftFlight('su30', true, { physics: { mode: 'maneuver', stability: 0, thrust: 0, airBrake: 2 } });

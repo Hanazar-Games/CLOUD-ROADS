@@ -67,7 +67,10 @@ export class FlightHorizon {
     if (this.pending || this.failed || key === this.key) return;
     this.pending = true; this.key = key;
     this.timeout = setTimeout(() => this.fail('Flight terrain worker timed out'), 15000);
-    try { this.worker.postMessage({ id: ++this.serial, seed: this.world.seed, options: this.world.options, x, z, inner, far } satisfies HorizonRequest); }
+    try {
+      this.worker.postMessage({ id: ++this.serial, seed: this.world.seed, options: this.world.options,
+        metroLayout: this.world.height.metroLine.layout, x, z, inner, far } satisfies HorizonRequest);
+    }
     catch (error) { this.fail(String(error)); }
   }
 

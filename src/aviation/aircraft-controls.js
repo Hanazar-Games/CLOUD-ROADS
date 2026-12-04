@@ -41,7 +41,7 @@ export function aircraftPrecisionActive(held, touch = {}) {
   return !!touch.precision || held.has('ShiftLeft') || held.has('ShiftRight');
 }
 
-export function aircraftInput(held, touch = {}, settings = {}, input = {}) {
+export function aircraftInput(held, touch = {}, settings = {}, input = {}, mouse = null) {
   let negative = 0, positive = 0;
   input.brake = !!touch.brake;
   input.pilotOverride = 0;
@@ -56,8 +56,9 @@ export function aircraftInput(held, touch = {}, settings = {}, input = {}) {
   const deadzone = settingValue(settings, 'deadzone'), curve = settingValue(settings, 'curve');
   const authority = aircraftPrecisionActive(held, touch) ? settingValue(settings, 'precisionAuthority') : 1;
   for (const axis in axisBits) {
-    let value = clamp(touch[axis]);
     const bit = axisBits[axis], sensitivity = axis === 'throttle' ? 1 : settingValue(settings, `${axis}Sensitivity`);
+    const mouseAxis = ((negative | positive) & bit) ? undefined : mouse?.[axis];
+    let value = clamp(mouseAxis ?? touch[axis]);
     if (axis !== 'throttle') value = Math.abs(value) <= deadzone ? 0 : Math.sign(value) * ((Math.abs(value) - deadzone) / (1 - deadzone)) ** curve;
     const command = clamp((negative & bit ? -1 : Math.min(0, value)) + (positive & bit ? 1 : Math.max(0, value)));
     input[axis] = clamp(command * sensitivity) * (axis === 'throttle' ? 1 : authority);

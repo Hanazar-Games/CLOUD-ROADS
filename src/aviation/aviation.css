@@ -10,6 +10,7 @@
 #aviation.av-mouse-aim .av-viewport #world{cursor:none}
 .av-aim{position:absolute;inset:0;pointer-events:none}
 .av-aim i{position:absolute;top:0;left:0}
+.av-mouse-stick .av-aim::before{content:"";position:absolute;top:50%;left:50%;width:10px;height:10px;transform:translate(-50%,-50%);border:1px solid #e3fff4a8;border-radius:50%;box-shadow:0 0 0 1px #142c36b0}
 .av-aim-target{width:23px;height:23px;border:1px solid #e3fff4;border-radius:50%;box-shadow:0 0 0 1px #142c36b0}
 .av-aim-target::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#a8ffcd;box-shadow:0 0 0 1px #142c36b0}
 .av-flight-path{width:8px;height:8px;border:1px solid #fff3cb;border-radius:50%;filter:drop-shadow(0 1px 1px #142c36)}

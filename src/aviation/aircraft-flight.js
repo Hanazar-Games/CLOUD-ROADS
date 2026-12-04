@@ -21,7 +21,7 @@ export const AIRCRAFT_PRESETS = Object.freeze([
   { id: 'power', name: '极速动力', physics: { thrust: 2.2, maxSpeed: 1.4, drag: .75, flightPath: 1.1 } },
   { id: 'cruise', name: '轻松巡航', physics: { thrust: .85, drag: .6, lift: 1.25, response: .8 } },
   { id: 'altitude', name: '高空气动', physics: { airDensity: 1 } },
-].map(preset => Object.freeze({ ...preset, physics: Object.freeze({ ...AIRCRAFT_PHYSICS_DEFAULTS, ...preset.physics }) })));
+].map(preset => Object.freeze({ ...preset, physics: Object.freeze(preset.physics) })));
 
 export const aircraftPhysicsDefaults = aircraft => ({ ...AIRCRAFT_PHYSICS_DEFAULTS, ...aircraft.physicsDefaults });
 
@@ -195,7 +195,8 @@ function stepFlight(flight, input, dt) {
   if (flight.flaps && airspeed > aircraft.flapLimit + 5) { flight.flaps = 0; flight.events.push('flaps-limit'); }
   const baseStall = performance.stall * (1 - flight.flaps * .1), takeoff = performance.takeoff * (1 - flight.flaps * .07);
   let stall = baseStall * Math.sqrt(bankLoad(flight));
-  const aim = input.aim && !axis(input.pitch) && !axis(input.roll) && !axis(input.yaw) ? aircraftAimControls(flight, input.aim, baseStall, gravity, density, airspeed) : null;
+  const aim = physics.mode !== 'maneuver' && input.aim && !axis(input.pitch) && !axis(input.roll) && !axis(input.yaw)
+    ? aircraftAimControls(flight, input.aim, baseStall, gravity, density, airspeed) : null;
   const controls = updateAircraftSystems(flight, input, dt, stall, aim?.override, density);
   const aiming = aim && flight.systems.autopilot.mode === 'off';
   if (aiming) {
@@ -222,7 +223,7 @@ function stepFlight(flight, input, dt) {
     const pitchLimit = aircraft.pitchRate * physics.pitchRate * authority;
     const rollLimit = aircraft.rollRate * physics.rollRate * authority;
     let pitchTarget = maneuver ? pitchInput * pitchLimit - (1 - Math.abs(pitchInput)) * flight.pitch * physics.stability : (pitchInput * performance.pitchLimit + .018 - flight.pitch) * aircraft.response * (aiming || pitchInput || flight.systems.autopilot.mode === 'hold' ? 1 : physics.stability);
-    pitchTarget -= Math.sin(airflow.angle) * airflow.separation * aircraft.pitchRate * .12;
+    if (physics.mode !== 'maneuver') pitchTarget -= Math.sin(airflow.angle) * airflow.separation * aircraft.pitchRate * .12;
     const manualRoll = !bankGuidance && physics.mode !== 'limited' && axis(input.roll) !== 0;
     let rollTarget = rollInput * rollLimit;
     if (!manualRoll) {

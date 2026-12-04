@@ -13,7 +13,7 @@ import { accessQuads, ribbonHeight } from '../road/SurfaceRibbon';
 import { RoadDeckSurface } from '../road/RoadDeckSurface';
 import { collideVehicles } from './VehicleContact';
 
-type DrivingWorld = Pick<World, 'seed' | 'road' | 'options' | 'bridges' | 'services' | 'tunnels' | 'groundHeight'> & Partial<Pick<World, 'network' | 'season' | 'garage' | 'garages' | 'connections'>>
+type DrivingWorld = Pick<World, 'seed' | 'road' | 'options' | 'bridges' | 'services' | 'tunnels' | 'groundHeight'> & Partial<Pick<World, 'network' | 'season' | 'garage' | 'garages' | 'connections' | 'metro'>>
   & { parkedVehicles?: Pick<World['parkedVehicles'], 'fleet'>; traffic?: World['traffic']; airports?: World['airports'] };
 
 export class DrivingSurface {
@@ -63,6 +63,8 @@ export class DrivingSurface {
     };
     const airport = this.world.airports?.surface(x, z, ceiling);
     if (airport !== undefined) add(airport);
+    const metro = this.world.metro?.surface(x, z, ceiling);
+    if (metro !== undefined) add(metro);
     for (const garage of this.garages) {
       const height = garage.surface(x, z, reference, ceiling);
       if (height !== undefined) surfaces.push({ height, grip: garage.shelter(x, height + 0.5, z) ? 1
@@ -257,7 +259,7 @@ export class DrivingSurface {
 
   constrainWalker(body: { x: number; y: number; z: number }, previousX: number, previousZ: number): boolean {
     const parked = this.parkedVehicle && constrainVehicle(body, previousX, previousZ, 0.42, body.y, this.parkedVehicle);
-    const world = this.constrainService(body, previousX, previousZ, 0.42, body.y)
+    const world = this.world.metro?.constrainWalker(body, previousZ) || this.constrainService(body, previousX, previousZ, 0.42, body.y)
       || this.constrainRoad(body, previousX, previousZ, 0.32, body.y, 1.75);
     return world || !!parked;
   }
@@ -303,6 +305,9 @@ export class DrivingSurface {
   ceiling(x: number, z: number, feet: number): number {
     this.refreshServices();
     let ceiling = Math.min(Infinity, ...this.garages.map(g => g.ceiling(x, z, feet)));
+    const metro = this.world.metro;
+    const roof = metro?.line.roofSurface(x, z);
+    if (metro && roof !== undefined && feet < metro.elevation + roof - 1.25) ceiling = Math.min(ceiling, metro.elevation + roof - 1.25);
     for (const site of this.sites) if (site.ground.elevated) for (const pad of site.ground.pads) {
       const dx = x - pad.x, dz = z - pad.z;
       const along = dx * Math.sin(pad.heading) - dz * Math.cos(pad.heading), height = pad.y + pad.grade * along;
@@ -340,6 +345,8 @@ export class DrivingSurface {
   private connectedSurface(x: number, z: number, y: number, margin: number): boolean {
     const airport = this.world.airports?.surface(x, z);
     if (airport !== undefined && Math.abs(airport - y) < 1.2) return true;
+    const metro = this.world.metro?.surface(x, z);
+    if (metro !== undefined && Math.abs(metro - y) < 1.2) return true;
     return this.world.network?.routes.some(route => {
       const sample = route.road.nearest(x, z);
       if (!sample || Math.abs(sample.position.y - y) > 1.2) return false;

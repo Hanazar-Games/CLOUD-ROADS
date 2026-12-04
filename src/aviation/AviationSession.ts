@@ -6,6 +6,8 @@ import { mountAviation } from './aviation.js';
 import { AudioEngine } from './audio.js';
 import { FlightHorizon } from './FlightHorizon';
 import { airportHeight, navigateAirport } from './airport.js';
+import type { Multiplayer } from '../multiplayer/Multiplayer';
+import { wrapAngle } from '../multiplayer/protocol';
 
 type Flight = ReturnType<typeof createAircraftFlight>;
 interface Environment { viewDistance: number; detailDistance: number; groundDetail: string; cloudSteps: number }
@@ -14,6 +16,7 @@ interface AviationHost {
   resize(width: number, height: number): void;
   render(dt: number, running: boolean, distance: number, overview: boolean, cloudSteps: number, highAltitude: boolean): void;
   onExit(): void;
+  multiplayer?: Pick<Multiplayer, 'world' | 'update'>;
   departure?: { aircraft: string; airport: string; apron: boolean };
 }
 
@@ -64,6 +67,10 @@ export function createAviationSession(host: AviationHost) {
       pumpTerrain() { world.chunks.pump(); },
       renderWorld(dt: number, flight: Flight, cameraMode: number) {
         for (const airport of world.airports.roots) airport.visible = !highAltitude || cameraMode === 8;
+        if (host.multiplayer?.world) host.multiplayer.update(dt, world.origin, host.camera.position, flight.status === 'ready' ? null : {
+          kind: 'plane', model: flight.aircraft.id, x: flight.airport.worldX + flight.x, y: flight.y, z: flight.airport.worldZ + flight.z,
+          heading: wrapAngle(flight.heading), pitch: wrapAngle(flight.pitch), roll: wrapAngle(flight.roll), gear: flight.gearPosition,
+        });
         host.render(dt, flight.status === 'running', distance, cameraMode === 8, cloudSteps, highAltitude);
         horizon.confirmRendered();
       },

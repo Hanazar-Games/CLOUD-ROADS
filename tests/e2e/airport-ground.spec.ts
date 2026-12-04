@@ -19,6 +19,7 @@ test('teleports from the road world, changes the parked aircraft and boards from
   expect(walking[0]).toBeGreaterThan(4000);
   const position = await page.locator('[data-metric="Walking position"]').textContent();
   await page.locator('#airport-board').click();
+  await expect(page.locator('#aviation')).toHaveClass(/av-flying/, { timeout: 30_000 });
   await expect(page.locator('.av-panel')).toBeHidden();
   await expect(page.locator('#aviation')).toHaveClass(/av-cockpit/);
   await expect(page.locator('[data-value="aircraft"]')).toContainText('Su-30');
@@ -35,6 +36,7 @@ test('teleports from the road world, changes the parked aircraft and boards from
   await expect(page.locator('[data-metric="Walking position"]')).toHaveText(position!);
   await expect(page.locator('#airport-board')).toBeEnabled();
   await page.locator('#airport-board').click();
+  await expect(page.locator('#aviation')).toHaveClass(/av-flying/, { timeout: 30_000 });
   await expect(page.locator('.av-panel')).toBeHidden();
   await page.locator('[data-action="exit"]').click();
   await expect(page.locator('#airport-board')).toBeEnabled();

@@ -5,14 +5,18 @@ import { MountainRanges } from './MountainRanges';
 import { planetHeight } from './PlanetTerrain';
 import { mountainIncision } from './MountainErosion';
 import { stratifiedHeight } from './RockStrata';
+import { MetroLine } from '../metro/MetroLine';
+import type { MetroLayout } from '../metro/MetroConfig';
 import { createAirportPlacements, airportTerrainHeight, type AirportPlacement } from '../aviation/AirportPlacement';
 
 export class HeightFunction {
   readonly noise: Noise;
   readonly ranges: MountainRanges;
   readonly airports: readonly AirportPlacement[];
+  readonly metroLine: MetroLine;
 
-  constructor(readonly seed: string, readonly terrain: TerrainKind = 'alpine', roadType: WorldOptions['roadType'] = 'mountain', private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(readonly seed: string, readonly terrain: TerrainKind = 'alpine', roadType: WorldOptions['roadType'] = 'mountain', private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metroLayout?: MetroLayout) {
+    this.metroLine = new MetroLine(metroLayout);
     this.noise = new Noise(hashSeed(seed)); this.ranges = new MountainRanges(seed, (roadType === 'highway' ? 64000 : 32000) / options.mountainDensity);
     const ascending = options.elevationDirection === 'random' ? hashSeed(`${seed}:altitude-start`) % 2 === 0 : options.elevationDirection === 'up';
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
@@ -30,7 +34,8 @@ export class HeightFunction {
   }
 
   sample(x: number, z: number): number {
-    return airportTerrainHeight(this.airports, x, z, this.naturalSample(x, z));
+    const ground = airportTerrainHeight(this.airports, x, z, this.naturalSample(x, z));
+    return this.metroLine.terrainHeight(x, z, this.airports[0].elevation, ground);
   }
 
   naturalSample(x: number, z: number): number {

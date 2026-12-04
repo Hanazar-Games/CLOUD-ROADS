@@ -10,7 +10,7 @@ test('loads built scripts, styles, workers and the world under the Pages project
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('response', response => {
     if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
-    if (/\.(js|css)(\?|$)/.test(response.url())) assets.push(new URL(response.url()).pathname);
+    if (/\.(js|css|glb)(\?|$)/.test(response.url())) assets.push(new URL(response.url()).pathname);
   });
   // Keep software rendering affordable while verifying the full terrain window.
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
@@ -53,5 +53,8 @@ test('loads built scripts, styles, workers and the world under the Pages project
   await expect(page.locator('#error')).toBeHidden();
   expect(Number(await page.locator('[data-metric="Draw calls"]').textContent())).toBeGreaterThan(10);
   expect(assets.some(path => /TerrainWorker.+\.js$/.test(path))).toBe(true);
+  await page.locator('#metro-toggle').click();
+  await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'glb');
+  expect(assets.some(path => /^\/CLOUD-ROADS\/assets\/metro-car-kit-.+\.glb$/.test(path))).toBe(true);
   expect(errors).toEqual([]);
 });

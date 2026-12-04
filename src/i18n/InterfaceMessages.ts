@@ -47,4 +47,116 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 预设参数不正确。	Invalid preset parameters.	プリセットの値が不正です。	프리셋 매개변수가 올바르지 않습니다.	Los parámetros del preajuste no son válidos.
 操作未完成：	Operation incomplete: 	操作を完了できませんでした：	작업을 완료하지 못했습니다: 	Operación incompleta:
 可使用 JSON 导入导出。	You can use JSON import and export.	JSON の読み込み・書き出しを利用できます。	JSON 가져오기와 내보내기를 사용할 수 있습니다.	Puedes importar y exportar JSON.
+地铁站	Metro station	地下鉄駅	지하철역	Estación de metro
+联机	Multiplayer	マルチプレイ	멀티플레이	Multijugador
+出发站	Departure station	出発駅	출발역	Estación de salida
+编组与站距	Train and station spacing	編成・駅間距離	열차 편성과 역 간 거리	Composición y distancia
+登车驾驶	Board and drive	乗車して運転	탑승하여 운전	Subir y conducir
+地铁编组与站距	Metro train and station spacing	地下鉄の編成と駅間距離	지하철 편성과 역 간 거리	Composición del metro y distancia entre estaciones
+列车编组	Train formation	列車編成	열차 편성	Composición del tren
+单节车厢长度	Car length	車両の長さ	객차 길이	Longitud del vagón
+车厢节数	Number of cars	車両数	객차 수	Número de vagones
+每节每侧车门组数	Door pairs per side of each car	各車両の片側ドア数	객차 한쪽당 출입문 수	Pares de puertas por lado y vagón
+站间距	Station spacing	駅間距離	역 간 거리	Distancia entre estaciones
+山路口至云海中央	Mountain Road to Yunhai Central	山道口から雲海中央まで	산길 입구에서 윈하이 중앙까지	De Camino de Montaña a Yunhai Central
+云海中央至机场西	Yunhai Central to Airport West	雲海中央から空港西まで	윈하이 중앙에서 공항 서쪽까지	De Yunhai Central a Aeropuerto Oeste
+恢复默认值	Restore defaults	既定値に戻す	기본값 복원	Restablecer valores
+应用配置	Apply configuration	設定を適用	설정 적용	Aplicar configuración
+世界联机	Multiplayer world	ワールドマルチプレイ	월드 멀티플레이	Mundo multijugador
+用当前世界创建房间	Create a room with this world	現在のワールドでルームを作成	현재 월드로 방 만들기	Crear una sala con este mundo
+房间码	Room code	ルームコード	방 코드	Código de sala
+加入房间	Join room	ルームに参加	방 참가	Unirse a la sala
+地图种子	World seed	ワールドシード	월드 시드	Semilla del mundo
+邀请链接	Invite link	招待リンク	초대 링크	Enlace de invitación
+复制链接	Copy link	リンクをコピー	링크 복사	Copiar enlace
+退出房间	Leave room	ルームから退出	방 나가기	Salir de la sala
+关闭联机面板	Close multiplayer panel	マルチプレイパネルを閉じる	멀티플레이 패널 닫기	Cerrar panel multijugador
+在线人数	Online players	オンライン人数	온라인 인원	Jugadores conectados
+房间玩家	Players in the room	ルーム内のプレイヤー	방 참가자	Jugadores de la sala
+云海地铁	Yunhai Metro	雲海メトロ	윈하이 지하철	Metro de Yunhai
+山路口站	Mountain Road Station	山道口駅	산길 입구역	Estación Camino de Montaña
+云海中央站	Yunhai Central Station	雲海中央駅	윈하이 중앙역	Estación Yunhai Central
+机场西站	Airport West Station	空港西駅	공항 서쪽역	Estación Aeropuerto Oeste
+山路口	Mountain Road	山道口	산길 입구	Camino de Montaña
+云海中央	Yunhai Central	雲海中央	윈하이 중앙	Yunhai Central
+机场西	Airport West	空港西	공항 서쪽	Aeropuerto Oeste
+站间距随联机房间同步。	Station spacing is shared by the room.	駅間距離はルームで共有されます。	역 간 거리는 방에서 공유됩니다.	La distancia entre estaciones se comparte en la sala.
+请检查输入的编组和站间距。	Check the train formation and station spacing.	編成と駅間距離を確認してください。	열차 편성과 역 간 거리를 확인하세요.	Revisa la composición y la distancia entre estaciones.
+两段站间距合计上限	Maximum combined station spacing	駅間距離の合計上限	역 간 거리 합계 상한	Distancia total máxima entre estaciones
+请回到车站后再调整地铁。	Return to the station to adjust the metro.	地下鉄の設定は駅に戻ってから変更してください。	역으로 돌아온 뒤 지하철을 조정하세요.	Vuelve a la estación para ajustar el metro.
+无法应用新的站间距。	Unable to apply the new station spacing.	新しい駅間距離を適用できません。	새 역 간 거리를 적용할 수 없습니다.	No se pudo aplicar la nueva distancia entre estaciones.
+本次配置已应用，浏览器当前无法保存。	Settings applied. The browser could not save them.	設定を適用しました。ブラウザーに保存できませんでした。	설정을 적용했습니다. 브라우저에 저장하지 못했습니다.	Configuración aplicada. El navegador no pudo guardarla.
+整列	Train length	編成全長	열차 길이	Longitud del tren
+每侧共	Per side	片側合計	한쪽당	Por lado
+组车门	door pairs	組のドア	쌍의 출입문	pares de puertas
+站间共	Total station spacing	駅間距離の合計	역 간 거리 합계	Distancia total entre estaciones
+节 ·	cars ·	両 ·	량 ·	vagones ·
+每节每侧	Per side per car	各車両の片側	객차 한쪽당	Por lado y vagón
+组门	door pairs	組のドア	쌍의 출입문	pares de puertas
+地铁驾驶	Metro driving	地下鉄の運転	지하철 운전	Conducción del metro
+线路位置	Position on the line	路線上の位置	노선 내 위치	Posición en la línea
+地铁站序	Metro stops	地下鉄の停車駅	지하철 정차역	Paradas del metro
+行车仪表	Train instruments	運転計器	운전 계기	Instrumentos del tren
+列车操纵	Train controls	列車の操作	열차 조작	Controles del tren
+客室	Passenger cabin	客室	객실	Cabina de pasajeros
+回中 · C	Center view · C	視点を戻す · C	시점 중앙 · C	Centrar vista · C
+线路限速	Line speed limit	路線制限速度	노선 제한 속도	Límite de la línea
+允许速度	Permitted speed	許容速度	허용 속도	Velocidad permitida
+加速度	Acceleration	加速度	가속도	Aceleración
+坡度	Gradient	勾配	경사	Pendiente
+全常用制动估算	Estimated full-service stop	常用最大ブレーキの停止距離（目安）	최대 상용 제동 시 예상 정지 거리	Parada estimada con freno de servicio máximo
+牵引输出	Tractive effort	牽引力	견인력	Esfuerzo de tracción
+制动输出	Braking effort	制動力	제동력	Esfuerzo de frenado
+牵引	Traction	牽引	견인	Tracción
+滑行	Coasting	惰行	타행	Marcha por inercia
+减挡 · S	Lower notch · S	ノッチを下げる · S	단계 내리기 · S	Bajar punto · S
+归零 · X	Coast · X	惰行 · X	타행 · X	Marcha libre · X
+加挡 · W	Raise notch · W	ノッチを上げる · W	단계 올리기 · W	Subir punto · W
+开门 · D	Open doors · D	ドアを開ける · D	문 열기 · D	Abrir puertas · D
+关门 · D	Close doors · D	ドアを閉める · D	문 닫기 · D	Cerrar puertas · D
+换向 · R	Reverse direction · R	進行方向を切り替える · R	진행 방향 전환 · R	Invertir marcha · R
+紧急制动	Emergency brake	非常ブレーキ	비상 제동	Freno de emergencia
+返回最近站	Return to nearest station	最寄り駅に戻る	가장 가까운 역으로 돌아가기	Volver a la estación más cercana
+下一站	Next stop	次の停車駅	다음 정차역	Próxima parada
+已停靠	At the platform	停車中	정차 완료	En el andén
+线路终点	End of track	線路終端	선로 끝	Fin de vía
+机场方向	Toward airport	空港方面	공항 방면	Hacia el aeropuerto
+山路方向	Toward Mountain Road	山道方面	산길 방면	Hacia Camino de Montaña
+限速制动	Speed protection brake	速度制限制動	제한 속도 제동	Frenado por límite de velocidad
+再生＋摩擦	Regenerative + friction	回生＋摩擦	회생＋마찰	Regenerativo + fricción
+再生制动	Regenerative brake	回生ブレーキ	회생 제동	Freno regenerativo
+车门已打开 · 牵引锁定	Doors open · Traction locked	ドア開 · 牽引ロック	문 열림 · 견인 잠금	Puertas abiertas · Tracción bloqueada
+车门正在打开	Doors opening	ドア開動作中	문 열리는 중	Abriendo puertas
+车门正在关闭	Doors closing	ドア閉動作中	문 닫히는 중	Cerrando puertas
+列车已暂停	Train paused	列車を一時停止しました	열차 일시 정지	Tren en pausa
+紧急制动已锁定	Emergency brake engaged	非常ブレーキ作動中	비상 제동 작동 중	Freno de emergencia activado
+速度防护正在制动	Speed protection is braking	速度保護が制動中です	속도 보호 제동 중	Protección de velocidad frenando
+站台停车 · D 开门	At platform · D opens doors	駅停車中 · D でドア開	승강장 정차 · D로 문 열기	En el andén · D abre las puertas
+滑行中	Coasting	惰行中	타행 중	En marcha por inercia
+停在站台停车标记 ±4 米内才能开门。	Stop within 4 m of the platform marker to open the doors.	ドアを開けるには停車位置標の前後4 m以内に停車してください。	출입문을 열려면 정차 표지판에서 4 m 이내에 정차하세요.	Detente a menos de 4 m de la marca del andén para abrir las puertas.
+停车、关门并将牵引手柄归零后才能换向。	Stop, close the doors and set the controller to neutral to reverse.	停車し、ドアを閉めてハンドルを中立にすると進行方向を切り替えられます。	정차하고 문을 닫은 뒤 제어기를 중립에 놓으면 방향을 바꿀 수 있습니다.	Detente, cierra las puertas y pon el mando en neutro para invertir la marcha.
+房间资料无效，请核对房间码或地图设置。	Invalid room data. Check the room code and world settings.	ルーム情報が無効です。ルームコードやワールド設定を確認してください。	방 정보가 잘못되었습니다. 방 코드나 월드 설정을 확인하세요.	Datos de sala no válidos. Comprueba el código y los ajustes del mundo.
+房间不存在或已关闭，请向对方索取新的房间码。	Room unavailable. Ask for a new room code.	ルームがありません。新しいルームコードを確認してください。	방을 찾을 수 없습니다. 새 방 코드를 요청하세요.	Sala no disponible. Pide un código nuevo.
+房间已满，可请房主新建一个房间。	The room is full. Ask the host to create a new room.	満員です。ホストに新しいルームの作成を頼んでください。	방이 가득 찼습니다. 호스트에게 새 방을 요청하세요.	La sala está llena. Pide al anfitrión que cree otra.
+联机服务器已满，请稍后再试。	The multiplayer server is full. Try again later.	マルチプレイサーバーが満員です。しばらくしてからお試しください。	멀티플레이 서버가 가득 찼습니다. 나중에 다시 시도하세요.	El servidor multijugador está lleno. Inténtalo más tarde.
+请输入 8 位房间码。	Enter an eight-character room code.	8文字のルームコードを入力してください。	8자리 방 코드를 입력하세요.	Introduce un código de sala de ocho caracteres.
+已退出房间。	You left the room.	ルームから退出しました。	방에서 나왔습니다.	Has salido de la sala.
+邀请链接已复制。	Invite link copied.	招待リンクをコピーしました。	초대 링크가 복사되었습니다.	Enlace de invitación copiado.
+邀请链接已选中，可以手动复制。	The invite link is selected. Copy it manually.	招待リンクを選択しました。手動でコピーできます。	초대 링크가 선택되었습니다. 직접 복사할 수 있습니다.	El enlace está seleccionado. Cópialo manualmente.
+无法连接联机服务器，请确认打开的是提供房间服务的地址。	Cannot connect. Open a server address that supports multiplayer rooms.	接続できません。ルーム対応サーバーのアドレスを開いてください。	접속할 수 없습니다. 방 기능을 제공하는 서버 주소를 열어 주세요.	No se puede conectar. Abre una dirección de servidor compatible con salas multijugador.
+正在连接房间…	Connecting to room…	ルームに接続中…	방에 연결 중…	Conectando con la sala…
+无法加载房间地图，请重试。	Could not load the room world. Try again.	ルームのワールドを読み込めません。再試行してください。	방의 월드를 불러올 수 없습니다. 다시 시도하세요.	No se pudo cargar el mundo de la sala. Inténtalo de nuevo.
+房间连接已断开，可使用原房间码重新加入。	Disconnected. Rejoin with the same room code.	接続が切れました。同じルームコードで再参加できます。	연결이 끊겼습니다. 같은 방 코드로 다시 참가할 수 있습니다.	Conexión perdida. Vuelve con el mismo código de sala.
+联机房间使用固定地图，退出房间后可以更换地图。	The room uses a shared map. Leave the room to change the map.	ルームのマップは固定です。マップ変更はルーム退出後にできます。	방 지도는 고정됩니다. 방에서 나간 뒤 지도를 바꿀 수 있습니다.	La sala usa un mapa compartido. Sal de la sala para cambiarlo.
+徒步探索	Exploring on foot	徒歩で探索	도보 탐험	Explorando a pie
+驾车	Driving	運転中	운전 중	Conduciendo
+玩家	Player	プレイヤー	플레이어	Jugador
+（你）	 (you)	（あなた）	(나)	 (tú)
+准备中	Getting ready	準備中	준비 중	Preparándose
+返回车站	Return to station	駅に戻る	역으로 돌아가기	Volver a la estación
+返回	Back	戻る	뒤로	Volver
+驾驶室 · V	Cab · V	運転室 · V	운전실 · V	Cabina · V
+跟随视角 · V	Follow · V	追従視点 · V	추적 시점 · V	Seguir · V
+暂停 · P	Pause · P	一時停止 · P	일시 정지 · P	Pausa · P
+继续 · P	Resume · P	再開 · P	계속 · P	Reanudar · P
 `;

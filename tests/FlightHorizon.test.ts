@@ -5,6 +5,7 @@ import type { World } from '../src/world/World';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { buildFlightHorizon } from '../src/aviation/FlightHorizonData';
+import type { HorizonRequest } from '../src/aviation/FlightHorizonWorker';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -45,16 +46,19 @@ it('confirms actual horizon coverage, replaces stale teleport work and reuses GP
   class FakeWorker {
     static instance: FakeWorker;
     onmessage?: (event: unknown) => void;
-    messages: { id: number; x: number; z: number; far: number }[] = [];
+    messages: HorizonRequest[] = [];
     constructor() { FakeWorker.instance = this; }
     postMessage(message: typeof this.messages[number]) { this.messages.push(message); }
     terminate = vi.fn();
   }
   vi.stubGlobal('Worker', FakeWorker);
-  const scene = new Scene(), world = { origin: { x: 0, z: 0 }, seed: 'HORIZON', options: DEFAULT_OPTIONS } as World;
+  const layout = { firstGap: 800, secondGap: 1600 };
+  const height = new HeightFunction('HORIZON', DEFAULT_OPTIONS.terrain, DEFAULT_OPTIONS.roadType, DEFAULT_OPTIONS, layout);
+  const scene = new Scene(), world = { origin: { x: 0, z: 0 }, seed: 'HORIZON', options: DEFAULT_OPTIONS, height } as World;
   const horizon = new FlightHorizon(scene, world), worker = FakeWorker.instance;
-  const result = buildFlightHorizon(new HeightFunction('HORIZON'), DEFAULT_OPTIONS.terrain, 0, 0, 256, 30000);
+  const result = buildFlightHorizon(height, DEFAULT_OPTIONS.terrain, 0, 0, 256, 30000);
   horizon.update(0, 0, 30000);
+  expect(worker.messages[0].metroLayout).toEqual(layout);
   expect(horizon.readyAt(0, 0, 30000)).toBe(false);
   horizon.update(12000, 0, 30000);
   worker.onmessage!({ data: { ...worker.messages[0], result } });

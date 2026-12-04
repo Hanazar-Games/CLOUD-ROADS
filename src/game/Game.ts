@@ -38,6 +38,12 @@ import { ShortcutDock } from '../ui/ShortcutDock';
 import { TrafficControlPanel } from '../settings/TrafficControlPanel';
 import { crossroadsEnabled } from '../road/JunctionSchedule';
 import { sourceText } from '../i18n/DomLocalizer';
+import { Multiplayer } from '../multiplayer/Multiplayer';
+import { sameRoomWorld, wrapAngle, type PlayerPose } from '../multiplayer/protocol';
+import { MetroSession } from '../metro/MetroSession';
+import type { MetroStation } from '../metro/MetroLine';
+import { DEFAULT_METRO_LAYOUT, sameMetroLayout, type MetroSettings } from '../metro/MetroConfig';
+import { MetroEditor, loadMetroSettings, saveMetroSettings } from '../metro/MetroEditor';
 
 const biomeNames = { valley: '山谷', forest: '森林', rock: '岩石', alpine: '高山', snow: '雪区', desert: '沙漠' };
 const cloudNames = { below: '云下', inside: '云中', above: '云上', between: '云间空隙' };
@@ -61,7 +67,7 @@ export class Game {
   private readonly debug = new DebugUI();
   private readonly releaseNotes = element<HTMLDialogElement>('release-notes');
   private readonly events = new AbortController();
-  private readonly loop = new GameLoop(dt => this.update(dt), () => this.aviation ? .1 : .05);
+  private readonly loop = new GameLoop(dt => this.update(dt), () => this.aviation || this.metro ? .1 : .05);
   private world: World;
   private readonly driving: DrivingSystem;
   private readonly walking: WalkingSystem;
@@ -85,18 +91,39 @@ export class Game {
   private windowFocused = true;
   private aviation?: { update(dt: number): void; dispose(): void };
   private aviationLoading = false;
+  private metro?: MetroSession;
+  private metroSceneryX = -Infinity;
+  private readonly metroEditor: MetroEditor;
+  private metroPreference = loadMetroSettings();
   private resumeGround?: () => void;
   private readonly airportDock: AirportDock;
+  private readonly multiplayer: Multiplayer;
 
   constructor() {
     this.scene.background = this.sky.sun.haze;
-    this.world = new World(this.scene, this.initialSeed);
+    this.world = new World(this.scene, this.initialSeed, undefined, this.metroPreference);
     this.trafficControls = new TrafficControlPanel(() => this.world);
     this.weather.setSeason(this.world.season);
     this.sky.sun.setTerrain(this.world.options.terrain);
     element<HTMLInputElement>('seed').value = this.initialSeed;
     this.driving = new DrivingSystem(this.scene, this.camera, this.input, () => this.world, () => this.walking?.active ? this.walking.person : undefined);
     this.walking = new WalkingSystem(this.camera, this.input, () => this.world, () => this.driving.parked ? this.driving.car : undefined);
+    this.multiplayer = new Multiplayer(this.scene, {
+      getWorld: () => ({ seed: this.world.seed, options: this.world.options, metroLayout: this.world.metro.line.layout }),
+      useWorld: room => sameRoomWorld(room, { seed: this.world.seed, options: this.world.options, metroLayout: this.world.metro.line.layout }) ||
+        this.loadSeed(room.seed, room.options, { layout: room.metroLayout ?? DEFAULT_METRO_LAYOUT, consist: this.world.metro.train.consist }),
+      prepareDialog: () => {
+        this.input.clear();
+        if (document.pointerLockElement) document.exitPointerLock();
+      },
+      focusGame: () => { if (this.input.enabled) this.canvas.focus(); },
+    });
+    this.metroEditor = new MetroEditor({
+      settings: () => this.currentMetroSettings(),
+      layoutLocked: () => !!this.multiplayer.world,
+      apply: settings => this.applyMetroSettings(settings),
+      close: () => { if (this.input.enabled) this.canvas.focus(); },
+    });
     this.airportDock = new AirportDock(() => this.world, point => {
       if (!this.world.roadReady || this.world.searching || !this.input.enabled) return;
       this.settings.close(); this.stopTravel(); this.walking.start(point); this.setPaused(false); this.canvas.focus();
@@ -220,6 +247,7 @@ export class Game {
     window.addEventListener('blur', () => { this.windowFocused = false; this.audio.setActive(false); }, { signal: this.events.signal });
     window.addEventListener('focus', () => { this.windowFocused = true; }, { signal: this.events.signal });
     this.input.onAction = (code) => {
+      if (this.multiplayer.open || this.metroEditor.open) return;
       if (code === 'Debug') this.debug.toggle();
       if (code === 'Pause' || code === 'PauseToggle') this.setPaused(!this.paused);
       if (code === 'KeyM') this.cabinDialogs.showMenu();
@@ -265,6 +293,25 @@ export class Game {
       }
     }, { signal: this.events.signal });
     for (const id of ['aircraft-toggle', 'aircraft-settings']) element(id).addEventListener('click', () => this.teleportAirport(), { signal: this.events.signal });
+    element('metro-toggle').addEventListener('click', () => this.teleportMetro(), { signal: this.events.signal });
+    element('metro-board').addEventListener('click', () => this.boardMetro(), { signal: this.events.signal });
+    element('metro-config').addEventListener('click', () => {
+      if (this.metro || !this.input.enabled || this.world.searching) return;
+      this.input.clear();
+      if (document.pointerLockElement) document.exitPointerLock();
+      this.metroEditor.show();
+    }, { signal: this.events.signal });
+    const metroDeparture = element<HTMLSelectElement>('metro-departure');
+    metroDeparture.replaceChildren(...this.world.metro.line.stations.map(station => new Option(`${station.name}站`, String(station.id))));
+    metroDeparture.addEventListener('change', () => {
+      const stations = this.world.metro.line.stations;
+      const station = stations[metroDeparture.selectedIndex];
+      if (!station || this.metro || !this.input.enabled || this.world.searching) return;
+      this.stopTravel();
+      this.world.metro.train.resetAt(station.x);
+      this.world.metro.train.direction = station === stations.at(-1) ? -1 : 1;
+      this.placeAtMetroStation(station);
+    }, { signal: this.events.signal });
     element('drive-toggle').addEventListener('click', () => {
       if (this.driving.active) this.stopDriving();
       else if (this.walking.active && (this.driving.canBoard(this.walking.person, true) || this.driving.nearbyVehicle(this.walking.person))) this.interactVehicle();
@@ -479,6 +526,7 @@ export class Game {
       event.preventDefault();
       this.contextLost = true;
       this.aviation?.dispose();
+      this.stopMetro(false);
       this.audio.setActive(false);
       element<HTMLButtonElement>('retry-world').disabled = true;
       this.loop.stop();
@@ -506,13 +554,21 @@ export class Game {
     this.loop.start();
   }
 
-  private loadSeed(seed: string, options: Readonly<WorldOptions> = this.world.options): boolean {
+  private loadSeed(seed: string, options: Readonly<WorldOptions> = this.world.options, metro = this.currentMetroSettings()): boolean {
     if (this.contextLost) return false;
+    const room = this.multiplayer.world;
+    if (room && !sameRoomWorld(room, { seed, options, metroLayout: metro.layout })) {
+      const message = '联机房间使用固定地图，退出房间后可以更换地图。';
+      element<HTMLInputElement>('seed').value = this.world.seed;
+      element('settings-status').textContent = message;
+      element('notice').textContent = message;
+      return false;
+    }
     this.aviation?.dispose(); this.resumeGround = undefined;
     this.flushGraphics();
     this.settings.close();
     try {
-      const world = new World(this.scene, seed, options);
+      const world = new World(this.scene, seed, options, metro);
       world.setSeason(this.world.season.kind);
       this.stopTravel();
       this.world.dispose();
@@ -612,7 +668,119 @@ export class Game {
     this.flight.reset(-this.camera.rotation.y, this.camera.rotation.x);
   }
 
-  private stopTravel(): void { this.cabinDialogs.close(); this.stopDriving(); this.stopWalking(); }
+  private stopTravel(): void { this.stopMetro(false); this.cabinDialogs.close(); this.stopDriving(); this.stopWalking(); }
+
+  private currentMetroSettings(): MetroSettings {
+    const { metro } = this.world;
+    return { layout: metro.line.layout, consist: metro.train.consist };
+  }
+
+  private applyMetroSettings(settings: MetroSettings): string | undefined {
+    if (this.metro || this.contextLost || !this.input.enabled || this.world.searching) return '请回到车站后再调整地铁。';
+    const subway = this.world.metro, current = subway.train.consist;
+    const layoutChanged = !sameMetroLayout(settings.layout, subway.line.layout);
+    if (layoutChanged) {
+      if (this.multiplayer.world) return '站间距随联机房间同步。';
+      const stationId = this.nearestMetroStation().id, direction = subway.train.direction;
+      if (!this.loadSeed(this.world.seed, this.world.options, settings)) return '无法应用新的站间距。';
+      const station = this.world.metro.line.stations[stationId];
+      this.world.metro.train.resetAt(station.x);
+      this.world.metro.train.direction = direction;
+      this.placeAtMetroStation(station);
+    } else if (current.carLength !== settings.consist.carLength || current.cars !== settings.consist.cars || current.doors !== settings.consist.doors) {
+      subway.setConsist(settings.consist);
+    }
+    this.metroPreference = { layout: this.multiplayer.world ? this.metroPreference.layout : settings.layout, consist: settings.consist };
+    if (!saveMetroSettings(this.metroPreference)) return '本次配置已应用，浏览器当前无法保存。';
+  }
+
+  private nearestMetroStation(): MetroStation {
+    const { train, line } = this.world.metro;
+    return line.stations.reduce((station, next) => Math.abs(next.x - train.x) < Math.abs(station.x - train.x) ? next : station);
+  }
+
+  private placeAtMetroStation(station: MetroStation, onPlatform = false): void {
+    const subway = this.world.metro;
+    const spawn = onPlatform ? subway.platform(station) : subway.entrance(station);
+    this.camera.position.set(spawn.x - this.world.origin.x, spawn.y + 1.65, spawn.z - this.world.origin.z);
+    this.flight.reset(spawn.heading, 0);
+    this.setPaused(false);
+    this.world.update(this.camera, false);
+    if (!this.walking.start(spawn)) this.resumeGround = () => { this.walking.start(spawn); };
+    this.input.clear();
+    this.canvas.focus();
+  }
+
+  private teleportMetro(): void {
+    if (this.aviation || this.aviationLoading || this.contextLost || !this.input.enabled || this.world.searching) return;
+    this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
+    element<HTMLDialogElement>('roadbook-dialog').close();
+    this.placeAtMetroStation(this.nearestMetroStation());
+  }
+
+  private boardMetro(): void {
+    if (this.metro || this.aviation || this.contextLost || this.aviationLoading || !this.input.enabled) return;
+    const station = this.world.metro.train.station;
+    if (!station || !this.world.roadReady || !this.nearMetroStation(station)) return;
+    this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
+    element<HTMLDialogElement>('roadbook-dialog').close();
+    this.resumeGround = undefined;
+    this.input.clear(); this.input.enabled = false; this.audio.setActive(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    element('app').inert = true;
+    document.body.classList.add('metro-driving');
+    this.world.metro.load();
+    this.metroSceneryX = -Infinity;
+    this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, onPlatform => this.stopMetro(true, onPlatform));
+  }
+
+  private nearMetroStation(station: MetroStation): boolean {
+    const subway = this.world.metro, { position } = this.camera, { origin } = this.world;
+    return [subway.entrance(station), subway.platform(station)].some(spawn => Math.abs(position.y - spawn.y - 1.65) < 3
+      && Math.hypot(position.x + origin.x - spawn.x, position.z + origin.z - spawn.z) < 25);
+  }
+
+  private stopMetro(returnToStation: boolean, onPlatform = false): void {
+    if (!this.metro) return;
+    this.metro.dispose(); this.metro = undefined;
+    document.body.classList.remove('metro-driving');
+    element('app').inert = false;
+    this.input.enabled = !this.contextLost;
+    const station = this.nearestMetroStation();
+    this.world.metro.train.resetAt(station.x);
+    if (returnToStation && !this.contextLost) this.placeAtMetroStation(station, onPlatform);
+  }
+
+  private renderMetro(dt: number, session: MetroSession): void {
+    const pose = session.update(dt);
+    const refreshScenery = !this.world.roadReady || Math.abs(pose.x - this.metroSceneryX) >= 64;
+    this.world.update(this.camera, false, pose.heading, pose, !refreshScenery);
+    if (refreshScenery) this.metroSceneryX = pose.x;
+    const shelter = pose.sheltered ? 1 : 0;
+    const elapsed = session.running ? dt : 0;
+    this.world.signals.tick(elapsed);
+    this.updateTraffic(elapsed, pose);
+    this.interior.update(undefined, this.camera.position);
+    this.weather.update(elapsed, this.camera, shelter, this.world.origin);
+    this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season);
+    this.clouds.update(elapsed, this.camera, this.world.origin, this.weather.profile, shelter, this.viewRadius * CHUNK_SIZE);
+    this.world.modelLoads.pump();
+    this.multiplayer.update(dt, this.world.origin, this.camera.position, null);
+    this.renderer.info.reset();
+    this.clouds.render(this.renderer, this.scene, this.camera);
+    this.weather.render(this.renderer, this.camera, this.clouds.target.depthTexture!);
+  }
+
+  private updateTraffic(dt: number, anchor: { x: number; y: number; z: number }): void {
+    const { fleet } = this.world.parkedVehicles;
+    const obstacles = this.world.traffic.density ? fleet.entries.filter(e => (e.slot < 0 || !e.id.startsWith('garage:'))
+      && Math.hypot(e.x - anchor.x, e.z - anchor.z) < 1500).map(e => fleet.vehicle(e)) : [];
+    if (this.driving.active || this.driving.parked) obstacles.push(this.driving.car);
+    this.world.traffic.wet = this.weather.wetness;
+    this.world.traffic.update(dt, this.world.network.routes, anchor, obstacles, this.walking.active ? this.walking.person : undefined);
+    this.world.trafficVehicles.update(this.world.origin, Math.max(this.sky.sun.night, this.world.shelter,
+      this.weather.profile.far < 500 ? 1 : 0), anchor, this.weather.fogLightsNeeded);
+  }
 
   private teleportAirport(): void {
     if (this.aviation || this.aviationLoading || this.contextLost || !this.input.enabled) return;
@@ -661,7 +829,7 @@ export class Game {
         this.syncAudioUI(); this.canvas.focus();
       };
       try {
-        this.aviation = createAviationSession({ scene: this.scene, camera: this.camera, renderer: this.renderer, world: this.world, audio: this.audio, departure,
+        this.aviation = createAviationSession({ scene: this.scene, camera: this.camera, renderer: this.renderer, world: this.world, audio: this.audio, departure, multiplayer: this.multiplayer,
           resize: (width, height) => this.clouds.resize(width, height),
           render: (dt, running, distance, overview, cloudSteps, highAltitude) => {
             this.clouds.material.uniforms.cloudSteps.value = cloudSteps;
@@ -725,6 +893,8 @@ export class Game {
     this.input.enabled = message === null;
     this.input.clear();
     this.canvas.inert = element('explorer').inert = message !== null;
+    this.multiplayer.screenAvailable(message === null);
+    element<HTMLButtonElement>('metro-toggle').disabled = message !== null;
     if (message) { this.settings.close(); this.cabinDialogs.close(); }
     element<HTMLButtonElement>('controls-toggle').disabled = message !== null;
     element<HTMLButtonElement>('drive-toggle').disabled = message !== null || (!this.driving.active && !this.world.roadReady);
@@ -837,11 +1007,23 @@ export class Game {
 
   private update(dt: number): void {
     if (this.aviation) { this.aviation.update(dt); return; }
+    if (this.metro) { this.renderMetro(dt, this.metro); return; }
+    const station = this.world.metro.train.station;
+    const dock = element('metro-dock');
+    const nearStation = !!station && this.input.enabled && !this.world.searching && this.nearMetroStation(station);
+    if (dock.hidden === nearStation) dock.hidden = !nearStation;
+    if (nearStation) {
+      const model = this.world.metro.hasDetailedModel ? 'glb' : 'basic';
+      if (dock.dataset.metroModel !== model) dock.dataset.metroModel = model;
+      element<HTMLButtonElement>('metro-board').disabled = !this.world.roadReady;
+      const departure = element<HTMLSelectElement>('metro-departure'), index = station.id;
+      if (departure.selectedIndex !== index) departure.selectedIndex = index;
+    }
     this.airportDock.update(this.camera.position.x + this.world.origin.x, this.camera.position.y, this.camera.position.z + this.world.origin.z,
       this.world.roadReady && !this.world.searching && this.input.enabled && !this.aviationLoading, this.driving.active);
     if (this.resumeGround && this.world.roadReady && !this.world.searching) { const resume = this.resumeGround; this.resumeGround = undefined; resume(); }
     if (this.world.chunks.error && element('error').hidden) this.setError(`地形生成失败，请重试当前世界。${this.world.chunks.error}`);
-    const silent = this.paused || this.releaseNotes.open || this.cabinDialogs.open || !this.input.enabled;
+    const silent = this.paused || this.releaseNotes.open || this.cabinDialogs.open || this.multiplayer.open || this.metroEditor.open || !this.input.enabled;
     const frozen = silent || this.settings.open;
     this.trafficControls.syncWorld();
     this.world.signals.tick(!frozen && document.hasFocus() && document.activeElement === this.canvas && this.world.roadReady ? dt : 0);
@@ -895,12 +1077,7 @@ export class Game {
     this.trafficControls.update(moving ? dt : 0, this.driving.car, this.driving.active && this.driving.cabin.driver && !this.driving.operations.accessing);
     const anchor = this.driving.active ? this.driving.car : this.walking.active ? this.walking.person
       : { x: this.camera.position.x + this.world.origin.x, y: this.camera.position.y, z: this.camera.position.z + this.world.origin.z };
-    const obstacles = this.world.traffic.density ? this.world.parkedVehicles.fleet.entries.filter(e => (e.slot < 0 || !e.id.startsWith('garage:')) && Math.hypot(e.x - anchor.x, e.z - anchor.z) < 1500)
-      .map(e => this.world.parkedVehicles.fleet.vehicle(e)) : [];
-    if (this.driving.active || this.driving.parked) obstacles.push(this.driving.car);
-    this.world.traffic.wet = this.weather.wetness;
-    this.world.traffic.update(moving ? dt : 0, this.world.network.routes, anchor, obstacles, this.walking.active ? this.walking.person : undefined);
-    this.world.trafficVehicles.update(this.world.origin, Math.max(this.sky.sun.night, this.world.shelter, this.weather.profile.far < 500 ? 1 : 0), anchor, this.weather.fogLightsNeeded);
+    this.updateTraffic(moving ? dt : 0, anchor);
     this.world.modelLoads.pump();
     const cameraRight = this.camera.matrixWorld.elements;
     const right = { x: cameraRight[0], y: cameraRight[1], z: cameraRight[2] };
@@ -940,6 +1117,21 @@ export class Game {
     this.world.serviceMesh.windows.material.emissiveIntensity = this.sky.sun.night * 0.35;
     this.world.roadMesh.mesh.material.roughness = 0.95 - this.weather.wetness * 0.58;
     this.world.serviceMesh.pavement.material.roughness = this.world.interchangeMesh.pavement.material.roughness = this.world.roadMesh.mesh.material.roughness;
+    if (this.multiplayer.world) {
+      const { origin, roadReady, searching } = this.world;
+      const car = this.driving.active ? this.driving.car : undefined;
+      const person = this.walking.active ? this.walking.person : undefined;
+      const { x, y, z } = this.camera.position;
+      const pose: PlayerPose | null = !roadReady || searching ? null : car ? {
+        kind: 'car', model: car.kind, x: car.x, y: car.y, z: car.z,
+        heading: wrapAngle(car.heading), pitch: wrapAngle(car.pitch), roll: wrapAngle(car.roll),
+      } : {
+        kind: 'foot', model: '',
+        x: person?.x ?? x + origin.x, y: person?.y ?? y - 1.65, z: person?.z ?? z + origin.z,
+        heading: wrapAngle(person?.heading ?? -this.camera.rotation.y), pitch: 0, roll: 0,
+      };
+      this.multiplayer.update(dt, origin, this.camera.position, pose);
+    }
     this.renderer.info.reset();
     this.clouds.render(this.renderer, this.scene, this.camera);
     this.weather.render(this.renderer, this.camera, this.clouds.target.depthTexture!);
@@ -958,7 +1150,7 @@ export class Game {
       const locked = (nearby ? this.driving.entryVehicle(nearby) : this.driving.car).equipment.locked;
       const d = this.driving, c = d.car, ops = d.operations;
       this.shortcutDock.update({ mode: d.active ? d.cabin.standing ? 'interior' : d.cabin.selected.role : this.walking.active ? 'walking' : 'flight',
-        paused: this.paused, modal: this.releaseNotes.open || this.settings.open || this.cabinDialogs.open,
+        paused: this.paused, modal: this.releaseNotes.open || this.settings.open || this.cabinDialogs.open || this.multiplayer.open || this.metroEditor.open,
         ready: this.world.roadReady && this.input.enabled && !this.world.searching, accessing: !!this.access || ops.accessing,
         stopped: c.motionSpeed <= 0.1, board: boardable && !locked, cargo: !!cargo && !c.equipment.locked,
         lock: d.active ? d.cabin.driver && !ops.moving && ops.doors < 0.001 && ops.cargo < 0.001 : boardable || !!cargo,
@@ -1195,10 +1387,13 @@ export class Game {
   }
 
   dispose(): void {
+    this.stopMetro(false);
     this.aviation?.dispose(); this.resumeGround = undefined;
     clearTimeout(this.graphicsTimer);
     this.garagePanel.dispose();
     this.airportDock.dispose();
+    this.multiplayer.dispose();
+    this.metroEditor.dispose();
     this.trafficControls.dispose();
     this.keyBindingPanel.dispose();
     this.presets.dispose(); this.worldSettings.dispose();

@@ -47,6 +47,8 @@ import { PavementTextures } from '../road/PavementTextures';
 import { CollisionEffects } from '../vehicle/CollisionEffects';
 import { roadRenderWindows } from '../road/RoadRenderWindow';
 import { AirportWorld } from '../aviation/AirportWorld';
+import { MetroWorld } from '../metro/MetroWorld';
+import { DEFAULT_METRO_SETTINGS, type MetroSettings } from '../metro/MetroConfig';
 
 export interface GroundSample {
   height: number;
@@ -64,6 +66,7 @@ export class World {
   readonly chunks: ChunkManager;
   readonly height: HeightFunction;
   readonly airports: AirportWorld;
+  readonly metro: MetroWorld;
   readonly network: RoadNetwork;
   get road(): RoadSpine { return this.network.active.road; }
   readonly roadDebug: RoadDebug;
@@ -120,17 +123,18 @@ export class World {
   private garageEntrance?: ServiceArea;
   private garagePlacementVersion = -1;
 
-  constructor(scene: Scene, readonly seed: string, readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(scene: Scene, readonly seed: string, readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metro: MetroSettings = DEFAULT_METRO_SETTINGS) {
     this.groundScenery.name = 'ground-scenery';
     scene.add(this.groundScenery);
-    this.height = new HeightFunction(seed, options.terrain, options.roadType, options);
+    this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metro.layout);
     this.airports = new AirportWorld(scene, this.height, (x, z) => this.groundHeight(x, z));
+    this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine, metro.consist);
     this.garage = new Garage(seed, { x: 640, y: this.height.sample(640, 128), z: 128 });
     this.garages = [this.garage];
     this.garageMesh = new GarageMesh(this.groundScenery, this.garage);
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
     this.biomes = new BiomeSystem(seed, options.terrain);
-    this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options));
+    this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, metro.layout));
     this.network = new RoadNetwork(seed, this.height, options, new RoadSpine(seed, this.height, options));
     for (const route of this.network.routes) route.road.openings.push({ start: 0, end: 24, side: 0 });
     this.roadDebug = new RoadDebug(this.groundScenery);
@@ -181,7 +185,9 @@ export class World {
   update(camera: PerspectiveCamera, explore = true, travelHeading?: number, travelPosition?: { x: number; y: number; z: number }, streamOnly = false, flightSpeed?: number, highAltitude = false): void {
     const rebased = this.origin.rebase(camera.position);
     if (rebased) this.chunks.setOrigin(this.origin.x, this.origin.z);
-    this.airports.update(this.origin, this.detailDistance, { x: camera.position.x + this.origin.x, y: camera.position.y, z: camera.position.z + this.origin.z });
+    const viewer = { x: camera.position.x + this.origin.x, y: camera.position.y, z: camera.position.z + this.origin.z };
+    this.airports.update(this.origin, this.detailDistance, viewer);
+    this.metro.update(this.origin, viewer);
     this.season.setOrigin(this.origin.x, this.origin.z);
     camera.getWorldDirection(this.forward);
     if (travelHeading !== undefined) this.forward.set(Math.sin(travelHeading), 0, -Math.cos(travelHeading));
@@ -455,7 +461,7 @@ export class World {
   }
 
   private tunnelShelter(x: number, y: number, z: number): number {
-    if (this.garages.some(garage => garage.shelter(x, y, z))) return 1;
+    if (this.metro.sheltered(x, y, z) || this.garages.some(garage => garage.shelter(x, y, z))) return 1;
     const service = this.renderServices.reduce((best, site) => Math.max(best, crossoverShelter(site.ground.crossover, x, y, z)), 0);
     if (service) return service;
     const sample = this.roadSample;
@@ -501,7 +507,8 @@ export class World {
   }
 
   groundHeight(x: number, z: number, ceiling = Infinity): number {
-    return Math.max(this.terrainHeight(x, z, ceiling), this.airports?.surface(x, z, ceiling) ?? -Infinity);
+    return Math.max(this.terrainHeight(x, z, ceiling), this.airports?.surface(x, z, ceiling) ?? -Infinity,
+      this.metro?.surface(x, z, ceiling) ?? -Infinity);
   }
 
   sampleGround(x: number, z: number): GroundSample {
@@ -580,6 +587,7 @@ export class World {
 
   dispose(): void {
     this.airports.dispose();
+    this.metro.dispose();
     this.modelLoads.dispose();
     this.garageMesh.dispose();
     for (const mesh of this.serviceGarages.values()) mesh.dispose(); this.serviceGarages.clear();

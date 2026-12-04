@@ -48,6 +48,37 @@ test('Chengdu J-20 loads with its own engine readout, performance and cockpit', 
   await page.getByRole('button', { name: '驾驶舱视线回正' }).click();
 });
 
+test('J-20 power and altitude presets keep full rotations available to the mouse', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-J20-FREE-ROLL');
+  await openFlightSettings(page);
+  await page.locator('[data-aircraft="j20"]').click();
+  const mode = page.locator('[data-setting="flight-mode"]');
+  for (const preset of ['power', 'cruise', 'altitude', 'standard']) {
+    await page.locator(`[data-flight-preset="${preset}"]`).click();
+    await expect(mode).toHaveValue('maneuver');
+    await expect(page.locator('[data-flight-preset="' + preset + '"]')).toHaveAttribute('aria-pressed', 'true');
+  }
+  await page.locator('.av-help summary').filter({ hasText: /^操作与键位$/ }).click();
+  await page.locator('[data-setting="mouse-aim"]').selectOption('on');
+  await page.locator('[data-action="airborne"]').click();
+  await expect(page.locator('.av-panel')).toBeHidden();
+  await page.mouse.move(315, 535);
+  await page.mouse.move(980, 535, { steps: 8 });
+  const flight = page.locator('#aviation');
+  await expect(flight).toHaveClass(/av-mouse-stick/);
+  const bank = page.locator('[data-value="bank"]');
+  const roll = async () => Number((await bank.textContent())?.match(/滚转 (-?\d+)°/)?.[1]);
+  const poll = { timeout: 10000, intervals: [50, 80, 100] };
+  await expect.poll(roll, poll).toBeGreaterThan(105);
+  await expect.poll(roll, poll).toBeLessThan(-95);
+  await expect.poll(roll, poll).toBeGreaterThan(105);
+  await page.keyboard.press('KeyR');
+  await expect.poll(async () => {
+    const bounds = (await page.locator('.av-aim-target').boundingBox())!;
+    return Math.abs(bounds.x + bounds.width / 2 - page.viewportSize()!.width / 2);
+  }).toBeLessThan(2);
+});
+
 test('free flight supports orbit, zoom, airport overview, recovery and repeat departures', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-FREE-FLIGHT');
