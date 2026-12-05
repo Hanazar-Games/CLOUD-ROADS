@@ -1163,6 +1163,13 @@ EV 已断电	EV powered off	EV 電源オフ
 分块	chunks	チャンク
 鼠标锁定不可用 · 请拖动观察	Pointer lock unavailable · drag to look	マウス固定不可 · ドラッグで見回す
 拖动视角 · 双击锁定鼠标 · Esc 释放	Drag to look · double-click locks the pointer · Esc releases	ドラッグで見回す · ダブルクリックでマウス固定 · Esc で解除
+驾驶舱鼠标	Cockpit mouse controls	コックピットのマウス操作	조종석 마우스 조작	Ratón de cabina
+锁定视角	Lock pointer to look	マウス固定で見回す	마우스 잠금으로 둘러보기	Bloquear el ratón para mirar
+鼠标飞行	Fly with mouse	マウスで操縦	마우스로 비행	Volar con el ratón
+双击画面锁定视角	Double-click to lock the view	ダブルクリックで視点操作を固定	더블클릭으로 시점 조작 잠금	Doble clic para bloquear la vista
+移动鼠标观察 · 点击中央准星操作 · R 回正 · Esc 释放鼠标	Move mouse to look · Click at center to use switches · R recenter · Esc release	マウスで見回す · 照準に合わせてクリック · R で正面 · Esc で解除	마우스로 둘러보기 · 중앙 조준점으로 스위치 클릭 · R 정면 · Esc 해제	Mueve el ratón para mirar · Clic en la mira para accionar · R recentrar · Esc liberar
+鼠标锁定不可用 · 右键拖动仍可观察	Pointer lock unavailable · Right-drag to look	マウスを固定できません · 右ドラッグで見回せます	마우스를 잠글 수 없음 · 우클릭 드래그로 둘러보기	Bloqueo no disponible · Arrastra con el botón derecho para mirar
+双击画面或按「锁定视角」后，可直接移动鼠标转头，Esc 释放。右键或触屏拖动也可观察。Shift 加鼠标移动可平移视点。R 回正，V 返回外部机位。	Double-click the scene or choose Lock pointer to look. Move the mouse to look and use Esc to release. You can also right-drag or drag on a touch screen. Hold Shift while moving the mouse to shift the viewpoint. R recenters and V returns to an exterior view.	画面をダブルクリックするか「マウス固定で見回す」を押し、マウスで見回します。Esc で解除します。右ドラッグやタッチ操作でも見回せます。Shift を押しながらマウスを動かすと視点を移動します。R で正面、V で外部視点に戻ります。	화면을 더블클릭하거나 마우스 잠금을 누른 뒤 마우스로 둘러보고 Esc로 해제합니다. 우클릭 드래그나 터치 드래그로도 둘러볼 수 있습니다. Shift를 누른 채 마우스를 움직여 시점을 이동하고 R로 정면, V로 외부 시점으로 돌아갑니다.	Haz doble clic en la escena o elige Bloquear el ratón para mirar. Mueve el ratón para mirar y pulsa Esc para liberarlo. También puedes arrastrar con clic derecho o en la pantalla táctil. Mantén Shift al mover el ratón para desplazar el punto de vista. R recentra y V vuelve a una vista exterior.
 定位中	Locating	検索中
 取消大桥定位	Cancel bridge search	大橋の検索を取消
 四层高速 · 四向互通 · 8 条匝道	Four-level highway · all directions · 8 ramps	4 層高速 · 全方向接続 · ランプ 8 本

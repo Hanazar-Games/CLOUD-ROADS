@@ -104,14 +104,15 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   root.id = 'aviation'; root.tabIndex = -1;
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'CLOUD ROADS · 飞行');
   root.innerHTML = `
-    <div class="av-viewport"></div><div class="av-vignette" aria-hidden="true"></div>
+    <div class="av-viewport"></div><div class="av-look-reticle" aria-hidden="true" hidden></div><div class="av-vignette" aria-hidden="true"></div>
     <div class="av-aim" aria-hidden="true" hidden><i class="av-aim-target"></i><i class="av-flight-path"></i></div>
     <header class="av-header"><div class="av-brand"><span>✈</span><div>CLOUD ROADS · 飞行<small>SAME WORLD / FLIGHT</small></div></div><nav aria-label="飞机操作"><button data-action="sound" aria-pressed="false">声音</button><button data-action="systems" aria-expanded="false" aria-controls="av-systems-panel" aria-label="座舱系统面板，快捷键 I">系统 · I</button><button data-action="camera" aria-expanded="false" aria-controls="av-camera-panel">追随机位 ▾</button><button data-action="pause">暂停</button><button data-action="airport">传送机场</button><button data-action="exit">返回地面 ↗</button><button data-action="precision" aria-pressed="false" aria-label="精细操纵切换，按住 Shift 临时启用" title="按住 Shift 临时精细操纵，或点按切换；仅影响三轴操纵">标准操纵</button></nav></header>
     <section id="av-systems-panel" class="av-systems-panel av-help" aria-label="实时座舱系统" hidden><div class="av-camera-heading"><strong tabindex="-1">座舱系统 · 飞行继续运行</strong><button data-action="systems-close" aria-label="关闭座舱系统">×</button></div>${systemControls()}</section>
     <section id="av-camera-panel" class="av-camera-panel" aria-label="飞行镜头" hidden><div class="av-camera-heading"><strong>选择飞行镜头</strong><button data-action="camera-close" aria-label="关闭镜头面板">×</button></div><div class="av-camera-presets" role="group" aria-label="镜头机位">${cameraNames.map((name, mode) => `<button data-camera="${mode}" aria-pressed="${mode === 0}">${name}</button>`).join('')}</div><div class="av-camera-actions"><button data-action="camera-lock" aria-pressed="false">锁定方位 · L</button><button data-action="camera-center">镜头回正 · R</button><button data-action="recover">安全恢复飞行</button></div><p data-value="camera-note">右键拖动环绕，滚轮缩放；触屏拖动画面观察。C 切换九种镜头，V 进出驾驶舱。</p></section>
     <div class="av-instruments" aria-label="飞行仪表"><div><small>真空速 <span>KM/H</span></small><strong data-value="speed">0</strong><small class="av-equivalent-speed" data-value="equivalent-speed" hidden></small></div><div><small>高度 <span>M</span></small><strong data-value="altitude">0</strong></div><div><small>升降率 <span>M/S</span></small><strong data-value="vertical">0</strong></div><div><small>航向 <span>DEG</span></small><strong data-value="heading">000</strong></div><section class="av-system-status" aria-label="自动驾驶与保速状态"><span data-value="ap-mode">手动飞行</span><span data-value="ap-status"></span><button data-system-action="ap-off" aria-label="退出自动驾驶与自动油门并手动接管，快捷键 Backspace" hidden>接管 ⌫</button></section></div>
     <div class="av-navigation"><small data-value="phase">飞机机库</small><strong data-value="guide">当前世界 · 自由探索</strong><span data-value="target">不限时飞行 · 随时返航与再次起飞</span><span data-value="aero" class="av-aero-readout">迎角 0.0° · 载荷 0.0 G</span><div class="av-attitude" aria-label="姿态仪"><div class="av-horizon"><i></i></div><b aria-hidden="true">— ⌄ —</b></div><span data-value="bank">机翼水平 · 机头水平</span></div>
-    <div class="av-flight-tools"><label>油门 <output data-value="throttle">0%</output><input data-control="throttle" type="range" min="0" max="100" value="0" aria-label="飞机油门"><small class="av-engine-readout">发动机输出 <output data-value="engine">0%</output></small><span class="av-engine-detail" data-value="engine-detail" hidden><span data-value="engine-model"></span><span class="av-engine-bars" aria-hidden="true"><i></i><i></i></span></span></label><div class="av-throttle-presets" role="group" aria-label="快捷油门"><button data-throttle="0" aria-label="油门怠速，快捷键 1">怠速</button><button data-throttle="0.65" aria-label="油门 65%，快捷键 2">65%</button><button data-throttle="1" aria-label="油门全开，快捷键 3">全开</button></div><div class="av-systems"><button data-action="gear" aria-pressed="true">轮：放下</button><button data-action="flaps">襟翼：收起</button><button data-action="speed-brake" aria-pressed="false">减速板：收起</button></div><button data-action="navigation" data-value="progress" aria-pressed="false">自由探索 · 返航导航 ↗</button><div class="av-look" role="group" aria-label="驾驶舱观察" hidden><div class="av-look-presets"><button data-action="look-left" aria-label="驾驶舱向左看">左看</button><button data-action="look-center" aria-label="驾驶舱视线回正">正前</button><button data-action="look-right" aria-label="驾驶舱向右看">右看</button><button data-action="look-overhead" aria-label="驾驶舱查看头顶开关">顶板</button></div><button data-action="look-inspect" aria-pressed="false">开关视图</button></div></div>
+    <div class="av-flight-tools"><label>油门 <output data-value="throttle">0%</output><input data-control="throttle" type="range" min="0" max="100" value="0" aria-label="飞机油门"><small class="av-engine-readout">发动机输出 <output data-value="engine">0%</output></small><span class="av-engine-detail" data-value="engine-detail" hidden><span data-value="engine-model"></span><span class="av-engine-bars" aria-hidden="true"><i></i><i></i></span></span></label><div class="av-throttle-presets" role="group" aria-label="快捷油门"><button data-throttle="0" aria-label="油门怠速，快捷键 1">怠速</button><button data-throttle="0.65" aria-label="油门 65%，快捷键 2">65%</button><button data-throttle="1" aria-label="油门全开，快捷键 3">全开</button></div><div class="av-systems"><button data-action="gear" aria-pressed="true">轮：放下</button><button data-action="flaps">襟翼：收起</button><button data-action="speed-brake" aria-pressed="false">减速板：收起</button></div><button data-action="navigation" data-value="progress" aria-pressed="false">自由探索 · 返航导航 ↗</button><div class="av-look" role="group" aria-label="驾驶舱观察" hidden><div class="av-look-presets"><button data-action="look-left" aria-label="驾驶舱向左看">左看</button><button data-action="look-center" aria-label="驾驶舱视线回正">正前</button><button data-action="look-right" aria-label="驾驶舱向右看">右看</button><button data-action="look-overhead" aria-label="驾驶舱查看头顶开关">顶板</button></div><button data-action="look-inspect" aria-pressed="false">开关视图</button>
+      <div class="av-pointer-options" role="group" aria-label="驾驶舱鼠标"><button data-action="look-free" aria-pressed="false">锁定视角</button><button data-action="mouse-flight" aria-pressed="false">鼠标飞行</button></div></div></div>
     <div class="av-joystick" aria-label="触屏飞机操纵" role="group"><span>前推降 · 后拉升</span><div class="av-stick-pad"><i class="av-stick-cross"></i><b class="av-stick-knob"></b><small>左 / 右滚转</small></div><div class="av-rudder" role="group" aria-label="按住操作方向舵"><button data-hold="yaw-left" aria-label="按住左方向舵" aria-pressed="false">◀ 左舵</button><button data-hold="yaw-right" aria-label="按住右方向舵" aria-pressed="false">右舵 ▶</button></div></div>
     <button class="av-brake" data-hold="brake" aria-pressed="false">按住制动</button>
     <aside class="av-panel" aria-labelledby="av-panel-title" aria-describedby="av-panel-copy">
@@ -203,6 +204,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   catch (error) { root.remove(); throw error; }
   const canvas = world.renderer.domElement, mouseAim = new AircraftMouseAim(), mouseStick = new AircraftMouseStick();
   const aimOverlay = $('.av-aim'), aimTarget = $('.av-aim-target'), flightPath = $('.av-flight-path');
+  const lookReticle = $('.av-look-reticle'), lookButton = action('look-free'), mouseFlightButton = action('mouse-flight');
   const pathPoint = { x: 0, y: 0 }, targetPoint = { x: 0, y: 0 };
   let flight = createFlight(), loaded = false, disposed = false, graphicsLost = false, returning = false, loadVersion = 0;
   let accumulator = 0, uiTime = 0, dirty = true, stickPointer = null, stickPitch = 0, stickRoll = 0, noticeTimer;
@@ -210,7 +212,11 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   let pendingDeparture = null;
   let initialBoarding = !!host.departure?.apron && !document.hidden && document.hasFocus();
   let cameraDrag = null, suppressCockpitClick = false;
-  let aimPointer = null, aimLockRequested = false, mouseActive = false;
+  let aimPointer = null, pointerMode = null, mouseActive = false;
+  const lookLocked = () => pointerMode === 'look' && document.pointerLockElement === canvas;
+  const canUsePointer = () => !disposed && !graphicsLost && flight.status === 'running' && !cameraDrag
+    && cameraPanel.hidden && systemPanel.hidden && panel.hidden;
+  const cockpitLookAvailable = () => canUsePointer() && world.cameraMode === 2;
   const directMouse = () => flight.physics.mode === 'maneuver';
   const listen = (target, event, callback, options = {}) => target.addEventListener(event, callback, { ...options, signal: listeners.signal });
   const disable = (element, disabled) => { if (element.disabled !== disabled) element.disabled = disabled; };
@@ -262,18 +268,26 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     aircraftInput(held, touchInput, controlSettings, input);
     aircraftTrimInput(held, input); syncPrecision();
     if (centerCockpit) world.lookCockpit('center');
-    stopMouseAim();
+    releasePointer();
   }
 
   function mouseAimAvailable() {
-    if (disposed || graphicsLost || !controlSettings.mouseAim || flight.status !== 'running' || cameraDrag || !cameraPanel.hidden || !systemPanel.hidden) return false;
-    if (world.cameraMode === 2) return !root.classList.contains('av-inspecting') && world.cockpitLookCentered() && !held.has('KeyZ') && !held.has('KeyX');
+    if (!canUsePointer() || !controlSettings.mouseAim) return false;
+    if (world.cameraMode === 2) return !root.classList.contains('av-inspecting') && !held.has('KeyZ') && !held.has('KeyX');
     const { orbitAngle, orbitTilt } = world.viewSettings;
     return [0, 1, 7].includes(world.cameraMode) && !world.cameraLocked && Math.abs(orbitAngle) < 45 && Math.abs(orbitTilt) < .45;
   }
 
   function syncMouseAim() {
-    const active = mouseAimAvailable() && (aimLockRequested && document.pointerLockElement === canvas || aimPointer !== null && world.cameraMode !== 2);
+    const lock = document.pointerLockElement === canvas;
+    const active = mouseAimAvailable() && (pointerMode === 'flight' && lock || aimPointer !== null && world.cameraMode !== 2);
+    const view = lookLocked();
+    root.classList.toggle('av-look-locked', view);
+    setHidden(lookReticle, !view);
+    setAttribute(lookButton, 'aria-pressed', view);
+    setAttribute(mouseFlightButton, 'aria-pressed', pointerMode === 'flight' && lock);
+    setHidden(lookButton, !defaultMouseAim);
+    setHidden(mouseFlightButton, !defaultMouseAim || !controlSettings.mouseAim || root.classList.contains('av-inspecting'));
     mouseActive = active;
     world.mouseAiming = active && !directMouse();
     root.classList.toggle('av-mouse-aim', active);
@@ -283,26 +297,31 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     syncFlightKeyHint();
   }
 
-  function stopMouseAim() {
+  function releasePointer() {
     aimPointer = null;
     mouseAim.reset(flight); mouseStick.reset();
-    aimLockRequested = false;
+    pointerMode = null;
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     syncMouseAim();
   }
 
-  function aimLockFailed() {
-    if (!aimLockRequested || document.pointerLockElement === canvas) return;
-    aimLockRequested = false;
+  function pointerLockFailed() {
+    if (!pointerMode || document.pointerLockElement === canvas) return;
+    pointerMode = null;
     syncMouseAim();
-    notify(world.cameraMode === 2 ? '鼠标锁定不可用 · 可用键盘或切换到追随机位' : '鼠标锁定不可用 · 移动画面内的鼠标继续操纵');
+    notify(world.cameraMode === 2 ? '鼠标锁定不可用 · 右键拖动仍可观察' : '鼠标锁定不可用 · 移动画面内的鼠标继续操纵');
   }
 
-  function lockMouseAim() {
-    if (!mouseAimAvailable() || aimLockRequested || !canvas.requestPointerLock) return;
-    aimLockRequested = true;
-    try { void canvas.requestPointerLock()?.catch(aimLockFailed); }
-    catch { aimLockFailed(); }
+  function requestPointerMode(mode) {
+    if (pointerMode || !(mode === 'look' ? cockpitLookAvailable() : mouseAimAvailable())) return;
+    if (mode === 'flight' && world.cameraMode === 2) {
+      world.lookCockpit('center');
+      dirty = true;
+    }
+    pointerMode = mode;
+    if (!canvas.requestPointerLock) { pointerLockFailed(); return; }
+    try { void canvas.requestPointerLock()?.catch(pointerLockFailed); }
+    catch { pointerLockFailed(); }
   }
 
   function moveMouseAim(dx, dy) {
@@ -358,11 +377,19 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
 
   function syncFlightKeyHint() {
     const help = aircraftControlHelp(controlSettings);
+    if (lookLocked()) {
+      text(values.keyhint, '移动鼠标观察 · 点击中央准星操作 · R 回正 · Esc 释放鼠标');
+      return;
+    }
+    if (world.cameraMode === 2 && !mouseActive && defaultMouseAim) {
+      text(values.keyhint, `${help.throttle} 油门 · 双击画面锁定视角 · R 回正 · V 外部机位`);
+      return;
+    }
     const aim = controlSettings.mouseAim && [0, 1, 2, 7].includes(world.cameraMode);
-    const locked = aimLockRequested && document.pointerLockElement === canvas;
+    const locked = pointerMode === 'flight' && document.pointerLockElement === canvas;
     const mouseHint = directMouse()
-      ? locked ? 'R 回中 · Esc 释放鼠标' : world.cameraMode === 2 ? '点击窗外开启鼠标操纵' : '鼠标俯仰 / 滚转 · R 回中'
-      : locked ? 'Esc 释放鼠标' : world.cameraMode === 2 ? '点击窗外开启鼠标瞄准' : '移动鼠标瞄准 · 点击锁定';
+      ? locked ? 'R 回中 · Esc 释放鼠标' : '鼠标俯仰 / 滚转 · R 回中'
+      : locked ? 'Esc 释放鼠标' : '移动鼠标瞄准 · 点击锁定';
     text(values.keyhint, aim ? `${help.throttle} 油门 · ${mouseHint} · P 暂停` : `${help.throttle} 油门 · ${help.pitch.split(' / ')[0]} 拉升 · ${help.roll} 滚转 · ${help.yaw} 偏航 · V 座舱`);
   }
 
@@ -548,7 +575,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     const focused = cameraPanel.contains(document.activeElement);
     cameraPanel.hidden = !open;
     action('camera').setAttribute('aria-expanded', String(open));
-    if (open) { stopMouseAim(); cameraPanel.querySelector(`[data-camera="${world.cameraMode}"]`).focus({ preventScroll: true }); }
+    if (open) { releasePointer(); cameraPanel.querySelector(`[data-camera="${world.cameraMode}"]`).focus({ preventScroll: true }); }
     else if (focused) action('camera').focus({ preventScroll: true });
   }
 
@@ -556,6 +583,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     root.classList.toggle('av-inspecting', active);
     setAttribute(action('look-inspect'), 'aria-pressed', active);
     if (active) clearInput(false);
+    else syncMouseAim();
   }
 
   function syncCameraUI() {
@@ -565,13 +593,13 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     action('camera-lock').disabled = world.cameraMode === 2 || world.cameraMode === 8;
     action('camera-lock').setAttribute('aria-pressed', String(world.cameraLocked));
     text(action('camera-lock'), world.cameraLocked ? '释放方位 · L' : '锁定方位 · L');
-    text(values['camera-note'], world.cameraMode === 2 ? '右键或触屏拖动转头，Shift + 右键拖动移动视点。开关视图可收起叠加仪表和触屏操纵。R 回正，V 返回外部机位。' : world.cameraLocked ? '方位已锁定，地平线保持水平。镜头位置仍跟随飞机；L 释放，R 回正。' : '右键拖动环绕，滚轮缩放；触屏拖动画面观察。C 切换九种镜头，V 进出驾驶舱。');
+    text(values['camera-note'], world.cameraMode === 2 ? '双击画面或按「锁定视角」后，可直接移动鼠标转头，Esc 释放。右键或触屏拖动也可观察。Shift 加鼠标移动可平移视点。R 回正，V 返回外部机位。' : world.cameraLocked ? '方位已锁定，地平线保持水平。镜头位置仍跟随飞机；L 释放，R 回正。' : '右键拖动环绕，滚轮缩放；触屏拖动画面观察。C 切换九种镜头，V 进出驾驶舱。');
     $('[data-setting="camera-mode"]').value = world.cameraMode;
   }
 
   function chooseCamera(mode) {
     world.setCameraMode(mode);
-    stopMouseAim();
+    releasePointer();
     if (world.cameraMode !== 2) lastExterior = world.cameraMode;
     syncCameraUI(); syncFlightKeyHint(); updateUI(); dirty = true;
   }
@@ -826,10 +854,10 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   listen(root, 'click', event => {
     if (event.target === canvas && flight.status === 'running' && !graphicsLost) {
       if (suppressCockpitClick) { suppressCockpitClick = false; return; }
-      if (document.pointerLockElement === canvas) return;
-      const control = world.pickCockpitControl(event.clientX, event.clientY);
+      if (event.detail > 1 || document.pointerLockElement === canvas && !lookLocked()) return;
+      const control = lookLocked() ? world.pickCockpitControl() : world.pickCockpitControl(event.clientX, event.clientY);
       if (control) systemAction(control);
-      else if (event.pointerType === 'mouse') lockMouseAim();
+      else if (world.cameraMode !== 2 && event.pointerType === 'mouse') requestPointerMode('flight');
       return;
     }
     const button = event.target.closest('button'); if (!button || button.disabled) return;
@@ -868,14 +896,16 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
       case 'systems-reset': Object.assign(systemSettings, SYSTEM_DEFAULTS);setSystemSettings(flight, systemSettings);syncSystems();dirty = true;break;
       case 'camera': setCameraPanel(cameraPanel.hidden); break;
       case 'camera-close': setCameraPanel(false); break;
-      case 'camera-lock': world.toggleCameraLock(); stopMouseAim(); syncCameraUI(); dirty = true; break;
+      case 'camera-lock': world.toggleCameraLock(); releasePointer(); syncCameraUI(); dirty = true; break;
       case 'camera-center': centerCamera(); break;
       case 'view-reset': for (const [key] of viewFields) world.viewSettings[key] = AVIATION_VIEW_DEFAULTS[key];world.viewSettings.speedFov = AVIATION_VIEW_DEFAULTS.speedFov;world.setCameraMode(world.cameraMode);syncViewSettings();dirty = true;break;
       case 'cockpit-reset': for (const [key] of cockpitFields) world.viewSettings[key] = AVIATION_VIEW_DEFAULTS[key];world.setCameraMode(world.cameraMode);syncViewSettings();dirty = true;break;
       case 'environment-reset': world.setEnvironment(AVIATION_ENVIRONMENT_DEFAULTS);syncEnvironmentSettings();dirty = true;break;
+      case 'look-free': if (lookLocked()) releasePointer(); else requestPointerMode('look'); break;
+      case 'mouse-flight': requestPointerMode('flight'); break;
       case 'look-inspect': setCockpitInspection(button.getAttribute('aria-pressed') === 'false'); break;
       case 'look-left': case 'look-center': case 'look-right': case 'look-overhead':
-        world.lookCockpit(button.dataset.action.slice(5), flight.aircraft); stopMouseAim(); dirty = true; break;
+        world.lookCockpit(button.dataset.action.slice(5), flight.aircraft); releasePointer(); dirty = true; break;
       case 'precision': togglePrecision(); break;
       case 'sound': onToggleAudio(); updateUI(); break;
       case 'audio-retry': unlockAudio(); break;
@@ -888,10 +918,13 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     if (!systemPanel.hidden && !systemPanel.contains(event.target) && !event.target.closest('[data-action="systems"]')) setSystemPanel(false);
   });
   listen(canvas, 'contextmenu', event => event.preventDefault());
+  listen(canvas, 'dblclick', event => {
+    if (event.button === 0 && cockpitLookAvailable() && !world.pickCockpitControl(event.clientX, event.clientY)) requestPointerMode('look');
+  });
   listen(canvas, 'pointerdown', event => {
-    if (flight.status !== 'running' || graphicsLost || cameraDrag || !(event.button === 2 || event.pointerType === 'touch' && event.isPrimary)) return;
+    if (flight.status !== 'running' || graphicsLost || cameraDrag || lookLocked() || !(event.button === 2 || event.pointerType === 'touch' && event.isPrimary)) return;
     cameraDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, pan: world.cameraMode === 2 && event.button === 2 && event.shiftKey };
-    stopMouseAim();
+    releasePointer();
     suppressCockpitClick = false; canvas.setPointerCapture(event.pointerId);
     if (event.button === 2) event.preventDefault();
   });
@@ -929,22 +962,27 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     root.focus({ preventScroll: true });
   });
   listen(canvas, 'pointerleave', () => {
-    if (aimPointer && !aimLockRequested) stopMouseAim();
+    if (aimPointer && !pointerMode) releasePointer();
   });
   listen(document, 'pointerlockchange', () => {
     if (document.pointerLockElement !== canvas) {
-      if (aimLockRequested) stopMouseAim();
-    } else if (!aimLockRequested || !mouseAimAvailable()) stopMouseAim();
-    else {
-      if (!aimPointer) mouseAim.reset(flight);
-      aimPointer = null;
-      root.focus({ preventScroll: true });
-      syncMouseAim();
+      if (pointerMode) releasePointer();
+      return;
     }
+    const available = pointerMode === 'look' ? cockpitLookAvailable() : pointerMode === 'flight' && mouseAimAvailable();
+    if (!available) { releasePointer(); return; }
+    if (!aimPointer) mouseAim.reset(flight);
+    aimPointer = null;
+    root.focus({ preventScroll: true });
+    syncMouseAim();
   });
-  listen(document, 'pointerlockerror', aimLockFailed);
+  listen(document, 'pointerlockerror', pointerLockFailed);
   listen(document, 'mousemove', event => {
-    if (mouseActive && aimLockRequested && document.pointerLockElement === canvas) {
+    if (lookLocked()) {
+      if (event.shiftKey) world.panCockpit(event.movementX, event.movementY);
+      else world.orbitCamera(event.movementX, event.movementY);
+      dirty = true;
+    } else if (mouseActive && pointerMode === 'flight' && document.pointerLockElement === canvas) {
       moveMouseAim(event.movementX, event.movementY);
     }
   });
@@ -1050,7 +1088,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   listen($('[data-setting="mouse-aim"]'), 'change', event => {
     mouseAimPreference = event.target.value === 'on';
     controlSettings.mouseAim = mouseAimPreference;
-    stopMouseAim(); syncFlightKeyHint();
+    releasePointer(); syncFlightKeyHint();
   });
   for (const name of ['keys', 'pitch', 'lateral']) listen($(`[data-setting="${name}"]`), 'change', event => {
     if (name === 'keys') controlSettings.preset = event.target.value;
@@ -1064,11 +1102,11 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   });
   listen(window, 'keydown', event => {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.code === 'Escape' && document.pointerLockElement === canvas) { event.preventDefault(); stopMouseAim(); return; }
+    if (event.code === 'Escape' && document.pointerLockElement === canvas) { event.preventDefault(); releasePointer(); return; }
     if (event.code === 'Escape' && !systemPanel.hidden && !event.repeat) { event.preventDefault();setSystemPanel(false);return; }
     if (event.code === 'Escape' && !cameraPanel.hidden && !event.repeat) { event.preventDefault(); setCameraPanel(false); return; }
     if (event.code === 'Tab') {
-      if (document.pointerLockElement === canvas) stopMouseAim();
+      if (document.pointerLockElement === canvas) releasePointer();
       const focusable = [...root.querySelectorAll('button, input, select, summary, a[href]')].filter(element => !element.disabled && !element.closest('[inert]') && element.checkVisibility());
       const first = focusable[0], last = focusable.at(-1);
       if (event.shiftKey && (document.activeElement === first || document.activeElement === root || document.activeElement === $('#av-panel-title'))) { event.preventDefault(); last?.focus(); }
@@ -1085,7 +1123,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     if (binding || aircraftTrimBinding(event.code) || ['KeyZ', 'KeyX', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
       event.preventDefault(); held.add(event.code); syncPrecision();
       if (!event.repeat && (binding?.[0] === 'pitch' || binding?.[0] === 'roll')) mouseStick.reset();
-      if (world.cameraMode === 2 && (event.code === 'KeyZ' || event.code === 'KeyX')) stopMouseAim();
+      if (world.cameraMode === 2 && !lookLocked() && (event.code === 'KeyZ' || event.code === 'KeyX')) releasePointer();
     }
     else if (!event.repeat && throttle !== undefined) { event.preventDefault(); setThrottle(throttle); }
     else if (!event.repeat && event.code === 'KeyG') { event.preventDefault(); gear(); }
@@ -1093,7 +1131,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     else if (!event.repeat && event.code === 'KeyB') { event.preventDefault(); speedBrake(); }
     else if (!event.repeat && event.code === 'KeyC') { event.preventDefault(); chooseCamera((world.cameraMode + 1) % cameraNames.length); }
     else if (!event.repeat && event.code === 'KeyV') { event.preventDefault(); chooseCamera(world.cameraMode === 2 ? lastExterior : 2); }
-    else if (!event.repeat && event.code === 'KeyL') { event.preventDefault(); world.toggleCameraLock(); stopMouseAim(); syncCameraUI(); dirty = true; }
+    else if (!event.repeat && event.code === 'KeyL') { event.preventDefault(); world.toggleCameraLock(); releasePointer(); syncCameraUI(); dirty = true; }
     else if (!event.repeat && event.code === 'KeyR') { event.preventDefault(); centerCamera(); }
     else if (!event.repeat && event.code === 'KeyI') { event.preventDefault();setSystemPanel(systemPanel.hidden); }
     else if (!event.repeat && aircraftSystemShortcut(event.code)) { event.preventDefault();systemAction(aircraftSystemShortcut(event.code)); }
@@ -1104,7 +1142,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   });
   listen(root, 'focusin', event => {
     if (!event.target.closest('input, select, textarea, [contenteditable="true"]')) return;
-    held.clear(); aircraftTrimInput(held, input); syncPrecision(); stopMouseAim();
+    held.clear(); aircraftTrimInput(held, input); syncPrecision(); releasePointer();
   });
   const moveStick = event => {
     const bounds = stick.getBoundingClientRect(), radius = bounds.width * .36;

@@ -7,7 +7,11 @@
 .av-training-choice{display:flex;align-items:center;gap:8px;font-size:12px;margin:14px 0}.av-training-choice input{width:18px;height:18px;accent-color:#087f82}
 #aviation .av-navigation{padding:12px 14px;background:#f3f8f0e8;border:1px solid #ffffff80;border-radius:12px;text-shadow:none}
 #aviation .av-viewport #world{position:absolute;inset:0;touch-action:none}
-#aviation.av-mouse-aim .av-viewport #world{cursor:none}
+#aviation:is(.av-mouse-aim,.av-look-locked) .av-viewport #world{cursor:none}
+.av-look-reticle{position:absolute;z-index:1;top:50%;left:50%;width:9px;height:9px;transform:translate(-50%,-50%);border:1px solid #ecfff2db;border-radius:50%;box-shadow:0 0 0 1px #18323bb3;pointer-events:none}
+.av-pointer-options{display:flex;gap:4px}
+.av-pointer-options:not(:has(button:not([hidden]))){display:none}
+#aviation .av-pointer-options [aria-pressed=true]{background:#dceee8;border-color:#087f82}
 .av-aim{position:absolute;inset:0;pointer-events:none}
 .av-aim i{position:absolute;top:0;left:0}
 .av-mouse-stick .av-aim::before{content:"";position:absolute;top:50%;left:50%;width:10px;height:10px;transform:translate(-50%,-50%);border:1px solid #e3fff4a8;border-radius:50%;box-shadow:0 0 0 1px #142c36b0}
@@ -102,6 +106,7 @@
 #aviation.av-inspecting :is(.av-instruments,.av-navigation,.av-joystick,.av-brake,.av-footer,.av-flight-tools>:not(.av-look)){display:none}
 .av-inspecting .av-flight-tools{left:50%;right:auto;bottom:max(18px,env(safe-area-inset-bottom));width:min(360px,calc(100% - 28px));grid-template-columns:minmax(0,1fr);padding:8px;transform:translateX(-50%)}
 .av-inspecting .av-look{grid-template-columns:minmax(0,1fr) auto}
+.av-inspecting .av-pointer-options{grid-column:1/-1}
 #aviation.av-inspecting .av-look button{min-height:36px;white-space:nowrap}
 #aviation.av-inspecting [data-action=look-inspect]{border-color:#087f82;background:#dceee8;padding-inline:10px}
 .av-inspecting .av-notice{top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 58px)}

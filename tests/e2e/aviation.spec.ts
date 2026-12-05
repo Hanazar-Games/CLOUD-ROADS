@@ -9,6 +9,59 @@ async function openFlightSettings(page: Page) {
   await page.locator('[data-action="hangar"]').click();
 }
 
+test('cockpit pointer lock looks around, uses the centered switch and releases for other views', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=CLOUD-COCKPIT-LOOK');
+  await page.locator('#aircraft-toggle').click();
+  await page.locator('#airport-board').click();
+  const flight = page.locator('#aviation'), canvas = flight.locator('#world');
+  await expect(flight).toHaveClass(/av-cockpit/);
+  const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? null);
+  const aim = flight.locator('.av-aim'), reticle = flight.locator('.av-look-reticle');
+  await canvas.dblclick({ position: { x: 720, y: 389 } });
+  await expect.poll(locked).toBe('world');
+  await expect(reticle).toBeVisible();
+  await expect(aim).toBeHidden();
+  await expect(canvas).toHaveCSS('cursor', 'none');
+  await expect(flight.locator('[data-action="look-free"]')).toHaveAttribute('aria-pressed', 'true');
+  const move = (movementX: number, movementY: number) => canvas.evaluate((element, motion) => {
+    element.dispatchEvent(new MouseEvent('mousemove', { ...motion, bubbles: true }));
+  }, { movementX, movementY });
+  const attitude = flight.locator('[data-value="bank"]');
+  const before = await attitude.textContent();
+  await move(190, 30);
+  await expect(attitude).toHaveText(before!);
+  await page.screenshot({ path: info.outputPath('locked-cockpit-look.png') });
+  await page.keyboard.press('KeyR');
+  await move(0, 29);
+  await expect.poll(async () => {
+    const notice = flight.locator('.av-notice');
+    if ((await notice.textContent())?.includes('自动刹车：低档')) return true;
+    await canvas.dispatchEvent('click', { button: 0, clientX: 12, clientY: 18 });
+    return false;
+  }, { intervals: [200, 300, 500] }).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(locked).toBeNull();
+  await expect(reticle).toBeHidden();
+  await expect(canvas).not.toHaveCSS('cursor', 'none');
+
+  await flight.locator('[data-action="mouse-flight"]').click();
+  await expect.poll(locked).toBe('world');
+  await expect(aim).toBeVisible();
+  await expect(reticle).toBeHidden();
+  await page.keyboard.press('KeyP');
+  await expect(flight.locator('.av-panel')).toBeVisible();
+  await expect.poll(locked).toBeNull();
+  await flight.locator('[data-action="resume"]').click();
+  await flight.locator('[data-action="look-free"]').click();
+  await expect.poll(locked).toBe('world');
+  await page.keyboard.press('KeyV');
+  await expect(flight).not.toHaveClass(/av-cockpit/);
+  await expect.poll(locked).toBeNull();
+  expect(errors).toEqual([]);
+});
+
 test('Chengdu J-20 loads with its own engine readout, performance and cockpit', async ({ page }, info) => {
   await page.goto('/?seed=CLOUD-J20');
   await openFlightSettings(page);

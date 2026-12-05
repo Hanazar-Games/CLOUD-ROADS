@@ -176,11 +176,15 @@ export class AviationWorld {
     return this.cameraLocked;
   }
 
-  pickCockpitControl(x, y) {
+  pickCockpitControl(x = null, y = null) {
     if (this.cameraMode !== 2 || !this.cockpit?.visible) return null;
-    const bounds = this.renderer.domElement.getBoundingClientRect();
-    if (!bounds.width || !bounds.height || x < bounds.left || y < bounds.top || x > bounds.left + bounds.width || y > bounds.top + bounds.height) return null;
-    pointer.set((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
+    if (x === null && y === null) pointer.set(0, 0);
+    else {
+      const bounds = this.renderer.domElement.getBoundingClientRect();
+      if (!bounds.width || !bounds.height || !Number.isFinite(x) || !Number.isFinite(y)
+        || x < bounds.left || y < bounds.top || x > bounds.left + bounds.width || y > bounds.top + bounds.height) return null;
+      pointer.set((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
+    }
     this.cockpit.updateMatrixWorld(true);this.cockpitCamera.updateMatrixWorld(true);cockpitRay.setFromCamera(pointer, this.cockpitCamera);
     const hit = cockpitRay.intersectObject(this.cockpit.userData.controls.switches, false)[0];
     return hit ? COCKPIT_SWITCHES[hit.instanceId].action : null;

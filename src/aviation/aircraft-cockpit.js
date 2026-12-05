@@ -61,9 +61,9 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
     const mesh = new THREE.Mesh(geometry, materials[material]); mesh.position.set(...position); parent.add(mesh); return mesh;
   };
   const box = (parent, material, position, size) => detail(parent, material, position, new THREE.BoxGeometry(...size));
-  function bar(from, to, radius = .035) {
+  function bar(from, to, radius = .035, material = 'dark') {
     const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), delta = b.sub(a);
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, delta.length(), 8), materials.dark);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, delta.length(), 8), materials[material]);
     mesh.position.copy(a).addScaledVector(delta, .5); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()); shell.add(mesh);
   }
   const outline = new THREE.Shape();
@@ -87,14 +87,46 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
   if (airliner) {
     const centerPost = .6 * width / 4.2;
     bar([centerPost, -.27, -1.58], [centerPost, 1.05, -1.45], .04);
-    box(shell, 'shell', [.7, 1.06, -.5], [1, .12, 1.1]);
     box(shell, 'shell', [width / 2 - 1.15, -1.1, -.3], [.5, .55, 1.3]);
-    box(shell, 'seat', [width / 2 - .45, -.9, .3], [.75, .2, .8]);
-    box(shell, 'seat', [width / 2 - .45, -.4, .7], [.75, .9, .16]);
+    box(shell, 'shell', [0, 1.13, .48], [width - .13, .11, 2.04]);
+    box(shell, 'shell', [0, -.16, 1.54], [width - .12, 2.55, .13]);
+    box(shell, 'dark', [0, -.24, 1.456], [.64, 1.93, .045]);
+    box(shell, 'trim', [.235, -.34, 1.42], [.09, .017, .022]);
+    for (const side of [-1, 1]) {
+      const edge = side * (width / 2 - .065);
+      const windowFront = frame[side < 0 ? 0 : 4];
+      const windowTop = frame[side < 0 ? 1 : 3];
+      bar(windowFront, [edge, -.20, .89], .035);
+      bar(windowTop, [edge, 1.055, .89], .035);
+      bar([edge, -.20, .89], [edge, 1.055, .89], .044);
+      bar([edge, -.18, -.11], [edge, 1.07, -.21], .029);
+      box(shell, 'shell', [edge, -.08, 1.21], [.12, 2.34, .57]);
+    }
+    for (const x of [0, width / 2 - .45]) {
+      box(shell, 'dark', [x, -1.18, .42], [.55, .25, .52]);
+      box(shell, 'seat', [x, -.96, .31], [.68, .20, .68]);
+      box(shell, 'seat', [x, -.46, .77], [.68, .88, .17]);
+      box(shell, 'seat', [x, .07, .80], [.39, .22, .18]);
+      for (const side of [-1, 1]) {
+        box(shell, 'dark', [x + side * .34, -.70, .46], [.086, .07, .56]);
+        box(shell, 'trim', [x + side * .14, -.41, .671], [.052, .59, .013]);
+      }
+    }
+    for (const x of [-width * .26, width * .26]) box(shell, 'trim', [x, 1.066, .31], [.29, .022, .48]);
   } else {
     box(shell, 'shell', [-.65, -1.08, -.15], [.35, .32, 1.2]);
     box(shell, 'shell', [.65, -1.08, -.15], [.35, .32, 1.2]);
     box(shell, 'seat', [0, -.75, .55], [.6, 1.1, .16]);
+    box(shell, 'shell', [0, -.71, 1.05], [1.68, 1.36, .16]);
+    box(shell, 'dark', [0, .078, 1.04], [1.42, .19, .18]);
+    for (const side of [-1, 1]) {
+      const edge = side * .92;
+      bar([side * .99, -.28, -1.5], [edge, -.24, .93], j20 ? .026 : .037);
+      bar([edge, -.24, .93], [side * .67, .63, .84], .036);
+      bar([side * .67, .63, .84], [0, .9, .79], .036);
+      bar([side * .87, -.28, -.95], [edge, -.24, .72], .013, 'trim');
+    }
+    bar([0, j20 ? .98 : 1.05, j20 ? -1.17 : -1.1], [0, .9, .79], j20 ? .022 : .034);
     if (j20) {
       for (const side of [-1, 1]) {
         box(dashboard, 'shell', [side * .78, -.875, -.53], [.32, .17, .84]);
@@ -110,6 +142,10 @@ export function createAircraftCockpit(aircraft, texture = null, labelsTexture = 
       }
       box(shell, 'seat', [0, -1.06, .13], [.5, .17, .75]);
       box(shell, 'seat', [0, -.15, .65], [.41, .31, .18]);
+    } else {
+      box(shell, 'seat', [0, -1.09, .13], [.56, .17, .72]);
+      box(shell, 'seat', [0, -.11, .62], [.38, .25, .17]);
+      for (const side of [-1, 1]) box(shell, 'trim', [side * .144, -.49, .459], [.047, .51, .015]);
     }
   }
   for (const side of [-1, 1]) for (let i = 0; i < 9; i++) {

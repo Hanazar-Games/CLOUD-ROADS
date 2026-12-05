@@ -79,6 +79,19 @@ test('each cockpit has a clear forward window, distinct controls and a seat insi
   }
 });
 
+test('the rear interior remains visible when the pilot looks over either shoulder', () => {
+  for (const aircraft of AIRCRAFT) {
+    const cockpit = createAircraftCockpit(aircraft);
+    cockpit.updateMatrixWorld(true);
+    for (const side of [-1, 1]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(side * .42, .15, 0),
+        new THREE.Vector3(side * .19, -.14, 1).normalize(), .88, 1.8);
+      assert.ok(ray.intersectObject(cockpit, true).length, aircraft.id);
+    }
+    disposeAircraftObject(cockpit);
+  }
+});
+
 test('cockpit controls reflect the aircraft and release independently from throttle', () => {
   const flight = createAircraftFlight('a380', true), cockpit = createAircraftCockpit(flight.aircraft);
   flight.throttle = .9; flight.gearDown = true;
@@ -110,6 +123,7 @@ test('cockpit switches are clickable instances, show actual state and avoid unch
       const point = new THREE.Vector3().setFromMatrixPosition(matrix).applyMatrix4(switches.matrixWorld);
       camera.lookAt(point);camera.updateMatrixWorld();point.project(camera);
       assert.equal(world.pickCockpitControl(40 + (point.x + 1) * 640, 20 + (1 - point.y) * 360), COCKPIT_SWITCHES[index].action);
+      assert.equal(world.pickCockpitControl(), COCKPIT_SWITCHES[index].action, 'the locked reticle follows the center of the rendered view');
     }
     world.cameraMode = 0;assert.equal(world.pickCockpitControl(640, 360), null);
     disposeAircraftObject(cockpit);
