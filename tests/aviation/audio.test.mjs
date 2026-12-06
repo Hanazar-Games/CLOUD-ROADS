@@ -107,6 +107,25 @@ test('cockpit acoustics filter exterior sounds without filtering music or warnin
   audio.dispose();
 });
 
+test('rail ambience separates traction, rolling, brake and music channels', async () => {
+  const audio = await setup();
+  const frame = { status: 'running', speed: 19, maxSpeed: 56, engineOutput: .65, onGround: true,
+    rail: { diesel: false, braking: 0, covered: false }, mission: { music: { root: 53, bpm: 96, mode: 'major' } } };
+  audio.update(frame);
+  assert.equal(audio.engine.type, 'triangle');
+  assert.ok(audio.runway.gain.gain.value > 0);
+  assert.equal(audio.gearMotor.gain.gain.value, 0);
+  assert.ok([...audio.voices].some(voice => voice.bus === 'music'));
+  audio.update({ ...frame, rail: { diesel: true, braking: .8, covered: true } });
+  assert.equal(audio.engine.type, 'sawtooth');
+  assert.equal(audio.exteriorFilter.frequency.value, 1350);
+  assert.ok(audio.gearMotor.gain.gain.value > 0);
+  audio.setVolume('music', 0);
+  assert.equal(audio.music.gain.value, 0);
+  assert.ok(audio.runway.gain.gain.value > 0);
+  audio.dispose();
+});
+
 test('continuous aircraft sources are reused, quiet when paused or muted and stopped on disposal', async () => {
   const audio = await setup(), frame = { ...flightFrame(createAircraftFlight('a380', true)), onGround: true };
   audio.setVolume('music', 0); audio.update(frame);

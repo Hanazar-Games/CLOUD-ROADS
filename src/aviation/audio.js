@@ -6,6 +6,10 @@ const engineProfiles = {
   propeller: { wave: 'triangle', base: 24, range: 72, filter: 180, gain: .11, noise: .12, air: 240 },
   turboprop: { wave: 'sawtooth', base: 31, range: 90, filter: 210, gain: .09, noise: .2, air: 420 },
 };
+const railProfiles = {
+  electric: { wave: 'triangle', base: 48, range: 110, filter: 420, gain: .115, noise: .06, air: 450 },
+  diesel: { wave: 'sawtooth', base: 24, range: 55, filter: 205, gain: .15, noise: .19, air: 360 },
+};
 const graphKeys = ['engine', 'noiseSource', 'engineGain', 'filter', 'exterior', 'exteriorFilter', 'master', 'music', 'sfx', 'limiter'];
 const layerKeys = ['engineNoise', 'wind', 'runway', 'gearMotor'];
 const bounded = (value, max = 1) => Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
@@ -339,19 +343,20 @@ export class AudioEngine {
     this.mixMusic();
     const now = this.context.currentTime;
     const speed = bounded(game.speed, 1200);
-    const intensity = bounded(speed / (game.aircraft ? game.maxSpeed : 420));
-    const profile = game.aircraft && engineProfiles[game.aircraft.engineType];
+    const rail = game.rail;
+    const intensity = bounded(speed / (game.aircraft || rail ? game.maxSpeed : 420));
+    const profile = rail ? railProfiles[rail.diesel ? 'diesel' : 'electric'] : game.aircraft && engineProfiles[game.aircraft.engineType];
     const output = profile ? bounded(game.engineOutput, 3) : 0;
     const power = Math.sqrt(Math.min(1.6, output));
     const wave = profile?.wave ?? 'sawtooth';
     if (this.engine.type !== wave) this.engine.type = wave;
-    this.target(this.engine.frequency, profile ? profile.base + power * profile.range : 35 + intensity * 190, .08);
+    this.target(this.engine.frequency, profile ? profile.base + power * profile.range + (rail && !rail.diesel ? speed * 3.3 : 0) : 35 + intensity * 190, .08);
     this.target(this.filter.frequency, profile ? profile.filter + power * 900 : 180 + intensity * 700, .1);
     const audible = game.status === 'running' && this.enabled && this.volumes.sfx > 0;
     const level = profile ? power * profile.gain * this.layers.engine : .035 + intensity * .08;
     const fade = audible ? .1 : .01;
     this.target(this.engineGain.gain, audible ? level : 0, fade);
-    this.target(this.exteriorFilter.frequency, game.cockpit ? 1100 : 12000, .12);
+    this.target(this.exteriorFilter.frequency, rail?.covered ? 1350 : game.cockpit ? 1100 : 12000, .12);
     this.target(this.exterior.gain, game.cockpit ? .5 : 1, .12);
     const airspeed = bounded(speed / 240, 1.5);
     const drag = 1 + bounded(game.gearPosition) * .25 + bounded(game.flaps, 2) * .1 + (game.speedBrake ? .3 : 0);
@@ -359,10 +364,12 @@ export class AudioEngine {
     this.target(this.engineNoise.gain.gain, audible && profile ? power * profile.noise * this.layers.engine * (game.reverse ? 1.3 : 1) : 0, fade);
     this.target(this.wind.filter.frequency, 300 + airspeed * 1100, .15);
     this.target(this.wind.gain.gain, audible && profile ? .22 * airspeed ** 1.3 * drag * this.layers.wind : 0, fade);
-    this.target(this.runway.filter.frequency, 100 + bounded(speed, 120) * 3, .15);
-    this.target(this.runway.gain.gain, audible && profile && game.onGround ? .28 * bounded(speed / 80) * this.layers.runway : 0, fade);
+    this.target(this.runway.filter.frequency, 100 + bounded(speed, 120) * (rail ? 7 : 3), .15);
+    this.target(this.runway.gain.gain, audible && profile && game.onGround ? (rail ? .32 * bounded(speed / 40) : .28 * bounded(speed / 80)) * this.layers.runway : 0, fade);
     const gearMoving = Number.isFinite(game.gearPosition) && Math.abs(game.gearPosition - Number(Boolean(game.gearDown))) > .002;
-    this.target(this.gearMotor.gain.gain, audible && profile && gearMoving ? .065 * this.layers.mechanical : 0, .03);
+    if (rail) this.target(this.gearMotor.filter.frequency, 470 + bounded(speed, 50) * 20, .12);
+    this.target(this.gearMotor.gain.gain, audible && profile
+      ? (rail ? bounded(rail.braking) * bounded(speed / 5) * .14 : gearMoving ? .065 : 0) * this.layers.mechanical : 0, .03);
     if (!game.aircraft || game.status !== 'running' || !this.enabled || !this.volumes.sfx) this.nextStall = 0;
     else if (game.stalling) {
       if (now >= this.nextStall) { this.event('stall'); this.nextStall = now + 2.5; }

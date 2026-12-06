@@ -42,7 +42,8 @@ import { Multiplayer } from '../multiplayer/Multiplayer';
 import { sameRoomWorld, wrapAngle, type PlayerPose } from '../multiplayer/protocol';
 import { MetroSession } from '../metro/MetroSession';
 import type { MetroStation } from '../metro/MetroLine';
-import { DEFAULT_METRO_LAYOUT, sameMetroLayout, type MetroSettings } from '../metro/MetroConfig';
+import { DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, readMetroModel, sameMetroLayout,
+  type FreightModelId, type MetroModelId, type MetroSettings, type RailDeparture } from '../metro/MetroConfig';
 import { MetroEditor, loadMetroSettings, saveMetroSettings } from '../metro/MetroEditor';
 
 const biomeNames = { valley: '山谷', forest: '森林', rock: '岩石', alpine: '高山', snow: '雪区', desert: '沙漠' };
@@ -92,9 +93,11 @@ export class Game {
   private aviation?: { update(dt: number): void; dispose(): void };
   private aviationLoading = false;
   private metro?: MetroSession;
-  private metroSceneryX = -Infinity;
+  private readonly metroSceneryAnchor = { x: -Infinity, z: -Infinity };
   private readonly metroEditor: MetroEditor;
   private metroPreference = loadMetroSettings();
+  private railDeparture: RailDeparture = 'station';
+  private railDepartureStation = 0;
   private resumeGround?: () => void;
   private readonly airportDock: AirportDock;
   private readonly multiplayer: Multiplayer;
@@ -111,7 +114,7 @@ export class Game {
     this.multiplayer = new Multiplayer(this.scene, {
       getWorld: () => ({ seed: this.world.seed, options: this.world.options, metroLayout: this.world.metro.line.layout }),
       useWorld: room => sameRoomWorld(room, { seed: this.world.seed, options: this.world.options, metroLayout: this.world.metro.line.layout }) ||
-        this.loadSeed(room.seed, room.options, { layout: room.metroLayout ?? DEFAULT_METRO_LAYOUT, consist: this.world.metro.train.consist }),
+        this.loadSeed(room.seed, room.options, { ...this.currentMetroSettings(), layout: room.metroLayout ?? DEFAULT_METRO_LAYOUT }),
       prepareDialog: () => {
         this.input.clear();
         if (document.pointerLockElement) document.exitPointerLock();
@@ -127,7 +130,7 @@ export class Game {
     this.airportDock = new AirportDock(() => this.world, point => {
       if (!this.world.roadReady || this.world.searching || !this.input.enabled) return;
       this.settings.close(); this.stopTravel(); this.walking.start(point); this.setPaused(false); this.canvas.focus();
-    }, aircraft => { void this.openAircraft({ aircraft, airport: 'coast', apron: true }); });
+    }, aircraft => { void this.openAircraft({ aircraft, airport: 'coast', apron: true }); }, () => this.teleportMetro('airport'));
     this.roadbook = new RoadbookPanel(() => {
       const w = this.world, car = this.driving.car, person = this.walking.person;
       const anchor = this.driving.active ? car : this.walking.active ? person
@@ -295,6 +298,51 @@ export class Game {
     for (const id of ['aircraft-toggle', 'aircraft-settings']) element(id).addEventListener('click', () => this.teleportAirport(), { signal: this.events.signal });
     element('metro-toggle').addEventListener('click', () => this.teleportMetro(), { signal: this.events.signal });
     element('metro-board').addEventListener('click', () => this.boardMetro(), { signal: this.events.signal });
+    const metroModel = element<HTMLSelectElement>('metro-model');
+    metroModel.replaceChildren(...Object.entries(METRO_MODELS).map(([id, model]) => new Option(model.name, id)));
+    metroModel.addEventListener('change', () => {
+      const model = readMetroModel(metroModel.value);
+      if (!model) return;
+      const message = this.applyMetroSettings({ ...this.currentMetroSettings(), model });
+      if (message) element('notice').textContent = message;
+      this.syncMetroModel();
+    }, { signal: this.events.signal });
+    const freightModel = element<HTMLSelectElement>('rail-freight-model');
+    const freightTypes = Object.keys(FREIGHT_MODELS) as FreightModelId[];
+    const metroTypes = Object.keys(METRO_MODELS) as MetroModelId[];
+    freightModel.replaceChildren(...freightTypes.map(id => {
+      const type = FREIGHT_MODELS[id];
+      return new Option(type.name, id);
+    }));
+    freightModel.addEventListener('change', () => {
+      const settings = this.currentMetroSettings();
+      const model = freightModel.value as FreightModelId;
+      if (Object.hasOwn(FREIGHT_MODELS, model)) this.applyMetroSettings({ ...settings, freight: { ...settings.freight, model } });
+    }, { signal: this.events.signal });
+    const platform = element<HTMLSelectElement>('rail-platform');
+    platform.replaceChildren(...[...metroTypes.map(id => METRO_MODELS[id].name), ...freightTypes.map(id => FREIGHT_MODELS[id].name)]
+      .map((name, index) => new Option(`${String(index + 1).padStart(2, '0')} · ${name}`, String(index))));
+    platform.addEventListener('change', () => {
+      const index = Number(platform.value);
+      const settings = this.currentMetroSettings();
+      const metro = metroTypes[index], freight = freightTypes[index - metroTypes.length];
+      if (metro) this.applyMetroSettings({ ...settings, kind: 'metro', model: metro });
+      else if (freight) this.applyMetroSettings({ ...settings, kind: 'freight', freight: { ...settings.freight, model: freight } });
+    }, { signal: this.events.signal });
+    const railKind = element<HTMLSelectElement>('rail-kind');
+    railKind.addEventListener('change', () => {
+      const message = this.applyMetroSettings({ ...this.currentMetroSettings(), kind: railKind.value === 'freight' ? 'freight' : 'metro' });
+      if (message) element('notice').textContent = message;
+      this.syncMetroModel();
+    }, { signal: this.events.signal });
+    const railDeparture = element<HTMLSelectElement>('rail-departure');
+    railDeparture.addEventListener('change', () => {
+      if (this.metro || !this.input.enabled || this.world.searching) return;
+      const place = railDeparture.value;
+      this.stopTravel();
+      this.railDeparture = place === 'yard' || place === 'mainline' || place === 'airport' ? place : 'station';
+      this.placeAtRailDeparture(this.nearestMetroStation());
+    }, { signal: this.events.signal });
     element('metro-config').addEventListener('click', () => {
       if (this.metro || !this.input.enabled || this.world.searching) return;
       this.input.clear();
@@ -302,15 +350,22 @@ export class Game {
       this.metroEditor.show();
     }, { signal: this.events.signal });
     const metroDeparture = element<HTMLSelectElement>('metro-departure');
-    metroDeparture.replaceChildren(...this.world.metro.line.stations.map(station => new Option(`${station.name}站`, String(station.id))));
     metroDeparture.addEventListener('change', () => {
-      const stations = this.world.metro.line.stations;
-      const station = stations[metroDeparture.selectedIndex];
-      if (!station || this.metro || !this.input.enabled || this.world.searching) return;
+      const id = Number(metroDeparture.value);
+      if (!Number.isSafeInteger(id) || id < 0 || this.metro || !this.input.enabled || this.world.searching) return;
       this.stopTravel();
-      this.world.metro.train.resetAt(station.x);
-      this.world.metro.train.direction = station === stations.at(-1) ? -1 : 1;
-      this.placeAtMetroStation(station);
+      this.railDeparture = 'station';
+      this.placeAtRailDeparture(this.world.metro.line.stationAt(id));
+    }, { signal: this.events.signal });
+    element<HTMLFormElement>('rail-jump').addEventListener('submit', event => {
+      event.preventDefault();
+      const number = element<HTMLInputElement>('rail-station-number').valueAsNumber;
+      const line = this.world.metro.line;
+      if (!Number.isSafeInteger(number) || number < 1 || !Number.isSafeInteger(line.stationX(number + 5))
+        || this.metro || !this.input.enabled || this.world.searching) return;
+      this.stopTravel();
+      this.railDeparture = 'station';
+      this.placeAtRailDeparture(line.stationAt(number - 1));
     }, { signal: this.events.signal });
     element('drive-toggle').addEventListener('click', () => {
       if (this.driving.active) this.stopDriving();
@@ -672,56 +727,110 @@ export class Game {
 
   private currentMetroSettings(): MetroSettings {
     const { metro } = this.world;
-    return { layout: metro.line.layout, consist: metro.train.consist };
+    return { layout: metro.line.layout, consist: metro.train.consist, model: metro.model,
+      kind: metro.kind, freight: metro.freight, controls: metro.train.controls, npcTraffic: metro.npcTraffic, tuning: metro.train.tuning };
   }
 
   private applyMetroSettings(settings: MetroSettings): string | undefined {
     if (this.metro || this.contextLost || !this.input.enabled || this.world.searching) return '请回到车站后再调整地铁。';
-    const subway = this.world.metro, current = subway.train.consist;
+    const subway = this.world.metro;
     const layoutChanged = !sameMetroLayout(settings.layout, subway.line.layout);
     if (layoutChanged) {
-      if (this.multiplayer.world) return '站间距随联机房间同步。';
-      const stationId = this.nearestMetroStation().id, direction = subway.train.direction;
-      if (!this.loadSeed(this.world.seed, this.world.options, settings)) return '无法应用新的站间距。';
-      const station = this.world.metro.line.stations[stationId];
-      this.world.metro.train.resetAt(station.x);
-      this.world.metro.train.direction = direction;
-      this.placeAtMetroStation(station);
-    } else if (current.carLength !== settings.consist.carLength || current.cars !== settings.consist.cars || current.doors !== settings.consist.doors) {
-      subway.setConsist(settings.consist);
+      if (this.multiplayer.world) return '轨道与站间距随联机房间同步。';
+      const stationId = this.nearestMetroStation().id;
+      if (!this.loadSeed(this.world.seed, this.world.options, settings)) return '无法应用新的轨道设置。';
+      this.placeAtRailDeparture(this.world.metro.line.stationAt(stationId));
+    } else subway.setService(settings.kind, settings.consist, settings.freight, settings.controls, settings.tuning);
+    this.world.metro.npcTraffic = settings.npcTraffic;
+    this.world.metro.setModel(settings.model);
+    if (!layoutChanged && (this.railDeparture === 'airport' || this.railDeparture === 'yard' && !this.fitsRailYard())) {
+      this.stopTravel();
+      this.placeAtRailDeparture(this.world.metro.line.stationAt(this.railDepartureStation));
     }
-    this.metroPreference = { layout: this.multiplayer.world ? this.metroPreference.layout : settings.layout, consist: settings.consist };
+    this.metroPreference = { ...settings, layout: this.multiplayer.world ? this.metroPreference.layout : settings.layout };
     if (!saveMetroSettings(this.metroPreference)) return '本次配置已应用，浏览器当前无法保存。';
+  }
+
+  private syncMetroModel(): void {
+    const { metro } = this.world, dock = element('metro-dock');
+    const state = metro.kind === 'freight' ? 'freight' : metro.hasDetailedModel ? 'glb' : metro.modelLoading ? 'loading' : 'basic';
+    const modelSelect = element<HTMLSelectElement>('metro-model');
+    const kindSelect = element<HTMLSelectElement>('rail-kind');
+    if (kindSelect.value !== metro.kind) kindSelect.value = metro.kind;
+    element('rail-freight-model-label').hidden = metro.kind !== 'freight';
+    element('rail-platform-label').hidden = this.railDeparture !== 'airport';
+    element<HTMLSelectElement>('rail-freight-model').value = metro.freight.model ?? 'atlas';
+    element<HTMLSelectElement>('rail-platform').value = String(this.airportRailLane());
+    modelSelect.disabled = metro.kind === 'freight';
+    element('metro-model-credit').hidden = metro.kind === 'freight';
+    if (modelSelect.value !== metro.model) modelSelect.value = metro.model;
+    if (dock.dataset.metroType !== metro.model) {
+      dock.dataset.metroType = metro.model;
+      const credit = element<HTMLAnchorElement>('metro-model-credit'), info = METRO_MODELS[metro.model];
+      credit.href = info.source;
+      credit.textContent = info.credit;
+    }
+    if (dock.dataset.metroModel !== state) {
+      dock.dataset.metroModel = state;
+      element('metro-model-status').textContent = state === 'loading' ? '正在载入车模…' : state === 'basic' ? '简化车模' : '';
+    }
   }
 
   private nearestMetroStation(): MetroStation {
     const { train, line } = this.world.metro;
-    return line.stations.reduce((station, next) => Math.abs(next.x - train.x) < Math.abs(station.x - train.x) ? next : station);
+    return line.nearestStation(train.x);
   }
 
   private placeAtMetroStation(station: MetroStation, onPlatform = false): void {
     const subway = this.world.metro;
-    const spawn = onPlatform ? subway.platform(station) : subway.entrance(station);
+    this.placeAtRailPoint(onPlatform ? subway.platform(station) : subway.entrance(station));
+  }
+
+  private placeAtRailDeparture(station: MetroStation): void {
+    const { line, train, elevation } = this.world.metro;
+    if (this.railDeparture === 'yard' && !this.fitsRailYard()) this.railDeparture = 'airport';
+    this.railDepartureStation = station.id;
+    train.lane = this.railDeparture === 'airport' ? this.airportRailLane() : 0;
+    const departure = line.departure(this.railDeparture, station, 1, train.lane, train.length);
+    train.resetAt(departure.x, departure.route);
+    train.direction = departure.direction;
+    if (this.railDeparture === 'station') this.placeAtMetroStation(station);
+    else this.placeAtRailPoint({ ...departure, x: departure.accessX, y: departure.y + elevation });
+  }
+
+  private fitsRailYard(): boolean {
+    const { line, train } = this.world.metro;
+    return train.length <= line.turnout - line.yardStart - 12;
+  }
+
+  private airportRailLane(): number {
+    const { kind, model, freight } = this.world.metro;
+    const metro = Object.keys(METRO_MODELS);
+    return kind === 'metro' ? metro.indexOf(model) : metro.length + Object.keys(FREIGHT_MODELS).indexOf(freight.model ?? 'atlas');
+  }
+
+  private placeAtRailPoint(spawn: { x: number; y: number; z: number; heading: number }): void {
+    this.resumeGround = undefined;
     this.camera.position.set(spawn.x - this.world.origin.x, spawn.y + 1.65, spawn.z - this.world.origin.z);
     this.flight.reset(spawn.heading, 0);
     this.setPaused(false);
     this.world.update(this.camera, false);
-    if (!this.walking.start(spawn)) this.resumeGround = () => { this.walking.start(spawn); };
+    if (!this.walking.start(spawn, true)) this.resumeGround = () => { this.walking.start(spawn, true); };
     this.input.clear();
     this.canvas.focus();
   }
 
-  private teleportMetro(): void {
+  private teleportMetro(place?: RailDeparture): void {
     if (this.aviation || this.aviationLoading || this.contextLost || !this.input.enabled || this.world.searching) return;
     this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
     element<HTMLDialogElement>('roadbook-dialog').close();
-    this.placeAtMetroStation(this.nearestMetroStation());
+    if (place) this.railDeparture = place;
+    this.placeAtRailDeparture(this.nearestMetroStation());
   }
 
   private boardMetro(): void {
     if (this.metro || this.aviation || this.contextLost || this.aviationLoading || !this.input.enabled) return;
-    const station = this.world.metro.train.station;
-    if (!station || !this.world.roadReady || !this.nearMetroStation(station)) return;
+    if (!this.railDepartureReady() || !this.nearRailDeparture()) return;
     this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
     element<HTMLDialogElement>('roadbook-dialog').close();
     this.resumeGround = undefined;
@@ -730,14 +839,28 @@ export class Game {
     element('app').inert = true;
     document.body.classList.add('metro-driving');
     this.world.metro.load();
-    this.metroSceneryX = -Infinity;
-    this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, onPlatform => this.stopMetro(true, onPlatform));
+    this.world.metro.resetTraffic();
+    this.metroSceneryAnchor.x = -Infinity;
+    this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, onPlatform => this.stopMetro(true, onPlatform), controls => {
+      this.metroPreference = { ...this.metroPreference, controls };
+      saveMetroSettings(this.metroPreference);
+    }, this.audio);
   }
 
-  private nearMetroStation(station: MetroStation): boolean {
+  private nearRailDeparture(): boolean {
     const subway = this.world.metro, { position } = this.camera, { origin } = this.world;
-    return [subway.entrance(station), subway.platform(station)].some(spawn => Math.abs(position.y - spawn.y - 1.65) < 3
+    const station = subway.train.station;
+    if (this.railDeparture === 'station' && !station) return false;
+    const point = subway.line.departure(this.railDeparture, subway.line.stationAt(this.railDepartureStation), 1, subway.train.lane, subway.train.length);
+    const spawns = this.railDeparture === 'station' && station
+      ? [subway.entrance(station), subway.platform(station)] : [{ ...point, x: point.accessX, y: point.y + subway.elevation }];
+    return spawns.some(spawn => Math.abs(position.y - spawn.y - 1.65) < 3
       && Math.hypot(position.x + origin.x - spawn.x, position.z + origin.z - spawn.z) < 25);
+  }
+
+  private railDepartureReady(): boolean {
+    const { position } = this.camera, { origin, chunks, roadReady } = this.world;
+    return roadReady || chunks.readyAt(position.x + origin.x, position.z + origin.z).ready;
   }
 
   private stopMetro(returnToStation: boolean, onPlatform = false): void {
@@ -746,20 +869,34 @@ export class Game {
     document.body.classList.remove('metro-driving');
     element('app').inert = false;
     this.input.enabled = !this.contextLost;
+    if (returnToStation && this.world.metro.train.airportPlatform && !this.contextLost) {
+      this.railDeparture = 'airport';
+      this.placeAtRailDeparture(this.nearestMetroStation());
+      this.world.metro.resetTraffic();
+      return;
+    }
     const station = this.nearestMetroStation();
-    this.world.metro.train.resetAt(station.x);
+    this.railDeparture = 'station';
+    this.world.metro.train.lane = 0;
+    this.world.metro.train.resetAt(station.x, 'main');
+    this.world.metro.resetTraffic();
     if (returnToStation && !this.contextLost) this.placeAtMetroStation(station, onPlatform);
   }
 
   private renderMetro(dt: number, session: MetroSession): void {
     const pose = session.update(dt);
-    const refreshScenery = !this.world.roadReady || Math.abs(pose.x - this.metroSceneryX) >= 64;
-    this.world.update(this.camera, false, pose.heading, pose, !refreshScenery);
-    if (refreshScenery) this.metroSceneryX = pose.x;
+    const anchor = pose.observer;
+    const cached = this.metroSceneryAnchor;
+    const refreshScenery = !this.world.roadReady || Math.hypot(anchor.x - cached.x, anchor.z - cached.z) >= 64;
+    this.world.update(this.camera, false, pose.viewer ? undefined : pose.heading, anchor, !refreshScenery);
+    if (refreshScenery) {
+      cached.x = anchor.x;
+      cached.z = anchor.z;
+    }
     const shelter = pose.sheltered ? 1 : 0;
     const elapsed = session.running ? dt : 0;
     this.world.signals.tick(elapsed);
-    this.updateTraffic(elapsed, pose);
+    this.updateTraffic(elapsed, anchor);
     this.interior.update(undefined, this.camera.position);
     this.weather.update(elapsed, this.camera, shelter, this.world.origin);
     this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season);
@@ -1010,18 +1147,34 @@ export class Game {
     if (this.metro) { this.renderMetro(dt, this.metro); return; }
     const station = this.world.metro.train.station;
     const dock = element('metro-dock');
-    const nearStation = !!station && this.input.enabled && !this.world.searching && this.nearMetroStation(station);
-    if (dock.hidden === nearStation) dock.hidden = !nearStation;
-    if (nearStation) {
-      const model = this.world.metro.hasDetailedModel ? 'glb' : 'basic';
-      if (dock.dataset.metroModel !== model) dock.dataset.metroModel = model;
-      element<HTMLButtonElement>('metro-board').disabled = !this.world.roadReady;
-      const departure = element<HTMLSelectElement>('metro-departure'), index = station.id;
-      if (departure.selectedIndex !== index) departure.selectedIndex = index;
+    const nearDeparture = this.input.enabled && !this.world.searching && this.nearRailDeparture();
+    if (dock.hidden === nearDeparture) dock.hidden = !nearDeparture;
+    if (nearDeparture) {
+      this.syncMetroModel();
+      element<HTMLButtonElement>('metro-board').disabled = !this.railDepartureReady();
+      const stationSelect = element<HTMLSelectElement>('metro-departure');
+      const id = station?.id ?? this.railDepartureStation;
+      const start = Math.max(0, id - 2);
+      const worldKey = `${this.world.seed}:${start}`;
+      if (stationSelect.dataset.range !== worldKey) {
+        stationSelect.dataset.range = worldKey;
+        stationSelect.replaceChildren(...Array.from({ length: 5 }, (_, offset) => {
+          const stop = this.world.metro.line.stationAt(start + offset);
+          return new Option(`${stop.name}站`, String(stop.id));
+        }));
+      }
+      if (stationSelect.value !== String(id)) stationSelect.value = String(id);
+      stationSelect.disabled = this.railDeparture !== 'station';
+      const departure = element<HTMLSelectElement>('rail-departure');
+      const yard = departure.querySelector<HTMLOptionElement>('option[value=yard]');
+      if (yard) yard.disabled = !this.fitsRailYard();
+      if (departure.value !== this.railDeparture) departure.value = this.railDeparture;
     }
     this.airportDock.update(this.camera.position.x + this.world.origin.x, this.camera.position.y, this.camera.position.z + this.world.origin.z,
       this.world.roadReady && !this.world.searching && this.input.enabled && !this.aviationLoading, this.driving.active);
-    if (this.resumeGround && this.world.roadReady && !this.world.searching) { const resume = this.resumeGround; this.resumeGround = undefined; resume(); }
+    if (this.resumeGround && !this.world.searching && (this.world.roadReady || nearDeparture && this.railDepartureReady())) {
+      const resume = this.resumeGround; this.resumeGround = undefined; resume();
+    }
     if (this.world.chunks.error && element('error').hidden) this.setError(`地形生成失败，请重试当前世界。${this.world.chunks.error}`);
     const silent = this.paused || this.releaseNotes.open || this.cabinDialogs.open || this.multiplayer.open || this.metroEditor.open || !this.input.enabled;
     const frozen = silent || this.settings.open;

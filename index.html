@@ -15,8 +15,18 @@
         <div class="brand"><svg viewBox="0 0 46 32" aria-hidden="true"><path d="M2 28 18 4 29 20 35 12 44 28" /></svg><span>CLOUD ROADS<small>INFINITE MOUNTAINS</small></span></div>
         <div class="header-actions"><span class="phase"><i></i> ROAD TRIP <span id="phase-label">/ DRIVE</span></span><button id="drive-toggle" type="button" aria-pressed="false" disabled>开始驾驶</button><button id="aircraft-toggle" type="button">传送机场</button><button id="metro-toggle" type="button">地铁站</button><button id="multiplayer-toggle" type="button" aria-haspopup="dialog" aria-controls="multiplayer-dialog">联机</button><button id="walk-toggle" type="button" aria-pressed="false" disabled>开始步行</button><button id="roadbook-open" type="button" aria-haspopup="dialog" aria-controls="roadbook-dialog">路书</button><button id="menu-open" type="button" aria-haspopup="dialog">菜单 · M</button><button id="controls-toggle" type="button" aria-expanded="false" aria-controls="explorer" aria-haspopup="dialog">设置</button><button id="release-open" type="button" aria-label="版本公告" aria-haspopup="dialog">版本公告</button></div>
       </header>
-      <section id="metro-dock" aria-label="地铁站" hidden>
+      <section id="metro-dock" aria-label="铁路出发" hidden>
+        <label>出发位置 <select id="rail-departure"><option value="station">车站</option><option value="yard">云海车辆段</option><option value="mainline">直接上正线</option><option value="airport">云海国际机场铁路总站</option></select></label>
+        <label id="rail-platform-label" hidden>机场站台 <select id="rail-platform"></select></label>
+        <label>列车类型 <select id="rail-kind"><option value="metro">客运地铁</option><option value="freight">货运列车</option></select></label>
         <label>出发站 <select id="metro-departure"></select></label><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="metro-editor">编组与站距</button><button id="metro-board" type="button">登车驾驶</button>
+        <form id="rail-jump"><label for="rail-station-number">站号</label><input id="rail-station-number" type="number" min="1" step="1" inputmode="numeric" placeholder="001" required /><button type="submit">前往车站</button></form>
+        <div class="metro-fleet">
+          <label>车型 <select id="metro-model"></select></label>
+          <a id="metro-model-credit" target="_blank" rel="noopener noreferrer" aria-label="地铁模型来源与许可"></a>
+          <span id="metro-model-status" role="status"></span>
+        </div>
+        <label id="rail-freight-model-label" hidden>货运机车 <select id="rail-freight-model"></select></label>
       </section>
       <dialog id="metro-editor" aria-labelledby="metro-editor-title">
         <header><h2 id="metro-editor-title">地铁编组与站距</h2><button id="metro-editor-close" type="button">返回车站</button></header>
@@ -27,9 +37,44 @@
             <label for="metro-doors">每节每侧车门组数 <span></span></label><input id="metro-doors" type="number" inputmode="numeric" required />
           </fieldset>
           <fieldset><legend>站间距</legend>
-            <label for="metro-first-gap">山路口至云海中央 <span>m</span></label><input id="metro-first-gap" type="number" inputmode="numeric" required />
-            <label for="metro-second-gap">云海中央至机场西 <span>m</span></label><input id="metro-second-gap" type="number" inputmode="numeric" required />
+            <label for="metro-first-gap">奇数站至偶数站 <span>m</span></label><input id="metro-first-gap" type="number" inputmode="numeric" required />
+            <label for="metro-second-gap">偶数站至下一站 <span>m</span></label><input id="metro-second-gap" type="number" inputmode="numeric" required />
           </fieldset>
+          <details class="rail-settings"><summary>轨道生成</summary>
+            <fieldset aria-label="轨道生成">
+              <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
+              <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
+              <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
+              <label for="rail-supply">线路供电</label><select id="rail-supply"><option value="overhead">架空接触网</option><option value="third">地面第三轨</option><option value="none">无供电</option></select>
+              <label for="rail-radius">正线最小曲线半径 <span>m</span></label><input id="rail-radius" type="number" required />
+              <label for="rail-curve">正线弯道横移 <span>m</span></label><input id="rail-curve" type="number" required />
+              <label for="rail-grade">最大坡度 <span>%</span></label><input id="rail-grade" type="number" required />
+              <label for="rail-tunnelLength">隧道长度 <span>m</span></label><input id="rail-tunnelLength" type="number" required />
+              <label for="rail-depth">目标下沉深度 <span>m</span></label><input id="rail-depth" type="number" required />
+              <label for="rail-speed">正线限速 <span>km/h</span></label><input id="rail-speed" type="number" required />
+              <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
+              <label for="rail-yardOffset">车场与正线间距 <span>m</span></label><input id="rail-yardOffset" type="number" required />
+            </fieldset>
+          </details>
+          <details class="rail-settings"><summary>货运编组</summary>
+            <fieldset aria-label="货运编组">
+              <label for="rail-locomotives">牵引机车数量 <span></span></label><input id="rail-locomotives" type="number" min="1" max="4" required />
+              <label for="rail-wagons">货车节数 <span></span></label><input id="rail-wagons" type="number" min="0" max="20" required />
+              <label for="rail-wagonLength">单节货车长度 <span>m</span></label><input id="rail-wagonLength" type="number" min="10" max="18" required />
+              <label for="rail-load">每节载重 <span>t</span></label><input id="rail-load" type="number" min="0" max="75" required />
+              <label for="rail-cargo">货车类型</label><select id="rail-cargo"></select>
+            </fieldset>
+            <label class="rail-npc-choice"><input id="rail-mixed" type="checkbox" /> 混合编组</label>
+            <fieldset id="rail-cargo-mix" aria-label="各类货车节数" hidden></fieldset>
+          </details>
+          <details class="rail-settings"><summary>行车与外观</summary>
+            <fieldset aria-label="行车与外观">
+              <label for="rail-speed-mode">速度模式</label><select id="rail-speed-mode"><option value="line">遵守线路限速</option><option value="custom">自定义速度上限</option><option value="unrestricted">无电子限速</option></select>
+              <label for="rail-speed-cap">自定义上限 <span>km/h</span></label><input id="rail-speed-cap" type="number" min="25" max="320" value="130" required />
+              <label class="rail-npc-choice"><input id="rail-custom-color" type="checkbox" /> 自定义涂装</label><input id="rail-color" type="color" value="#16888a" aria-label="列车颜色" />
+            </fieldset>
+          </details>
+          <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>
           <output id="metro-editor-preview"></output>
           <p id="metro-editor-status" role="status"></p>
           <div class="metro-editor-actions"><button id="metro-editor-defaults" type="button">恢复默认值</button><button id="metro-editor-apply" type="submit">应用配置</button></div>

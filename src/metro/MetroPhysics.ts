@@ -1,4 +1,5 @@
-import { DEFAULT_METRO_CONSIST, carOffset, consistLength, type MetroConsist } from './MetroConfig';
+import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, RAIL_CARGO_TYPES, freightModel,
+  type MetroConsist, type RailCargo, type RailControls, type RailFreight, type RailRoute, type RailTuning } from './MetroConfig';
 import { MetroLine } from './MetroLine';
 
 const MAX_NOTCH = 4;
@@ -8,21 +9,38 @@ const STEP = 1 / 120;
 const SERVICE_BRAKES = [0, .45, .85, 1.35];
 const EMERGENCY_BRAKE = 2.15;
 const approachDeceleration = .82;
+const curvePreviewDistances = [0, 20, 45, 80, 135, 220, 350, 540, 800];
 
-export const OPEN_TRACK_KMH = 80;
-export const TUNNEL_KMH = 60;
-const OPEN_TRACK = OPEN_TRACK_KMH / 3.6;
-const TUNNEL = TUNNEL_KMH / 3.6;
 const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value));
 
 export class MetroPhysics {
   x: number;
   readonly length: number;
-  readonly minX: number;
-  readonly maxX: number;
+  readonly vehicleLengths: readonly number[];
+  readonly maxNotch: number;
+  readonly massTonnes: number;
+  readonly cargos: readonly RailCargo[];
+  readonly locomotives: number;
+  readonly diesel: boolean;
   private readonly driveMass: number;
   private readonly offsets: readonly number[];
+  private readonly serviceDecel: number;
+  private readonly tractionForce: number;
+  private readonly tractionPower: number;
+  private curvatureCell = NaN;
+  private lateralCurvature = 0;
+  private offRailTime = 0;
+  private previewCell = NaN;
+  private previewDirection: 1 | -1 = 1;
+  private curveLimit = Infinity;
   private accumulator = 0;
+  route: RailRoute = 'main';
+  lane = 0;
+  controls: RailControls = 'simulation';
+  pipePressure = 500;
+  airNotch = 0;
+  powered = true;
+  private simpleInput: -1 | 0 | 1 = 0;
   speed = 0;
   direction: 1 | -1 = 1;
   notch = 0;
@@ -34,53 +52,146 @@ export class MetroPhysics {
   regenerative = 0;
   acceleration = 0;
   protectionBrake = false;
+  derailed = false;
+  derailSide = 0;
 
-  constructor(readonly line = new MetroLine(), readonly consist: MetroConsist = DEFAULT_METRO_CONSIST) {
+  constructor(readonly line = new MetroLine(), readonly consist: MetroConsist = DEFAULT_METRO_CONSIST, readonly freight?: RailFreight,
+    public tuning: RailTuning = DEFAULT_RAIL_TUNING) {
     this.x = line.stations[0].x;
-    this.length = consistLength(consist);
-    this.minX = line.start + this.length / 2 + 3;
-    this.maxX = line.end - this.length / 2 - 3;
-    this.driveMass = DEFAULT_METRO_CONSIST.carLength / consist.carLength;
-    this.offsets = Array.from({ length: consist.cars }, (_, index) => carOffset(consist, index));
+    const model = freight && freightModel(freight);
+    this.locomotives = freight ? freight.locomotives ?? 1 : 0;
+    this.cargos = !freight ? [] : freight.mix
+      ? RAIL_CARGO_TYPES.flatMap(type => Array<RailCargo>(freight.mix![type]).fill(type))
+      : Array<RailCargo>(freight.wagons).fill(freight.cargo);
+    this.diesel = model ? model.supply === 'diesel' : false;
+    this.vehicleLengths = freight
+      ? [...this.cargos.map(() => freight.wagonLength), ...Array<number>(this.locomotives).fill(FREIGHT_LOCOMOTIVE_LENGTH)]
+      : Array.from({ length: consist.cars }, () => consist.carLength);
+    this.length = this.vehicleLengths.reduce((sum, length) => sum + length, 0) + (this.vehicleLengths.length - 1) * METRO_COUPLER_GAP;
+    let left = -this.length / 2;
+    this.offsets = this.vehicleLengths.map(length => {
+      const center = left + length / 2;
+      left += length + METRO_COUPLER_GAP;
+      return center;
+    });
+    this.massTonnes = freight && model ? model.mass * this.locomotives + this.cargos.length * (24 + freight.load)
+      : 42 * consist.cars * consist.carLength / DEFAULT_METRO_CONSIST.carLength;
+    this.driveMass = freight ? this.massTonnes : DEFAULT_METRO_CONSIST.carLength / consist.carLength;
+    this.tractionForce = model ? model.force * this.locomotives : 0;
+    this.tractionPower = model ? model.power * this.locomotives : 0;
+    this.serviceDecel = freight ? .96 - .20 * freight.load / 75 : SERVICE_BRAKES[3];
+    this.maxNotch = freight ? 8 : MAX_NOTCH;
+  }
+
+  get minX(): number {
+    const start = this.route === 'main' && this.lane === 0 ? this.line.railStart : this.routeStart;
+    return start + this.length / 2 + 3;
+  }
+  get routeStart(): number {
+    return this.route === 'yard' ? this.line.yardStart : this.route === 'airport' ? this.line.airport.start
+      : this.lane > 0 ? this.line.parallelStart : this.line.start;
+  }
+  get hasSupply(): boolean { return this.diesel || this.line.geometry.supply !== 'none'; }
+  get airportPlatform(): boolean {
+    return this.route === 'airport' && this.stopped && Math.abs(this.x + this.length / 2 - (this.line.airport.platformEnd - 26)) < 5;
+  }
+
+  carOffset(index: number): number { return this.offsets[index]; }
+
+  couplerOffset(index: number): number { return this.offsets[index] + this.vehicleLengths[index] / 2 + METRO_COUPLER_GAP / 2; }
+
+  get drivingCabOffset(): number {
+    if (this.freight) return this.offsets[this.offsets.length - 1];
+    return this.direction > 0 ? this.offsets.at(-1)! : this.offsets[0];
+  }
+
+  get drivingCabLength(): number {
+    return this.freight ? FREIGHT_LOCOMOTIVE_LENGTH : this.consist.carLength;
   }
 
   get stopped(): boolean { return this.speed <= STOPPED; }
   get locked(): boolean { return this.doors || this.doorPosition > 0; }
-  get station() { return this.stopped ? this.line.stations.find(station => Math.abs(this.x - station.x) <= 4) : undefined; }
+  get station() {
+    if (!this.stopped || this.route === 'airport' && this.x < this.line.airport.join) return;
+    const id = this.line.nearestStationId(this.x);
+    if (Math.abs(this.x - this.line.stationX(id)) <= 4) return this.line.stationAt(id);
+  }
   get nextStation() {
-    const stations = this.line.stations;
-    if (this.direction > 0) return stations.find(station => station.x > this.x + 4);
-    for (let i = stations.length - 1; i >= 0; i--) if (stations[i].x < this.x - 4) return stations[i];
+    const x = this.route === 'airport' && this.direction > 0 ? Math.max(this.x, this.line.airport.join + this.length / 2) : this.x;
+    return this.line.nextStation(x, this.direction);
   }
 
   get grade(): number {
     let grade = 0;
-    for (const offset of this.offsets) grade += this.line.grade(this.x + offset);
-    return grade * this.direction / this.offsets.length;
+    const length = this.offsets.length, points = Math.min(length, 9);
+    for (let index = 0; index < points; index++) grade += this.line.grade(this.x + this.offsets[Math.floor(index * length / points)], this.route, this.lane);
+    return grade * this.direction / points;
   }
 
   get speedLimit(): number {
     const half = this.length / 2;
-    return this.x + half >= this.line.tunnelStart && this.x - half <= this.line.tunnelEnd ? TUNNEL : OPEN_TRACK;
+    if (this.route === 'yard' && this.x - half < this.line.turnout) return this.line.yardSpeed / 3.6;
+    if (this.route === 'airport' && this.x - half < this.line.airport.join) return 35 / 3.6;
+    const { speed, tunnelSpeed } = this.line.geometry;
+    return (this.line.tunnelOverlaps(this.x - half, this.x + half) ? Math.min(tunnelSpeed, speed) : speed) / 3.6;
   }
 
-  get endDistance(): number { return this.direction > 0 ? this.maxX - this.x : this.x - this.minX; }
+  get endDistance(): number { return this.direction > 0 ? Infinity : this.x - this.minX; }
+
+  get signalSpeed(): number {
+    const approach = this.line.tunnelApproach(this.x, this.direction) - this.length / 2;
+    const tunnelTarget = approach > 0 ? Math.sqrt((this.line.geometry.tunnelSpeed / 3.6) ** 2 + 2 * approachDeceleration * approach) : Infinity;
+    const yardAhead = this.route === 'yard' && this.direction < 0
+      ? Math.max(0, this.x - this.length / 2 - this.line.turnout) : Infinity;
+    const yardTarget = Math.sqrt((this.line.yardSpeed / 3.6) ** 2 + 2 * approachDeceleration * yardAhead);
+    const platformAhead = this.route === 'airport' && this.direction < 0
+      ? Math.max(0, this.x - this.length / 2 - this.line.airport.join) : Infinity;
+    const platformTarget = Math.sqrt((35 / 3.6) ** 2 + 2 * approachDeceleration * platformAhead);
+    return Math.min(this.speedLimit, tunnelTarget, yardTarget, platformTarget, this.bufferSpeed, this.curveSpeed);
+  }
+
+  private get curveSpeed(): number {
+    const cell = Math.floor(this.x / 4);
+    if (cell === this.previewCell && this.direction === this.previewDirection) return this.curveLimit;
+    this.previewCell = cell;
+    this.previewDirection = this.direction;
+    const front = this.x + this.direction * this.length / 2;
+    let squared = Infinity;
+    for (const distance of curvePreviewDistances) {
+      const curvature = Math.abs(this.line.curvature(front + this.direction * distance, this.route, this.lane));
+      if (curvature > 1e-5) squared = Math.min(squared, (this.freight ? 1.67 : 1.91) / curvature + 2 * approachDeceleration * distance);
+    }
+    this.curveLimit = Math.sqrt(squared);
+    return this.curveLimit;
+  }
+
+  private get bufferSpeed(): number {
+    return Math.sqrt(2 * approachDeceleration * Math.max(0, this.endDistance - .25));
+  }
 
   get permittedSpeed(): number {
-    const portal = this.direction > 0 ? this.line.tunnelStart : this.line.tunnelEnd;
-    const approach = (portal - this.x) * this.direction - this.length / 2;
-    const tunnelTarget = approach > 0 ? Math.sqrt(TUNNEL ** 2 + 2 * approachDeceleration * approach) : OPEN_TRACK;
-    return Math.min(this.speedLimit, tunnelTarget, Math.sqrt(2 * approachDeceleration * Math.max(0, this.endDistance - .25)));
+    if (this.tuning.speedMode === 'line') return this.signalSpeed;
+    return Math.min(this.bufferSpeed, this.tuning.speedMode === 'custom' ? this.tuning.maxSpeed / 3.6 : Infinity);
   }
 
   get stoppingDistance(): number {
-    const netBraking = Math.max(.35, SERVICE_BRAKES[3] + this.grade * 9.81);
-    const buildup = Math.max(0, SERVICE_BRAKES[3] - this.brake) / 2.15;
+    const netBraking = Math.max(.35, this.serviceDecel + this.grade * 9.81);
+    const buildup = this.freight && this.controls === 'simulation'
+      ? Math.max(0, this.pipePressure - 280) / this.pipeRate : Math.max(0, this.serviceDecel - this.brake) / 2.15;
     return this.speed ** 2 / (2 * netBraking) + this.speed * buildup * .5;
   }
 
-  resetAt(x: number): void {
-    this.x = clamp(x, this.minX, this.maxX);
+  resetAt(x: number, route: RailRoute = this.route): void {
+    this.route = route;
+    this.derailed = false;
+    this.derailSide = this.offRailTime = 0;
+    this.curvatureCell = NaN;
+    this.previewCell = NaN;
+    this.pipePressure = 500;
+    this.airNotch = 0;
+    this.simpleInput = 0;
+    this.powered = true;
+    this.x = Number.isFinite(x) ? Math.max(x, this.minX) : this.minX;
     this.accumulator = this.speed = this.notch = this.traction = this.doorPosition = this.brake = this.regenerative = this.acceleration = 0;
     this.doors = this.emergency = this.protectionBrake = false;
   }
@@ -88,8 +199,34 @@ export class MetroPhysics {
   setNotch(value: number): void {
     if (!Number.isFinite(value)) return;
     const requested = Math.round(value);
-    this.notch = clamp(requested, MAX_BRAKE, this.locked || this.emergency ? 0 : MAX_NOTCH);
+    this.notch = clamp(requested, MAX_BRAKE, this.locked || this.emergency || !this.powered || !this.hasSupply || this.derailed ? 0 : this.maxNotch);
   }
+
+  setControls(controls: RailControls): void {
+    this.controls = controls;
+    this.notch = 0;
+    this.simpleInput = 0;
+    this.airNotch = 0;
+    if (controls === 'simple') this.powered = true;
+  }
+
+  holdDrive(input: -1 | 0 | 1): void {
+    this.simpleInput = input;
+    if (this.controls === 'simple') this.setNotch(input > 0 ? this.maxNotch : input < 0 ? MAX_BRAKE : 0);
+  }
+
+  setAirBrake(value: number): void {
+    if (this.controls !== 'simulation' || this.emergency || !Number.isFinite(value)) return;
+    this.airNotch = clamp(Math.round(value), 0, 5);
+  }
+
+  togglePower(): void {
+    if (this.controls !== 'simulation' || !this.stopped) return;
+    this.powered = !this.powered;
+    this.notch = 0;
+  }
+
+  private get pipeRate(): number { return this.freight ? 44 + 140 * Math.exp(-this.length / 110) : 430; }
 
   reverse(): boolean {
     if (!this.stopped || this.locked || this.notch !== 0 || this.emergency) return false;
@@ -99,7 +236,7 @@ export class MetroPhysics {
   }
 
   toggleDoors(): boolean {
-    if (!this.station) return false;
+    if (this.freight || this.derailed || !this.station && !this.airportPlatform) return false;
     this.doors = !this.doors;
     this.speed = 0;
     this.notch = 0;
@@ -123,28 +260,61 @@ export class MetroPhysics {
   }
 
   private integrate(): void {
+    if (this.derailed) return;
     const doorTarget = Number(this.doors);
     this.doorPosition += clamp(doorTarget - this.doorPosition, -STEP / 1.1, STEP / 1.1);
     const speed = this.speed, grade = this.grade * 9.81;
-    const resistance = .035 + speed * .003 + speed ** 2 * .00065;
+    const resistance = .032 + speed * .0021 + speed ** 2 * (this.freight ? .00030 : .00043);
     const speedError = this.permittedSpeed - speed;
     const nearEnd = this.endDistance < .85;
     const protection = nearEnd ? SERVICE_BRAKES[3] : clamp(.10 - speedError * 1.65 - grade - resistance, 0, SERVICE_BRAKES[3])
       * clamp(1 - speedError, 0, 1);
-    const service = SERVICE_BRAKES[Math.max(0, -this.notch)];
+    const pipeTarget = this.emergency ? 180 : 500 - this.airNotch * 44;
+    const pipeRate = this.pipeRate;
+    this.pipePressure += clamp(pipeTarget - this.pipePressure, -STEP * pipeRate, STEP * pipeRate * .65);
+    const airDemand = clamp((500 - this.pipePressure) / 220, 0, 1) * this.serviceDecel;
+    const leverDemand = SERVICE_BRAKES[Math.max(0, -this.notch)] * this.serviceDecel / SERVICE_BRAKES[3];
+    const service = Math.max(leverDemand, airDemand);
     this.protectionBrake = protection > Math.max(.14, service) && !this.emergency && !this.locked;
     const demand = this.emergency ? EMERGENCY_BRAKE : this.locked ? SERVICE_BRAKES[3] : Math.max(service, protection);
     this.brake += clamp(demand - this.brake, -2.8 * STEP, (this.emergency ? 6.5 : 2.15) * STEP);
-    this.regenerative = this.emergency || this.locked ? 0 : Math.min(this.brake, .91) * clamp((speed - .8) / 4, 0, 1);
+    this.regenerative = this.emergency || this.locked || this.freight ? 0
+      : Math.min(this.brake, Math.max(leverDemand, protection), .91) * clamp((speed - .8) / 4, 0, 1);
 
-    const available = Math.min(1.38, 17.5 / Math.max(1, speed)) * this.driveMass;
+    if (this.controls === 'simple' && this.simpleInput !== 0) this.holdDrive(this.simpleInput);
+    const available = this.freight ? Math.min(this.tractionForce, this.tractionPower / Math.max(1, speed)) / this.driveMass
+      : Math.min(1.38, 38 / Math.max(1, speed)) * this.driveMass;
     const taper = clamp((speedError + .09) / 1.25, 0, 1);
-    const request = demand > .02 || this.notch <= 0 ? 0 : available * this.notch / MAX_NOTCH * taper;
+    const request = demand > .02 || this.notch <= 0 || !this.powered ? 0 : available * this.notch / this.maxNotch * taper;
     this.traction += clamp(request - this.traction, -2.5 * STEP, 1.55 * STEP);
     const net = this.traction - this.brake;
     const next = this.locked || (speed <= STOPPED && (request <= 0 || net <= grade + resistance)) ? 0 : Math.max(0, speed + (net - grade - resistance) * STEP);
-    this.x = clamp(this.x + this.direction * (next + speed) * .5 * STEP, this.minX, this.maxX);
+    const rail = this.line.track(this.x, this.route, this.lane);
+    const axisFactor = Math.sin(rail.heading) * Math.cos(rail.pitch);
+    this.x = Math.max(this.minX, this.x + this.direction * (next + speed) * .5 * STEP * axisFactor);
     this.speed = this.endDistance <= 0 ? 0 : next;
     this.acceleration = speed <= STOPPED && this.speed === 0 ? 0 : (this.speed - speed) / STEP;
+    this.checkDerailment();
+  }
+
+  private checkDerailment(): void {
+    if (this.speed < 12) { this.offRailTime = 0; return; }
+    const cell = Math.floor(this.x / 2.5);
+    if (cell !== this.curvatureCell) {
+      this.curvatureCell = cell;
+      let greatest = 0;
+      for (const offset of [-this.length * .46, -this.length * .23, 0, this.length * .23, this.length * .46]) {
+        const curvature = this.line.curvature(this.x + offset, this.route, this.lane);
+        if (Math.abs(curvature) > Math.abs(greatest)) greatest = curvature;
+      }
+      this.lateralCurvature = greatest;
+    }
+    const load = Math.max(0, this.speed ** 2 * Math.abs(this.lateralCurvature) - .46);
+    this.offRailTime = load > (this.freight ? 2.15 : 2.45) ? this.offRailTime + STEP : Math.max(0, this.offRailTime - STEP * 2);
+    if (this.offRailTime < .18) return;
+    this.derailed = true;
+    this.derailSide = -Math.sign(this.lateralCurvature);
+    this.emergency = true;
+    this.speed = this.notch = this.traction = 0;
   }
 }

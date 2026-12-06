@@ -18,7 +18,7 @@ export function createAirportPlacements(seed: string, height: (x: number, z: num
   const rng = createRng(hashSeed(`${seed}:airports`));
   return ['coast', 'alpine', 'desert'].map((id, i) => {
     const remoteZ = -4200 - i * 19000 + Math.round(rng() * 512), remoteX = center(remoteZ) + (i === 2 ? -1 : 1) * (5800 + Math.round(rng() * 512));
-    const z = i === 0 ? 228 : remoteZ, x = i === 0 ? 4608 : remoteX;
+    const z = i === 0 ? 228 : remoteZ, x = i === 0 ? HUB_LAYOUT.worldX : remoteX;
     const length = [HUB_LAYOUT.length, 3600, 4600][i], width = [60, 45, 60][i];
     let total = 0;
     for (const dx of [-1800, 0, 1800]) for (const dz of [-length / 2, 0, length / 2]) total += height(x + dx, z - 400 + dz);

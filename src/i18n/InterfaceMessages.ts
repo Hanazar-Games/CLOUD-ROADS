@@ -159,4 +159,124 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 跟随视角 · V	Follow · V	追従視点 · V	추적 시점 · V	Seguir · V
 暂停 · P	Pause · P	一時停止 · P	일시 정지 · P	Pausa · P
 继续 · P	Resume · P	再開 · P	계속 · P	Reanudar · P
+云海标准型	Yunhai Standard	雲海標準形	윈하이 표준형	Yunhai estándar
+复古红白型	Vintage Red & Cream	レトロ赤白形	복고형 레드·크림	Clásico rojo y crema
+流线快车型	Streamlined Express	流線形急行	유선형 급행	Exprés aerodinámico
+地铁模型来源与许可	Metro model source and license	地下鉄モデルの出典とライセンス	지하철 모델 출처 및 라이선스	Origen y licencia del modelo de metro
+正在载入车模…	Loading train model…	車両モデルを読み込み中…	열차 모델 불러오는 중…	Cargando el modelo del tren…
+简化车模	Basic train model	簡易車両モデル	간단한 열차 모델	Modelo básico del tren
+车型	Model	車種	차종	Modelo
+铁路出发	Rail departure	鉄道の出発	철도 출발	Salida ferroviaria
+云海国际机场铁路总站	Yunhai International Airport Rail Terminal	雲海国際空港鉄道ターミナル	윈하이 국제공항 철도 터미널	Terminal ferroviaria del Aeropuerto Internacional de Yunhai
+机场铁路总站	Airport rail terminal	空港鉄道ターミナル	공항 철도 터미널	Terminal ferroviaria del aeropuerto
+机场站台	Airport platform	空港駅のホーム	공항 승강장	Andén del aeropuerto
+货运机车	Freight locomotive	貨物機関車	화물 기관차	Locomotora de mercancías
+平行线间距	Track spacing	軌道中心間隔	선로 중심 간격	Separación entre vías
+道床宽度	Track bed width	道床幅	도상 폭	Ancho de la plataforma de vía
+线路供电	Track electrification	線路の電化方式	선로 급전 방식	Electrificación de la vía
+架空接触网	Overhead wires	架線	가공 전차선	Catenaria
+地面第三轨	Third rail	第三軌条	제3궤조	Tercer carril
+无供电	No electrification	非電化	비전철	Sin electrificación
+牵引机车数量	Locomotive count	機関車数	기관차 수	Número de locomotoras
+台机车	locomotives	両の機関車	대의 기관차	locomotoras
+混合编组	Mixed consist	混合編成	혼합 편성	Composición mixta
+各类货车节数	Wagon count by cargo	貨物別貨車数	화물별 화차 수	Vagones por carga
+行车与外观	Operation and appearance	運転と外観	운전과 외관	Operación y aspecto
+遵守线路限速	Enforce line speed limits	路線制限速度に従う	노선 제한 속도 준수	Aplicar los límites de la vía
+无电子限速	No electronic speed cap	電子速度制限なし	전자 속도 제한 없음	Sin límite electrónico
+自定义上限	Custom cap	任意の上限	사용자 지정 상한	Límite personalizado
+自定义涂装	Custom livery	塗装をカスタマイズ	사용자 지정 도장	Pintura personalizada
+列车颜色	Train color	列車色	열차 색상	Color del tren
+线路无供电 · 可选内燃货运机车	The line has no power · Choose a diesel locomotive	非電化路線 · ディーゼル貨物機関車を選択	비전철 노선 · 디젤 기관차 선택	Vía sin alimentación · Elige una locomotora diésel
+弯道超速脱轨 · 列车可复位	Derailed on a curve · Reset train	曲線で速度超過により脱線 · 列車をリセット	곡선 과속으로 탈선 · 열차 재설정	Descarrilamiento en curva · Reinicia el tren
+列车复位	Reset train	列車をリセット	열차 재설정	Reiniciar tren
+列车已复位。	Train reset.	列車をリセットしました。	열차가 재설정되었습니다.	Se ha reiniciado el tren.
+铁路声音	Rail sound	鉄道の音	철도 소리	Sonido ferroviario
+行车音乐 · M	Journey music · M	走行音楽 · M	주행 음악 · M	Música de viaje · M
+鸣笛 · H	Horn · H	警笛 · H	경적 · H	Bocina · H
+罐液	Liquid cargo	液体貨物	액체 화물	Carga líquida
+木材	Timber	木材	목재	Madera
+谷物	Grain	穀物	곡물	Grano
+煤炭	Coal	石炭	석탄	Carbón
+钢卷	Steel coils	鋼材コイル	강철 코일	Bobinas de acero
+机械设备	Machinery	機械設備	기계 장비	Maquinaria
+冷藏货物	Refrigerated goods	冷蔵貨物	냉장 화물	Mercancías refrigeradas
+站号	Station number	駅番号	역 번호	Número de estación
+前往车站	Go to station	駅へ移動	역으로 이동	Ir a la estación
+奇数站至偶数站	Odd to even station	奇数駅から偶数駅	홀수 역에서 짝수 역	De estación impar a par
+偶数站至下一站	Even to next station	偶数駅から次の駅	짝수 역에서 다음 역	De estación par a la siguiente
+正线平行轨道数	Parallel main-line tracks	並行本線の数	본선 평행 선로 수	Vías principales paralelas
+对向 NPC 列车	Oncoming NPC train	対向 NPC 列車	반대편 NPC 열차	Tren NPC en sentido contrario
+对向列车	Oncoming train	対向列車	반대편 열차	Tren en sentido contrario
+自动驾驶 · A	Automatic operation · A	自動運転 · A	자동 운전 · A	Conducción automática · A
+自动驾驶 · 待机	Autopilot · Standby	自動運転 · 待機	자동 운전 · 대기	Piloto automático · En espera
+自动驾驶 · 站台停靠	Automatic operation · Station stop	自動運転 · 停車中	자동 운전 · 정차	Conducción automática · Parada
+自动驾驶 · 按站运行	Automatic operation · Station service	自動運転 · 駅間走行	자동 운전 · 역간 운행	Conducción automática · En servicio
+请先恢复动力并解除紧急制动。	Restore power and release the emergency brake first.	動力を入れて非常ブレーキを解除してください。	동력을 켜고 비상 제동을 해제하세요.	Restablece la tracción y libera el freno de emergencia.
+A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic operation · Q mode · R reverse · Space emergency brake	A 自動運転 · Q モード切替 · R 方向切替 · Space 非常ブレーキ	A 자동 운전 · Q 모드 전환 · R 방향 전환 · Space 비상 제동	A automático · Q modo · R invertir marcha · Espacio freno de emergencia
+移动鼠标观察 · IJKL 平移 · U/O 升降 · Esc 释放	Move mouse to look · IJKL move · U/O height · Esc release	マウスで見回す · IJKL で移動 · U/O で昇降 · Esc で解除	마우스로 둘러보기 · IJKL 이동 · U/O 높이 조절 · Esc 해제	Mueve el ratón para mirar · IJKL desplazar · U/O altura · Esc liberar
+拖动观察 · IJKL 平移 · U/O 升降 · 双击锁定	Drag to look · IJKL move · U/O height · Double-click to lock	ドラッグで見回す · IJKL で移動 · U/O で昇降 · ダブルクリックで固定	드래그해 둘러보기 · IJKL 이동 · U/O 높이 조절 · 더블클릭 잠금	Arrastra para mirar · IJKL desplazar · U/O altura · Doble clic para bloquear
+出发位置	Departure location	出発位置	출발 위치	Punto de salida
+车站	Station	駅	역	Estación
+云海车辆段	Yunhai Depot	雲海車両基地	윈하이 차량기지	Depósito de Yunhai
+直接上正线	Main line	本線から出発	본선에서 출발	Vía principal
+列车类型	Train type	列車の種類	열차 종류	Tipo de tren
+客运地铁	Passenger metro	旅客地下鉄	여객 지하철	Metro de pasajeros
+货运列车	Freight train	貨物列車	화물 열차	Tren de mercancías
+轨道生成	Track generation	線路生成	선로 생성	Generación de vías
+正线最小曲线半径	Minimum main-line curve radius	本線の最小曲線半径	본선 최소 곡선 반경	Radio mínimo de curva en vía principal
+正线弯道横移	Main-line curve offset	本線曲線の横方向変位	본선 곡선 횡오프셋	Desplazamiento lateral de la curva
+隧道长度	Tunnel length	トンネルの長さ	터널 길이	Longitud del túnel
+目标下沉深度	Target depth	目標深さ	목표 깊이	Profundidad objetivo
+正线限速	Main-line speed limit	本線制限速度	본선 제한 속도	Límite de la vía principal
+隧道限速	Tunnel speed limit	トンネル制限速度	터널 제한 속도	Límite del túnel
+车场与正线间距	Depot offset from main line	車両基地と本線の間隔	차량기지와 본선 간격	Separación entre depósito y vía principal
+货运编组	Freight formation	貨物列車の編成	화물 열차 편성	Composición de mercancías
+货车节数	Wagon count	貨車数	화차 수	Número de vagones
+单节货车长度	Wagon length	貨車の長さ	화차 길이	Longitud del vagón
+每节载重	Payload per wagon	貨車あたりの積載量	화차당 적재량	Carga por vagón
+货车类型	Wagon type	貨車の種類	화차 종류	Tipo de vagón
+集装箱	Containers	コンテナ	컨테이너	Contenedores
+矿石	Ore	鉱石	광석	Mineral
+罐体	Tank	タンク	탱크	Cisterna
+轨道与站间距随联机房间同步。	Track layout and station spacing are shared by the room.	線路と駅間距離はルームで共有されます。	선로와 역 간 거리는 방에서 공유됩니다.	El trazado y la distancia entre estaciones se comparten en la sala.
+无法应用新的轨道设置。	Unable to apply the new track settings.	新しい線路設定を適用できません。	새 선로 설정을 적용할 수 없습니다.	No se pudo aplicar la nueva configuración de vías.
+铁路驾驶	Rail driving	鉄道運転	철도 운전	Conducción ferroviaria
+铁路站序	Railway stops	鉄道の停車駅	철도 정차역	Paradas ferroviarias
+云海货运	Yunhai Freight	雲海貨物	윈하이 화물	Yunhai Mercancías
+节货车	Freight wagons	両の貨車	량의 화차	vagones de mercancías
+载货	Payload	積載量	적재량	Carga útil
+总重	Gross mass	総重量	총중량	Masa bruta
+车辆段方向	Toward depot	車両基地方面	차량기지 방면	Hacia el depósito
+距接轨	To junction	合流まで	합류 지점까지	Hasta la unión
+空气制动	Air brake	空気ブレーキ	공기 제동	Freno neumático
+全真 · Q	Simulation · Q	シミュレーション · Q	시뮬레이션 · Q	Simulación · Q
+简易 · Q	Simple · Q	簡易 · Q	간편 · Q	Simple · Q
+追随 · Z	Chase · Z	追従 · Z	추적 · Z	Seguimiento · Z
+侧面 · Z	Side · Z	側面 · Z	측면 · Z	Lateral · Z
+车头 · Z	Front · Z	先頭 · Z	전면 · Z	Frontal · Z
+俯瞰 · Z	Overhead · Z	俯瞰 · Z	조감 · Z	Cenital · Z
+自由 · F	Free · F	自由視点 · F	자유 시점 · F	Libre · F
+施闸 · B	Apply air · B	空気ブレーキ · B	공기 제동 · B	Aplicar aire · B
+缓解 · N	Release air · N	ブレーキ緩解 · N	공기 제동 완해 · N	Soltar freno · N
+动力 · E	Power · E	動力 · E	동력 · E	Potencia · E
+加速 · W	Accelerate · W	加速 · W	가속 · W	Acelerar · W
+制动 · S	Brake · S	ブレーキ · S	제동 · S	Frenar · S
+动力已切断	Power cut off	動力遮断	동력 차단	Potencia desconectada
+已停车	Stopped	停車中	정차 중	Detenido
+铁路快捷键	Rail keyboard shortcuts	鉄道ショートカット	철도 단축키	Atajos ferroviarios
+按住 W 加速 · 按住 S 制动	Hold W to accelerate · Hold S to brake	W 長押しで加速 · S 長押しで制動	W 길게 눌러 가속 · S 길게 눌러 제동	Mantén W para acelerar · Mantén S para frenar
+W/S 牵引挡位 · X 归零	W/S traction notches · X neutral	W/S で力行段 · X で中立	W/S 견인 단계 · X 중립	W/S puntos de tracción · X neutro
+W/S 牵引与制动挡位 · X 归零	W/S traction and brake notches · X neutral	W/S で力行・制動段 · X で中立	W/S 견인·제동 단계 · X 중립	W/S puntos de tracción y freno · X neutro
+B/N 施闸/缓解 · E 动力	B/N apply/release air · E power	B/N で空気ブレーキ・緩解 · E で動力	B/N 공기 제동·완해 · E 동력	B/N aplicar/soltar freno · E potencia
+Q 切换模式 · R 换向 · Space 紧急制动	Q mode · R reverse · Space emergency brake	Q でモード切替 · R で進行方向切替 · Space で非常ブレーキ	Q 모드 전환 · R 방향 전환 · Space 비상 제동	Q modo · R invertir marcha · Espacio freno de emergencia
+V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F free camera	V で運転室 · Z で外部視点 · F で自由視点	V 운전실 · Z 외부 시점 · F 자유 시점	V cabina · Z vistas exteriores · F cámara libre
+拖动观察 · IJKL 平移 · U/O 升降	Drag to look · IJKL to move · U/O for height	ドラッグで見回す · IJKL で移動 · U/O で昇降	드래그해 둘러보기 · IJKL 이동 · U/O 높이 조절	Arrastra para mirar · IJKL para moverte · U/O para subir o bajar
+移动自由视角	Move the free camera	自由視点を移動	자유 시점 이동	Mover cámara libre
+向前移动	Move forward	前へ移動	앞으로 이동	Mover hacia delante
+向后移动	Move backward	後ろへ移動	뒤로 이동	Mover hacia atrás
+向左移动	Move left	左へ移動	왼쪽으로 이동	Mover a la izquierda
+向右移动	Move right	右へ移動	오른쪽으로 이동	Mover a la derecha
+向上移动	Move up	上へ移動	위로 이동	Subir
+向下移动	Move down	下へ移動	아래로 이동	Bajar
 `;

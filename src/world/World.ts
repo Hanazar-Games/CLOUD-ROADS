@@ -128,7 +128,8 @@ export class World {
     scene.add(this.groundScenery);
     this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metro.layout);
     this.airports = new AirportWorld(scene, this.height, (x, z) => this.groundHeight(x, z));
-    this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine, metro.consist);
+    this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine,
+      metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning);
     this.garage = new Garage(seed, { x: 640, y: this.height.sample(640, 128), z: 128 });
     this.garages = [this.garage];
     this.garageMesh = new GarageMesh(this.groundScenery, this.garage);

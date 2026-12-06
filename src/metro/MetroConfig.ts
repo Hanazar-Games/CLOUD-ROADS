@@ -1,30 +1,150 @@
-export interface MetroLayout { readonly firstGap: number; readonly secondGap: number }
+export interface MetroLayout { readonly firstGap: number; readonly secondGap: number; readonly track?: RailGeometry }
 export interface MetroConsist { readonly carLength: number; readonly cars: number; readonly doors: number }
-export interface MetroSettings { readonly layout: MetroLayout; readonly consist: MetroConsist }
+export interface MetroSettings {
+  readonly layout: MetroLayout;
+  readonly consist: MetroConsist;
+  readonly model: MetroModelId;
+  readonly kind: RailKind;
+  readonly freight: RailFreight;
+  readonly controls: RailControls;
+  readonly npcTraffic: boolean;
+  readonly tuning: RailTuning;
+}
+
+export type RailKind = 'metro' | 'freight';
+export type RailControls = 'simulation' | 'simple';
+export type RailDeparture = 'station' | 'yard' | 'mainline' | 'airport';
+export type RailRoute = 'main' | 'yard' | 'airport';
+export type RailSupply = 'overhead' | 'third' | 'none';
+export type RailSpeedMode = 'line' | 'custom' | 'unrestricted';
+export interface RailTuning { readonly speedMode: RailSpeedMode; readonly maxSpeed: number; readonly color: string }
+export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({ speedMode: 'line', maxSpeed: 130, color: '' });
+export const RAIL_CARGO = {
+  containers: '集装箱', ore: '矿石', tank: '罐液', timber: '木材', grain: '谷物', coal: '煤炭',
+  steel: '钢卷', vehicles: '汽车', machinery: '机械设备', refrigerated: '冷藏货物',
+} as const;
+export type RailCargo = keyof typeof RAIL_CARGO;
+export const RAIL_CARGO_TYPES = Object.keys(RAIL_CARGO) as RailCargo[];
+export const FREIGHT_MODELS = {
+  atlas: { name: '磐岳电力', supply: 'electric', color: 0x206670, force: 325, power: 4900, mass: 115 },
+  summit: { name: '凌峰电力', supply: 'electric', color: 0x7c4336, force: 400, power: 6100, mass: 129 },
+  delta: { name: '远川内燃', supply: 'diesel', color: 0x47734d, force: 305, power: 3500, mass: 112 },
+  ridge: { name: '苍岭内燃', supply: 'diesel', color: 0x405c85, force: 365, power: 4300, mass: 132 },
+  harbor: { name: '临港内燃', supply: 'diesel', color: 0xaa7435, force: 255, power: 2700, mass: 103 },
+} as const;
+export type FreightModelId = keyof typeof FREIGHT_MODELS;
+export interface RailFreight {
+  readonly wagons: number; readonly wagonLength: number; readonly load: number; readonly cargo: RailCargo;
+  readonly locomotives?: number; readonly model?: FreightModelId; readonly mix?: Readonly<Record<RailCargo, number>>;
+}
+export interface RailGeometry {
+  readonly radius: number; readonly grade: number; readonly curve: number; readonly tunnelLength: number;
+  readonly depth: number; readonly speed: number; readonly tunnelSpeed: number; readonly yardOffset: number;
+  readonly tracks: number; readonly separation: number; readonly bedWidth: number; readonly supply: RailSupply;
+}
+export const RAIL_GEOMETRY_RANGES = {
+  radius: [180, 1600], grade: [3, 5], curve: [0, 28], tunnelLength: [360, 620],
+  depth: [6, 10], speed: [65, 180], tunnelSpeed: [35, 110], yardOffset: [48, 85], tracks: [1, 4],
+  separation: [5.4, 10], bedWidth: [3.8, 6.8],
+} as const;
+export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
+  radius: 300, grade: 4, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 62,
+  tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
+});
+export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
+export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
+
+const vinishSource = 'https://vinish.dev/free-3d-models/subway-trains';
+export const METRO_MODELS = {
+  standard: { name: '云海标准型', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
+  vintage: { name: '复古红白型', credit: 'vinish.dev · CC BY 4.0', source: `${vinishSource}#:~:text=Vintage%20Subway%20Car` },
+  express: { name: '流线快车型', credit: 'vinish.dev · CC BY 4.0', source: `${vinishSource}#:~:text=Express%20Metro%20Car` },
+  airport: { name: '航港通勤型', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
+  mountain: { name: '高原观景型', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
+} as const;
+export type MetroModelId = keyof typeof METRO_MODELS;
+export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
+
+export const METRO_CABS = {
+  standard: { deskDepth: .81, eyeDepth: 1.78, eyeHeight: 2.55, width: 1, desk: 0x3b515b, trim: 0x5f7881 },
+  vintage: { deskDepth: .90, eyeDepth: 1.87, eyeHeight: 2.46, width: .89, desk: 0x705a43, trim: 0x989078 },
+  express: { deskDepth: 1.20, eyeDepth: 2.17, eyeHeight: 2.51, width: .77, desk: 0x364954, trim: 0x7795aa },
+  airport: { deskDepth: .81, eyeDepth: 1.78, eyeHeight: 2.55, width: 1, desk: 0x345063, trim: 0x748996 },
+  mountain: { deskDepth: .90, eyeDepth: 1.88, eyeHeight: 2.54, width: .94, desk: 0x4d5343, trim: 0x8c9381 },
+} as const;
+
+export function readMetroModel(value: unknown): MetroModelId | undefined {
+  if (typeof value === 'string' && Object.hasOwn(METRO_MODELS, value)) return value as MetroModelId;
+}
 
 export const METRO_GAP_MIN = 800;
 export const METRO_GAP_MAX = 1680;
 export const METRO_MAX_SPAN = 2884;
 export const METRO_CAR_MIN = 14;
 export const METRO_CAR_MAX = 24;
-export const METRO_CAR_COUNT_MAX = 8;
+export const METRO_CAR_COUNT_MAX = 16;
 export const METRO_DOOR_MAX = 5;
 export const METRO_COUPLER_GAP = .8;
 
 export const DEFAULT_METRO_LAYOUT: MetroLayout = Object.freeze({ firstGap: 1359, secondGap: 1425 });
 export const DEFAULT_METRO_CONSIST: MetroConsist = Object.freeze({ carLength: 18.4, cars: 3, doors: 3 });
-export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: DEFAULT_METRO_LAYOUT, consist: DEFAULT_METRO_CONSIST });
+export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: DEFAULT_METRO_LAYOUT, consist: DEFAULT_METRO_CONSIST,
+  model: DEFAULT_METRO_MODEL, kind: 'metro', freight: DEFAULT_RAIL_FREIGHT, controls: 'simulation', npcTraffic: true, tuning: DEFAULT_RAIL_TUNING });
 
 const integer = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
 export function readMetroLayout(value: unknown): MetroLayout | undefined {
   if (!value || typeof value !== 'object') return;
-  const { firstGap, secondGap } = value as Partial<MetroLayout>;
+  const { firstGap, secondGap, track } = value as Partial<MetroLayout>;
   if (integer(firstGap, METRO_GAP_MIN, METRO_GAP_MAX) && integer(secondGap, METRO_GAP_MIN, METRO_GAP_MAX) && firstGap + secondGap <= METRO_MAX_SPAN) {
-    return { firstGap, secondGap };
+    if (track === undefined) return { firstGap, secondGap };
+    const geometry = readRailGeometry(track);
+    if (geometry) return { firstGap, secondGap, track: geometry };
   }
 }
+
+export function readRailGeometry(value: unknown): RailGeometry | undefined {
+  if (!value || typeof value !== 'object') return;
+  const supply = (value as Partial<RailGeometry>).supply ?? DEFAULT_RAIL_GEOMETRY.supply;
+  if (supply !== 'overhead' && supply !== 'third' && supply !== 'none') return;
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply };
+  for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
+    const candidate = (value as Partial<RailGeometry>)[key];
+    const n = candidate ?? DEFAULT_RAIL_GEOMETRY[key];
+    const [min, max] = RAIL_GEOMETRY_RANGES[key];
+    if (key === 'tracks' && !integer(n, min, max)) return;
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max || Math.abs(n * 10 - Math.round(n * 10)) > 1e-7) return;
+    geometry[key] = Math.round(n * 10) / 10;
+  }
+  return geometry;
+}
+
+export function readRailFreight(value: unknown): RailFreight | undefined {
+  if (!value || typeof value !== 'object') return;
+  const { wagons, wagonLength, load, cargo, locomotives, model, mix } = value as Partial<RailFreight>;
+  if (!integer(wagons, 0, 20) || !integer(wagonLength, 10, 18) || !integer(load, 0, 75)
+    || typeof cargo !== 'string' || !Object.hasOwn(RAIL_CARGO, cargo)) return;
+  if (locomotives !== undefined && !integer(locomotives, 1, 4)) return;
+  if (model !== undefined && !Object.hasOwn(FREIGHT_MODELS, model)) return;
+  if (mix !== undefined && (!mix || typeof mix !== 'object' || !RAIL_CARGO_TYPES.every(type => integer(mix[type], 0, 20)))) return;
+  return { wagons, wagonLength, load, cargo, locomotives, model, mix };
+}
+
+export function readRailTuning(value: unknown): RailTuning | undefined {
+  if (!value || typeof value !== 'object') return;
+  const { speedMode, maxSpeed, color } = value as Partial<RailTuning>;
+  if ((speedMode === 'line' || speedMode === 'custom' || speedMode === 'unrestricted')
+    && integer(maxSpeed, 25, 320) && typeof color === 'string' && (color === '' || /^#[0-9a-f]{6}$/i.test(color))) return { speedMode, maxSpeed, color };
+}
+
+export const freightModel = (freight: RailFreight) => FREIGHT_MODELS[freight.model ?? 'atlas'];
+export const freightCount = (freight: RailFreight): number =>
+  freight.mix ? RAIL_CARGO_TYPES.reduce((sum, type) => sum + freight.mix![type], 0) : freight.wagons;
+export const freightLength = (freight: RailFreight): number => {
+  const heads = freight.locomotives ?? 1, wagons = freightCount(freight);
+  return heads * FREIGHT_LOCOMOTIVE_LENGTH + wagons * freight.wagonLength + (heads + wagons - 1) * METRO_COUPLER_GAP;
+};
 
 export function readMetroConsist(value: unknown): MetroConsist | undefined {
   if (!value || typeof value !== 'object') return;
@@ -35,7 +155,8 @@ export function readMetroConsist(value: unknown): MetroConsist | undefined {
   return { carLength: decimeters / 10, cars, doors };
 }
 
-export const sameMetroLayout = (a: MetroLayout, b: MetroLayout): boolean => a.firstGap === b.firstGap && a.secondGap === b.secondGap;
+export const sameMetroLayout = (a: MetroLayout, b: MetroLayout): boolean => a.firstGap === b.firstGap && a.secondGap === b.secondGap
+  && (Object.keys(DEFAULT_RAIL_GEOMETRY) as (keyof RailGeometry)[]).every(key => (a.track?.[key] ?? DEFAULT_RAIL_GEOMETRY[key]) === (b.track?.[key] ?? DEFAULT_RAIL_GEOMETRY[key]));
 export const consistLength = ({ carLength, cars }: MetroConsist): number => cars * carLength + (cars - 1) * METRO_COUPLER_GAP;
 export const carOffset = ({ carLength, cars }: MetroConsist, index: number): number =>
   (index - (cars - 1) / 2) * (carLength + METRO_COUPLER_GAP);

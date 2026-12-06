@@ -1,4 +1,4 @@
-export const HUB_LAYOUT = Object.freeze({ length: 5000, eastRunwayX: 1800, terrainOffsetX: 1050, halfWidth: 2250, halfLength: 4300 });
+export const HUB_LAYOUT = Object.freeze({ worldX: 4608, length: 5000, eastRunwayX: 1800, terrainOffsetX: 1050, halfWidth: 2250, halfLength: 4300 });
 
 export function runwayJunctions(airport, runway) {
   return airport.taxiways.filter(taxiway => taxiway.width > taxiway.depth && taxiway.z >= runway.end && taxiway.z <= runway.start).flatMap(taxiway =>

@@ -53,7 +53,7 @@ export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void
       ctx.stroke();
     }
     ctx.strokeStyle = amber;
-    const angle = Math.PI * (.78 + 1.44 * Math.min(permitted, 100) / 100);
+    const angle = Math.PI * (.78 + 1.44 * Math.min(limit, 160) / 160);
     ctx.beginPath();
     ctx.moveTo(100 + Math.cos(angle) * 48, 111 + Math.sin(angle) * 48);
     ctx.lineTo(100 + Math.cos(angle) * 66, 111 + Math.sin(angle) * 66);
@@ -63,14 +63,15 @@ export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void
     label(ctx, '线路限速', 186, 80, 22, dim);
     label(ctx, limit, 290, 87, 34, ink, true);
     label(ctx, '允许速度', 186, 139, 22, dim);
-    label(ctx, permitted, 290, 146, 34, amber, true);
+    label(ctx, Number.isFinite(permitted) ? permitted : '∞', 290, 146, 34, amber, true);
   } else {
     const notch = train.notch < 0 ? `制动 B${-train.notch}` : train.notch > 0 ? `牵引 P${train.notch}` : '滑行 N';
     const status = train.emergency ? '紧急制动' : train.locked ? '车门联锁' : train.protectionBrake ? '限速制动' : '联锁正常';
     const station = train.station ?? train.nextStation;
     const distance = train.station ? '已停靠' : `${Math.round(station ? Math.abs(station.x - train.x) : train.endDistance)} m`;
     const grade = `${(train.grade * 100).toFixed(1)}%`;
-    const key = `${notch}/${status}/${station?.id}/${distance}/${grade}`;
+    const air = `${Math.round(train.pipePressure)} kPa`;
+    const key = `${notch}/${status}/${station?.id}/${distance}/${grade}/${air}`;
     if (display.key === key) return;
     display.key = key;
     background(ctx, '列车状态');
@@ -79,7 +80,8 @@ export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void
     label(ctx, station?.name ?? '线路终点', 17, 133, 25, ink, true);
     label(ctx, distance, 207, 133, 25, ink, true);
     label(ctx, '当前坡度', 17, 171, 20, dim);
-    label(ctx, grade, 207, 171, 20, dim);
+    label(ctx, grade, 112, 171, 20, dim);
+    label(ctx, air, 207, 171, 20, train.airNotch > 0 ? amber : dim);
   }
   display.texture.needsUpdate = true;
 }

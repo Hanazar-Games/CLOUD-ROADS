@@ -21,7 +21,11 @@ def accessor(document, binary, index):
     view = document['bufferViews'][item['bufferView']]
     offset = view.get('byteOffset', 0) + item.get('byteOffset', 0)
     element = '<' + {5123: 'H', 5125: 'I', 5126: 'f'}[item['componentType']] * {'SCALAR': 1, 'VEC3': 3}[item['type']]
-    end = offset + item['count'] * struct.calcsize(element)
+    item_size = struct.calcsize(element)
+    stride = view.get('byteStride', item_size)
+    if stride != item_size:
+        return [struct.unpack_from(element, binary, offset + i * stride) for i in range(item['count'])]
+    end = offset + item['count'] * item_size
     return list(struct.iter_unpack(element, binary[offset:end]))
 
 
@@ -88,6 +92,9 @@ class Kit:
             material['emissiveFactor'] = [.6, .8, 1]
         if material_name == 'Seats, blue':
             material['emissiveFactor'] = [.012, .037, .041]
+        self.add_mesh(name, material, vertices, normals, indices)
+
+    def add_mesh(self, name, material, vertices, normals, indices):
         materials = self.asset['materials']
         if material not in materials:
             materials.append(material)

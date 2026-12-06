@@ -4,11 +4,30 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
+import { DEFAULT_METRO_MODEL, type MetroModelId } from './MetroConfig';
 
 const kitUrl = new URL('../../assets/metro/metro-car-kit.glb', import.meta.url).href;
+const fleetUrls = {
+  standard: undefined,
+  vintage: new URL('../../assets/metro/vintage-cab.glb', import.meta.url).href,
+  express: new URL('../../assets/metro/express-cab.glb', import.meta.url).href,
+  airport: undefined,
+  mountain: undefined,
+} as const;
+const profiles = {
+  standard: { depth: .3, body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, interior: 0xabbdbb, seats: 0x297475,
+    sill: 2, windowTop: 2.999, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.24, signInset: -.006 },
+  vintage: { depth: .78, body: 0xd9bf95, lower: 0xa9362e, band: 0xe6b663, interior: 0xc8af8e, seats: 0x693a38,
+    sill: 2.08, windowTop: 2.72, wallTop: 3.10, ceiling: 3.18, ceilingWidth: 2.38, doorScale: .91, signHeight: 2.86, signInset: .043 },
+  express: { depth: 1.40, body: 0x546c80, lower: 0x33465a, band: 0xff8536, interior: 0xa9b8c6, seats: 0x385f89,
+    sill: 1.98, windowTop: 2.93, wallTop: 3.16, ceiling: 3.28, ceilingWidth: 2.48, doorScale: .95, signHeight: 2.99, signInset: .58 },
+  airport: { depth: .3, body: 0xdae5ea, lower: 0xa5bbc6, band: 0x267baf, interior: 0xc5d3d9, seats: 0x2f527e,
+    sill: 2.02, windowTop: 2.9, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.24, signInset: -.006 },
+  mountain: { depth: .3, body: 0xb8c9a6, lower: 0x4c6959, band: 0xb18c47, interior: 0xc6c8ae, seats: 0x5b735d,
+    sill: 1.84, windowTop: 3.04, wallTop: 3.36, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.24, signInset: -.006 },
+} as const;
 const partNames = ['nose', 'roof', 'destination', 'headlamps', 'door-frame', 'windscreen', 'window', 'door-window', 'sill',
   'bogie', 'wheelset', 'floor', 'roof-equipment', 'seat-bay', 'grab-pole', 'gangway'] as const;
-type Part = typeof partNames[number];
 type PartMesh = Mesh<BufferGeometry, MeshStandardMaterial>;
 
 export interface MetroDoors {
@@ -26,28 +45,34 @@ export interface MetroCarDetails {
 
 export class MetroCarKit {
   private readonly materials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
-  private readonly movingGeometry = new Map<Part, BufferGeometry>();
+  private readonly movingGeometry = new Map<string, BufferGeometry>();
   private tailLamp?: MeshStandardMaterial;
   private headsign?: MeshBasicMaterial;
   private routeSign?: MeshBasicMaterial;
 
-  private constructor(private readonly parts: ReadonlyMap<Part, PartMesh>) {}
+  private constructor(private readonly parts: ReadonlyMap<string, PartMesh>, private readonly model: MetroModelId) {}
 
-  static async load(signal: AbortSignal): Promise<MetroCarKit> {
-    const response = await fetch(kitUrl, { signal });
-    if (!response.ok) throw new Error(`Metro GLB: HTTP ${response.status}`);
-    return this.parse(await response.arrayBuffer());
+  static async load(model: MetroModelId, signal: AbortSignal): Promise<MetroCarKit> {
+    const fetchModel = async (url: string) => {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw new Error(`Metro GLB: HTTP ${response.status}`);
+      return response.arrayBuffer();
+    };
+    const url = fleetUrls[model];
+    const [data, fleet] = await Promise.all([fetchModel(kitUrl), url ? fetchModel(url) : undefined]);
+    return this.parse(data, model, fleet);
   }
 
-  static async parse(data: ArrayBuffer): Promise<MetroCarKit> {
-    const { scene } = await new GLTFLoader().parseAsync(data, '');
-    const parts = new Map<Part, PartMesh>();
-    for (const name of partNames) {
-      const object = scene.getObjectByName(name);
-      if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) throw new Error(`Metro GLB: missing mesh ${name}`);
-      parts.set(name, object as PartMesh);
-    }
-    return new MetroCarKit(parts);
+  static async parse(data: ArrayBuffer, model = DEFAULT_METRO_MODEL, fleet?: ArrayBuffer): Promise<MetroCarKit> {
+    const loader = new GLTFLoader();
+    const files = await Promise.all([loader.parseAsync(data, ''), fleet ? loader.parseAsync(fleet, '') : undefined]);
+    const parts = new Map<string, PartMesh>();
+    for (const file of files) file?.scene.traverse(object => {
+      if (object instanceof Mesh && object.material instanceof MeshStandardMaterial) parts.set(object.name, object as PartMesh);
+    });
+    const required = fleetUrls[model] ? [...partNames, 'front-glass', 'front-lamps', 'front-upper', 'roof-shell'] : partNames;
+    for (const name of required) if (!parts.has(name)) throw new Error(`Metro GLB: missing mesh ${name}`);
+    return new MetroCarKit(parts, model);
   }
 
   // The scene owns the current formation's copies. Disposing it releases the GPU resources.
@@ -59,14 +84,14 @@ export class MetroCarKit {
     this.routeSign = undefined;
   }
 
-  private material(name: Part): MeshStandardMaterial {
+  private material(name: string): MeshStandardMaterial {
     const source = this.parts.get(name)!.material;
     let material = this.materials.get(source);
     if (!material) { material = source.clone(); this.materials.set(source, material); }
     return material;
   }
 
-  private geometry(name: Part, moving: boolean): BufferGeometry {
+  private geometry(name: string, moving: boolean): BufferGeometry {
     const source = this.parts.get(name)!.geometry;
     if (!moving) return source.clone();
     let geometry = this.movingGeometry.get(name);
@@ -74,13 +99,13 @@ export class MetroCarKit {
     return geometry;
   }
 
-  private mesh(name: Part, moving = false): PartMesh {
+  private mesh(name: string, moving = false): PartMesh {
     const mesh = new Mesh(this.geometry(name, moving), this.material(name));
     mesh.name = `metro-glb-${name}`;
     return mesh;
   }
 
-  private place(group: Group, part: Part, z: number, stretch = 1, reverse = false): PartMesh {
+  private place(group: Group, part: string, z: number, stretch = 1, reverse = false): PartMesh {
     const mesh = this.mesh(part);
     mesh.position.z = z;
     mesh.scale.z = stretch;
@@ -95,24 +120,33 @@ export class MetroCarKit {
     group.add(mesh);
   }
 
-  buildCar(root: Group, length: number, centers: number[], width: number, cabEnds: readonly number[]): MetroCarDetails {
+  buildCar(root: Group, length: number, centers: number[], width: number, cabEnds: readonly number[], livery?: string): MetroCarDetails {
     const opaque = new Group(), glass = new Group();
     opaque.name = 'metro-glb-body';
     glass.name = 'metro-glb-glazing';
-    const paint = new MeshStandardMaterial({ color: 0xd0dbdc, metalness: .24, roughness: .37, emissive: 0x223235, emissiveIntensity: .21 });
+    const profile = profiles[this.model], standard = !fleetUrls[this.model];
+    const paint = new MeshStandardMaterial({ color: profile.body, metalness: .24, roughness: .37, emissive: 0x223235, emissiveIntensity: .21 });
+    const lower = profile.lower === profile.body ? paint : paint.clone();
+    lower.color.setHex(profile.lower);
     const gasket = new MeshStandardMaterial({ color: 0x203239, roughness: .78 });
-    const teal = new MeshStandardMaterial({ color: 0x138580, roughness: .38, metalness: .2 });
+    const band = new MeshStandardMaterial({ color: profile.band, roughness: .38, metalness: .2 });
+    if (livery) band.color.set(livery);
     const cabinLight = new MeshStandardMaterial({ color: 0xd2e6dc, emissive: 0xc3e0cd, emissiveIntensity: .48 });
-    const lining = new MeshStandardMaterial({ color: 0xabbdbb, roughness: .55, emissive: 0x6e8986, emissiveIntensity: .43 });
-    const cushions = new MeshStandardMaterial({ color: 0x297475, roughness: .69, emissive: 0x194548, emissiveIntensity: .4 });
+    const lining = new MeshStandardMaterial({ color: profile.interior, roughness: .55, emissive: 0x6e8986, emissiveIntensity: .43 });
+    const cushions = new MeshStandardMaterial({ color: profile.seats, roughness: .69, emissive: 0x192a30, emissiveIntensity: .4 });
+    if (!standard) {
+      this.material('door-frame').color.setHex(profile.body);
+      this.material('seat-bay').color.copy(cushions.color).multiplyScalar(.65);
+    }
     const westCab = cabEnds.includes(1), eastCab = cabEnds.includes(-1);
     const lo = -length / 2, hi = length / 2;
-    const first = lo + (eastCab ? .3 : 0), last = hi - (westCab ? .3 : 0);
+    const first = lo + (eastCab ? profile.depth : 0), last = hi - (westCab ? profile.depth : 0);
     const midpoint = (first + last) / 2, span = last - first;
     const wheelsets: PartMesh[] = [], lamps: MetroCarDetails['lamps'] = [];
 
-    for (const part of ['roof', 'sill', 'floor'] as const) this.place(opaque, part, midpoint, span);
-    for (const location of [-.31, 0, .31]) this.place(opaque, 'roof-equipment', length * location);
+    for (const part of [standard ? 'roof' : 'roof-shell', 'sill', 'floor']) this.place(opaque, part, midpoint, span);
+    if (this.parts.has('roof-detail')) this.place(opaque, 'roof-detail', 0, Math.min(1, length / 15));
+    else for (const location of standard ? [-.31, 0, .31] : [-.23, .23]) this.place(opaque, 'roof-equipment', length * location, standard ? 1 : .62);
     for (const side of [-1, 1]) {
       const bogie = side * length * .31;
       this.place(opaque, 'bogie', bogie);
@@ -125,18 +159,12 @@ export class MetroCarKit {
       }
       if (cabEnds.includes(side)) {
         const end = side * length / 2, reversed = side > 0;
-        this.place(opaque, 'nose', end, 1, reversed);
-        this.place(opaque, 'destination', end, 1, reversed);
-        this.place(glass, 'windscreen', end, 1, reversed);
-        this.box(opaque, gasket, 0, 2.00, end + side * .005, 2.59, .084, .04);
-        this.box(opaque, teal, 0, 1.81, end + side * .012, 2.51, .195, .045);
-        this.box(opaque, gasket, 0, 1.035, end + side * .006, 2.42, .1, .034);
-        for (const across of [-1, 1]) {
-          this.box(opaque, gasket, across * 1.224, 2.57, end - side * .021, .082, 1.15, .07);
-          this.box(opaque, gasket, across * 1.15, 1.415, end - side * .024, .34, .205, .039);
+        if (standard) this.standardFront(opaque, glass, gasket, band, end, side);
+        else for (const part of this.parts.keys()) {
+          if (part.startsWith('front-') && part !== 'front-lamps') this.place(part === 'front-glass' ? glass : opaque, part, end, 1, reversed);
         }
         this.addHeadsign(root, end, side);
-        const lights = this.mesh('headlamps', true);
+        const lights = this.mesh(standard ? 'headlamps' : 'front-lamps', true);
         const head = lights.material;
         if (!this.tailLamp) {
           this.tailLamp = head.clone();
@@ -149,36 +177,39 @@ export class MetroCarKit {
         root.add(lights);
       } else {
         const end = side * (length / 2 - .045);
-        this.box(opaque, paint, 0, 3.23, end, 2.89, .24, .09);
+        this.box(opaque, paint, 0, profile.wallTop - .12, end, 2.89, .24, .09);
         this.box(opaque, gasket, 0, 1.13, end, 1.48, .1, .14);
         for (const across of [-1, 1]) {
-          this.box(opaque, paint, across * 1.10, 2.16, end, .69, 2.14, .09);
+          this.box(opaque, paint, across * 1.10, (1.12 + profile.wallTop) / 2, end, .69, profile.wallTop - 1.12, .09);
           const jamb = this.place(opaque, 'gangway', end + side * .11, .4, side > 0);
           jamb.scale.x = .12;
           jamb.position.x = across * .79;
         }
       }
     }
-    this.box(opaque, lining, 0, 3.33, midpoint, 2.76, .055, span);
-    for (const side of [-1, 1]) this.box(opaque, cabinLight, side * .48, 3.289, midpoint, .074, .029, span - cabEnds.length * 1.7);
+    this.box(opaque, lining, 0, profile.ceiling, midpoint, profile.ceilingWidth, .055, span);
+    for (const side of [-1, 1]) this.box(opaque, cabinLight, side * .48, profile.ceiling - .041, midpoint, .074, .029, span - cabEnds.length * 1.7);
     const halfWidth = width / 2;
     for (let i = 0; i <= centers.length; i++) {
       const start = i === 0 ? first : centers[i - 1] + halfWidth, end = i === centers.length ? last : centers[i] - halfWidth;
       const bay = end - start, center = (start + end) / 2;
       for (const side of [-1, 1]) {
-        this.box(opaque, paint, side * 1.416, 1.56, center, .068, .88, bay);
-        this.box(opaque, teal, side * 1.454, 1.80, center, .024, .16, bay);
-        this.box(opaque, paint, side * 1.416, 3.174, center, .068, .354, bay);
+        this.box(opaque, lower, side * 1.416, (1.12 + profile.sill) / 2, center, .068, profile.sill - 1.12, bay);
+        this.box(opaque, band, side * 1.454, 1.80, center, .024, standard ? .16 : .09, bay);
+        this.box(opaque, paint, side * 1.416, (profile.wallTop + profile.windowTop) / 2, center, .068, profile.wallTop - profile.windowTop, bay);
         const windows = Math.ceil(bay / 2.9), pitch = bay / windows;
+        const windowHeight = profile.windowTop - profile.sill, windowY = (profile.windowTop + profile.sill) / 2;
         for (let slot = 0; slot < windows; slot++) {
           const pillar = start + slot * pitch;
           const windowCenter = pillar + pitch / 2;
-          this.box(opaque, paint, side * 1.416, 2.50, pillar + .054, .068, 1, .108);
-          this.box(opaque, gasket, side * 1.45, 2.019, windowCenter, .029, .039, pitch - .11);
-          this.box(opaque, gasket, side * 1.45, 2.979, windowCenter, .029, .039, pitch - .11);
-          this.place(glass, 'window', windowCenter, pitch - .14, side > 0);
+          this.box(opaque, paint, side * 1.416, windowY, pillar + .054, .068, windowHeight, .108);
+          this.box(opaque, gasket, side * 1.45, profile.sill + .019, windowCenter, .029, .039, pitch - .11);
+          this.box(opaque, gasket, side * 1.45, profile.windowTop - .02, windowCenter, .029, .039, pitch - .11);
+          const glazing = this.place(glass, 'window', windowCenter, pitch - .14, side > 0);
+          glazing.position.y = profile.sill - 2.001 * windowHeight;
+          glazing.scale.y = windowHeight;
         }
-        this.box(opaque, paint, side * 1.416, 2.50, end - .042, .068, 1, .084);
+        this.box(opaque, paint, side * 1.416, windowY, end - .042, .068, windowHeight, .084);
       }
       const seatStart = Math.max(start + .16, eastCab ? lo + 2.25 : lo);
       const seatEnd = Math.min(end - .16, westCab ? hi - 2.25 : hi);
@@ -195,18 +226,21 @@ export class MetroCarKit {
         }
       }
     }
+    const doorFloor = 1.12 * (1 - profile.doorScale), doorTop = doorFloor + 3.05 * profile.doorScale;
+    const header = (doorTop + profile.wallTop) / 2;
     for (const center of centers) {
       this.place(opaque, 'grab-pole', center);
       for (const side of [-1, 1]) {
-        this.box(opaque, gasket, side * 1.42, 3.191, center, .097, .322, width);
-        this.box(opaque, cabinLight, side * 1.45, 3.19, center, .025, .048, Math.min(.38, width * .5));
-        this.addRouteSign(opaque, center, side, width);
+        this.box(opaque, gasket, side * 1.42, header, center, .097, profile.wallTop - doorTop + .01, width);
+        this.box(opaque, cabinLight, side * 1.45, header, center, .025, .034, Math.min(.38, width * .5));
+        this.addRouteSign(opaque, center, header, side, width);
       }
       for (const offset of [-1, 1]) {
         const z = center + offset * halfWidth / 2;
         for (const [part, group] of [['door-frame', opaque], ['door-window', glass]] as const) {
           const panel = this.place(group, part, z, halfWidth - .008, true);
-          panel.position.x = 1.48;
+          panel.position.set(1.48, doorFloor, z);
+          panel.scale.y = profile.doorScale;
         }
       }
     }
@@ -217,11 +251,25 @@ export class MetroCarKit {
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.receiveShadow = true;
       root.add(mesh);
-      return { mesh, x: -1.48, y: 0, width: 1, height: 1, depth: halfWidth - .008 };
+      return { mesh, x: -1.48, y: doorFloor, width: 1, height: profile.doorScale, depth: halfWidth - .008 };
     });
     root.add(batchMeshes(opaque), batchMeshes(glass));
     for (const panel of glass.children) panel.castShadow = false;
     return { doors: { panels, centers, halfWidth, position: -1 }, wheelsets, lamps };
+  }
+
+  private standardFront(opaque: Group, glass: Group, gasket: MeshStandardMaterial, band: MeshStandardMaterial, end: number, side: number): void {
+    const reversed = side > 0;
+    this.place(opaque, 'nose', end, 1, reversed);
+    this.place(opaque, 'destination', end, 1, reversed);
+    this.place(glass, 'windscreen', end, 1, reversed);
+    this.box(opaque, gasket, 0, 2.00, end + side * .005, 2.59, .084, .04);
+    this.box(opaque, band, 0, 1.81, end + side * .012, 2.51, .195, .045);
+    this.box(opaque, gasket, 0, 1.035, end + side * .006, 2.42, .1, .034);
+    for (const across of [-1, 1]) {
+      this.box(opaque, gasket, across * 1.224, 2.57, end - side * .021, .082, 1.15, .07);
+      this.box(opaque, gasket, across * 1.15, 1.415, end - side * .024, .34, .205, .039);
+    }
   }
 
   private addHeadsign(root: Group, end: number, side: number): void {
@@ -233,19 +281,21 @@ export class MetroCarKit {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.fillStyle = '#0b201d'; ctx.fillRect(0, 0, 512, 42);
-      ctx.fillStyle = '#7af5ce'; ctx.font = '600 31px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = this.model === 'standard' ? '#7af5ce' : '#ffd08e';
+      ctx.font = '600 31px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('1  云海地铁', 256, 22);
       const texture = new CanvasTexture(canvas);
       texture.colorSpace = SRGBColorSpace;
       this.headsign = new MeshBasicMaterial({ map: texture, toneMapped: false });
     }
-    const screen = new Mesh(new PlaneGeometry(1.85, .13), this.headsign);
-    screen.position.set(0, 3.24, end + side * .006);
+    const { signHeight, signInset } = profiles[this.model];
+    const screen = new Mesh(new PlaneGeometry(this.model === 'standard' ? 1.85 : 1.14, .13), this.headsign);
+    screen.position.set(0, signHeight, end - side * signInset);
     if (side < 0) screen.rotation.y = Math.PI;
     root.add(screen);
   }
 
-  private addRouteSign(root: Group, z: number, side: number, width: number): void {
+  private addRouteSign(root: Group, z: number, y: number, side: number, width: number): void {
     if (typeof document === 'undefined') return;
     if (!this.routeSign) {
       const canvas = document.createElement('canvas');
@@ -265,7 +315,7 @@ export class MetroCarKit {
       this.routeSign = new MeshBasicMaterial({ map: texture, toneMapped: false });
     }
     const sign = new Mesh(new PlaneGeometry(Math.min(1.04, width - .055), .19), this.routeSign);
-    sign.position.set(side * 1.368, 3.173, z);
+    sign.position.set(side * 1.368, y, z);
     sign.rotation.y = -side * Math.PI / 2;
     root.add(sign);
   }

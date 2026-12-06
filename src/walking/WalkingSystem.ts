@@ -17,6 +17,7 @@ export class WalkingSystem {
   private stride = 0;
   private jumpRequested = false;
   private hudTime = 0;
+  private railWalk = false;
   private readonly canvas = element('world');
   private readonly speedLabel = element('walking-speed');
   private readonly statusLabel = element('walking-status');
@@ -24,9 +25,11 @@ export class WalkingSystem {
   constructor(private readonly camera: PerspectiveCamera, private readonly input: InputManager, private readonly getWorld: () => World,
     private readonly getParkedVehicle: () => VehiclePhysics | undefined) {}
 
-  start(position?: { x: number; y: number; z: number; heading: number }): boolean {
+  start(position?: { x: number; y: number; z: number; heading: number }, railWalk = false): boolean {
     const world = this.getWorld();
-    if (!world.roadReady || world.searching || !this.input.enabled) return false;
+    if ((!world.roadReady && !(railWalk && position && world.chunks.readyAt(position.x, position.z).ready))
+      || world.searching || !this.input.enabled) return false;
+    this.railWalk = railWalk;
     this.person.gravity = 18 * surfaceGravity(world.options.terrain) / 9.81;
     this.surface = new DrivingSurface(world);
     this.surface.walking = true;
@@ -75,7 +78,8 @@ export class WalkingSystem {
     const world = this.getWorld(), person = this.person, look = this.input.consumeLook();
     this.surface.parkedVehicle = this.getParkedVehicle();
     const focused = document.activeElement === this.canvas && document.hasFocus();
-    const held = frozen || !world.roadReady || !focused;
+    const ready = world.roadReady || this.railWalk && world.chunks.readyAt(person.x, person.z).ready;
+    const held = frozen || !ready || !focused;
     if (held) { this.jumpRequested = false; person.releaseInput(); }
     else {
       person.heading += look[0] * 0.002;
@@ -99,7 +103,7 @@ export class WalkingSystem {
     if (this.hudTime >= 0.1) {
       this.hudTime = 0;
       const speed = `${(person.speed * 3.6).toFixed(1)} km/h`;
-      const status = frozen ? '已暂停' : !world.roadReady ? '等待地形生成' : !focused ? '点击画面继续步行'
+      const status = frozen ? '已暂停' : !ready ? '等待地形生成' : !focused ? '点击画面继续步行'
         : !person.grounded ? '腾空' : person.speed > 5 ? '疾跑' : person.speed > 2.5 ? '跑步' : person.speed > 0.1 ? '行走' : '站立';
       if (this.speedLabel.textContent !== speed) this.speedLabel.textContent = speed;
       if (this.statusLabel.textContent !== status) this.statusLabel.textContent = status;

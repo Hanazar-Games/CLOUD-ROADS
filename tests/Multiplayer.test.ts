@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { expect, it, vi } from 'vitest';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
+import { DEFAULT_RAIL_GEOMETRY } from '../src/metro/MetroConfig';
 import { ROOM_CODE, type PlayerPose, type RoomMessage } from '../src/multiplayer/protocol';
 import { attachRoomRelay } from '../tools/multiplayer/relay';
 
@@ -34,7 +35,8 @@ it('shares the host map and poses within one room and removes departing players'
 
   try {
     const [host, friend, spectator] = await Promise.all([connect(), connect(), connect()]);
-    const world = { seed: 'ROOM-FOREST', options: { ...DEFAULT_OPTIONS, terrain: 'forest', routeStyle: 3 }, metroLayout: { firstGap: 800, secondGap: 1600 } };
+    const world = { seed: 'ROOM-FOREST', options: { ...DEFAULT_OPTIONS, terrain: 'forest', routeStyle: 3 },
+      metroLayout: { firstGap: 800, secondGap: 1600, track: { ...DEFAULT_RAIL_GEOMETRY, radius: 700, yardOffset: 77 } } };
     host.send({ type: 'create', world });
     const owner = await host.welcome();
     expect(owner.code).toMatch(ROOM_CODE);
