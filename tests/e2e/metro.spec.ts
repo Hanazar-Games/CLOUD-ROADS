@@ -36,6 +36,7 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await expect(value('distance')).toHaveText('8 号站台');
   await expect(value('permitted')).toHaveText('∞');
   await expect(hud.locator('.metro-consist')).toContainText('15 节货车 · 4 台机车');
+  await page.screenshot({ path: info.outputPath('airport-freight-cab.png') });
   await action('sound').click();
   await expect(action('sound')).toHaveAttribute('aria-pressed', 'true');
   await action('horn').click();
@@ -47,6 +48,7 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await page.keyboard.press('KeyZ');
   await page.keyboard.press('KeyZ');
   await page.keyboard.press('KeyZ');
+  await page.screenshot({ path: info.outputPath('airport-freight-locomotive.png') });
   await page.keyboard.press('KeyZ');
   await page.screenshot({ path: info.outputPath('airport-rail-terminal.png') });
   expect(errors).toEqual([]);

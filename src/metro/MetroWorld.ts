@@ -1,22 +1,27 @@
 import {
-  BoxGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  BoxGeometry, CanvasTexture, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, type Scene,
 } from 'three';
 import { disposeAircraftObject } from '../aviation/aircraft-models.js';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { AIRPORT_PLATFORM_COUNT, PLATFORM_OFFSET, PLATFORM_WIDTH, ROAD_EDGE, SIDING_HALF_LENGTH, TUNNEL_HALF_WIDTH, TUNNEL_ROOF, stationPlatformLength, type MetroLine, type MetroStation } from './MetroLine';
-import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_TUNING, FREIGHT_MODELS, METRO_MODELS,
-  METRO_CABS, METRO_COUPLER_GAP, RAIL_CARGO_TYPES, carDoors, freightModel,
-  type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailKind, type RailRoute, type RailTuning } from './MetroConfig';
+import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, FREIGHT_MODELS, METRO_MODELS,
+  METRO_CABS, METRO_COUPLER_GAP, RAIL_CARGO_TYPES, carDoors,
+  type FreightModelId, type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailKind, type RailRoute, type RailTuning } from './MetroConfig';
 import { MetroPhysics } from './MetroPhysics';
 import { MetroAutopilot } from './MetroAutopilot';
 import { createCabDisplay, updateCabDisplay, type CabDisplay } from './MetroCabDisplay';
 import { MetroCarKit, type MetroCarDetails, type MetroDoors } from './MetroCarKit';
+import { addRailPantograph, createLocomotiveModel, createStagedMetroCar, createWagonModel, type LocomotiveAppearance } from './RailVehicleModel';
 import { runtimeLog } from '../debug/RuntimeLog';
 
 const railOffset = .7175;
 const signWidth = 5.7;
 const RAIL_CHUNK_METRES = 768;
+const AIRPORT_FREIGHT_LOADS = [
+  ['containers', 'refrigerated', 'grain'], ['ore', 'coal', 'steel'], ['timber', 'machinery', 'containers'],
+  ['tank', 'machinery', 'steel'], ['vehicles', 'refrigerated', 'timber'],
+] satisfies readonly RailCargo[][];
 interface CabControls {
   lever: Group;
   side: number;
@@ -36,6 +41,7 @@ export class MetroWorld {
   private formation?: Group;
   private cars: {
     root: Group; controls: CabControls[]; doors: MetroDoors; details?: MetroCarDetails;
+    locomotiveLamps?: LocomotiveAppearance['lamps']; wagonLod?: true;
   }[] = [];
   private couplers: Group[] = [];
   private instruments: CabDisplay[] = [];
@@ -224,6 +230,17 @@ export class MetroWorld {
       car.root.visible = Math.abs(viewer.x - this.train.x - offset) < 1700;
       if (!car.root.visible) continue;
       this.placeCar(car.root, this.train, offset);
+      if (car.wagonLod) {
+        const { x, y, z } = car.root.position, [near, far] = car.root.children;
+        const distanceSquared = (viewer.x - x) ** 2 + (viewer.y - this.elevation - y) ** 2 + (viewer.z - z) ** 2;
+        near.visible = distanceSquared < (near.visible ? 120 : 105) ** 2;
+        far.visible = !near.visible;
+      }
+      if (car.locomotiveLamps) for (const { side, white, red } of car.locomotiveLamps) {
+        const outerEnd = side < 0 ? i === this.cars.length - 1 : i === 0;
+        white.visible = outerEnd && side === -this.train.direction;
+        red.visible = outerEnd && side === this.train.direction;
+      }
       for (const { lever, side, door, protection, active } of car.controls) {
         lever.rotation.x = side * this.train.notch * .44 / this.train.maxNotch;
         door.color.setHex(this.train.locked ? 0xf4bd6f : 0x486265);
@@ -365,34 +382,20 @@ export class MetroWorld {
   private createNpcFormation(train: MetroPhysics): Group {
     const root = new Group();
     root.name = 'metro-npc-train';
-    const steel = new MeshStandardMaterial({ color: 0xced8d3, roughness: .49, metalness: .23 });
-    const roof = new MeshStandardMaterial({ color: 0x2d3a43, roughness: .63 });
-    const glazing = new MeshStandardMaterial({ color: 0x233c52, emissive: 0x24516b, emissiveIntensity: .48 });
-    const livery = new MeshStandardMaterial({ color: 0xbd7148, roughness: .53 });
-    const headlamp = new MeshBasicMaterial({ color: 0xfff3bc });
-    const template = (length: number, wagon = false) => {
-      const body = new Group();
-      this.box(body, wagon ? livery : steel, 0, wagon ? 1.88 : 2.19, 0, 2.79, wagon ? 1.84 : 2.58, length);
-      this.box(body, roof, 0, wagon ? 2.83 : 3.57, 0, 2.48, .23, length - .55);
-      this.box(body, roof, 0, .65, 0, 2.05, .51, length - .9);
-      for (const side of [-1, 1]) {
-        if (!wagon) {
-          this.box(body, livery, side * 1.40, 1.75, 0, .035, .25, length);
-          for (let z = -length / 2 + 1.5; z < length / 2 - 1; z += 2.15) {
-            if (!train.freight || Math.abs(z) > length * .32) this.box(body, glazing, side * 1.404, 2.57, z, .035, .88, 1.42);
-          }
-          this.box(body, glazing, 0, 2.60, side * (length / 2 + .01), 2.25, 1, .035);
-          for (const x of [-.92, .92]) this.box(body, headlamp, x, 1.52, side * (length / 2 + .016), .23, .14, .045);
-        }
-        for (const z of [-.36, -.27, .27, .36]) {
-          const wheel = new Mesh(new CylinderGeometry(.37, .37, .17, 12).rotateZ(Math.PI / 2), roof);
-          wheel.position.set(side * railOffset, .37, z * length); body.add(wheel);
-        }
+    const supply = this.line.geometry.supply;
+    if (train.freight) {
+      const wagon = createWagonModel(train.freight.cargo, train.freight.wagonLength, train.freight.load, false);
+      const locomotive = createLocomotiveModel(train.freight.model ?? 'atlas', train.drivingCabLength, supply);
+      root.add(wagon, wagon.clone(), locomotive.root);
+      for (const { side, white, red } of locomotive.lamps) {
+        white.visible = side < 0 && train.direction > 0;
+        red.visible = side < 0 && train.direction < 0;
       }
-      return batchMeshes(body);
-    };
-    const body = template(train.vehicleLengths[0], !!train.freight);
-    root.add(body, body.clone(), train.freight ? template(train.drivingCabLength) : body.clone());
+    } else {
+      root.add(createStagedMetroCar('standard', train.consist, 1, false),
+        createStagedMetroCar('standard', train.consist, 0, supply === 'overhead'),
+        createStagedMetroCar('standard', train.consist, -1, false));
+    }
     this.root?.add(root);
     return root;
   }
@@ -525,8 +528,8 @@ export class MetroWorld {
     const glass = new MeshStandardMaterial({ color: 0x497785, metalness: .32, roughness: .32 });
     const deckLight = new MeshBasicMaterial({ color: 0xe4f4fe });
     const yellow = new MeshBasicMaterial({ color: 0xe9c256 });
-    const metro = Object.values(METRO_MODELS), freight = Object.values(FREIGHT_MODELS);
-    const metroColors = [0x16888a, 0xa9362e, 0xea743d, 0x267baf, 0x5a7550];
+    const metro = Object.keys(METRO_MODELS) as MetroModelId[], freight = Object.keys(FREIGHT_MODELS) as FreightModelId[];
+    const supply = this.line.geometry.supply;
     const first = this.line.centerZ(platformEnd, 'airport'), last = this.line.centerZ(platformEnd, 'airport', AIRPORT_PLATFORM_COUNT - 1);
     this.box(structures, concrete, length / 2 + 10, .19, (first + last) / 2, 23, .32, last - first + 16);
     this.box(structures, beams, length / 2 + 10, 7.9, (first + last) / 2, 31, .48, last - first + 18);
@@ -534,8 +537,9 @@ export class MetroWorld {
     if (sign) { sign.rotation.y = Math.PI / 2; sign.position.set(length / 2 + 25.6, 6.65, (first + last) / 2); root.add(sign); }
     for (let lane = 0; lane < AIRPORT_PLATFORM_COUNT; lane++) {
       const center = this.line.centerZ(platformEnd, 'airport', lane), platform = center - 4.45;
-      const type = lane < metro.length ? metro[lane] : freight[lane - metro.length];
-      const number = this.sign(`${String(lane + 1).padStart(2, '0')}  ${type.name}`, 5.7, .92);
+      const metroModel = metro[lane], freightModel = freight[lane - metro.length];
+      const name = metroModel ? METRO_MODELS[metroModel].name : FREIGHT_MODELS[freightModel].name;
+      const number = this.sign(`${String(lane + 1).padStart(2, '0')}  ${name}`, 5.7, .92);
       if (number) { number.rotation.y = Math.PI / 2; number.position.set(length / 2 - 6, 3.64, platform); root.add(number); }
       this.box(structures, concrete, 0, .18, platform, length, .35, 4.75);
       this.box(structures, yellow, 0, .363, platform + 2.18, length, .025, .18);
@@ -548,19 +552,28 @@ export class MetroWorld {
       const parked = new Group();
       parked.userData.parkedLane = lane;
       parked.name = `airport-parked-train-${lane + 1}`;
-      const engineColor = lane < metro.length ? metroColors[lane] : freight[lane - metro.length].color;
-      const paint = new MeshStandardMaterial({ color: engineColor, roughness: .55, metalness: .24 });
-      const roof = new MeshStandardMaterial({ color: lane < metro.length ? 0xc4cbd0 : 0x313c3f, roughness: .55 });
-      for (let car = 0; car < 4; car++) {
-        const x = length / 2 - 35 - car * 19;
-        const passenger = lane < metro.length, height = passenger || car === 0 ? 2.65 : 1.8;
-        this.box(parked, paint, x, .9 + height / 2, center, 18, height, 2.79);
-        this.box(parked, roof, x, 1.01 + height, center, 17.6, .22, 2.51);
-        this.box(parked, beams, x, .57, center, 14, .70, 2.03);
-        if (passenger || car === 0) for (const side of [-1, 1]) for (let offset = -6; offset <= 6; offset += 3)
-          this.box(parked, glass, x + offset, 2.74, center + side * 1.407, 1.75, .75, .038);
+      let front = platformEnd - 26;
+      const park = (body: Group, carLength: number) => {
+        const point = this.line.track(front - carLength / 2, 'airport', lane);
+        body.position.set(point.x - middle, point.y, point.z);
+        body.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
+        front -= carLength + METRO_COUPLER_GAP;
+        parked.add(body);
+      };
+      if (metroModel) {
+        for (const end of [-1, 0, 0, 1] as const) {
+          const car = createStagedMetroCar(metroModel, DEFAULT_METRO_CONSIST, end, !end && supply === 'overhead');
+          park(car, DEFAULT_METRO_CONSIST.carLength);
+        }
+      } else {
+        const engine = createLocomotiveModel(freightModel, FREIGHT_LOCOMOTIVE_LENGTH, supply);
+        for (const { side, red } of engine.lamps) red.visible = side < 0;
+        park(engine.root, FREIGHT_LOCOMOTIVE_LENGTH);
+        for (const cargo of AIRPORT_FREIGHT_LOADS[lane - metro.length]) {
+          park(createWagonModel(cargo, DEFAULT_RAIL_FREIGHT.wagonLength, 55), DEFAULT_RAIL_FREIGHT.wagonLength);
+        }
       }
-      root.add(batchMeshes(parked));
+      root.add(parked);
     }
     root.add(batchMeshes(structures));
     return root;
@@ -775,6 +788,15 @@ export class MetroWorld {
     root.name = `metro-car-${index + 1}`;
     const length = this.train.consist.carLength;
     const { centers, width } = carDoors(this.train.consist);
+    if (this.line.geometry.supply === 'overhead' && (index % 3 === 1 || this.train.consist.cars === 1)) {
+      const collector = new Group();
+      collector.name = 'metro-roof-pantograph';
+      const express = this.kit && this.model === 'express';
+      const z = express ? length * .36 : 0;
+      const roofY = this.kit ? 3.62 : 3.81;
+      addRailPantograph(collector, z, roofY);
+      root.add(batchMeshes(collector));
+    }
     if (this.kit) {
       const cabEnds = [-1, 1].filter(side => side < 0 ? eastCab : westCab);
       const details = this.kit.buildCar(root, length, centers, width, cabEnds, this.train.tuning.color);
@@ -790,123 +812,27 @@ export class MetroWorld {
   }
 
   private createFreightCar(index: number, cargoKind: RailCargo | undefined, drivingCab: boolean, freight: RailFreight) {
-    const root = new Group(), body = new Group(), controls: CabControls[] = [];
-    const locomotive = !cargoKind, model = freightModel(freight);
-    root.name = locomotive ? 'rail-freight-locomotive' : `rail-freight-wagon-${index + 1}`;
+    const root = new Group(), controls: CabControls[] = [];
     const length = this.train.vehicleLengths[index];
-    const frame = new MeshStandardMaterial({ color: 0x283538, roughness: .85 });
-    const shell = new MeshStandardMaterial({ color: locomotive ? this.train.tuning.color || model.color : 0x52616a, metalness: .22, roughness: .53 });
-    const trim = new MeshStandardMaterial({ color: 0xe3a946, roughness: .62 });
-    this.box(body, frame, 0, .79, 0, 2.8, .39, length - .08);
-    for (const bogie of [-length * .31, length * .31]) {
-      this.box(body, frame, 0, .50, bogie, 2.24, .33, 2.62);
-      for (const z of [bogie - .79, bogie + .79]) {
-        const axle = new Mesh(new CylinderGeometry(.4, .4, 1.65, 12).rotateZ(Math.PI / 2), frame);
-        axle.position.set(0, .4, z);
-        body.add(axle);
-      }
+    const doors: MetroDoors = { panels: [], centers: [], halfWidth: 0, position: 0 };
+    if (cargoKind) {
+      root.name = `rail-freight-wagon-${index + 1}`;
+      const detail = createWagonModel(cargoKind, length, freight.load);
+      const distant = createWagonModel(cargoKind, length, freight.load, false);
+      distant.visible = false;
+      root.add(detail, distant);
+      return { root, controls, doors, wagonLod: true as const };
     }
-    if (locomotive) {
-      const end = length / 2;
-      const lamp = new MeshBasicMaterial({ color: 0xffeab4 });
-      this.box(body, shell, 0, 2.37, 0, 2.94, 2.69, length - 5.1);
-      this.box(body, frame, 0, 3.90, 0, 2.55, .24, length - .59);
-      for (const side of [-1, 1]) {
-        this.box(body, trim, 0, 1.46, side * (end - 1.27), 2.93, .94, 2.48);
-        this.box(body, shell, 0, 3.59, side * (end - 1.28), 2.94, .47, 2.5);
-        this.box(body, frame, 0, 2.59, side * end, .12, 1.32, .12);
-        for (const across of [-1, 1]) {
-          this.box(body, shell, across * 1.385, 2.53, side * (end - .08), .20, 1.31, .18);
-          this.box(body, shell, across * 1.385, 2.53, side * (end - 2.34), .20, 1.31, .18);
-          this.box(body, lamp, across * .92, 1.54, side * (end + .01), .32, .17, .075);
-          for (let z = -4.5; z <= 4.5; z += .42) this.box(body, frame, across * 1.473, 2.61, z, .032, .91, .103);
-        }
-        if (drivingCab) controls.push(this.createCab(root, body, side * end, side));
-      }
-      if (model.supply === 'diesel') {
-        this.box(body, frame, .58, 4.02, .4, .4, .29, .7);
-        this.box(body, frame, -.58, 4.02, -.6, .4, .29, .7);
-      } else if (this.line.geometry.supply === 'overhead') {
-        this.box(body, trim, 0, 4.12, 0, .21, .25, 1.5);
-        const arm = new Mesh(new BoxGeometry(.07, .43, .072), trim);
-        arm.rotation.x = .46; arm.position.set(0, 4.14, -.31); body.add(arm);
-        this.box(body, frame, 0, 4.28, -.2, .86, .06, .12);
-      }
-    } else if (cargoKind === 'ore' || cargoKind === 'coal') {
-      const ore = new MeshStandardMaterial({ color: cargoKind === 'coal' ? 0x242020 : 0x574435, roughness: 1 });
-      this.box(body, shell, 0, 1.16, 0, 2.51, .35, length - 1);
-      for (const side of [-1, 1]) {
-        this.box(body, shell, side * 1.28, 1.88, 0, .16, 1.48, length - 1);
-        this.box(body, shell, 0, 1.88, side * (length - 1.1) / 2, 2.56, 1.48, .16);
-        for (let z = -length / 2 + .9; z < length / 2 - .65; z += 1.1) this.box(body, frame, side * 1.39, 1.89, z, .11, 1.39, .16);
-      }
-      if (freight.load > 0) this.box(body, ore, 0, 1.32 + freight.load / 105, 0, 2.36, .18 + freight.load / 100, length - 1.32);
-    } else if (cargoKind === 'tank') {
-      const tankPaint = new MeshStandardMaterial({ color: 0x84969b, metalness: .34, roughness: .48, emissive: 0x314149, emissiveIntensity: .18 });
-      const tank = new Mesh(new CapsuleGeometry(1.18, length - 3.65, 8, 24).rotateX(Math.PI / 2), tankPaint);
-      tank.position.y = 2.20;
-      body.add(tank);
-      for (const z of [-length * .30, length * .30]) {
-        this.box(body, frame, 0, 1.33, z, 2.3, .65, .54);
-        const band = new Mesh(new CylinderGeometry(1.21, 1.21, .16, 24).rotateX(Math.PI / 2), frame);
-        band.position.set(0, tank.position.y, z);
-        body.add(band);
-      }
-      this.box(body, trim, 0, 3.45, 0, .95, .16, .9);
-      for (const side of [-1, 1]) {
-        this.box(body, frame, side * 1.24, 2.12, -.3, .08, 2.34, .08);
-        this.box(body, frame, side * 1.24, 2.12, .3, .08, 2.34, .08);
-        for (let y = 1.11; y < 3.3; y += .28) this.box(body, frame, side * 1.24, y, 0, .08, .055, .6);
-        this.box(body, trim, side * 1.184, 2.30, 1.3, .045, .22, .56);
-      }
-    } else if (cargoKind !== 'containers') {
-      this.addSpecialCargo(body, cargoKind, length, freight.load, frame, shell);
-    } else if (freight.load > 0) {
-      const cargo = new MeshStandardMaterial({ color: [0x9b563c, 0x326779, 0x7f823f][index % 3], roughness: .68 });
-      this.box(body, cargo, 0, 2.23, 0, 2.5, 2.42, length - 1.35);
-      for (const side of [-1, 1]) {
-        for (let z = -length / 2 + 1; z < length / 2 - .65; z += .34) this.box(body, cargo, side * 1.26, 2.24, z, .067, 2.27, .095);
-        this.box(body, frame, 0, 1.08, side * (length - 1.3) / 2, 2.56, .12, .13);
-      }
+    root.name = 'rail-freight-locomotive';
+    const { root: model, lamps } = createLocomotiveModel(freight.model ?? 'atlas', length,
+      this.line.geometry.supply, this.train.tuning.color, drivingCab);
+    root.add(model);
+    if (drivingCab) {
+      const interior = new Group();
+      for (const side of [-1, 1]) controls.push(this.createCab(root, interior, side * length / 2, side));
+      root.add(batchMeshes(interior));
     }
-    root.add(batchMeshes(body));
-    return { root, controls, doors: { panels: [], centers: [], halfWidth: 0, position: 0 } };
-  }
-
-  private addSpecialCargo(body: Group, kind: RailCargo, length: number, load: number, frame: MeshStandardMaterial, shell: MeshStandardMaterial): void {
-    const paint = new MeshStandardMaterial({ color: { timber: 0x97633c, grain: 0x9b885f, steel: 0x7d9196, vehicles: 0x416d92,
-      machinery: 0xc7974f, refrigerated: 0xe4e9e6, containers: 0x745946, ore: 0x665245, coal: 0x332b28, tank: 0x819498 }[kind], roughness: .64 });
-    if (kind === 'grain' || kind === 'refrigerated') {
-      this.box(body, paint, 0, 2.23, 0, 2.57, 2.38, length - 1.2);
-      for (const z of [-length * .32, 0, length * .32]) {
-        this.box(body, frame, 0, 3.46, z, kind === 'grain' ? 1.23 : 2.5, .13, 1.11);
-        for (const side of [-1, 1]) this.box(body, shell, side * 1.31, 2.34, z, .052, .36, .84);
-      }
-      return;
-    }
-    if (kind === 'timber') for (const side of [-1, 1]) for (const z of [-length * .37, 0, length * .37])
-      this.box(body, frame, side * 1.28, 1.89, z, .14, 1.94, .16);
-    if (load === 0) return;
-    if (kind === 'timber') {
-      for (let layer = 0; layer < 2; layer++) for (let across = -2; across <= 2; across++) {
-        const log = new Mesh(new CylinderGeometry(.225, .24, length - 1.47, 8).rotateX(Math.PI / 2), paint);
-        log.position.set(across * .46 + layer * .08, 1.24 + layer * .40, 0); body.add(log);
-      }
-    } else if (kind === 'steel') {
-      for (let z = -length / 2 + 2; z < length / 2 - 1.4; z += 2.1) {
-        const coil = new Mesh(new CylinderGeometry(.74, .74, 1.72, 18).rotateZ(Math.PI / 2), paint);
-        coil.position.set(0, 1.68, z); body.add(coil);
-        const bore = new Mesh(new CylinderGeometry(.24, .24, 1.755, 12).rotateZ(Math.PI / 2), frame);
-        bore.position.copy(coil.position); body.add(bore);
-      }
-    } else {
-      for (let z = -length / 2 + 2.8; z < length / 2 - 1.6; z += 4.5) {
-        const vehicle = kind === 'vehicles';
-        this.box(body, paint, 0, 1.37, z, vehicle ? 1.8 : 2.25, .66, vehicle ? 3.8 : 3.25);
-        this.box(body, vehicle ? shell : paint, 0, 2.03, z + .29, vehicle ? 1.58 : 1.43, vehicle ? .60 : .94, vehicle ? 1.84 : 1.53);
-        for (const side of [-1, 1]) for (const wheel of [-1.05, 1.05]) this.box(body, frame, side * .94, 1.14, z + wheel, .25, .52, .60);
-      }
-    }
+    return { root, controls, doors, locomotiveLamps: lamps };
   }
 
   private createFallbackCar(root: Group, body: Group, length: number, centers: number[], halfWidth: number, westCab: boolean, eastCab: boolean) {

@@ -276,7 +276,12 @@ test('freight load changes acceleration, pneumatic braking builds gradually, and
   expect(scene.getObjectByName('rail-yard-tracks')).toBeDefined();
   expect(scene.getObjectByName('rail-maintenance-yard')).toBeDefined();
   const wagonX = world.train.x + world.train.carOffset(7);
-  expect(scene.getObjectByName('rail-freight-wagon-8')?.position.z).toBe(line.centerZ(wagonX, 'yard'));
+  const wagon = scene.getObjectByName('rail-freight-wagon-8')!;
+  expect(wagon.position.z).toBe(line.centerZ(wagonX, 'yard'));
+  world.update({ x: 0, z: 0 }, { x: wagonX, y: wagon.position.y + 2, z: wagon.position.z });
+  expect(wagon.children.map(model => model.visible)).toEqual([true, false]);
+  world.update({ x: 0, z: 0 }, { x: wagonX, y: wagon.position.y + 2, z: wagon.position.z + 150 });
+  expect(wagon.children.map(model => model.visible)).toEqual([false, true]);
   expect(scene.getObjectByName('rail-freight-locomotive')?.children.filter(child => child.name === 'metro-cab-lever')).toHaveLength(2);
   world.dispose();
 });
@@ -458,7 +463,12 @@ test('the airport station and ten parked trains share the railway terrain and el
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const departure = line.departure('airport', line.stations[0], 1, 9, world.train.length);
   world.update({ x: departure.accessX, z: 0 }, { x: departure.accessX, y: departure.y + 2, z: departure.z });
-  expect(Array.from({ length: 10 }, (_, i) => scene.getObjectByName(`airport-parked-train-${i + 1}`)).every(Boolean)).toBe(true);
+  expect(Array.from({ length: 10 }, (_, i) => scene.getObjectByName(`airport-parked-train-${i + 1}`)?.children.length)).toEqual(Array(10).fill(4));
+  const express = scene.getObjectByName('airport-parked-train-3');
+  expect(express?.getObjectByName('rail-staged-metro-express')).toBeDefined();
+  const freight = scene.getObjectByName('airport-parked-train-8');
+  expect(freight?.getObjectByName('rail-locomotive-shell-delta')).toBeDefined();
+  expect(freight?.getObjectByName('rail-cargo-timber')).toBeDefined();
   expect(scene.getObjectByName('airport-rail-terminal')).toBeDefined();
   expect(scene.getObjectByName('rail-third-rail')).toBeDefined();
   expect(scene.getObjectByName('rail-overhead-wire')).toBeUndefined();

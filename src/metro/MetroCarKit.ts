@@ -129,6 +129,7 @@ export class MetroCarKit {
     const lower = profile.lower === profile.body ? paint : paint.clone();
     lower.color.setHex(profile.lower);
     const gasket = new MeshStandardMaterial({ color: 0x203239, roughness: .78 });
+    const serviceMetal = new MeshStandardMaterial({ color: 0x7c8d92, roughness: .52, metalness: .54 });
     const band = new MeshStandardMaterial({ color: profile.band, roughness: .38, metalness: .2 });
     if (livery) band.color.set(livery);
     const cabinLight = new MeshStandardMaterial({ color: 0xd2e6dc, emissive: 0xc3e0cd, emissiveIntensity: .48 });
@@ -146,7 +147,28 @@ export class MetroCarKit {
 
     for (const part of [standard ? 'roof' : 'roof-shell', 'sill', 'floor']) this.place(opaque, part, midpoint, span);
     if (this.parts.has('roof-detail')) this.place(opaque, 'roof-detail', 0, Math.min(1, length / 15));
-    else for (const location of standard ? [-.31, 0, .31] : [-.23, .23]) this.place(opaque, 'roof-equipment', length * location, standard ? 1 : .62);
+    else for (const location of standard ? [-.29, .29] : [-.23, .23]) {
+      const z = length * location, roofY = standard ? 3.60 : 3.62;
+      const podWidth = this.model === 'airport' ? 1.74 : 1.42;
+      const podLength = this.model === 'airport' ? 2.78 : this.model === 'vintage' ? 1.56 : 2.45;
+      this.box(opaque, gasket, 0, roofY + .055, z, podWidth - .13, .15, podLength - .16);
+      this.box(opaque, serviceMetal, 0, roofY + .17, z, podWidth, .17, podLength);
+      for (const side of [-1, 1]) {
+        this.box(opaque, gasket, side * (podWidth / 2 + .006), roofY + .155, z, .027, .11, podLength - .30);
+        for (let slot = .21; slot < podLength - .16; slot += .19) {
+          this.box(opaque, serviceMetal, side * (podWidth / 2 + .02), roofY + .154, z - podLength / 2 + slot, .028, .092, .035);
+        }
+      }
+      this.box(opaque, gasket, 0, roofY + .258, z, podWidth * .57, .035, podLength * .57);
+      for (const x of [-.3, -.15, 0, .15, .3]) this.box(opaque, serviceMetal, x, roofY + .281, z, .042, .024, podLength * .51);
+    }
+    for (const side of [-1, 1]) {
+      const z = side * length * .12;
+      this.box(opaque, gasket, side * .76, .76, z, .82, .41, length * .135);
+      this.box(opaque, serviceMetal, side * 1.19, .76, z, .048, .31, length * .13);
+      for (const offset of [-.37, 0, .37]) this.box(opaque, gasket, side * 1.219, .75, z + offset, .021, .20, .046);
+      this.box(opaque, gasket, side * 1.12, .49, -z, .25, .24, 1.39);
+    }
     for (const side of [-1, 1]) {
       const bogie = side * length * .31;
       this.place(opaque, 'bogie', bogie);
@@ -233,6 +255,9 @@ export class MetroCarKit {
       for (const side of [-1, 1]) {
         this.box(opaque, gasket, side * 1.42, header, center, .097, profile.wallTop - doorTop + .01, width);
         this.box(opaque, cabinLight, side * 1.45, header, center, .025, .034, Math.min(.38, width * .5));
+        this.box(opaque, serviceMetal, side * 1.462, 1.10, center, .15, .053, width + .07);
+        this.box(opaque, gasket, side * 1.501, 1.13, center, .053, .010, width - .07);
+        for (const edge of [-1, 1]) this.box(opaque, serviceMetal, side * 1.456, 1.73, center + edge * (halfWidth + .018), .049, 1.23, .036);
         this.addRouteSign(opaque, center, header, side, width);
       }
       for (const offset of [-1, 1]) {

@@ -1,0 +1,414 @@
+import {
+  BoxGeometry, BufferGeometry, CapsuleGeometry, CylinderGeometry, DodecahedronGeometry, DoubleSide, ExtrudeGeometry,
+  Float32BufferAttribute, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Vector2, Vector3,
+  type Material,
+} from 'three';
+import { batchMeshes } from '../aviation/model-utils.js';
+import { carDoors, FREIGHT_MODELS, type FreightModelId, type MetroConsist, type MetroModelId, type RailCargo, type RailSupply } from './MetroConfig';
+
+const railOffset = .7175;
+const axleHeight = .40;
+const roofProfiles = {
+  atlas: { length: 2.55, slope: .34, width: 2.47, shoulder: .23, grilles: [-3.5, -.65, 2.3], nose: 0xd8a748, axles: 2 },
+  summit: { length: 2.72, slope: .63, width: 2.31, shoulder: .31, grilles: [-2.95, 2.95], nose: 0xead8b4, axles: 3 },
+  delta: { length: 2.16, slope: .15, width: 2.48, shoulder: .13, grilles: [-4.3, -2.1, 2.6, 4.35], nose: 0xe7ae45, axles: 2 },
+  ridge: { length: 2.46, slope: .41, width: 2.45, shoulder: .22, grilles: [-4.1, -.15, 3.52], nose: 0xd5dce2, axles: 3 },
+  harbor: { length: 2.2, slope: .095, width: 2.24, shoulder: .17, grilles: [-3.75, -1.3, 2.7], nose: 0xf5cf66, axles: 2 },
+} as const;
+const cargoPaint: Record<RailCargo, number> = {
+  containers: 0xbf633e, ore: 0x80594a, tank: 0x90a1a5, timber: 0x945431, grain: 0xb5aa86, coal: 0x46484b,
+  steel: 0x637b86, vehicles: 0x8da1a7, machinery: 0xc99739, refrigerated: 0xdeebe6,
+};
+const passengerProfiles = {
+  standard: { body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, roof: 3.60, rake: .18, sill: 2.02, glassTop: 2.99 },
+  vintage: { body: 0xd9bf95, lower: 0xa9362e, band: 0xe6b663, roof: 3.43, rake: .27, sill: 2.08, glassTop: 2.72 },
+  express: { body: 0x546c80, lower: 0x33465a, band: 0xff8536, roof: 3.51, rake: .77, sill: 1.98, glassTop: 2.93 },
+  airport: { body: 0xdae5ea, lower: 0xa5bbc6, band: 0x267baf, roof: 3.62, rake: .37, sill: 2.02, glassTop: 2.90 },
+  mountain: { body: 0xb8c9a6, lower: 0x4c6959, band: 0xb18c47, roof: 3.67, rake: .23, sill: 1.84, glassTop: 3.04 },
+} as const;
+
+function metal(color: number | string, roughness = .66, metalness = .18): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color, roughness, metalness });
+}
+
+function box(root: Group, material: Material, x: number, y: number, z: number, w: number, h: number, l: number): Mesh {
+  const mesh = new Mesh(new BoxGeometry(w, h, l), material);
+  mesh.position.set(x, y, z);
+  root.add(mesh);
+  return mesh;
+}
+
+function tube(root: Group, material: Material, from: [number, number, number], to: [number, number, number], radius: number, sides = 8): void {
+  const start = new Vector3(...from), end = new Vector3(...to), axis = end.clone().sub(start);
+  const mesh = new Mesh(new CylinderGeometry(radius, radius, axis.length(), sides), material);
+  mesh.position.copy(start).lerp(end, .5);
+  mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), axis.normalize());
+  root.add(mesh);
+}
+
+// Extrude a cross section along the vehicle's longitudinal axis.
+function section(root: Group, material: Material, outline: [number, number][], start: number, end: number, bevel = .035): void {
+  const shape = new Shape(outline.map(([x, y]) => new Vector2(x, y)));
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: end - start, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 1,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.position.z = start;
+  root.add(mesh);
+}
+
+function windscreen(root: Group, material: Material, side: number, end: number, x1: number, x2: number, slope: number): void {
+  const top1 = x1 + Math.sign(x1) * -.045, top2 = x2 + Math.sign(x2) * -.045;
+  const bottom = side * (end - .017), top = side * (end - slope + .015);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    x1, 2.178, bottom, x2, 2.178, bottom, top2, 3.13, top, top1, 3.13, top,
+  ], 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.computeVertexNormals();
+  root.add(new Mesh(geometry, material));
+}
+
+function chassis(root: Group, length: number, frame: MeshStandardMaterial, wheel: MeshStandardMaterial,
+  detail: boolean, axles = 2): void {
+  box(root, frame, 0, .80, 0, 2.63, .31, length - .16);
+  for (const side of [-1, 1]) {
+    box(root, frame, side * 1.21, .94, 0, .16, .12, length - .35);
+    box(root, frame, 0, .63, side * (length / 2 - .04), .61, .20, .08);
+  }
+  const axlePoints = axles === 3 ? [-.98, 0, .98] : [-.78, .78];
+  for (const bogie of [-length * .31, length * .31]) {
+    box(root, frame, 0, .55, bogie, 2.05, .18, axles === 3 ? 2.9 : 2.43);
+    for (const z of axlePoints) {
+      tube(root, frame, [-1.16, axleHeight, bogie + z], [1.16, axleHeight, bogie + z], .081, 8);
+      for (const side of [-1, 1]) {
+        const across = railOffset * side;
+        tube(root, wheel, [across - .089, axleHeight, bogie + z], [across + .089, axleHeight, bogie + z], axleHeight, detail ? 16 : 10);
+        if (!detail) continue;
+        tube(root, wheel, [across - side * .10, axleHeight, bogie + z], [across - side * .067, axleHeight, bogie + z], .422, 16);
+        tube(root, wheel, [across + side * .045, axleHeight, bogie + z], [across + side * .109, axleHeight, bogie + z], .364, 16);
+        box(root, frame, side * .99, .44, bogie + z, .26, .26, .31);
+        tube(root, wheel, [side * 1.09, .43, bogie + z], [side * 1.15, .43, bogie + z], .117);
+        for (const spacer of [-.136, .136]) {
+          tube(root, wheel, [side * 1.039, .53, bogie + z + spacer], [side * 1.039, .67, bogie + z + spacer], .041);
+        }
+      }
+    }
+  }
+}
+
+export function addRailPantograph(root: Group, z: number, base: number): void {
+  const frame = metal(0x2c383e, .48), arm = metal(0xaa5443, .43), ceramic = metal(0xa28d73, .57);
+  box(root, frame, 0, base, z, 1.04, .086, 1.06);
+  for (const side of [-1, 1]) {
+    const x = side * .24;
+    tube(root, ceramic, [x, base, z - .37], [x, base + .145, z - .37], .072);
+    tube(root, ceramic, [x, base, z + .38], [x, base + .145, z + .38], .072);
+    tube(root, arm, [x, base + .15, z - .37], [x, 4.095, z + .31], .029);
+    tube(root, frame, [x, 4.095, z + .31], [x, 4.27, z - .12], .021);
+  }
+  box(root, frame, 0, 4.275, z - .12, 1.06, .039, .15);
+}
+
+export interface LocomotiveAppearance {
+  root: Group;
+  lamps: { side: number; white: Group; red: Group }[];
+}
+
+export function createLocomotiveModel(model: FreightModelId, length: number, supply: RailSupply,
+  livery = '', workingCab = false): LocomotiveAppearance {
+  const locomotive = FREIGHT_MODELS[model], shape = roofProfiles[model], electric = locomotive.supply === 'electric';
+  const root = new Group(), solid = new Group(), windows = new Group();
+  solid.name = `rail-locomotive-shell-${model}`;
+  windows.name = 'rail-cab-glazing';
+  const paint = metal(livery || locomotive.color, .39, .32), stripe = metal(shape.nose, .44);
+  const frame = metal(0x29343a), steel = metal(0x797e7a, .47, .53), grille = metal(0x172026, .88, .10);
+  const glass = new MeshStandardMaterial({
+    color: 0x476f85, metalness: .27, roughness: .19, transparent: workingCab, opacity: workingCab ? .24 : 1,
+    depthWrite: !workingCab, side: DoubleSide, emissive: 0x0c2638, emissiveIntensity: .25,
+  });
+  const headLight = new MeshBasicMaterial({ color: 0xfff1cd }), tailLight = new MeshBasicMaterial({ color: 0xfb5143 });
+  const end = length / 2, cabStart = end - shape.length;
+  chassis(solid, length, frame, steel, true, shape.axles);
+  section(solid, paint, [[-1.37, 1.06], [1.37, 1.06], [1.4, 3.12], [1.4 - shape.shoulder, 3.56],
+    [-1.4 + shape.shoulder, 3.56], [-1.4, 3.12]], -cabStart, cabStart);
+  section(solid, frame, [[-1.28, 3.555], [1.28, 3.555], [1.04, 3.80], [-1.04, 3.80]], -cabStart - .34, cabStart + .34);
+  for (const half of [-1, 1]) {
+    box(solid, frame, half * .79, .85, 0, .48, .42, 4.9);
+    box(solid, steel, half * 1.386, 1.29, 0, .023, .045, 2 * cabStart);
+    box(solid, stripe, half * 1.414, 1.58, 0, .031, .165, 2 * cabStart);
+    for (const z of shape.grilles) {
+      box(solid, grille, half * 1.414, 2.62, z, .045, .88, 1.12);
+      for (let slat = -4; slat <= 4; slat++) box(solid, steel, half * 1.442, 2.62 + slat * .083, z, .022, .027, 1.02);
+      box(solid, frame, half * 1.414, 1.87, z, .028, .34, 1.05);
+    }
+  }
+  if (electric && supply === 'overhead') {
+    addRailPantograph(solid, -3.55, 3.845);
+    addRailPantograph(solid, 3.55, 3.845);
+    tube(solid, frame, [-.47, 3.845, -2.61], [-.47, 3.845, 2.61], .035);
+  } else if (!electric) {
+    for (const z of model === 'harbor' ? [-1.15] : [-2.1, .63]) {
+      tube(solid, frame, [0, 3.76, z], [0, 3.97, z], .32, 16);
+      for (const x of [-.13, 0, .13]) box(solid, steel, x, 3.985, z, .035, .025, .47);
+    }
+    for (const z of [2.02, 2.63]) box(solid, grille, model === 'ridge' ? -.42 : .42, 3.94, z, .26, .37, .33);
+  } else if (supply === 'third') for (const side of [-1, 1]) for (const z of [-length * .32, length * .32])
+    box(solid, steel, side * 1.28, .22, z, .17, .083, .42);
+  const lamps: LocomotiveAppearance['lamps'] = [];
+  for (const side of [-1, 1]) {
+    const nose = side * (end - .80), roof = side * (end - (shape.length + shape.slope) / 2);
+    const lower = Math.min(nose - side * .70, nose + side * .70), upper = Math.max(nose - side * .70, nose + side * .70);
+    section(solid, paint, [[-1.28, 1.08], [1.28, 1.08], [1.37, 1.53], [1.28, 2.08], [-1.28, 2.08], [-1.37, 1.53]], lower, upper);
+    box(solid, paint, 0, 2.105, side * (end - .058), 2.56, .085, .10);
+    box(solid, stripe, 0, 1.57, side * (end - .078), 2.49, .30, .093);
+    box(solid, frame, 0, .67, side * (end - .13), 2.30, .38, .18);
+    box(solid, steel, 0, .66, side * (end - .01), .52, .24, .27);
+    box(solid, frame, 0, .65, side * (end + .14), .34, .16, .16);
+    const capLength = shape.length - shape.slope + .15;
+    box(solid, paint, 0, 3.315, roof, shape.width + .16, .33, capLength);
+    box(solid, frame, 0, 3.526, roof, shape.width, .145, capLength - .13);
+    for (const half of [-1, 1]) {
+      const edge = half * 1.256;
+      tube(solid, frame, [edge, 2.17, side * (end - .02)], [edge * .95, 3.19, side * (end - shape.slope + .022)], .052);
+      tube(solid, paint, [half * 1.375, 2.16, side * (end - .95)], [half * 1.375, 3.26, side * (end - .95)], .087);
+      box(windows, glass, half * 1.352, 2.695, side * (end - 1.22), .021, .93, .66);
+      box(solid, paint, half * 1.367, 2.462, side * (end - shape.length + .46), .102, 1.78, .62);
+      box(windows, glass, half * 1.425, 2.846, side * (end - shape.length + .46), .016, .47, .314);
+      box(solid, steel, half * 1.427, 2.20, side * (end - shape.length + .30), .048, .052, .16);
+      for (const height of [.39, .59, .78]) box(solid, frame, half * 1.275, height, side * (end - .69), .37, .074, .48);
+      tube(solid, steel, [half * 1.43, .79, side * (end - .54)], [half * 1.43, 1.91, side * (end - .54)], .033);
+      tube(solid, frame, [half * .31, 2.22, side * (end - .045)], [half * .89, 2.52, side * (end - shape.slope * .32)], .015, 6);
+      tube(solid, frame, [half * .59, .71, side * (end - .012)], [half * .48, .46, side * (end + .05)], .027);
+    }
+    const face = side * (end - .012);
+    box(solid, frame, 0, 2.175, face, 2.52, .093, .058);
+    tube(solid, frame, [0, 2.18, face], [0, 3.15, side * (end - shape.slope + .024)], model === 'summit' ? .037 : .055);
+    windscreen(windows, glass, side, end, -1.20, -.044, shape.slope);
+    windscreen(windows, glass, side, end, .044, 1.20, shape.slope);
+    const white = new Group(), red = new Group();
+    for (const across of [-1, 1]) {
+      const x = across * (model === 'summit' ? .98 : .87);
+      box(solid, frame, x, 1.59, side * (end - .038), .49, .31, .133);
+      box(white, headLight, x, 1.64, side * (end + .04), model === 'harbor' ? .22 : .31, .108, .025);
+      box(red, tailLight, x, 1.48, side * (end + .04), .158, .062, .025);
+    }
+    if (electric) box(white, headLight, 0, 3.18, side * (end - shape.slope + .041), .23, .096, .051);
+    lamps.push({ side, white: batchMeshes(white), red: batchMeshes(red) });
+  }
+  root.add(batchMeshes(solid), batchMeshes(windows));
+  for (const pane of windows.children) pane.castShadow = false;
+  for (const { white, red } of lamps) {
+    white.visible = false;
+    red.visible = false;
+    root.add(white, red);
+  }
+  return { root, lamps };
+}
+
+export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist, cabEnd: -1 | 0 | 1, powered: boolean): Group {
+  const root = new Group(), profile = passengerProfiles[model], length = consist.carLength;
+  root.name = `rail-staged-metro-${model}`;
+  const paint = metal(profile.body, .37), lower = metal(profile.lower, .45), stripe = metal(profile.band, .43);
+  const frame = metal(0x26363f), steel = metal(0x899395, .52, .41), window = metal(0x294456, .22, .37);
+  chassis(root, length, frame, steel, false);
+  const { width, centers } = carDoors(consist);
+  const half = length / 2, start = -half + (cabEnd === -1 ? profile.rake : 0), end = half - (cabEnd === 1 ? profile.rake : 0);
+  const height = profile.roof - .22;
+  section(root, paint, [[-1.43, 1.10], [1.43, 1.10], [1.43, height], [1.10, profile.roof], [-1.10, profile.roof],
+    [-1.43, height]], start, end, .027);
+  for (const side of [-1, 1]) {
+    const midpoint = (start + end) / 2;
+    box(root, lower, side * 1.443, 1.48, midpoint, .039, .62, end - start - .10);
+    box(root, stripe, side * 1.47, 1.80, midpoint, .019, .082, end - start - .09);
+    for (const center of centers) {
+      box(root, frame, side * 1.469, 2.06, center, .034, 1.95, width + .054);
+      for (const offset of [-1, 1]) {
+        const z = center + offset * width / 4;
+        box(root, paint, side * 1.492, 2.064, z, .025, 1.92, width / 2 - .018);
+        box(root, window, side * 1.512, 2.60, z, .022, .69, width / 2 - .16);
+      }
+      box(root, steel, side * 1.457, 1.095, center, .125, .046, width + .075);
+    }
+    for (let i = 0; i <= centers.length; i++) {
+      const from = i ? centers[i - 1] + width / 2 : start, to = i < centers.length ? centers[i] - width / 2 : end;
+      const windows = Math.max(1, Math.round((to - from) / 1.85)), pitch = (to - from) / windows;
+      for (let slot = 0; slot < windows; slot++) {
+        const z = from + pitch * (slot + .5), y = (profile.glassTop + profile.sill) / 2;
+        box(root, frame, side * 1.463, y, z, .026, profile.glassTop - profile.sill + .06, pitch - .17);
+        box(root, window, side * 1.482, y, z, .022, profile.glassTop - profile.sill, pitch - .26);
+      }
+    }
+    if (side !== cabEnd) box(root, frame, 0, 2.23, side * (half + .025), 1.55, 2.23, .16);
+  }
+  if (cabEnd) {
+    const nose = cabEnd * half, z = nose - cabEnd * profile.rake / 2;
+    box(root, paint, 0, 1.61, z, 2.65, 1.04, profile.rake + .057);
+    box(root, stripe, 0, 1.68, nose, 2.59, .17, .075);
+    const glass = box(root, window, 0, 2.64, z, model === 'vintage' ? 2.29 : 2.51, Math.hypot(profile.rake, 1.02), .076);
+    glass.rotation.x = -cabEnd * Math.atan2(profile.rake, 1.02);
+    box(root, paint, 0, 3.23, nose - cabEnd * profile.rake, 2.54, .23, .28);
+    const marker = new MeshBasicMaterial({ color: 0xe4644e });
+    for (const side of [-1, 1]) box(root, marker, side * .98, 1.56, nose + cabEnd * .047, .15, .078, .028);
+  }
+  for (const z of [-length * .23, length * .24]) box(root, steel, 0, profile.roof + .11, z, model === 'airport' ? 1.70 : 1.36, .25, 2.26);
+  if (powered) addRailPantograph(root, 0, profile.roof + .062);
+  return batchMeshes(root);
+}
+
+function hopper(root: Group, kind: 'ore' | 'coal' | 'grain', length: number, load: number, detail: boolean,
+  paint: MeshStandardMaterial, frame: MeshStandardMaterial): void {
+  const covered = kind === 'grain', half = length / 2 - .57;
+  const material = metal(kind === 'coal' ? 0x221d19 : 0x634337, .95, .025);
+  const width = kind === 'ore' ? 1.15 : 1.28, rim = covered ? 3.21 : 2.81;
+  const outline: [number, number][] = [[-.70, .97], [.70, .97], [width - .10, 1.98], [width, rim],
+    [-width, rim], [-width + .10, 1.98]];
+  if (covered) section(root, paint, outline, -half, half);
+  else box(root, paint, 0, .99, 0, 1.41, .12, 2 * half);
+  for (const side of [-1, 1]) {
+    if (!covered) {
+      section(root, paint, [[.70, .97], [width - .10, 1.98], [width, rim], [width - .10, rim],
+        [width - .20, 1.98], [.61, .97]].map(([x, y]) => [side * x, y]), -half, half, .014);
+      const end = side * (half - .052);
+      section(root, paint, outline, end - .052, end + .052, .013);
+    }
+    box(root, frame, side * width, rim, 0, .14, .105, length - .97);
+    for (let z = -half + .58; detail && z < half - .31; z += .95) {
+      const brace = box(root, paint, side * (width - .07), (rim + 1.64) / 2, z, .15, rim - 1.64, .103);
+      brace.rotation.z = -side * .086;
+    }
+    box(root, frame, 0, .71, side * length * .2, .73, .27, .66);
+  }
+  if (covered) {
+    section(root, paint, [[-width, 3.205], [width, 3.205], [.79, 3.59], [-.79, 3.59]], -half + .08, half - .08);
+    for (const z of [-length * .31, 0, length * .31]) box(root, frame, 0, 3.62, z, .86, .088, .72);
+  } else {
+    if (load > 0) {
+      const fill = load / 75, surface = 1.02 + fill * (rim - .90), cargoWidth = .59 + fill * (width - .71);
+      section(root, material, [[-cargoWidth, surface - .085], [cargoWidth, surface - .085], [.56, surface + .10],
+        [-.51, surface + .08]], -half + .15, half - .15, .008);
+      const stones = Math.ceil(length * (.7 + 1.3 * fill));
+      for (let i = 0; detail && i < stones; i++) {
+        const stone = new Mesh(new DodecahedronGeometry(.14 + .052 * (i % 3), 0), material);
+        stone.position.set(((i * 7) % 11 - 5) * cargoWidth * .143, surface + .055, -half + .35 + i * (2 * half - .7) / stones);
+        stone.rotation.set(i * .43, i * 1.38, i * .29); stone.scale.y = .56;
+        root.add(stone);
+      }
+    }
+  }
+}
+
+function tanker(root: Group, length: number, detail: boolean, paint: MeshStandardMaterial, frame: MeshStandardMaterial,
+  steel: MeshStandardMaterial): void {
+  const canister = new Mesh(new CapsuleGeometry(1.12, length - 3.99, detail ? 7 : 4, detail ? 24 : 14).rotateX(Math.PI / 2), paint);
+  canister.position.y = 2.21;
+  root.add(canister);
+  for (const z of [-length * .285, length * .285]) {
+    box(root, frame, 0, 1.24, z, 1.85, .50, .61);
+    tube(root, frame, [0, 2.21, z - .072], [0, 2.21, z + .072], 1.139, detail ? 24 : 14);
+  }
+  tube(root, steel, [0, 3.27, 0], [0, 3.48, 0], .39, 16);
+  if (!detail) return;
+  box(root, frame, .07, 3.46, 0, 1.02, .07, 1.45);
+  for (const side of [-1, 1]) {
+    for (const z of [-.28, .28]) tube(root, steel, [side * 1.14, 1.006, z], [side * .62, 3.52, z], .026);
+    for (let y = 1.12; y < 3.46; y += .285) {
+      const x = side * (1.14 - (y - 1.006) * .52 / 2.514);
+      tube(root, steel, [x, y, -.29], [x, y, .29], .021);
+    }
+    tube(root, frame, [side * .57, 3.77, -.73], [side * .57, 3.77, .73], .026);
+    for (const z of [-.73, .73]) tube(root, frame, [side * .57, 3.48, z], [side * .57, 3.77, z], .027);
+  }
+}
+
+function boxLoad(root: Group, kind: 'containers' | 'refrigerated', length: number, load: number, detail: boolean,
+  paint: MeshStandardMaterial, frame: MeshStandardMaterial, steel: MeshStandardMaterial): void {
+  if (!load && kind === 'containers') return;
+  const count = kind === 'containers' && length >= 14 ? 2 : 1;
+  const span = (length - 1.12) / count;
+  for (let i = 0; i < count; i++) {
+    const center = (i - (count - 1) / 2) * span, end = center + span / 2 - .08;
+    box(root, paint, 0, 2.15, center, 2.52, 2.20, span - .18);
+    for (const side of [-1, 1]) {
+      for (const y of [1.085, 3.21]) box(root, frame, side * 1.265, y, center, .093, .09, span - .18);
+      for (const z of [center - span / 2 + .09, end]) box(root, frame, side * 1.265, 2.15, z, .091, 2.20, .094);
+      if (!detail) continue;
+      for (let z = center - span / 2 + .28; z < end - .22; z += .31)
+        box(root, paint, side * 1.269, 2.15, z, .061, 1.986, .11);
+      tube(root, steel, [side * .44, 1.22, end + .02], [side * .44, 3.12, end + .02], .027);
+      box(root, frame, side * .22, 1.73, end + .024, .31, .077, .035);
+    }
+    if (kind === 'refrigerated') {
+      const nose = center - span / 2 + .072;
+      box(root, frame, 0, 2.35, nose, 1.61, 1.42, .17);
+      for (let i = 0; detail && i < 9; i++) box(root, steel, 0, 1.81 + i * .129, nose - .095, 1.35, .038, .019);
+    }
+  }
+}
+
+export function createWagonModel(kind: RailCargo, length: number, load: number, detail = true): Group {
+  const root = new Group();
+  root.name = `rail-cargo-${kind}`;
+  const frame = metal(0x353c3d), steel = metal(0x9a9d95, .43, .55), paint = metal(cargoPaint[kind], .59);
+  chassis(root, length, frame, steel, detail);
+  if (kind === 'ore' || kind === 'coal' || kind === 'grain') hopper(root, kind, length, load, detail, paint, frame);
+  else if (kind === 'tank') tanker(root, length, detail, paint, frame, steel);
+  else if (kind === 'containers' || kind === 'refrigerated') boxLoad(root, kind, length, load, detail, paint, frame, steel);
+  else if (kind === 'timber') {
+    const endGrain = metal(0xbe8e5b, .94, .02);
+    for (const side of [-1, 1]) for (const z of [-length * .39, 0, length * .39]) {
+      box(root, frame, side * 1.229, 1.84, z, .134, 1.82, .159);
+      if (detail) box(root, steel, side * 1.229, 2.734, z, .15, .068, .165);
+    }
+    for (let row = 0; load && row < Math.ceil(load / 25); row++) for (let i = row % 2; i < 5 - row % 2; i++) {
+      const x = (i - 2) * .445 + (row % 2 ? .192 : 0), y = 1.178 + row * .368, edge = length / 2 - .65 - (i % 3) * .15;
+      const radius = .212 + i % 3 * .015;
+      tube(root, paint, [x, y, -edge], [x, y, edge], radius, detail ? 10 : 6);
+      if (detail) for (const side of [-1, 1]) {
+        tube(root, endGrain, [x, y, side * edge], [x, y, side * (edge + .012)], radius * .88, 10);
+        tube(root, paint, [x, y, side * (edge + .012)], [x, y, side * (edge + .017)], radius * .48, 10);
+      }
+    }
+    if (load) for (const z of [-length * .28, length * .28]) box(root, frame, 0, 1.25 + .368 * (Math.ceil(load / 25) - 1) + .16, z, 2.31, .055, .086);
+  } else if (kind === 'steel' && load) {
+    for (let z = -length / 2 + 1.78; z < length / 2 - 1.19; z += 2.3) {
+      // The lathe creates a hollow coil, including the inside of the bore.
+      const profile = [[.28, -.65], [.68, -.65], [.72, -.60], [.72, .60], [.68, .65], [.28, .65], [.28, -.65]]
+        .map(([r, y]) => new Vector2(r, y));
+      const coil = new Mesh(new LatheGeometry(profile, detail ? 20 : 12).rotateZ(Math.PI / 2), paint);
+      coil.position.set(0, 1.61, z);
+      root.add(coil);
+      for (const side of [-1, 1]) box(root, frame, 0, 1.057, z + side * .64, 1.69, .19, .30);
+    }
+  } else if (kind === 'vehicles') {
+    const glass = metal(0x1e3c51, .24), accent = metal(0xa54a40, .42);
+    for (const y of [.98, 2.18]) {
+      box(root, frame, 0, y, 0, 2.64, .10, length - .56);
+      for (let z = -length / 2 + 2.55; load && z < length / 2 - 1.65; z += 4.3) {
+        box(root, y < 2 ? paint : accent, 0, y + .32, z, 1.79, .39, 3.65);
+        section(root, glass, [[-.67, y + .50], [.67, y + .50], [.54, y + .91], [-.54, y + .91]], z - .63, z + .91, .05);
+        for (const side of [-1, 1]) for (const wheel of [-1.08, 1.11])
+          tube(root, frame, [side * .72, y + .21, z + wheel], [side * .942, y + .21, z + wheel], .23, 8);
+      }
+    }
+    for (const side of [-1, 1]) {
+      for (let z = -length / 2 + .5; z < length / 2; z += detail ? 2.28 : 3.55)
+        box(root, paint, side * 1.274, 2.04, z, .10, 2.16, .14);
+      box(root, steel, side * 1.277, 3.091, 0, .098, .095, length - .56);
+    }
+  } else if (kind === 'machinery' && load) {
+    const glass = metal(0x29434c, .31);
+    for (const z of [-length * .24, length * .25]) {
+      for (const side of [-1, 1]) box(root, frame, side * .67, 1.23, z, .57, .47, 3.27);
+      box(root, paint, -.16, 1.69, z, 1.57, .71, 2.13);
+      box(root, glass, -.53, 2.305, z + .53, .79, .81, 1.05);
+      box(root, paint, -.53, 2.73, z + .53, .88, .096, 1.15);
+      tube(root, paint, [.38, 1.89, z + .18], [.42, 2.64, z - 1.04], .129);
+      tube(root, paint, [.42, 2.64, z - 1.04], [.44, 1.42, z - 1.77], .097);
+      box(root, frame, .44, 1.17, z - 1.53, .60, .31, .72);
+      if (detail) tube(root, steel, [.49, 1.85, z - .12], [.50, 2.36, z - .92], .036);
+    }
+  }
+  return batchMeshes(root);
+}
