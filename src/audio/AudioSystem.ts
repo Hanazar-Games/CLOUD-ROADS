@@ -1,5 +1,5 @@
 import type { Powertrain } from '../vehicle/Transmission';
-import { radioStations } from './RadioStations';
+import { driveScore, radioBpm, radioStations } from './RadioStations';
 import { HornVoice, type HornSound } from './VehicleHorn';
 import type { VehicleKind } from '../vehicle/VehicleConfig';
 import { EngineVoice, type EngineSound } from './VehicleEngine';
@@ -13,10 +13,14 @@ export interface SoundState {
   supercar: boolean; braking: boolean; operations: number; service: number;
   ignition: 'off' | 'starting' | 'running'; nearbyEngines: readonly EngineSound[]; tireSlip: number;
   nearbyImpact?: number;
+  rollingSpeed?: number; groundedWheelFraction?: number; looseWheelFraction?: number;
 }
-const chords = [[130.81, 164.81, 196, 293.66], [87.31, 130.81, 174.61, 261.63], [110, 164.81, 220, 329.63], [98, 146.83, 196, 293.66]];
-const progressions = [[0, 1, 2, 3], [2, 3, 0, 1], [0, 2, 1, 3], [1, 3, 2, 0]];
-const melodyNotes = [0, 2, 1, 3, 2, 1, 0, 3, 1, 2, 3, 2, 0, 1, 2, 0];
+export const detailedAudioChannels = [
+  ['wet-tire', 'wetTireVolume', '湿地排水声'], ['gravel', 'gravelVolume', '砂石与松软路面'],
+  ['skid', 'skidVolume', '轮胎侧滑声'], ['brake', 'brakeVolume', '刹车摩擦声'],
+  ['air-brake', 'airBrakeVolume', '重型车气刹声'], ['wiper', 'wiperVolume', '雨刮摩擦声'],
+  ['music-harmony', 'harmonyVolume', '音乐和声层'], ['music-rhythm', 'rhythmVolume', '音乐节奏层'],
+] as const;
 export const audioChannels = [
   ['master', 'masterVolume', '总音量'], ['sfx', 'sfxVolume', '全部音效'], ['music', 'musicVolume', '背景音乐'],
   ['engine', 'engineVolume', '发动机 / 电机与换挡'], ['tire', 'tireVolume', '轮胎与路面'], ['nature', 'natureVolume', '山野环境'],
@@ -26,6 +30,7 @@ export const audioChannels = [
   ['collision', 'collisionVolume', '碰撞与护栏擦碰'],
   ['exhaust', 'exhaustVolume', '排气低频与谐波'], ['shift', 'shiftVolume', '换挡机械声'], ['turbo', 'turboVolume', '重车涡轮声'],
   ['music-bass', 'bassVolume', '音乐低音层'], ['music-melody', 'melodyVolume', '音乐旋律层'],
+  ...detailedAudioChannels,
 ] as const;
 export type MusicStyle = 'ambient' | 'night' | 'motion';
 
@@ -36,6 +41,12 @@ export class AudioSystem {
   musicVolume = 0.3;
   engineVolume = 1.1;
   tireVolume = 0.85;
+  wetTireVolume = 0.75;
+  gravelVolume = 0.85;
+  skidVolume = 1;
+  brakeVolume = 0.65;
+  airBrakeVolume = 1;
+  wiperVolume = 1;
   natureVolume = 0.8;
   weatherVolume = 0.9;
   cabinVolume = 0.75;
@@ -49,6 +60,8 @@ export class AudioSystem {
   turboVolume = 1;
   bassVolume = 1;
   melodyVolume = 1;
+  harmonyVolume = 1;
+  rhythmVolume = 1;
   nearbyEngineVolume = 1;
   collisionVolume = 0.65;
   musicDucking = 0.35;
@@ -80,6 +93,12 @@ export class AudioSystem {
   private clickGain?: GainNode;
   private stepGain?: GainNode;
   private tireGain?: GainNode;
+  private tireFilter?: BiquadFilterNode;
+  private sprayGain?: GainNode;
+  private gravelGain?: GainNode;
+  private brakeGain?: GainNode;
+  private brakeTone?: OscillatorNode;
+  private airBrakeGain?: GainNode;
   private skidGain?: GainNode;
   private skidTone?: OscillatorNode;
   private cabinGain?: GainNode;
@@ -99,6 +118,8 @@ export class AudioSystem {
   private bass?: OscillatorNode;
   private bassGain?: GainNode;
   private rhythmGain?: GainNode;
+  private kick?: OscillatorNode;
+  private kickGain?: GainNode;
   private turboGain?: GainNode;
   private serviceGain?: GainNode;
   private subEngine?: OscillatorNode;
@@ -124,7 +145,6 @@ export class AudioSystem {
   private disposed = false;
   private time = 0;
   private musicTime = 0;
-  private chord = -1;
   private step = 0;
   private lastSignal = false;
   private lastWiper = 0;
@@ -254,12 +274,14 @@ export class AudioSystem {
         }
         this.playerHorn?.mute(); this.npcHorns.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
         this.nearbyEngines.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
-        for (const channel of [this.engineGain, this.wiperGain, this.clickGain, this.stepGain, this.shiftGain, this.cabinGain, this.pneumaticGain, this.reverseGain, this.turboGain, this.serviceGain, this.tireGain, this.skidGain, this.impactGain, this.scrapeGain]) {
+        for (const channel of [this.engineGain, this.wiperGain, this.clickGain, this.stepGain, this.shiftGain, this.cabinGain,
+          this.pneumaticGain, this.airBrakeGain, this.reverseGain, this.turboGain, this.serviceGain, this.tireGain,
+          this.sprayGain, this.gravelGain, this.brakeGain, this.skidGain, this.impactGain, this.scrapeGain]) {
           channel!.gain.cancelScheduledValues(now); channel!.gain.setValueAtTime(0, now); this.targets.delete(channel!.gain);
         }
       }
     }
-    if (this.sfxVolume <= 0) for (const channel of [this.shiftGain, this.pneumaticGain, this.clickGain, this.stepGain]) {
+    if (this.sfxVolume <= 0) for (const channel of [this.shiftGain, this.pneumaticGain, this.airBrakeGain, this.clickGain, this.stepGain]) {
       if (this.targets.get(channel!.gain) === 0) continue;
       channel!.gain.cancelScheduledValues(now); channel!.gain.setValueAtTime(0, now); this.targets.set(channel!.gain, 0);
     }
@@ -315,13 +337,15 @@ export class AudioSystem {
     const noiseSource = context.createBufferSource(); noiseSource.buffer = noise; noiseSource.loop = true; noiseSource.start(); this.sources.push(noiseSource);
     const noiseChannel = (frequency: number, type: BiquadFilterType) => {
       const node = context.createBiquadFilter(); node.type = type; node.frequency.value = frequency; node.Q.value = 0.5;
-      const level = gain(this.sfx!); noiseSource.connect(node); node.connect(level); return level;
+      const level = gain(this.sfx!); noiseSource.connect(node); node.connect(level); return { node, level };
     };
-    this.windGain = noiseChannel(350, 'lowpass'); this.rainGain = noiseChannel(1800, 'highpass');
-    this.wiperGain = noiseChannel(950, 'bandpass'); this.stepGain = noiseChannel(180, 'lowpass');
+    this.windGain = noiseChannel(350, 'lowpass').level; this.rainGain = noiseChannel(1800, 'highpass').level;
+    this.wiperGain = noiseChannel(950, 'bandpass').level; this.stepGain = noiseChannel(180, 'lowpass').level;
     this.clickGain = gain(this.sfx);
     const click = context.createOscillator(); click.type = 'sine'; click.frequency.value = 900; click.connect(this.clickGain); click.start(); this.sources.push(click);
-    this.tireGain = noiseChannel(700, 'bandpass'); this.cabinGain = noiseChannel(500, 'lowpass'); this.shiftGain = noiseChannel(230, 'bandpass');
+    const rolling = noiseChannel(700, 'bandpass');
+    this.tireGain = rolling.level; this.tireFilter = rolling.node;
+    this.cabinGain = noiseChannel(500, 'lowpass').level; this.shiftGain = noiseChannel(230, 'bandpass').level;
     this.playerHorn = new HornVoice(context, this.sfx);
     for (let i = 0; i < 4; i++) this.npcHorns.push({ voice: new HornVoice(context, this.sfx) });
     this.natureGain = gain(this.sfx);
@@ -333,20 +357,25 @@ export class AudioSystem {
     this.program = gain(this.music, this.retuneAt === undefined ? 1 : 0);
     this.melodyGain = gain(this.program); this.melody = oscillator('sine', this.melodyGain);
     for (let i = 0; i < 4; i++) {
-      const voice = context.createOscillator(); voice.type = 'sine'; voice.frequency.value = chords[0][i];
-      const pad = gain(this.program, 0.06); this.pads.push(pad);
+      const voice = context.createOscillator(); voice.type = 'sine';
+      const pad = gain(this.program); this.pads.push(pad);
       voice.connect(pad); voice.start(); this.sources.push(voice); this.voices.push(voice);
     }
-    this.pneumaticGain = noiseChannel(1300, 'bandpass');
+    this.pneumaticGain = noiseChannel(1300, 'bandpass').level;
     this.reverseGain = gain(this.sfx); const reverse = oscillator('sine', this.reverseGain); reverse.frequency.value = 880;
     this.bassGain = gain(this.program); this.bass = oscillator('sine', this.bassGain);
     const rhythm = context.createBiquadFilter(); rhythm.type = 'highpass'; rhythm.frequency.value = 2800;
     this.rhythmGain = gain(this.program); noiseSource.connect(rhythm); rhythm.connect(this.rhythmGain);
-    this.turboGain = noiseChannel(1600, 'bandpass'); this.serviceGain = noiseChannel(150, 'lowpass');
+    this.turboGain = noiseChannel(1600, 'bandpass').level; this.serviceGain = noiseChannel(150, 'lowpass').level;
     this.subEngineGain = gain(filter); this.subEngine = oscillator('sine', this.subEngineGain);
-    this.skidGain = noiseChannel(1250, 'bandpass'); this.skidTone = oscillator('triangle', this.skidGain);
+    this.skidGain = noiseChannel(1250, 'bandpass').level; this.skidTone = oscillator('triangle', this.skidGain);
     for (let i = 0; i < 6; i++) this.nearbyEngines.push({ voice: new EngineVoice(context, this.sfx, noiseSource) });
-    this.impactGain = noiseChannel(160, 'lowpass'); this.scrapeGain = noiseChannel(1150, 'bandpass');
+    this.impactGain = noiseChannel(160, 'lowpass').level; this.scrapeGain = noiseChannel(1150, 'bandpass').level;
+    this.sprayGain = noiseChannel(2450, 'highpass').level;
+    this.gravelGain = noiseChannel(1200, 'bandpass').level;
+    this.airBrakeGain = noiseChannel(2100, 'bandpass').level;
+    this.brakeGain = gain(this.sfx); this.brakeTone = oscillator('sine', this.brakeGain);
+    this.kickGain = gain(this.program); this.kick = oscillator('sine', this.kickGain);
     this.testPan = context.createStereoPanner(); this.testPan.connect(this.master);
     this.testGain = gain(this.testPan);
     const test = oscillator('sine', this.testGain); test.frequency.value = 660;
@@ -357,7 +386,7 @@ export class AudioSystem {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.audible || this.disposed) {
       this.lastSignal = state.signal; this.lastWiper = state.wiper; this.lastShift = state.shifts;
-      this.lastBrake = state.braking; this.lastOperation = state.operations; return;
+      this.lastBrake = false; this.lastOperation = state.operations; return;
     }
     const now = context.currentTime;
     const set = (parameter: AudioParam, value: number, smooth = 0.08) => {
@@ -391,20 +420,33 @@ export class AudioSystem {
     set(this.subEngineGain!.gain, (ev ? 0 : state.mass > 4000 ? 0.17 : state.supercar ? 0.09 : 0.055) * (0.7 + this.load * 0.3) * exhaust);
     set(this.turboGain!.gain, state.driving && state.ignition === 'running' && !ev && state.mass > 4000 ? this.load * Math.max(0, rpm - 1000) / 2800 * 0.05 * this.engineVolume * this.turboVolume : 0, 0.15);
     set(this.serviceGain!.gain, Math.max(0, Math.min(1, state.service)) * 0.025 * cabin * this.natureVolume * this.ambienceDuck, 0.4);
-    set(this.harmonicGain!.gain, ev ? 0.025 : (state.supercar ? 0.2 : state.mass > 4000 ? 0.17 : 0.1) * (0.45 + this.load * 0.8) * exhaust);
+    set(this.harmonicGain!.gain, ev ? state.regeneration ? .055 : .013 + this.load * .022
+      : (state.supercar ? 0.2 : state.mass > 4000 ? 0.17 : 0.1) * (0.45 + this.load * 0.8) * exhaust);
     set(this.engineFilter!.frequency, (ev ? 3200 : state.supercar ? 700 : state.mass > 4000 ? 260 : 350) + 180 + this.load * 900 + state.exposure * 450);
     const running = (0.045 + Math.min(rpm, 10000) * 0.000003 + this.load * 0.085) * (state.shifting ? 0.42 : 1);
     const cranking = ev ? state.ignition === 'starting' ? 0.016 : motorSpeed < 0.1 ? 0 : 0.02 + Math.min(motorSpeed, 35) * 0.0008 + Math.max(this.load, Number(state.regeneration)) * 0.025 : state.ignition === 'starting' ? 0.025 + Math.max(0, Math.sin(this.time * 34)) * 0.055 : running;
     set(this.engineGain!.gain, (state.driving && state.ignition !== 'off' || preview && this.previewKind === 'engine' ? cranking : 0) * this.engineVolume, 0.025);
     set(this.windGain!.gain, (0.045 + speed * 0.004) * state.atmosphere * cabin * (1 - state.shelter) * this.weatherVolume * this.ambienceDuck);
     set(this.rainGain!.gain, state.rain * 0.17 * (0.35 + cabin * 0.65) * (1 - state.shelter) * this.weatherVolume * this.ambienceDuck);
-    set(this.tireGain!.gain, Math.min(0.15, speed * 0.004) * (1 + state.wet * 0.65) * (0.55 + cabin * 0.45) * this.tireVolume * this.ambienceDuck);
-    const slide = state.driving ? Math.max(0, Math.min(1, state.tireSlip) - 0.08) : 0;
+    const rollingSpeed = state.driving ? Math.min(110, state.rollingSpeed ?? speed) : 0;
+    const contact = state.groundedWheelFraction ?? 1, loose = state.looseWheelFraction ?? 0;
+    const tireLevel = this.tireVolume * contact * this.ambienceDuck;
+    const roadLevel = tireLevel * (0.55 + cabin * 0.45);
+    set(this.tireFilter!.frequency, (state.mass > 4000 ? 220 : state.motorcycle ? 410 : 300) + rollingSpeed * 8 + loose * 150, .12);
+    set(this.tireGain!.gain, Math.min(.15, rollingSpeed * .0042) * (.95 + loose * .25) * roadLevel);
+    set(this.sprayGain!.gain, Math.min(.115, rollingSpeed * .0024) * state.wet ** 1.5 * (1 - loose * .8) * roadLevel * this.wetTireVolume);
+    set(this.gravelGain!.gain, Math.min(.11, rollingSpeed * .005) * loose * (1 - state.wet * .25)
+      * (.82 + Math.sin(this.time * (19 + rollingSpeed * .35)) * .18) * roadLevel * this.gravelVolume, .04);
+    const slide = rollingSpeed > .5 ? Math.max(0, Math.min(1, state.tireSlip) - 0.08) : 0;
     set(this.skidTone!.frequency, (state.mass > 4000 ? 480 : state.motorcycle ? 850 : 650) + slide * 240);
-    set(this.skidGain!.gain, slide * 0.07 * (1 - state.wet * 0.55) * (0.4 + cabin * 0.6) * this.tireVolume, 0.06);
+    set(this.skidGain!.gain, slide * .07 * (1 - state.wet * .55) * (1 - loose * .75) * (0.4 + cabin * 0.6) * tireLevel * this.skidVolume, .06);
+    const braking = state.braking && !state.regeneration;
+    const brakeLevel = state.driving && braking ? Math.min(1, rollingSpeed / 2) * Math.max(0, 1 - rollingSpeed / 19) : 0;
+    set(this.brakeTone!.frequency, (state.mass > 4000 ? 1250 : 2030) + rollingSpeed * 29 + Math.sin(this.time * 28) * 32, .04);
+    set(this.brakeGain!.gain, brakeLevel * contact * (1 - loose) * (1 - Math.min(1, slide)) * (.42 + cabin * .58) * this.brakeVolume * .021, .06);
     set(this.impactGain!.gain, Math.min(1, Math.max(0, impact) / 18) * 0.25 * this.collisionVolume * (0.5 + cabin * 0.5), 0.012);
     set(this.scrapeGain!.gain, state.driving ? Math.min(1, Math.max(0, state.scrape) / 25) * 0.07 * this.collisionVolume * (0.35 + cabin * 0.65) : 0, 0.06);
-    set(this.wiperGain!.gain, state.driving && dt > 0 ? Math.min(0.07, Math.abs(state.wiper - this.lastWiper) / dt * 0.045) * this.cabinVolume : 0, 0.025);
+    set(this.wiperGain!.gain, state.driving && dt > 0 ? Math.min(0.07, Math.abs(state.wiper - this.lastWiper) / dt * 0.045) * this.cabinVolume * this.wiperVolume : 0, 0.025);
     set(this.cabinGain!.gain, state.driving ? (state.fan * 0.009 + state.washer * 0.045 + Number(state.motor) * 0.022) * this.cabinVolume : 0);
     this.playerHorn!.update(state.vehicle, sounding ? 0.65 * this.hornVolume * (state.cockpit ? 0.85 + state.exposure * 0.15 : 1) : 0);
     const horns = state.trafficHorns.slice(0, 4), ids = new Set(horns.map(horn => horn.id));
@@ -428,9 +470,12 @@ export class AudioSystem {
       slot.voice.update(sound, loudness * (sound.shifting ? 0.5 : 1) * sound.volume * this.nearbyEngineVolume * state.atmosphere * cabin * this.ambienceDuck / mix, cabin);
     }
     set(this.reverseGain!.gain, state.driving && state.mass > 4000 && state.speed < -0.4 && this.time % 0.9 < 0.35 ? 0.035 * this.effectsVolume * (0.4 + cabin * 0.6) : 0, 0.015);
-    if (state.driving && (this.lastBrake && !state.braking && state.mass > 4000 || state.operations > this.lastOperation))
-      this.pulse(this.pneumaticGain!, 0.09 * this.cabinVolume, 0.12);
-    this.lastBrake = state.braking; this.lastOperation = state.operations;
+    if (state.driving && state.operations > this.lastOperation && this.cabinVolume > 0)
+      this.pulse(this.pneumaticGain!, .09 * this.cabinVolume, .12);
+    const airBrakeLevel = this.cabinVolume * this.airBrakeVolume;
+    if (state.driving && state.mass > 4000 && this.lastBrake && !braking && airBrakeLevel > 0)
+      this.pulse(this.airBrakeGain!, .079 * airBrakeLevel * (.6 + cabin * .4), .19);
+    this.lastBrake = state.driving && braking; this.lastOperation = state.operations;
     const chirp = this.time % (state.night > 0.5 ? 1.4 : 8.7);
     set(this.bird!.frequency, state.night > 0.5 ? 3200 : 1700 + Math.sin(chirp * 19) * 650);
     set(this.natureGain!.gain, state.nature && state.rain < 0.3 && chirp < 0.55 ? 0.035 * Math.sin(chirp / 0.55 * Math.PI) ** 2 * cabin * (1 - state.shelter) * this.natureVolume * this.ambienceDuck : 0, 0.015);
@@ -444,7 +489,7 @@ export class AudioSystem {
       this.step %= 1.6;
       this.pulse(this.stepGain!, 0.22 * this.effectsVolume, 0.025);
     }
-    for (const [channel, volume] of [[this.shiftGain!, this.engineVolume * this.shiftVolume], [this.pneumaticGain!, this.cabinVolume],
+    for (const [channel, volume] of [[this.shiftGain!, this.engineVolume * this.shiftVolume], [this.pneumaticGain!, this.cabinVolume], [this.airBrakeGain!, airBrakeLevel],
       [this.clickGain!, this.effectsVolume], [this.stepGain!, this.effectsVolume]] as const) {
       if (volume > 0 || this.targets.get(channel.gain) === 0) continue;
       const level = channel.gain.value;
@@ -464,23 +509,22 @@ export class AudioSystem {
       if (!retuned) { set(parameter, value, smooth); return; }
       this.targets.set(parameter, value); parameter.cancelScheduledValues(now); parameter.setValueAtTime(value, now);
     };
-    this.musicTime += dt * this.musicPace;
+    this.musicTime += dt * radioBpm(this.station) * this.musicPace / 60;
     const station = radioStations[this.station - 1];
-    const chord = progressions[(this.station - 1) % progressions.length][Math.floor(this.musicTime / 12) % 4];
-    const musicLevel = this.musicDuck;
-    const transpose = station.pitch * (this.musicStyle === 'night' ? 0.75 : this.musicStyle === 'motion' ? 1.12246 : 1);
+    const score = driveScore(this.station, this.musicStyle, this.musicTime), musicLevel = this.musicDuck;
     this.melody!.type = station.wave;
-    this.chord = chord; this.voices.forEach((voice, i) => {
-      musicSet(voice.frequency, chords[chord][i] * transpose, 0.6);
-      musicSet(this.pads[i].gain, musicLevel * (0.045 + 0.012 * Math.sin(this.musicTime * 0.22 + i)), 0.4);
+    this.voices.forEach((voice, i) => {
+      musicSet(voice.frequency, score.pad[i] * score.transpose, 0.18);
+      musicSet(this.pads[i].gain, this.harmonyVolume * musicLevel * (.038 + .009 * Math.sin(this.musicTime * .19 + i)), .21);
     });
-    const beat = this.musicTime % (this.musicStyle === 'motion' ? 0.6 : 1.2), note = melodyNotes[(Math.floor(this.musicTime / (this.musicStyle === 'motion' ? 0.6 : 1.2)) + this.station * 3) % melodyNotes.length];
-    musicSet(this.melody!.frequency, chords[this.chord][note] * 2 * transpose, 0.025);
-    const phrase = Math.floor(this.musicTime / 4.8) % 4;
-    musicSet(this.melodyGain!.gain, this.melodyVolume * musicLevel * (phrase === 3 ? 0.3 : 1) * (this.musicStyle === 'night' ? 0.025 : 0.045) * Math.exp(-beat * 5), 0.04);
-    musicSet(this.bass!.frequency, chords[chord][phrase % 2 ? 2 : 0] * transpose / 2, 0.16);
-    musicSet(this.bassGain!.gain, this.bassVolume * musicLevel * (this.musicStyle === 'motion' ? 0.07 : 0.035) * (0.7 + 0.3 * Math.exp(-beat * 3)), 0.08);
-    musicSet(this.rhythmGain!.gain, this.musicStyle === 'motion' ? musicLevel * 0.014 * Math.exp(-(this.musicTime % 0.3) * 45) : 0, 0.012);
+    musicSet(this.melody!.frequency, score.melodyFrequency, .022);
+    musicSet(this.melodyGain!.gain, this.melodyVolume * musicLevel * score.melodyGain, .03);
+    musicSet(this.bass!.frequency, score.bassFrequency, .048);
+    musicSet(this.bassGain!.gain, this.bassVolume * musicLevel * score.bassGain, .065);
+    const rhythm = this.rhythmVolume * musicLevel;
+    musicSet(this.rhythmGain!.gain, rhythm * score.rhythmGain, .013);
+    musicSet(this.kick!.frequency, score.kickFrequency, .012);
+    musicSet(this.kickGain!.gain, rhythm * score.kickGain, .018);
   }
 
   preview(kind: 'engine' | 'shift' | 'horn'): boolean {

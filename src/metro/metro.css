@@ -87,9 +87,23 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-hud [data-metro-action=auto] { grid-column: 1 / -1; }
 #metro-hud [data-metro-action=auto][aria-pressed=true] { color: #aff5e1; background: #294e49; border-color: #86dfcf; }
 #metro-hud [data-metro-action=recover] { grid-column: 1 / -1; background: #793e38; border-color: #e3a38f; }
-.rail-sound { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
+.rail-sound { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
 #metro-hud .rail-sound button { min-height: 31px; padding: 4px; }
-#metro-hud .rail-sound button[aria-pressed=true] { border-color: #86dfcf; }
+#metro-hud .rail-sound button:is([aria-pressed=true], [aria-expanded=true]) { border-color: #86dfcf; }
+#rail-audio-mix {
+  position: absolute; inset: auto 14px calc(53px + env(safe-area-inset-bottom)) auto; z-index: 4; pointer-events: auto;
+  width: min(324px, calc(100% - 24px)); max-height: calc(100% - 115px); overflow: auto;
+  background: #102732; border: 1px solid #638fa8; border-radius: 12px; padding: 12px 14px;
+  box-shadow: 0 9px 28px #04151aa8;
+}
+#rail-audio-mix[hidden] { display: none; }
+.rail-audio-heading, #rail-audio-mix label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rail-audio-heading { padding-bottom: 8px; }
+.rail-audio-heading h2 { margin: 0; font-size: 16px; }
+#rail-audio-mix label { color: #d1e8e9; font-size: 12px; }
+#rail-audio-mix output { color: #9bf3dd; font-variant-numeric: tabular-nums; }
+#rail-audio-mix input { width: 100%; min-height: 25px; margin: 0 0 4px; accent-color: #86dfcf; }
+#rail-audio-mix input:focus-visible { outline: 2px solid #96f9e4; outline-offset: -1px; }
 #metro-dock { position: absolute; z-index: 6; right: 20px; top: max(190px, 24vh); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: min(540px, calc(100% - 24px)); }
 #metro-dock[hidden] { display: none; }
 #metro-dock label { white-space: nowrap; font-size: 12px; }
@@ -122,6 +136,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
   .metro-limits small { font-size: 9px; }
   .metro-metrics { border-top: 0; border-left: 1px solid #527b844a; margin: 0; padding: 0 0 0 6px; gap: 2px; font-size: 9px; }
   .metro-console { width: 100%; padding: 8px 9px; }
+  #rail-audio-mix { inset: auto 8px calc(80px + env(safe-area-inset-bottom)) auto; max-height: calc(100% - 132px); }
   .metro-console-heading strong { font-size: 13px; }
   .metro-effort { padding: 2px 0 5px; }
   .metro-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }

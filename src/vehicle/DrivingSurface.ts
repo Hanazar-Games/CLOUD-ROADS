@@ -110,7 +110,7 @@ export class DrivingSurface {
       if (height !== undefined) add(height + 0.015);
     }
     const height = this.world.groundHeight(x, z, reference === undefined ? ceiling : Math.min(ceiling, reference + 9));
-    const terrain = { height, grip: (0.58 - this.wet * 0.24) * (this.world.season?.grip(height) ?? 1) };
+    const terrain: SurfaceContact = { height, grip: (0.58 - this.wet * 0.24) * (this.world.season?.grip(height) ?? 1), loose: true };
     if (reference !== undefined && height <= ceiling && height < reference + 9) surfaces.push(terrain);
     if (surfaces.length) return reference === undefined ? surfaces[0] : surfaces.reduce((best, s) => Math.abs(s.height - reference) < Math.abs(best.height - reference) ? s : best);
     return terrain;

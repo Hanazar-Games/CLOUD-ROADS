@@ -197,9 +197,10 @@ export class Game {
     const audioGroups = [
       ['mix', '整体音量', ['master', 'sfx', 'music']],
       ['horns', '喇叭与附近车辆', ['horn', 'npc-horn', 'nearby-engine']],
-      ['powertrain', '动力与路面', ['engine', 'exhaust', 'shift', 'turbo', 'tire', 'collision']],
-      ['environment', '环境与设备', ['nature', 'weather', 'cabin', 'effects']],
-      ['music', '音乐层次', ['music-bass', 'music-melody']],
+      ['powertrain', '动力与传动', ['engine', 'exhaust', 'shift', 'turbo']],
+      ['road', '轮胎与制动', ['tire', 'wet-tire', 'gravel', 'skid', 'brake', 'air-brake', 'collision']],
+      ['environment', '环境与设备', ['nature', 'weather', 'cabin', 'wiper', 'effects']],
+      ['music', '音乐层次', ['music-bass', 'music-melody', 'music-harmony', 'music-rhythm']],
     ] as const;
     for (const [id, title] of audioGroups) {
       const group = document.createElement('fieldset'); group.id = `audio-group-${id}`; group.className = 'audio-group';
@@ -207,7 +208,8 @@ export class Game {
     }
     for (const [name, field, label] of audioChannels) {
       const id = `${name}-volume`, row = document.createElement('div'), initial = Math.round(this.audio[field] * 100);
-      row.innerHTML = `<label class="speed-label" for="${id}">${label}<output id="${id}-value">${initial}%</output></label><input id="${id}" type="range" min="0" max="${['master', 'sfx', 'music'].includes(name) ? 100 : ['horn', 'npc-horn'].includes(name) ? 300 : 150}" step="5" value="${initial}" />`;
+      const maximum = ['master', 'sfx', 'music'].includes(name) ? 100 : ['horn', 'npc-horn'].includes(name) ? 300 : 150;
+      row.innerHTML = `<label class="speed-label" for="${id}">${label}<output id="${id}-value">${initial}%</output></label><input id="${id}" type="range" min="0" max="${maximum}" step="5" value="${initial}" />`;
       const group = audioGroups.find(([, , names]) => (names as readonly string[]).includes(name))!;
       element(`audio-group-${group[0]}`).append(row);
       element(id).addEventListener('input', () => {
@@ -1237,10 +1239,11 @@ export class Game {
     const listener = { x: this.camera.position.x + this.world.origin.x, y: this.camera.position.y, z: this.camera.position.z + this.world.origin.z };
     this.world.collisionEffects.update(moving ? dt : 0, [this.driving.car, ...this.world.traffic.entries.map(entry => entry.car)],
       listener, this.world.origin, this.driving.car.gravity);
-    const trafficHorns = moving ? this.world.traffic.horns(listener, right) : [];
+    const trafficAudio = moving && this.audio.enabled && this.audio.sfxVolume > 0 && this.audio.masterVolume > 0;
+    const trafficHorns = trafficAudio && this.audio.npcHornVolume > 0 ? this.world.traffic.horns(listener, right) : [];
     const runningParked = this.world.parkedVehicles.fleet.runningVehicles();
     this.world.parkedVehicles.fogLamps.update(runningParked.filter(({ car }) => Math.hypot(car.x - listener.x, car.z - listener.z) < 1600).map(({ car }) => car), this.world.origin, this.weather.fogLightsNeeded);
-    const nearbyEngines = moving ? [...this.world.traffic.entries, ...runningParked,
+    const nearbyEngines = trafficAudio && this.audio.nearbyEngineVolume > 0 ? [...this.world.traffic.entries, ...runningParked,
       ...this.driving.parked && !this.driving.active ? [{ id: 'player:parked', car: this.driving.car }] : []]
       .flatMap(({ id, car }) => { const sound = engineSound(id, car, listener, right); return sound ? [sound] : []; }) : [];
     this.audio.update(dt, { powertrain: this.driving.car.powertrain, regeneration: this.driving.car.regenerating, fuelCut: this.driving.car.transmission.fuelCut,
@@ -1259,7 +1262,8 @@ export class Game {
       fan: this.driving.systems.hasWindows ? this.driving.systems.fan : 0,
       washer: this.driving.systems.washerSpray, motor: this.driving.systems.equipmentMotor || this.driving.operations.moving,
       supercar: this.driving.car.kind === 'supercar', braking: this.driving.car.braking, operations: this.driving.operations.events,
-      tireSlip: this.driving.car.tireSlip,
+      tireSlip: this.driving.car.tireSlip, rollingSpeed: this.driving.car.motionSpeed,
+      groundedWheelFraction: this.driving.car.groundedWheelFraction, looseWheelFraction: this.driving.car.looseWheelFraction,
       service: this.world.services.reduce((level, site) => Math.max(level, ...site.ground.pads.map(pad => Math.max(0, 1 - Math.hypot(pad.x - this.camera.position.x - this.world.origin.x, pad.y - this.camera.position.y, pad.z - this.camera.position.z - this.world.origin.z) / 160))), 0),
       walkingSpeed: !moving ? 0 : this.driving.active && this.driving.cabin.standing && this.driving.cabinWalk.person.grounded
         ? this.driving.cabinWalk.person.speed : this.walking.active && this.walking.person.grounded ? this.walking.person.speed : 0 });

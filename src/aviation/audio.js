@@ -15,7 +15,7 @@ const layerKeys = ['engineNoise', 'wind', 'runway', 'gearMotor'];
 const bounded = (value, max = 1) => Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
 
 export class AudioEngine {
-  constructor(createContext = () => new AudioContext(), resumeTimeout = 4000) {
+  constructor(createContext = () => new AudioContext(), resumeTimeout = 4000, extraSfxLayers = {}) {
     this.createContext = createContext;
     this.resumeTimeout = resumeTimeout;
     this.disposed = false;
@@ -24,7 +24,7 @@ export class AudioEngine {
     this.background = false;
     this.state = 'menu';
     this.volumes = { music: 0.45, sfx: 0.8 };
-    this.layers = { engine: 1, wind: .65, runway: .75, mechanical: .8 };
+    this.layers = { engine: 1, wind: .65, runway: .75, mechanical: .8, ...extraSfxLayers };
     this.voices = new Set();
     this.retiringVoices = new Set();
     this.layerBuses = {};
@@ -71,9 +71,9 @@ export class AudioEngine {
           this.exteriorFilter = this.context.createBiquadFilter();
           this.exteriorFilter.type = 'lowpass'; this.exteriorFilter.frequency.value = 12000; this.exteriorFilter.Q.value = .5;
           this.exteriorFilter.connect(this.exterior);
-          for (const key of ['wind', 'runway', 'mechanical']) {
+          for (const key of Object.keys(this.layers).filter(key => key !== 'engine')) {
             const gain = this.context.createGain(); gain.gain.value = this.layers[key];
-            gain.connect(key === 'mechanical' ? this.sfx : this.exteriorFilter);
+            gain.connect(key === 'wind' || key === 'runway' ? this.exteriorFilter : this.sfx);
             this.layerBuses[key] = gain;
           }
           this.engine = this.context.createOscillator();

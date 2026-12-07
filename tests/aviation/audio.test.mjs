@@ -56,6 +56,24 @@ test('layer volume changes affect playing and scheduled effects without muting a
   audio.dispose();
 });
 
+test('isolates optional train horn and door voices on separate live buses', async () => {
+  const audio = new AudioEngine(() => new Context(), undefined, { railHorn: .8, railDoor: .6 });
+  assert.equal(await audio.unlock(), true);
+  audio.setState('running');
+  audio.tone(720, .1, .2, 'sine', 'sfx', .15, 'tone', 'railDoor');
+  audio.tone(320, .8, 0, 'triangle', 'sfx', .17, 'alert', 'railHorn');
+  const [door, horn] = [...audio.voices].map(voice => voice.gain.connections[0]);
+  assert.notEqual(door, horn);
+  assert.equal(door.connections[0], audio.sfx);
+  assert.equal(horn.connections[0], audio.sfx);
+  audio.setLayerVolume('railDoor', 0);
+  assert.equal(door.gain.value, 0);
+  assert.equal(horn.gain.value, .8);
+  audio.dispose();
+  assert.equal(door.connections.length, 0);
+  assert.equal(horn.connections.length, 0);
+});
+
 test('rapid theme changes keep fading sources bounded and dispose every connection', async () => {
   const audio = await setup();
   for (let i = 0; i < 100; i++) {

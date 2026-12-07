@@ -4,7 +4,7 @@ import { sourceText } from '../i18n/DomLocalizer';
 import { DEFAULT_METRO_MODEL, METRO_CABS, METRO_MODELS, freightModel, type RailControls } from './MetroConfig';
 import { TUNNEL_ROOF } from './MetroLine';
 import { MetroAutopilot } from './MetroAutopilot';
-import { MetroAudio } from './MetroAudio';
+import { MetroAudio, railAudioChannels, type RailAudioChannel } from './MetroAudio';
 import type { AudioSystem } from '../audio/AudioSystem';
 import type { MetroWorld } from './MetroWorld';
 
@@ -42,6 +42,7 @@ export class MetroSession {
   private readonly look: HTMLElement;
   private readonly autopilot: MetroAutopilot;
   private readonly sound: MetroAudio;
+  private readonly audioMix: HTMLElement;
   private readonly dial: HTMLElement;
   private readonly tractionMeter: HTMLMeterElement;
   private readonly brakeMeter: HTMLMeterElement;
@@ -102,9 +103,17 @@ export class MetroSession {
           <button data-metro-action="exit"${train.freight ? ' hidden' : ''}>下车</button><button data-metro-action="return">返回最近站</button><button data-metro-action="auto" aria-pressed="false">自动驾驶 · A</button>
           <button data-metro-action="recover" hidden>列车复位</button>
         </div>
-        <div class="rail-sound"><button data-metro-action="sound" aria-pressed="false">铁路声音</button><button data-metro-action="music" aria-pressed="true">行车音乐 · M</button><button data-metro-action="horn">鸣笛 · H</button></div>
+        <div class="rail-sound"><button data-metro-action="sound" aria-pressed="false">铁路声音</button><button data-metro-action="music" aria-pressed="true">行车音乐 · M</button><button data-metro-action="horn">鸣笛 · H</button><button data-metro-action="mix" aria-expanded="false" aria-controls="rail-audio-mix">混音</button></div>
         <p data-metro-value="status" role="status"></p>
       </section></div>
+      <section id="rail-audio-mix" aria-labelledby="rail-audio-heading" hidden>
+        <div class="rail-audio-heading"><h2 id="rail-audio-heading">铁路混音</h2><button data-metro-action="close-mix">关闭混音</button></div>
+        ${railAudioChannels.map(([channel, label]) => {
+          const level = Math.round(this.sound.volume(channel) * 100);
+          return `<label for="rail-audio-${channel}">${label}<output id="rail-audio-${channel}-value">${level}%</output></label>
+            <input id="rail-audio-${channel}" data-rail-audio="${channel}" type="range" min="0" max="100" step="1" value="${level}">`;
+        }).join('')}
+      </section>
       <footer class="rail-shortcuts" aria-label="铁路快捷键">
         <span data-metro-value="drive-help"></span>
         <span data-rail-simulation>B/N 施闸/缓解 · E 动力</span>
@@ -117,18 +126,34 @@ export class MetroSession {
     this.route = this.root.querySelector('progress')!;
     this.stops = this.root.querySelectorAll('[data-metro-station]');
     this.look = this.root.querySelector('.metro-look')!;
+    this.audioMix = this.root.querySelector('#rail-audio-mix')!;
     this.dial = this.root.querySelector('.metro-dial')!;
     this.tractionMeter = this.root.querySelector('.metro-traction')!;
     this.brakeMeter = this.root.querySelector('.metro-brake')!;
     const options = { signal: this.events.signal };
+    this.audioMix.addEventListener('input', event => {
+      const input = event.target as HTMLInputElement;
+      const channel = input.dataset.railAudio as RailAudioChannel;
+      this.sound.setVolume(channel, input.valueAsNumber / 100);
+      setText(this.audioMix.querySelector<HTMLOutputElement>(`#rail-audio-${channel}-value`)!, `${input.value}%`);
+    }, options);
+    this.audioMix.addEventListener('change', () => this.sound.saveVolumes(), options);
     this.root.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('[data-metro-action]');
       if (!button) return;
+      if (button === this.buttons.mix || button === this.buttons['close-mix']) {
+        this.toggleAudioMix(this.audioMix.hidden && button === this.buttons.mix);
+        return;
+      }
       if (train.controls === 'simple' && (button === this.buttons.up || button === this.buttons.down) && event.detail) return;
       this.perform(button.dataset.metroAction!);
       if (this.root.isConnected && event.detail) this.root.focus({ preventScroll: true });
     }, options);
     window.addEventListener('keydown', event => {
+      if (!this.audioMix.hidden && event.code === 'Escape') {
+        event.preventDefault(); this.toggleAudioMix(false); return;
+      }
+      if (event.target instanceof HTMLInputElement) return;
       const move = this.view === 'free' ? freeKeys[event.code] : undefined;
       const action = move ?? keyActions[event.code];
       if (!action || event.altKey || event.ctrlKey || event.metaKey || event.isComposing
@@ -237,6 +262,14 @@ export class MetroSession {
     } else {
       this.yaw = this.pitch = 0;
     }
+  }
+
+  private toggleAudioMix(open: boolean): void {
+    this.releaseHeld(); this.releaseLook();
+    this.audioMix.hidden = !open;
+    setAttribute(this.buttons.mix, 'aria-expanded', open);
+    if (open) this.audioMix.querySelector('input')?.focus();
+    else this.buttons.mix.focus({ preventScroll: true });
   }
 
   private perform(action: string): void {

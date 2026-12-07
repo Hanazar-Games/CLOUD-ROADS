@@ -279,4 +279,32 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 向右移动	Move right	右へ移動	오른쪽으로 이동	Mover a la derecha
 向上移动	Move up	上へ移動	위로 이동	Subir
 向下移动	Move down	下へ移動	아래로 이동	Bajar
+动力与传动	Engine and transmission	動力と変速機	동력 및 변속기	Motor y transmisión
+轮胎与制动	Tires and brakes	タイヤとブレーキ	타이어 및 브레이크	Neumáticos y frenos
+湿地排水声	Wet-road tire spray	濡れた路面の水しぶき	젖은 노면의 물보라	Salpicaduras de los neumáticos
+砂石与松软路面	Gravel and loose surfaces	砂利と軟らかい路面	자갈 및 연약한 노면	Grava y superficies sueltas
+轮胎侧滑声	Tire skid	タイヤの横滑り音	타이어 미끄러짐 소리	Derrape de neumáticos
+刹车摩擦声	Brake friction	ブレーキの摩擦音	브레이크 마찰음	Fricción de frenos
+重型车气刹声	Heavy-vehicle air brake	大型車のエアブレーキ音	대형 차량 공기 브레이크	Freno neumático de vehículos pesados
+雨刮摩擦声	Wiper friction	ワイパーの摩擦音	와이퍼 마찰음	Fricción de los limpiaparabrisas
+音乐和声层	Music harmony	音楽の和音	음악 화음	Armonía musical
+音乐节奏层	Music percussion	音楽の打楽器	음악 타악기	Percusión musical
+控制滚动、排水、砂石及侧滑的总音量。	Controls overall rolling, spray, gravel and skid volume.	走行音、水しぶき、砂利、横滑りの全体音量を調整します。	구름, 물보라, 자갈, 미끄러짐 소리의 전체 음량을 조절합니다.	Controla el volumen general de rodadura, salpicaduras, grava y derrape.
+调节轮胎划过湿路时的排水声。雨滴音量在风声与雨声中调整。	Adjusts tire spray on wet roads. Use Wind and rain for raindrops.	濡れた路面の水しぶきを調整します。雨粒は「風と雨」で調整します。	젖은 노면의 타이어 물보라를 조절합니다. 빗방울은 바람 및 비에서 조절합니다.	Ajusta las salpicaduras en carreteras mojadas. Ajusta las gotas en Viento y lluvia.
+调节车轮压过砂石和松软路面的声音。	Adjusts the sound of wheels on gravel and loose surfaces.	砂利や軟らかい路面を走る車輪の音を調整します。	자갈이나 연약한 노면을 지나는 바퀴 소리를 조절합니다.	Ajusta el sonido de las ruedas sobre grava y superficies sueltas.
+调节轮胎失去抓地力时的摩擦声。	Adjusts friction noise when tires lose grip.	タイヤがグリップを失った時の摩擦音を調整します。	타이어가 접지력을 잃을 때의 마찰음을 조절합니다.	Ajusta el ruido de fricción cuando los neumáticos pierden agarre.
+调节低速机械制动时的摩擦声。	Adjusts mechanical brake friction at low speed.	低速時の機械ブレーキの摩擦音を調整します。	저속에서 기계식 제동 시의 마찰음을 조절합니다.	Ajusta la fricción del freno mecánico a baja velocidad.
+调节重型车松开气刹时的放气声，受车内设备音量控制。	Adjusts the air release when heavy vehicles release the brakes. The cabin equipment volume also applies.	大型車のブレーキ解除時の排気音を調整します。車内装備の音量も適用されます。	대형 차량의 공기 브레이크 해제음을 조절합니다. 실내 장비 음량도 적용됩니다.	Ajusta la descarga de aire al soltar el freno de un vehículo pesado. También se aplica el volumen del equipo de cabina.
+调节雨刮运行时的摩擦声，受车内设备音量控制。	Adjusts wiper friction. The cabin equipment volume also applies.	ワイパーの摩擦音を調整します。車内装備の音量も適用されます。	와이퍼 마찰음을 조절합니다. 실내 장비 음량도 적용됩니다.	Ajusta la fricción de los limpiaparabrisas. También se aplica el volumen del equipo de cabina.
+调节背景音乐持续铺底的和弦。	Adjusts the sustained chords in background music.	BGM の持続和音を調整します。	배경 음악에서 지속되는 화음의 음량을 조절합니다.	Ajusta los acordes sostenidos de la música de fondo.
+调节背景音乐的鼓点与高频节拍。	Adjusts the drums and high percussion in background music.	BGM のドラムと高音域の打楽器を調整します。	배경 음악의 드럼과 고음 타악기 음량을 조절합니다.	Ajusta los tambores y la percusión aguda de la música de fondo.
+铁路混音	Railway audio mix	鉄道サウンドミックス	철도 음향 믹싱	Mezcla de audio ferroviario
+混音	Mix	ミックス	믹싱	Mezcla
+关闭混音	Close mix	ミックスを閉じる	믹싱 닫기	Cerrar mezcla
+列车动力音量	Train traction volume	列車の駆動音量	열차 구동음 음량	Volumen de tracción del tren
+轮轨音量	Wheel and rail volume	車輪とレールの音量	차륜 및 선로 음량	Volumen de ruedas y rieles
+列车制动音量	Train brake volume	列車の制動音量	열차 제동음 음량	Volumen de frenos del tren
+车门提示音量	Door chime volume	ドアチャイムの音量	출입문 알림음 음량	Volumen del aviso de puertas
+铁路鸣笛音量	Train horn volume	列車の警笛音量	열차 경적 음량	Volumen de la bocina del tren
+铁路音乐音量	Railway music volume	鉄道 BGM の音量	철도 음악 음량	Volumen de música ferroviaria
 `;

@@ -1,7 +1,7 @@
 import { element } from '../debug/DebugUI';
 import { setUserMessage } from '../i18n/DomLocalizer';
 import { trafficControlFields } from './TrafficControlPanel';
-import { audioChannels } from '../audio/AudioSystem';
+import { audioChannels, detailedAudioChannels } from '../audio/AudioSystem';
 import { trafficTuning } from '../traffic/TrafficSystem';
 import { transmissionTuning } from '../vehicle/Transmission';
 import { steeringTuning } from '../vehicle/VehiclePhysics';
@@ -20,6 +20,8 @@ const controls = ['vehicle-kind', 'hud-style', 'beginner-mode', 'vehicle-energy'
   ...Object.keys(steeringTuning).map(key => `steering-${key}`),
   ...audioChannels.map(([name]) => `${name}-volume`), 'horn-focus', 'cabin-isolation', 'vehicle-fog-lights'];
 const toggles = ['vegetation-toggle', 'cloud-toggle', 'lights-toggle', 'audio-toggle', 'cabin-light', 'ambient-light', 'vehicle-roof', 'vehicle-fridge'];
+const settingsWithDefaults = new Set(['steering-highSpeedRadius', 'steering-assistStart',
+  ...detailedAudioChannels.map(([name]) => `${name}-volume`)]);
 
 export class PresetPanel {
   private readonly events = new AbortController();
@@ -39,7 +41,7 @@ export class PresetPanel {
         : node instanceof HTMLSelectElement ? { choices: [...node.options].filter(o => !o.disabled).map(o => o.value) }
         : node.type === 'checkbox' ? { boolean: true } : {
           min: Number(node.min), max: Number(node.max), step: Number(node.step || 1),
-          ...(['steering-highSpeedRadius', 'steering-assistStart'].includes(id) ? { defaultIfMissing: Number(node.defaultValue) } : {}),
+          ...(settingsWithDefaults.has(id) ? { defaultIfMissing: Number(node.defaultValue) } : {}),
         };
     }
     for (const id of toggles) this.rules[id] = { boolean: true };

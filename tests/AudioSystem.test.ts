@@ -448,7 +448,7 @@ it('ducks music under load and restores it smoothly after lifting off', async ()
     vi.stubGlobal('AudioContext', function () { return context; });
     const audio = new AudioSystem(); audio.musicDucking = index ? 0.8 : 0; audio.toggle(); await Promise.resolve();
     for (let i = 0; i < 120; i++) audio.update(1 / 60, { ...idle, driving: true, throttle: 1 });
-    const level = (audio as unknown as { melodyGain: { gain: { value: number } } }).melodyGain.gain;
+    const level = (audio as unknown as { pads: ReturnType<typeof gain>[] }).pads[0].gain;
     levels.push(level.value);
     const ducked = level.value;
     audio.update(0, { ...idle, driving: true, throttle: 0 }); expect(level.value).toBe(ducked);
@@ -458,6 +458,53 @@ it('ducks music under load and restores it smoothly after lifting off', async ()
   }
   expect(levels[1]).toBeLessThan(levels[0] * 0.3);
   expect(restored[1]).toBeGreaterThan(restored[0] * 0.9);
+});
+
+it('mixes road contact, water, gravel and mechanical braking independently', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem(); audio.toggle(); await Promise.resolve();
+  try {
+    const layers = audio as unknown as Record<'tireGain' | 'sprayGain' | 'gravelGain' | 'brakeGain' | 'airBrakeGain', ReturnType<typeof gain>>;
+    const moving = { ...idle, driving: true, speed: 8, braking: true, mass: 7000, wet: 1 };
+    audio.update(.1, moving);
+    expect(layers.tireGain.gain.value).toBeGreaterThan(0);
+    expect(layers.sprayGain.gain.value).toBeGreaterThan(0);
+    expect(layers.brakeGain.gain.value).toBeGreaterThan(0);
+    expect(layers.gravelGain.gain.value).toBe(0);
+    audio.wetTireVolume = 0;
+    audio.update(.1, { ...moving, looseWheelFraction: .7, regeneration: true });
+    expect(layers.sprayGain.gain.value).toBe(0);
+    expect(layers.brakeGain.gain.value).toBe(0);
+    expect(layers.gravelGain.gain.value).toBeGreaterThan(0);
+    audio.update(.1, moving);
+    audio.update(.1, { ...moving, groundedWheelFraction: 0, braking: false, looseWheelFraction: 1 });
+    expect(layers.tireGain.gain.value).toBe(0);
+    expect(layers.gravelGain.gain.value).toBe(0);
+    expect(layers.airBrakeGain.gain.linearRampToValueAtTime).toHaveBeenCalled();
+    audio.sfxVolume = 0;
+    audio.update(.1, idle);
+    expect(layers.airBrakeGain.gain.value).toBe(0);
+    expect(audio.musicPlaying).toBe(true);
+  } finally { audio.dispose(); }
+});
+
+it('mutes harmony and percussion independently while the radio bass keeps playing', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem(); audio.tune(7); audio.toggle(); await Promise.resolve();
+  try {
+    const layers = audio as unknown as { pads: ReturnType<typeof gain>[]; rhythmGain: ReturnType<typeof gain>;
+      kickGain: ReturnType<typeof gain>; bassGain: ReturnType<typeof gain> };
+    audio.update(.08, idle);
+    expect(layers.pads[0].gain.value).toBeGreaterThan(0);
+    expect(layers.rhythmGain.gain.value).toBeGreaterThan(0);
+    expect(layers.kickGain.gain.value).toBeGreaterThan(0);
+    audio.harmonyVolume = audio.rhythmVolume = 0;
+    audio.update(.08, idle);
+    expect(layers.pads.map(layer => layer.gain.value)).toEqual([0, 0, 0, 0]);
+    expect(layers.rhythmGain.gain.value).toBe(0);
+    expect(layers.kickGain.gain.value).toBe(0);
+    expect(layers.bassGain.gain.value).toBeGreaterThan(0);
+  } finally { audio.dispose(); }
 });
 
 it('follows tire slip, wetness and tire volume without stale squeal on pause or leaving the vehicle', async () => {

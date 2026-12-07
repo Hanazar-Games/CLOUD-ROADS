@@ -39,6 +39,18 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await page.screenshot({ path: info.outputPath('airport-freight-cab.png') });
   await action('sound').click();
   await expect(action('sound')).toHaveAttribute('aria-pressed', 'true');
+  await action('mix').click();
+  const mix = page.locator('#rail-audio-mix');
+  await expect(mix.getByRole('slider')).toHaveCount(6);
+  await mix.locator('#rail-audio-runway').fill('35');
+  await expect(mix.locator('#rail-audio-runway-value')).toHaveText('35%');
+  await mix.locator('#rail-audio-runway').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(mix.locator('#rail-audio-runway')).toHaveValue('36');
+  await expect(value('notch')).toHaveText('滑行');
+  await page.keyboard.press('Escape');
+  await expect(mix).toBeHidden();
+  await expect(action('pause')).toHaveText('暂停 · P');
   await action('horn').click();
   await expect(action('music')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('KeyM');
@@ -51,6 +63,10 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await page.screenshot({ path: info.outputPath('airport-freight-locomotive.png') });
   await page.keyboard.press('KeyZ');
   await page.screenshot({ path: info.outputPath('airport-rail-terminal.png') });
+  await action('return').click();
+  await page.locator('#metro-board').click();
+  await action('mix').click();
+  await expect(mix.locator('#rail-audio-runway')).toHaveValue('36');
   expect(errors).toEqual([]);
 });
 
@@ -248,6 +264,10 @@ test('touch controls can start and stop the metro in a narrow viewport', async (
     const hud = page.locator('#metro-hud');
     const up = hud.locator('[data-metro-action="up"]');
     const emergency = hud.locator('[data-metro-action="emergency"]');
+    await hud.locator('[data-metro-action="mix"]').tap();
+    await expect(hud.locator('#rail-audio-music')).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath('rail-audio-mix-mobile.png') });
+    await hud.locator('[data-metro-action="close-mix"]').tap();
     await expect(up).toBeInViewport({ ratio: 1 });
     await up.tap();
     await expect(hud.locator('[data-metro-value="notch"]')).toHaveText('牵引 1');

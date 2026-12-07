@@ -58,6 +58,7 @@ test('saves and reloads local presets, exports and imports JSON without applying
   await page.locator('#drift-min-speed').fill('55'); await page.locator('#drift-delay').fill('600'); await page.locator('#stability-assist').fill('80');
   await category(page, 'weather'); await page.locator('#weather-rain').check();
   await category(page, 'audio'); await page.locator('#music-ducking').fill('65'); await page.locator('#collision-volume').fill('40');
+  await page.locator('#wet-tire-volume').fill('95'); await page.locator('#music-rhythm-volume').fill('25');
   await category(page, 'world'); await page.locator('#mountain-density').fill('125');
   await category(page, 'graphics'); await page.locator('#vegetation-lod').fill('50');
   await page.locator('#distant-trees').fill('25'); await page.locator('#vehicle-detail-distance').fill('120');
@@ -74,6 +75,7 @@ test('saves and reloads local presets, exports and imports JSON without applying
   expect(saved.version).toBe(20); expect(saved.settings['road-grip']).toBe(45);
   for (const [id, value] of [['drift-min-speed', 55], ['drift-delay', 600], ['stability-assist', 80], ['parked-detail-limit', 8], ['garage-cache', 5]]) expect(saved.settings[id]).toBe(value);
   expect(saved.settings['engine-response']).toBe(125); expect(saved.settings['music-ducking']).toBe(65); expect(saved.settings['collision-volume']).toBe(40);
+  expect(saved.settings['wet-tire-volume']).toBe(95); expect(saved.settings['music-rhythm-volume']).toBe(25);
   expect(saved.settings['vegetation-lod']).toBe(50); expect(saved.settings['distant-trees']).toBe(25);
   expect(saved.settings['vehicle-detail-distance']).toBe(120); expect(saved.settings['traffic-scenario']).toBe('stopgo');
   expect(saved.settings['tree-density']).toBe(45); expect(saved.settings['ground-density']).toBe(20);
@@ -100,6 +102,15 @@ test('saves and reloads local presets, exports and imports JSON without applying
   const repeatDownload = page.waitForEvent('download'); await page.locator('#preset-export').click();
   const restored = JSON.parse(await readFile((await (await repeatDownload).path())!, 'utf8'));
   expect(restored).toEqual(saved);
+  for (const channel of ['wet-tire', 'gravel', 'skid', 'brake', 'air-brake', 'wiper', 'music-harmony', 'music-rhythm'])
+    delete restored.settings[`${channel}-volume`];
+  await page.locator('#preset-import').setInputFiles({ name: 'old-trip.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(restored)) });
+  await expect(page.locator('#preset-status')).toContainText('已校验');
+  await page.locator('#preset-apply').click(); await category(page, 'audio');
+  await expect(page.locator('#wet-tire-volume')).toHaveValue('75');
+  await expect(page.locator('#music-rhythm-volume')).toHaveValue('100');
+  await expect(page.locator('#collision-volume')).toHaveValue('40');
+  await category(page, 'presets');
   await page.locator('#preset-list').selectOption('0'); await page.locator('#preset-delete').click();
   await page.reload(); await category(page, 'presets'); await expect(page.locator('#preset-list option')).toHaveText(['尚无预设']);
 });

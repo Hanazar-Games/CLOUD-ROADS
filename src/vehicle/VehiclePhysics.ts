@@ -3,7 +3,7 @@ import { Transmission, type Powertrain } from './Transmission';
 import { VehicleEquipment } from './VehicleEquipment';
 import type { CollisionEvent } from './VehicleContact';
 export interface VehicleInput { throttle: number; steer: number; handbrake: boolean }
-export interface SurfaceContact { height: number; grip: number }
+export interface SurfaceContact { height: number; grip: number; loose?: true }
 export type SurfaceSampler = (x: number, z: number) => SurfaceContact;
 export type MotionConstraint = (car: VehiclePhysics, previousX: number, previousZ: number, dt: number) => boolean;
 export interface WheelState { height: number; compression: number; grounded: boolean }
@@ -36,6 +36,8 @@ export class VehiclePhysics {
   collision?: CollisionEvent;
   speed = 0; steering = 0; pitch = 0; roll = 0; trip = 0; wheelAngle = 0;
   lateralSpeed = 0; yawRate = 0; tireSlip = 0; handbrake = 0; rearWheelAngle = 0;
+  groundedWheelFraction = 1;
+  looseWheelFraction = 0;
   paint: number;
   roofOpen = 1;
   ignition: 'off' | 'starting' | 'running' = 'off';
@@ -265,13 +267,20 @@ export class VehiclePhysics {
 
   private syncWheels(contacts: SurfaceContact[]): void {
     const { radius, rest, travel } = this.profile;
+    let grounded = 0, loose = 0;
     for (let i = 0; i < this.wheels.length; i++) {
       const p = this.profile.wheels[i], wheel = this.wheels[i];
       const mount = this.y + vehicleOffset(p.x, p.along, this.pitch, this.roll).y, ground = contacts[i].height + radius;
       wheel.height = Math.max(ground, mount - rest);
       wheel.compression = clamp(rest - (mount - ground), 0, travel);
       wheel.grounded = mount - ground < rest + 0.02;
+      if (wheel.grounded) {
+        grounded++;
+        if (contacts[i].loose) loose++;
+      }
     }
+    this.groundedWheelFraction = grounded / this.wheels.length;
+    this.looseWheelFraction = grounded ? loose / grounded : 0;
   }
 
   private step(input: VehicleInput, surface: SurfaceSampler): void {
