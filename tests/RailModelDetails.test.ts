@@ -32,6 +32,18 @@ test.each(['standard', 'express'] as const)('parked %s trains share the drivable
   disposeAircraftObject(car);
 });
 
+test('airport fasteners render only near the observer and adjacent tracks', () => {
+  const scene = new Scene(), line = new MetroLine(), world = new MetroWorld(scene, 0, line);
+  const point = line.track(line.airport.platformEnd - 28, 'airport', 0);
+  world.update({ x: 0, z: 0 }, { ...point, y: point.y + 2.5 });
+  const fasteners = scene.getObjectsByProperty('name', 'rail-track-fasteners').filter(mesh => mesh.parent?.name.startsWith('airport-rail-'));
+  const visible = fasteners.filter(mesh => mesh.visible);
+  expect(fasteners.length).toBeGreaterThan(20);
+  expect(visible.length).toBeGreaterThan(0);
+  expect(visible.length).toBeLessThanOrEqual(6);
+  world.dispose();
+});
+
 test('freight wheelsets animate independently on cloned wagons', () => {
   const scene = new Scene(), line = new MetroLine();
   const world = new MetroWorld(scene, 0, line, DEFAULT_METRO_CONSIST, 'standard', 'freight', { ...DEFAULT_RAIL_FREIGHT, wagons: 3 });

@@ -235,6 +235,14 @@ export class MetroWorld {
     if (!near) return;
     this.stream(viewer.x);
     this.streamAirport(viewer.x, viewer.z);
+    for (const [index, section] of this.airportTracks) {
+      const close = Math.abs(viewer.x - (this.line.airport.start + (index + .5) * RAIL_CHUNK_METRES)) < 450;
+      for (const track of section.children) {
+        const lane = Number(track.name.slice('airport-rail-'.length)) - 1;
+        const fasteners = track.getObjectByName('rail-track-fasteners');
+        if (fasteners) fasteners.visible = close && Math.abs(viewer.z - this.line.centerZ(viewer.x, 'airport', lane)) < 22;
+      }
+    }
     for (const [index, chunk] of this.chunks) {
       const close = Math.abs(viewer.x - (this.line.railStart + (index + .5) * RAIL_CHUNK_METRES)) < 1000;
       for (const track of chunk.children) {
@@ -360,6 +368,9 @@ export class MetroWorld {
     for (const platform of this.airportPlatforms?.children ?? []) {
       const lane = platform.userData.parkedLane;
       if (typeof lane === 'number') platform.visible = !(this.train.route === 'airport' && lane === this.train.lane);
+      const detailLane = platform.userData.detailLane;
+      if (typeof detailLane === 'number') platform.visible = Math.abs(x - (airport.platformEnd - 100)) < 350
+        && Math.abs(z - (this.line.centerZ(airport.platformEnd, 'airport', detailLane) - 4.45)) < 22;
     }
   }
 
@@ -483,7 +494,7 @@ export class MetroWorld {
     const bed = new InstancedMesh(boxes, ballast, spans);
     const ties = new InstancedMesh(boxes, timber, sleepers);
     const clips = new InstancedMesh(boxes, steel, Math.ceil(sleepers / 2) * 4);
-    if (clips) clips.name = 'rail-track-fasteners';
+    clips.name = 'rail-track-fasteners';
     const drains = new InstancedMesh(boxes, timber, spans * 2);
     drains.name = 'rail-drainage-channels';
     const { bedWidth, supply } = this.line.geometry;
@@ -523,7 +534,7 @@ export class MetroWorld {
     for (let i = 0; i < sleepers; i++) {
       const x = start + (i + .5) * (end - start) / sleepers;
       put(ties, i, x, 0, -.22, 2.50, .12, .245);
-      if (clips && i % 2 === 0) for (let slot = 0; slot < 4; slot++) {
+      if (i % 2 === 0) for (let slot = 0; slot < 4; slot++) {
         const across = (slot < 2 ? -railOffset : railOffset) + (slot % 2 ? .105 : -.105);
         put(clips, i / 2 * 4 + slot, x, across, -.115, .065, .065, .10);
       }
@@ -624,6 +635,7 @@ export class MetroWorld {
       for (const direction of [-1, 1]) this.box(structures, deckLight, length / 2 - 8, .375, platform + direction * .6, 7.5, .02, .06);
       if (this.stationKit) {
         const fixtures = this.stationKit.build(140, 4.75, false, lane);
+        fixtures.userData.detailLane = lane;
         fixtures.position.set(length / 2 - 100, .365, platform); root.add(fixtures);
       }
       this.box(structures, glass, -14, 5.78, platform, length - 31, .26, 5.16);
