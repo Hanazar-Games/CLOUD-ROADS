@@ -70,7 +70,28 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   expect(errors).toEqual([]);
 });
 
-test('jumps to a generated station, enables automatic operation and locks the free camera', async ({ page }, info) => {
+test('jumps to a generated station, enables automatic operation and operates the free camera', async ({ page }, info) => {
+  await page.setContent('<button id="pointer-lock-probe">Test pointer lock</button>');
+  const probe = page.locator('#pointer-lock-probe');
+  await probe.evaluate(button => button.addEventListener('click', async () => {
+    try { await document.body.requestPointerLock(); button.dataset.result = 'locked'; }
+    catch (error) { button.dataset.result = 'unavailable'; button.dataset.error = String(error); }
+  }));
+  await probe.click();
+  await expect(probe).toHaveAttribute('data-result', /locked|unavailable/);
+  const pointerLock = await probe.getAttribute('data-result') === 'locked';
+  if (pointerLock) await page.evaluate(() => document.exitPointerLock());
+  else info.annotations.push({ type: 'pointer-lock-unavailable', description: (await probe.getAttribute('data-error'))! });
+  await page.addInitScript(() => {
+    const request = Element.prototype.requestPointerLock;
+    Element.prototype.requestPointerLock = function (...args) {
+      if (this.classList.contains('metro-look')) {
+        this.setAttribute('data-lock-request-visible', String(this.checkVisibility()));
+        this.setAttribute('data-lock-requests', String(Number(this.getAttribute('data-lock-requests')) + 1));
+      }
+      return request.apply(this, args);
+    };
+  });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-RAIL-CONTINUOUS');
@@ -93,8 +114,19 @@ test('jumps to a generated station, enables automatic operation and locks the fr
   await expect(hud.locator('[data-metro-action="doors"]')).toHaveText('关门 · D');
   await expect(hud.locator('[data-metro-value="next"]')).toHaveText('下一站 云海022', { timeout: 22000 });
   await page.keyboard.press('KeyF');
-  await expect(hud).toHaveClass(/metro-look-locked/);
-  await expect(hud.locator('.metro-look')).toHaveCSS('cursor', 'none');
+  const look = hud.locator('.metro-look');
+  await expect(look).toHaveAttribute('data-lock-request-visible', 'true');
+  await expect(look).toHaveAttribute('data-lock-requests', '1');
+  if (pointerLock) {
+    await expect(hud).toHaveClass(/metro-look-locked/);
+    await expect(look).toHaveCSS('cursor', 'none');
+  } else {
+    await expect(look).toHaveCSS('cursor', 'grab');
+    await page.mouse.move(640, 330);
+    await page.mouse.down();
+    await page.mouse.move(715, 370, { steps: 3 });
+    await page.mouse.up();
+  }
   await page.keyboard.down('KeyI');
   await page.keyboard.down('KeyU');
   await page.mouse.move(660, 450, { steps: 9 });
@@ -103,6 +135,15 @@ test('jumps to a generated station, enables automatic operation and locks the fr
   await page.screenshot({ path: info.outputPath('generated-station-free-view.png') });
   await page.keyboard.press('Escape');
   await expect(hud).not.toHaveClass(/metro-look-locked/);
+  if (!pointerLock) await page.keyboard.press('KeyP');
+  await hud.locator('[data-metro-action="free"]').click();
+  await hud.locator('[data-metro-action="free"]').click();
+  await expect(look).toHaveAttribute('data-lock-requests', '2');
+  await expect(look).toHaveAttribute('data-lock-request-visible', 'true');
+  if (pointerLock) await expect(hud).toHaveClass(/metro-look-locked/);
+  await page.keyboard.press('Escape');
+  await expect(hud).not.toHaveClass(/metro-look-locked/);
+  if (!pointerLock) await page.keyboard.press('KeyP');
   await expect(hud.locator('[data-metro-action="pause"]')).toHaveText('暂停 · P');
   await page.keyboard.press('Space');
   await expect(hud.locator('[data-metro-action="auto"]')).toHaveAttribute('aria-pressed', 'false');
@@ -381,5 +422,72 @@ test('switches to both sourced metro models and restores the last choice', async
   await expect(picker).toHaveValue('express');
   await expect(dock).toHaveAttribute('data-metro-model', 'glb');
   await expect(page.locator('#seed')).toHaveValue('CLOUD-METRO-FLEET');
+  expect(errors).toEqual([]);
+});
+
+test('walks from a station beneath the airport to the street through its exit ramp', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=CLOUD-METRO-AIRPORT-EXIT');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#rail-station-number').fill('5');
+  await page.locator('#rail-jump button').click();
+  await expect(page.locator('#metro-departure')).toHaveValue('4');
+  const position = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
+  await expect.poll(async () => (await position())[0]).toBeCloseTo(6524, 0);
+  const streetY = (await position())[1];
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  await hud.locator('[data-metro-action="doors"]').click();
+  await hud.locator('[data-metro-action="exit"]').click();
+  await expect(hud).toHaveCount(0);
+  await expect.poll(async () => (await position())[1]).toBeLessThan(streetY - 6);
+  const platform = await position();
+  await page.keyboard.down('KeyE');
+  await page.keyboard.down('KeyW');
+  try {
+    await expect.poll(async () => (await position())[1], { timeout: 20000 }).toBeGreaterThan(streetY - .5);
+    await expect.poll(async () => (await position())[0]).toBeGreaterThan(platform[0] + 33);
+  } finally { await page.keyboard.up('KeyW'); await page.keyboard.up('KeyE'); }
+  await page.screenshot({ path: info.outputPath('airport-underpass-exit.png') });
+  expect(errors).toEqual([]);
+});
+
+test('loads the sourced station kit and orbits and zooms around the train', async ({ page }, info) => {
+  const errors: string[] = [], assets: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('response', response => { if (response.ok() && response.url().includes('station-kit')) assets.push(response.url()); });
+  await page.goto('/?seed=CLOUD-RAIL-MODEL-UPGRADE');
+  await page.locator('#metro-toggle').click();
+  await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'glb', { timeout: 20000 });
+  await expect.poll(() => assets.length).toBeGreaterThan(0);
+  await page.locator('#metro-board').click();
+  await page.keyboard.press('KeyP');
+  const hud = page.locator('#metro-hud'), look = hud.locator('.metro-look');
+  await expect(look).toBeVisible();
+  await expect(hud.locator('[data-metro-value="look-help"]')).toContainText('360° 环绕');
+  const before = await page.screenshot({ path: info.outputPath('station-and-passenger-train.png') });
+  await page.mouse.move(640, 330); await page.mouse.down();
+  await expect(look).toHaveCSS('cursor', 'grabbing');
+  await page.mouse.move(1000, 420, { steps: 10 }); await page.mouse.up();
+  await page.mouse.wheel(0, -500);
+  const after = await page.screenshot({ path: info.outputPath('passenger-train-orbit.png') });
+  expect(after.equals(before)).toBe(false);
+  await page.keyboard.press('KeyC');
+  await hud.locator('[data-metro-action="passengers"]').click();
+  await expect(hud).toHaveAttribute('data-rail-view', 'passengers');
+  await page.screenshot({ path: info.outputPath('detailed-passenger-interior.png') });
+  expect(errors).toEqual([]);
+});
+
+test('station asset failure leaves train controls available', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/station-kit*.glb', route => route.abort());
+  await page.goto('/?seed=CLOUD-RAIL-STATION-FALLBACK');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-board').click();
+  await page.keyboard.press('KeyW');
+  await expect.poll(async () => Number(await page.locator('[data-metro-value="speed"]').textContent())).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

@@ -4,6 +4,7 @@ import { sourceText } from '../i18n/DomLocalizer';
 import { DEFAULT_METRO_MODEL, METRO_CABS, METRO_MODELS, freightModel, type RailControls } from './MetroConfig';
 import { TUNNEL_ROOF } from './MetroLine';
 import { MetroAutopilot } from './MetroAutopilot';
+import { MetroCameraControls } from './MetroCamera';
 import { MetroAudio, railAudioChannels, type RailAudioChannel } from './MetroAudio';
 import type { AudioSystem } from '../audio/AudioSystem';
 import type { MetroWorld } from './MetroWorld';
@@ -25,7 +26,6 @@ type View = typeof outside[number] | 'cab' | 'passengers' | 'free';
 const viewLabels: Record<View, string> = {
   follow: '追随', side: '侧面', front: '车头', top: '俯瞰', cab: '驾驶室', passengers: '客室', free: '自由',
 };
-const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 const signed = (value: number, digits: number) => `${value >= 0 ? '+' : ''}${value.toFixed(digits)}`;
 
 function setText(node: HTMLElement, value: string | number): void {
@@ -52,8 +52,7 @@ export class MetroSession {
   private readonly held = new Map<string, string>();
   private view: View = 'follow';
   private paused = false;
-  private yaw = 0;
-  private pitch = 0;
+  private readonly viewControls = new MetroCameraControls();
   private pointer?: { id: number; x: number; y: number };
   private message = '';
   private messageTime = 0;
@@ -186,7 +185,7 @@ export class MetroSession {
     const look = this.look;
     look.addEventListener('dblclick', () => this.lockLook(), options);
     look.addEventListener('pointerdown', event => {
-      if (this.view === 'follow' || this.pointer || event.button !== 0 || document.pointerLockElement === look) return;
+      if (this.pointer || event.button !== 0 || document.pointerLockElement === look) return;
       this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
       look.setPointerCapture(event.pointerId);
     }, options);
@@ -197,6 +196,10 @@ export class MetroSession {
       this.pointer.y = event.clientY;
     }, options);
     look.addEventListener('lostpointercapture', () => { this.pointer = undefined; }, options);
+    look.addEventListener('wheel', event => {
+      if (this.view === 'free' || this.view === 'cab' || this.view === 'passengers') return;
+      event.preventDefault(); this.viewControls.zoomBy(event.deltaY);
+    }, { ...options, passive: false });
     document.addEventListener('mousemove', event => {
       if (document.pointerLockElement === look) this.moveLook(event.movementX, event.movementY);
     }, options);
@@ -224,9 +227,7 @@ export class MetroSession {
   }
 
   private moveLook(dx: number, dy: number): void {
-    const yaw = this.yaw - dx * .004;
-    this.yaw = this.view === 'free' ? yaw : clamp(yaw, this.view === 'cab' ? 1.16 : Math.PI);
-    this.pitch = clamp(this.pitch - dy * .004, this.view === 'free' ? 1.52 : .65);
+    this.viewControls.rotate(dx, dy);
   }
 
   private setHeld(key: string, action?: string): void {
@@ -251,16 +252,14 @@ export class MetroSession {
       for (const [key, action] of this.held) if (Object.values(freeKeys).includes(action)) this.held.delete(key);
     }
     this.view = view;
+    this.viewControls.reset();
     if (view === 'free') {
       this.freePosition.copy(this.camera.position);
       this.freePosition.x += this.origin.x;
       this.freePosition.z += this.origin.z;
       this.camera.rotation.reorder('YXZ');
-      this.yaw = this.camera.rotation.y;
-      this.pitch = this.camera.rotation.x;
-      this.lockLook();
-    } else {
-      this.yaw = this.pitch = 0;
+      this.viewControls.yaw = this.camera.rotation.y;
+      this.viewControls.pitch = this.camera.rotation.x;
     }
   }
 
@@ -282,8 +281,8 @@ export class MetroSession {
       this.selectView(this.view === 'passengers' ? 'follow' : 'passengers');
     }
     else if (action === 'center') {
-      if (this.view === 'free') { this.yaw = -this.subway.line.track(train.x, train.route, train.lane).heading; this.pitch = 0; }
-      else this.yaw = this.pitch = 0;
+      if (this.view === 'free') { this.viewControls.yaw = -this.subway.line.track(train.x, train.route, train.lane).heading; this.viewControls.pitch = 0; }
+      else this.viewControls.reset();
     }
     else if (action === 'mode') {
       this.releaseHeld();
@@ -326,6 +325,7 @@ export class MetroSession {
     else if (action === 'emergency') { this.releaseHeld(); this.message = ''; train.toggleEmergency(); }
     else if (action === 'exit' && (train.station || train.airportPlatform) && train.doorPosition > .97) { this.exit(true); return; }
     this.sync();
+    if (action === 'free' && this.view === 'free') this.lockLook();
   }
 
   private notify(message: string): void {
@@ -376,8 +376,12 @@ export class MetroSession {
     const locked = document.pointerLockElement === this.look;
     this.root.classList.toggle('metro-look-locked', locked);
     setText(this.values['look-help'], locked ? '移动鼠标观察 · IJKL 平移 · U/O 升降 · Esc 释放' : '拖动观察 · IJKL 平移 · U/O 升降 · 双击锁定');
-    this.buttons.center.hidden = !movable;
-    for (const node of this.root.querySelectorAll<HTMLElement>('.rail-free-controls, .rail-free-help')) node.hidden = this.view !== 'free';
+    this.buttons.center.hidden = false;
+    for (const node of this.root.querySelectorAll<HTMLElement>('.rail-free-controls')) node.hidden = this.view !== 'free';
+    this.values['look-help'].hidden = false;
+    if (!movable) setText(this.values['look-help'], '拖动 360° 环绕 · 滚轮缩放 · C 回中');
+    else if (this.view !== 'free') setText(this.values['look-help'], locked
+      ? '移动鼠标 360° 观察 · Esc 释放 · C 回中' : '拖动 360° 观察 · 双击锁定 · C 回中');
     this.buttons.passengers.disabled = !this.subway.hasDetailedModel;
     setAttribute(this.buttons.passengers, 'aria-pressed', this.view === 'passengers');
     setAttribute(this.buttons.free, 'aria-pressed', this.view === 'free');
@@ -451,11 +455,17 @@ export class MetroSession {
       const height = cab ? cabFit.eyeHeight : inside ? 2.40 : this.view === 'top' ? 23 : this.view === 'side' ? 9 : 6.1;
       const cameraY = tunnel ? Math.min(eye.y + height, TUNNEL_ROOF - 1.43) : eye.y + height;
       this.camera.position.set(eye.x - x, elevation + cameraY, eye.z - z + lateral);
-      if (inside) this.camera.rotation.set(eye.pitch * train.direction - (cab ? .17 : .06) + this.pitch - train.acceleration * .009,
-        -eye.heading + (train.direction < 0 ? Math.PI : 0) + this.yaw, 0, 'YXZ');
+      if (inside) this.camera.rotation.set(eye.pitch * train.direction - (cab ? .17 : .06) + this.viewControls.pitch - train.acceleration * .009,
+        -eye.heading + (train.direction < 0 ? Math.PI : 0) + this.viewControls.yaw, 0, 'YXZ');
       else {
         const focus = this.view === 'follow' || this.view === 'front' ? line.track(eye.x - offset * .43, train.route, train.lane) : center;
-        this.camera.lookAt(this.target.set(focus.x - x + (this.view === 'side' ? sideOffset : 0), elevation + focus.y + 1.55, focus.z - z));
+        this.target.set(focus.x - x + (this.view === 'side' ? sideOffset : 0), elevation + focus.y + 1.55, focus.z - z);
+        this.viewControls.orbit(this.camera, this.target);
+        const cameraX = this.camera.position.x + x, cameraZ = this.camera.position.z + z;
+        const ceiling = line.roofSurface(cameraX, cameraZ);
+        this.camera.position.y = Math.max(elevation + line.railY(cameraX, train.route) + .85,
+          Math.min(this.camera.position.y, ceiling === undefined ? Infinity : elevation + ceiling - 1.43));
+        this.camera.lookAt(this.target);
       }
     }
     const observer = { x: this.camera.position.x + x, y: this.camera.position.y, z: this.camera.position.z + z };
@@ -470,10 +480,10 @@ export class MetroSession {
     const movement = new Set(this.held.values());
     const axis = (positive: string, negative: string) => Number(movement.has(positive)) - Number(movement.has(negative));
     this.freeDelta.set(axis('right', 'left'), axis('rise', 'lower'), axis('back', 'ahead'));
-    this.freeDelta.applyAxisAngle(upAxis, this.yaw).normalize();
+    this.freeDelta.applyAxisAngle(upAxis, this.viewControls.yaw).normalize();
     this.freePosition.addScaledVector(this.freeDelta, Math.max(0, Math.min(.1, dt)) * 32);
     this.camera.position.set(this.freePosition.x - this.origin.x, this.freePosition.y, this.freePosition.z - this.origin.z);
-    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.camera.rotation.set(this.viewControls.pitch, this.viewControls.yaw, 0, 'YXZ');
   }
 
   dispose(): void {

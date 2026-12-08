@@ -26,3 +26,13 @@ Vintage Subway Car 原始 GLB SHA-256 为 `51ec0b3b081caedd5dea47f9522cc62170f23
 ## 其他车型
 
 航港通勤型与高原观景型复用标准车的 CC0 部件，使用游戏内构建的窗高、内饰和涂装。五款货运机车及十类货车由游戏几何生成。
+
+## 车站部件
+
+`station-kit.glb` 提取自 Innerscene Corp 的「Side-platform metro station with third rail and tunnel portals」原始 GLB，原文件内 `asset.copyright` 标明 CC0 1.0。保留原始作者和许可，提取长椅、金属支架、花岗岩站台面、站台边缘、盲道和搪瓷墙板，统一为可按站台长度重复生成的部件。原始文件 SHA-256 为 `f4ae8dfc72045eaad505cb3000e18469bdbcd49598f4095a80b28460863bf8df`。
+
+```sh
+python3 tools/metro/prepare-station.py /path/to/side-platform-metro-station-with-third-rail-and-tunnel-porta.glb assets/metro/station-kit.glb
+```
+
+部件包约 9 KB，使用纯色 PBR 材质，不携带原文件的 2048² 纯色贴图。站台附加座椅、分缝、盲道凸点、灯带、垃圾箱和地面站挡风玻璃；入口和坡道前保留通道。加载失败时仍可使用原有站台和出入口。

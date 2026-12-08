@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type BufferGeometry,
+  BoxGeometry, CanvasTexture, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
@@ -114,14 +114,24 @@ export class MetroCarKit {
     return mesh;
   }
 
-  private box(group: Group, material: MeshStandardMaterial, x: number, y: number, z: number, width: number, height: number, length: number): void {
+  private box(group: Group, material: MeshStandardMaterial, x: number, y: number, z: number, width: number, height: number, length: number): Mesh {
     const mesh = new Mesh(new BoxGeometry(width, height, length), material);
     mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  }
+
+  private rod(group: Group, material: MeshStandardMaterial, from: [number, number, number], to: [number, number, number], radius: number): void {
+    const start = new Vector3(...from), end = new Vector3(...to), axis = end.clone().sub(start);
+    const mesh = new Mesh(new CylinderGeometry(radius, radius, axis.length(), 8), material);
+    mesh.position.copy(start).lerp(end, .5);
+    mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), axis.normalize());
     group.add(mesh);
   }
 
   buildCar(root: Group, length: number, centers: number[], width: number, cabEnds: readonly number[], livery?: string): MetroCarDetails {
-    const opaque = new Group(), glass = new Group();
+    const opaque = new Group(), glass = new Group(), fittings = new Group();
+    fittings.name = 'metro-passenger-fittings';
     opaque.name = 'metro-glb-body';
     glass.name = 'metro-glb-glazing';
     const profile = profiles[this.model], standard = !fleetUrls[this.model];
@@ -211,6 +221,15 @@ export class MetroCarKit {
     }
     this.box(opaque, lining, 0, profile.ceiling, midpoint, profile.ceilingWidth, .055, span);
     for (const side of [-1, 1]) this.box(opaque, cabinLight, side * .48, profile.ceiling - .041, midpoint, .074, .029, span - cabEnds.length * 1.7);
+    for (const side of [-1, 1]) {
+      this.rod(opaque, gasket, [side * 1.08, .72, -length * .23], [side * 1.08, .72, length * .23], .031);
+      for (const end of cabEnds) {
+        const z = end * (length / 2 - 2.28);
+        this.box(fittings, lining, side * 1.03, 1.48, z, .64, .60, .045);
+        this.box(fittings, serviceMetal, side * .70, 2.19, z, .038, 2.05, .05);
+        this.box(glass, this.material('window'), side * 1.01, 2.39, z, .59, 1.20, .018).geometry.deleteAttribute('uv');
+      }
+    }
     const halfWidth = width / 2;
     for (let i = 0; i <= centers.length; i++) {
       const start = i === 0 ? first : centers[i - 1] + halfWidth, end = i === centers.length ? last : centers[i] - halfWidth;
@@ -238,6 +257,18 @@ export class MetroCarKit {
       const seatLength = seatEnd - seatStart;
       if (seatLength > .75) {
         this.place(opaque, 'seat-bay', (seatStart + seatEnd) / 2, seatLength);
+        const rackY = profile.ceiling - .43, middle = (seatStart + seatEnd) / 2;
+        for (const side of [-1, 1]) {
+          for (const x of [.92, 1.30]) this.rod(fittings, serviceMetal, [side * x, rackY, seatStart], [side * x, rackY, seatEnd], .017);
+          for (let z = seatStart + .12; z < seatEnd; z += .34) {
+            this.rod(fittings, serviceMetal, [side * .92, rackY, z], [side * 1.30, rackY, z], .009);
+          }
+          for (const z of [seatStart + .045, seatEnd - .045]) {
+            this.rod(fittings, serviceMetal, [side * 1.32, rackY - .19, z], [side * .91, rackY + .05, z], .016);
+            this.box(fittings, gasket, side * 1.10, 1.79, z, .40, .055, .072);
+          }
+          this.box(fittings, cabinLight, side * 1.355, rackY - .14, middle, .014, .027, seatLength);
+        }
         const seats = Math.max(1, Math.round(seatLength / .49)), pitch = seatLength / seats;
         for (let seat = 0; seat < seats; seat++) {
           const z = seatStart + (seat + .5) * pitch;
@@ -252,6 +283,14 @@ export class MetroCarKit {
     const header = (doorTop + profile.wallTop) / 2;
     for (const center of centers) {
       this.place(opaque, 'grab-pole', center);
+      for (const side of [-1, 1]) {
+        this.rod(fittings, serviceMetal, [side * .48, profile.ceiling - .10, center], [side * .48, profile.ceiling - .36, center], .012);
+        const handle = new Mesh(new TorusGeometry(.077, .013, 5, 12), serviceMetal);
+        handle.position.set(side * .48, profile.ceiling - .43, center);
+        fittings.add(handle);
+        this.box(opaque, cabinLight, side * 1.464, 1.98, center + halfWidth + .055, .028, .07, .045);
+        this.box(fittings, gasket, side * 1.37, 2.14, center - halfWidth - .055, .024, .14, .07);
+      }
       for (const side of [-1, 1]) {
         this.box(opaque, gasket, side * 1.42, header, center, .097, profile.wallTop - doorTop + .01, width);
         this.box(opaque, cabinLight, side * 1.45, header, center, .025, .034, Math.min(.38, width * .5));
@@ -278,7 +317,7 @@ export class MetroCarKit {
       root.add(mesh);
       return { mesh, x: -1.48, y: doorFloor, width: 1, height: profile.doorScale, depth: halfWidth - .008 };
     });
-    root.add(batchMeshes(opaque), batchMeshes(glass));
+    root.add(batchMeshes(opaque), batchMeshes(glass), batchMeshes(fittings));
     for (const panel of glass.children) panel.castShadow = false;
     return { doors: { panels, centers, halfWidth, position: -1 }, wheelsets, lamps };
   }
@@ -291,6 +330,10 @@ export class MetroCarKit {
     this.box(opaque, gasket, 0, 2.00, end + side * .005, 2.59, .084, .04);
     this.box(opaque, band, 0, 1.81, end + side * .012, 2.51, .195, .045);
     this.box(opaque, gasket, 0, 1.035, end + side * .006, 2.42, .1, .034);
+    for (const across of [-1, 1]) {
+      this.rod(opaque, gasket, [across * .82, 2.09, end + side * .028], [across * .56, 2.65, end + side * .03], .013);
+      this.rod(opaque, gasket, [across * .32, 2.69, end + side * .034], [across * .93, 2.57, end + side * .034], .016);
+    }
     for (const across of [-1, 1]) {
       this.box(opaque, gasket, across * 1.224, 2.57, end - side * .021, .082, 1.15, .07);
       this.box(opaque, gasket, across * 1.15, 1.415, end - side * .024, .34, .205, .039);

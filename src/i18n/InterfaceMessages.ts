@@ -167,6 +167,13 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 简化车模	Basic train model	簡易車両モデル	간단한 열차 모델	Modelo básico del tren
 车型	Model	車種	차종	Modelo
 铁路出发	Rail departure	鉄道の出発	철도 출발	Salida ferroviaria
+旅程导航	Journey navigation	旅のナビゲーション	여정 탐색	Navegación del viaje
+选择列车与出发位置，开始铁路旅程。	Choose a train and departure point to begin your rail journey.	列車と出発場所を選び、鉄道の旅を始めましょう。	열차와 출발 위치를 선택하고 철도 여행을 시작하세요.	Elige un tren y un punto de salida para comenzar tu viaje ferroviario.
+云海铁路 · 出发与界面焕新	Cloud Rail · Refined journeys and interface	雲海鉄道 · 出発と画面を刷新	운해 철도 · 출발 및 인터페이스 개선	Ferrocarril Yunhai · Viajes e interfaz renovados
+铁路模型与站台细化：增加客室行李架、吊环、扶手和隔断，货运轮轴随列车运动；车站增加座椅、盲道、墙板和灯带。	Refined trains and platforms: passenger luggage racks, straps, armrests and partitions; moving freight wheelsets; station seating, tactile paving, wall panels and lighting.	列車とホームを精密化。荷物棚、つり革、ひじ掛け、仕切り、動く貨車の車輪、駅の座席、点字ブロック、壁面、照明を追加しました。	열차와 승강장을 세밀하게 개선했습니다. 짐 선반, 손잡이, 팔걸이, 칸막이, 화물차 윤축 애니메이션과 역의 좌석, 점자 블록, 벽 패널, 조명을 추가했습니다.	Trenes y andenes más detallados: portaequipajes, asideros, reposabrazos y mamparas; ruedas de carga animadas; asientos, pavimento táctil, paneles e iluminación en estaciones.
+车外视角支持拖动 360° 环绕、滚轮缩放与 C 回中，驾驶室和客室也能自由转头。	Drag exterior views to orbit 360°, scroll to zoom and press C to center. Look freely around the cab and passenger cabin.	車外はドラッグで360°回転、ホイールでズーム、Cで中央に戻せます。運転室と客室でも自由に見回せます。	외부 시점은 드래그로 360° 회전하고 휠로 확대하며 C로 중앙에 복귀합니다. 운전실과 객실에서도 자유롭게 둘러볼 수 있습니다.	Arrastra las vistas exteriores para girar 360°, usa la rueda para acercarte y C para centrar. Mira libremente dentro de la cabina y el coche de pasajeros.
+顶部导航在窄屏横向滚动，机场和铁路出发面板分组显示选项，主要出发操作固定在面板底部；短屏也可滚动访问全部内容。	Navigation scrolls horizontally on narrow screens. Airport and rail departure panels group their options and keep departure actions at the bottom; short screens can scroll through all content.	狭い画面では上部ナビを横スクロールできます。空港と鉄道の出発パネルは項目を整理し、出発操作を下部に固定。低い画面でもスクロールで全項目を操作できます。	좁은 화면에서 상단 탐색을 가로로 스크롤할 수 있습니다. 공항과 철도 출발 패널은 옵션을 그룹화하고 주요 출발 버튼을 하단에 고정하며, 낮은 화면에서도 전체 내용을 스크롤할 수 있습니다.	La navegación se desplaza horizontalmente en pantallas estrechas. Los paneles de salida agrupan opciones y mantienen las acciones abajo; las pantallas bajas permiten recorrer todo el contenido.
+修复短屏顶部导航遮挡登机按钮、地下车站坡道缺失、弯道轨道接缝和驾驶台速度表量程不一致的问题。	Fixed navigation covering boarding buttons on short screens, missing underground station ramps, gaps on curved tracks and inconsistent cab speedometer scales.	低い画面でナビが搭乗ボタンを覆う問題、地下駅のスロープ欠落、曲線レールの隙間、運転台速度計の目盛り不一致を修正しました。	낮은 화면에서 탐색 막대가 탑승 버튼을 가리는 문제, 지하역 경사로 누락, 곡선 선로 틈새 및 운전실 속도계 눈금 불일치를 수정했습니다.	Se corrigieron los botones de embarque tapados por la navegación, las rampas ausentes en estaciones subterráneas, los huecos en vías curvas y las escalas incoherentes del velocímetro.
 云海国际机场铁路总站	Yunhai International Airport Rail Terminal	雲海国際空港鉄道ターミナル	윈하이 국제공항 철도 터미널	Terminal ferroviaria del Aeropuerto Internacional de Yunhai
 机场铁路总站	Airport rail terminal	空港鉄道ターミナル	공항 철도 터미널	Terminal ferroviaria del aeropuerto
 机场站台	Airport platform	空港駅のホーム	공항 승강장	Andén del aeropuerto
@@ -216,6 +223,9 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic operation · Q mode · R reverse · Space emergency brake	A 自動運転 · Q モード切替 · R 方向切替 · Space 非常ブレーキ	A 자동 운전 · Q 모드 전환 · R 방향 전환 · Space 비상 제동	A automático · Q modo · R invertir marcha · Espacio freno de emergencia
 移动鼠标观察 · IJKL 平移 · U/O 升降 · Esc 释放	Move mouse to look · IJKL move · U/O height · Esc release	マウスで見回す · IJKL で移動 · U/O で昇降 · Esc で解除	마우스로 둘러보기 · IJKL 이동 · U/O 높이 조절 · Esc 해제	Mueve el ratón para mirar · IJKL desplazar · U/O altura · Esc liberar
 拖动观察 · IJKL 平移 · U/O 升降 · 双击锁定	Drag to look · IJKL move · U/O height · Double-click to lock	ドラッグで見回す · IJKL で移動 · U/O で昇降 · ダブルクリックで固定	드래그해 둘러보기 · IJKL 이동 · U/O 높이 조절 · 더블클릭 잠금	Arrastra para mirar · IJKL desplazar · U/O altura · Doble clic para bloquear
+拖动 360° 环绕 · 滚轮缩放 · C 回中	Drag to orbit 360° · Scroll to zoom · C center	ドラッグで360°回転 · ホイールでズーム · Cで中央	드래그로 360° 회전 · 휠로 확대/축소 · C 중앙	Arrastra para girar 360° · Rueda para zoom · C centrar
+拖动 360° 观察 · 双击锁定 · C 回中	Drag to look 360° · Double-click to lock · C center	ドラッグで360°見回す · ダブルクリックで固定 · Cで中央	드래그로 360° 둘러보기 · 더블클릭 잠금 · C 중앙	Arrastra para mirar 360° · Doble clic para bloquear · C centrar
+移动鼠标 360° 观察 · Esc 释放 · C 回中	Move mouse to look 360° · Esc release · C center	マウスで360°見回す · Escで解除 · Cで中央	마우스로 360° 둘러보기 · Esc 해제 · C 중앙	Mueve el ratón para mirar 360° · Esc liberar · C centrar
 出发位置	Departure location	出発位置	출발 위치	Punto de salida
 车站	Station	駅	역	Estación
 云海车辆段	Yunhai Depot	雲海車両基地	윈하이 차량기지	Depósito de Yunhai

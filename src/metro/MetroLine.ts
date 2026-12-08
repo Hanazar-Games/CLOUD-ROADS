@@ -118,7 +118,7 @@ export class MetroLine {
 
   rampAt(x: number) {
     const id = this.nearestStationId(x);
-    if (!(id % 2) || x <= this.stationX(id) + 3 || x >= this.stationX(id) + 33) return;
+    if (!this.inTunnel(this.stationX(id)) || x <= this.stationX(id) + 3 || x >= this.stationX(id) + 33) return;
     return id === 1 ? this.ramp : this.stationRamp(this.stationAt(id));
   }
 

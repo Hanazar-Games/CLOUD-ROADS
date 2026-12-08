@@ -1,7 +1,7 @@
 import { CanvasTexture, MeshBasicMaterial, SRGBColorSpace } from 'three';
 import type { MetroPhysics } from './MetroPhysics';
 
-const width = 384, height = 192;
+const width = 384, height = 192, gaugeMax = 160;
 const ink = '#c8e8ec', dim = '#85aeba', green = '#8cf3d2', amber = '#f5c781';
 type DisplayKind = 'speed' | 'controls';
 
@@ -49,11 +49,11 @@ export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void
     ctx.strokeStyle = speed > permitted + 1 ? '#fc897b' : green;
     if (speed > 0) {
       ctx.beginPath();
-      ctx.arc(100, 111, 56, Math.PI * .78, Math.PI * (.78 + 1.44 * Math.min(100, speed) / 100));
+      ctx.arc(100, 111, 56, Math.PI * .78, Math.PI * (.78 + 1.44 * Math.min(gaugeMax, speed) / gaugeMax));
       ctx.stroke();
     }
     ctx.strokeStyle = amber;
-    const angle = Math.PI * (.78 + 1.44 * Math.min(limit, 160) / 160);
+    const angle = Math.PI * (.78 + 1.44 * Math.min(limit, gaugeMax) / gaugeMax);
     ctx.beginPath();
     ctx.moveTo(100 + Math.cos(angle) * 48, 111 + Math.sin(angle) * 48);
     ctx.lineTo(100 + Math.cos(angle) * 66, 111 + Math.sin(angle) * 66);

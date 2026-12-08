@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Box3, Group, Matrix4, Scene, type InstancedMesh } from 'three';
+import { Box3, Group, Matrix4, Raycaster, Scene, Vector3, type InstancedMesh } from 'three';
 import { readFile } from 'node:fs/promises';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, METRO_GAP_MAX,
   RAIL_CARGO_TYPES, carDoors, freightCount, freightLength, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout,
@@ -481,5 +481,49 @@ test('the airport station and ten parked trains share the railway terrain and el
   expect(pilot.start()).toBe(true);
   expect(train.doors).toBe(true);
   expect(train.nextStation!.x).toBeGreaterThan(line.airport.join);
+  world.dispose();
+});
+
+test.each([{ firstGap: 1359, secondGap: 1425 }, { firstGap: 1300, secondGap: 1405 }])(
+  'airport underpass exits stay open, including across scenery chunks: %j', layout => {
+    const line = new MetroLine(layout), station = line.stationAt(4);
+    expect(line.inTunnel(station.x)).toBe(true);
+    const ramp = line.stationRamp(station), x = station.x + 15;
+    expect(line.rampAt(x)).toEqual(ramp);
+    expect(line.roofSurface(x, ramp.z)).toBeUndefined();
+    const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+    world.update({ x: 0, z: 0 }, line.track(station.x));
+    expect(world.surface(x, ramp.z, line.rampHeight(x) + .2)).toBeCloseTo(line.rampHeight(x));
+    scene.updateMatrixWorld(true);
+    const underpasses: Group[] = [];
+    scene.traverse(object => { if (object.name === 'airport-rail-underpass') underpasses.push(object as Group); });
+    const ray = new Raycaster(new Vector3(x, 10, ramp.z), new Vector3(0, -1, 0));
+    const ceiling = ray.intersectObjects(underpasses, true).filter(hit => hit.point.y > line.rampHeight(x) + .2);
+    expect(ceiling).toHaveLength(0);
+    world.dispose();
+});
+
+test.each(['overhead', 'third'] as const)('airport rails, ballast and %s supply stay connected through curves', supply => {
+  const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, supply } });
+  const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const x = (line.airport.platformEnd + line.airport.join) / 2;
+  world.update({ x: 0, z: 0 }, line.track(x, 'airport', 9));
+  const first = new Matrix4(), next = new Matrix4();
+  let largestGap = -Infinity;
+  scene.traverse(object => {
+    if (object.name !== 'airport-rail-10') return;
+    for (const [child, stride] of [[0, 1], [2, 2], [3, 1]] as const) {
+      const mesh = object.children[child] as InstancedMesh;
+      for (let index = 0; index + stride < mesh.count; index += stride) {
+        mesh.getMatrixAt(index, first);
+        mesh.getMatrixAt(index + stride, next);
+        const end = first.elements[12] + Math.abs(first.elements[8]) / 2;
+        const start = next.elements[12] - Math.abs(next.elements[8]) / 2;
+        largestGap = Math.max(largestGap, start - end);
+      }
+    }
+  });
+  expect(largestGap).toBeLessThan(.02);
+  expect(largestGap).toBeGreaterThan(-Infinity);
   world.dispose();
 });

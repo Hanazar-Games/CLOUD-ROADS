@@ -96,8 +96,8 @@ test('previews layered audio and suspends when the master is muted', async ({ pa
   await page.goto('/?seed=FLEET-FLAT'); await openSettings(page);
   await page.locator('[data-settings-target="audio"]').click();
   await page.locator('#settings-audio [data-settings-expand]').click();
-  await expect(page.locator('#audio-channels input[type=range]')).toHaveCount(18);
-  await expect(page.locator('#audio-channels input[type=number]')).toHaveCount(18);
+  await expect(page.locator('#audio-channels input[type=range]')).toHaveCount(26);
+  await expect(page.locator('#audio-channels input[type=number]')).toHaveCount(26);
   await page.locator('#audio-toggle').click();
   const state = page.locator('[data-metric="Audio state"]'); await expect(state).toHaveText('running');
   for (const style of ['night', 'motion', 'ambient']) await page.locator('#music-style').selectOption(style);

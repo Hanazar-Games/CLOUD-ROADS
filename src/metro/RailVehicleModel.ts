@@ -71,7 +71,7 @@ function windscreen(root: Group, material: Material, side: number, end: number, 
 }
 
 function chassis(root: Group, length: number, frame: MeshStandardMaterial, wheel: MeshStandardMaterial,
-  detail: boolean, axles = 2): void {
+  detail: boolean, axles = 2, moving?: Group): void {
   box(root, frame, 0, .80, 0, 2.63, .31, length - .16);
   for (const side of [-1, 1]) {
     box(root, frame, side * 1.21, .94, 0, .16, .12, length - .35);
@@ -81,19 +81,35 @@ function chassis(root: Group, length: number, frame: MeshStandardMaterial, wheel
   for (const bogie of [-length * .31, length * .31]) {
     box(root, frame, 0, .55, bogie, 2.05, .18, axles === 3 ? 2.9 : 2.43);
     for (const z of axlePoints) {
-      tube(root, frame, [-1.16, axleHeight, bogie + z], [1.16, axleHeight, bogie + z], .081, 8);
+      const axle = moving ? new Group() : root, y = moving ? 0 : axleHeight, center = moving ? 0 : bogie + z;
+      if (moving) { axle.name = 'rail-wheelset'; axle.position.set(0, axleHeight, bogie + z); }
+      tube(axle, wheel, [-1.16, y, center], [1.16, y, center], .081, 8);
       for (const side of [-1, 1]) {
         const across = railOffset * side;
-        tube(root, wheel, [across - .089, axleHeight, bogie + z], [across + .089, axleHeight, bogie + z], axleHeight, detail ? 16 : 10);
+        tube(axle, wheel, [across - .089, y, center], [across + .089, y, center], axleHeight, detail ? 20 : 10);
         if (!detail) continue;
-        tube(root, wheel, [across - side * .10, axleHeight, bogie + z], [across - side * .067, axleHeight, bogie + z], .422, 16);
-        tube(root, wheel, [across + side * .045, axleHeight, bogie + z], [across + side * .109, axleHeight, bogie + z], .364, 16);
+        tube(axle, wheel, [across - side * .10, y, center], [across - side * .067, y, center], .422, 20);
+        tube(axle, wheel, [across + side * .045, y, center], [across + side * .109, y, center], .364, 20);
+        tube(axle, wheel, [side * .90, y, center], [side * .95, y, center], .135, 12);
+        for (let bolt = 0; bolt < 6; bolt++) {
+          const angle = bolt * Math.PI / 3;
+          tube(axle, wheel, [side * .95, y + Math.cos(angle) * .085, center + Math.sin(angle) * .085],
+            [side * .965, y + Math.cos(angle) * .085, center + Math.sin(angle) * .085], .018, 6);
+        }
         box(root, frame, side * .99, .44, bogie + z, .26, .26, .31);
         tube(root, wheel, [side * 1.09, .43, bogie + z], [side * 1.15, .43, bogie + z], .117);
         for (const spacer of [-.136, .136]) {
           tube(root, wheel, [side * 1.039, .53, bogie + z + spacer], [side * 1.039, .67, bogie + z + spacer], .041);
         }
+        for (const ridge of [0, .065, .13]) {
+          tube(root, frame, [side * .98, .65 + ridge, bogie + z - .11], [side * .98, .65 + ridge, bogie + z + .11], .044);
+        }
       }
+      if (moving) moving.add(batchMeshes(axle));
+    }
+    if (detail) {
+      tube(root, frame, [-.73, .58, bogie], [.73, .58, bogie], .13, 12);
+      for (const side of [-1, 1]) tube(root, wheel, [side * .82, .49, bogie - .5], [side * .82, .49, bogie + .5], .024);
     }
   }
 }
@@ -114,10 +130,11 @@ export function addRailPantograph(root: Group, z: number, base: number): void {
 export interface LocomotiveAppearance {
   root: Group;
   lamps: { side: number; white: Group; red: Group }[];
+  wheelsets: Group[];
 }
 
 export function createLocomotiveModel(model: FreightModelId, length: number, supply: RailSupply,
-  livery = '', workingCab = false): LocomotiveAppearance {
+  livery = '', workingCab = false, animated = false): LocomotiveAppearance {
   const locomotive = FREIGHT_MODELS[model], shape = roofProfiles[model], electric = locomotive.supply === 'electric';
   const root = new Group(), solid = new Group(), windows = new Group();
   solid.name = `rail-locomotive-shell-${model}`;
@@ -130,7 +147,9 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
   });
   const headLight = new MeshBasicMaterial({ color: 0xfff1cd }), tailLight = new MeshBasicMaterial({ color: 0xfb5143 });
   const end = length / 2, cabStart = end - shape.length;
-  chassis(solid, length, frame, steel, true, shape.axles);
+  const moving = animated ? new Group() : undefined;
+  if (moving) moving.name = 'rail-running-gear';
+  chassis(solid, length, frame, steel, true, shape.axles, moving);
   section(solid, paint, [[-1.37, 1.06], [1.37, 1.06], [1.4, 3.12], [1.4 - shape.shoulder, 3.56],
     [-1.4 + shape.shoulder, 3.56], [-1.4, 3.12]], -cabStart, cabStart);
   section(solid, frame, [[-1.28, 3.555], [1.28, 3.555], [1.04, 3.80], [-1.04, 3.80]], -cabStart - .34, cabStart + .34);
@@ -204,7 +223,8 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
     red.visible = false;
     root.add(white, red);
   }
-  return { root, lamps };
+  if (moving) root.add(moving);
+  return { root, lamps, wheelsets: moving?.children as Group[] ?? [] };
 }
 
 export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist, cabEnd: -1 | 0 | 1, powered: boolean): Group {
@@ -347,11 +367,13 @@ function boxLoad(root: Group, kind: 'containers' | 'refrigerated', length: numbe
   }
 }
 
-export function createWagonModel(kind: RailCargo, length: number, load: number, detail = true): Group {
+export function createWagonModel(kind: RailCargo, length: number, load: number, detail = true, animated = false): Group {
   const root = new Group();
   root.name = `rail-cargo-${kind}`;
   const frame = metal(0x353c3d), steel = metal(0x9a9d95, .43, .55), paint = metal(cargoPaint[kind], .59);
-  chassis(root, length, frame, steel, detail);
+  const moving = animated && detail ? new Group() : undefined;
+  if (moving) moving.name = 'rail-running-gear';
+  chassis(root, length, frame, steel, detail, 2, moving);
   if (kind === 'ore' || kind === 'coal' || kind === 'grain') hopper(root, kind, length, load, detail, paint, frame);
   else if (kind === 'tank') tanker(root, length, detail, paint, frame, steel);
   else if (kind === 'containers' || kind === 'refrigerated') boxLoad(root, kind, length, load, detail, paint, frame, steel);
@@ -410,5 +432,7 @@ export function createWagonModel(kind: RailCargo, length: number, load: number, 
       if (detail) tube(root, steel, [.49, 1.85, z - .12], [.50, 2.36, z - .92], .036);
     }
   }
-  return batchMeshes(root);
+  batchMeshes(root);
+  if (moving) root.add(moving);
+  return root;
 }

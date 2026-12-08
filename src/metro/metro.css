@@ -7,8 +7,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
   padding: 12px;
   box-shadow: 0 8px 24px #030b1260;
 }
-.metro-look { display: none; }
-.metro-cab-mode .metro-look { position: absolute; display: block; inset: 0; pointer-events: auto; cursor: grab; touch-action: none; }
+.metro-look { position: absolute; display: block; inset: 0; pointer-events: auto; cursor: grab; touch-action: none; }
 .metro-look:active { cursor: grabbing; }
 .metro-look-locked .metro-look, .metro-look-locked .metro-look:active { cursor: none; }
 #metro-hud header { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; align-items: center; gap: 7px; padding: 9px 11px; }
@@ -104,17 +103,24 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #rail-audio-mix output { color: #9bf3dd; font-variant-numeric: tabular-nums; }
 #rail-audio-mix input { width: 100%; min-height: 25px; margin: 0 0 4px; accent-color: #86dfcf; }
 #rail-audio-mix input:focus-visible { outline: 2px solid #96f9e4; outline-offset: -1px; }
-#metro-dock { position: absolute; z-index: 6; right: 20px; top: max(190px, 24vh); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: min(540px, calc(100% - 24px)); }
+#metro-dock { position: absolute; z-index: 6; right: 24px; top: var(--dock-top); width: 380px; max-width: calc(100vw - 24px); max-height: calc(100dvh - var(--dock-top) - var(--dock-bottom)); display: block; padding: 18px; background: linear-gradient(145deg, #163344, #0b202d 85%); }
 #metro-dock[hidden] { display: none; }
-#metro-dock label { white-space: nowrap; font-size: 12px; }
-#rail-jump { display: flex; align-items: center; gap: 6px; }
-#rail-station-number { width: 78px; min-width: 0; min-height: 34px; padding: 5px 7px; background: #193746; border: 1px solid #638fa8; border-radius: 6px; color: #e6f7f6; }
-.metro-fleet { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#metro-dock label { min-width: 0; font-size: 11px; line-height: 1.6; color: #b8d1d7; }
+#metro-dock select { display: block; width: 100%; max-width: 100%; margin-top: 5px; min-height: 38px; font-weight: 500; }
+.metro-departure-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#rail-jump { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #79e5ed24; }
+#rail-station-number { width: 100%; min-width: 0; min-height: 36px; padding: 5px 7px; background: #193746; border: 1px solid #638fa8; border-radius: 6px; color: #e6f7f6; }
+#rail-jump button { min-height: 36px; padding: 5px 9px; border: 1px solid #638fa8; border-radius: 6px; color: #e6f7f6; background: #193746; font-size: 11px; cursor: pointer; }
+.metro-fleet { display: grid; gap: 5px; margin-top: 12px; }
 #metro-dock[data-metro-model=freight] .metro-fleet { display: none; }
-.metro-fleet label { white-space: nowrap; }
-#metro-model-credit { color: #9df6e0; font-size: 11px; text-underline-offset: 3px; }
+#rail-freight-model-label { margin-top: 12px; }
+#metro-model-credit { color: #9df6e0; font-size: 10px; text-underline-offset: 3px; }
 #metro-model-status { color: #b7d0d5; font-size: 11px; }
 #metro-model-status:empty { display: none; }
+.metro-dock-actions { position: sticky; bottom: -18px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 8px; margin: 16px -18px -18px; padding: 12px 18px; border-top: 1px solid #79e5ed30; background: #102b39; }
+#metro-dock #metro-board { background: #24665b; border-color: #83c9b6; font-weight: 650; }
+#metro-dock .metro-dock-actions button { min-height: 40px; }
+@media (max-height: 500px) { #metro-dock { padding: 10px 12px; } #metro-dock .dock-heading .eyebrow { display: none; } .metro-departure-fields { gap: 8px; } .metro-dock-actions { bottom: -10px; margin: 10px -12px -10px; padding: 8px 12px; } #metro-dock .metro-dock-actions button { min-height: 34px; } }
 @media (max-width: 600px) {
   #metro-hud header { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; padding: 5px 7px; gap: 4px; }
   #metro-hud header strong { font-size: 12px; gap: 4px; white-space: nowrap; }
@@ -183,3 +189,37 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-editor input:disabled { opacity: .5; }
 #metro-editor output, #metro-editor-status { color: #aec7d0; font-size: 12px; margin: 0; }
 #metro-editor-status:empty { display: none; }
+
+@media (max-height: 500px) {
+  #metro-hud { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); grid-template-rows: 44px auto minmax(0, 1fr) 24px; gap: 6px; padding: 8px; }
+  #metro-hud header { position: static; grid-column: 1 / -1; min-width: 0; padding: 3px 6px; gap: 4px; z-index: 2; pointer-events: auto; overflow-x: auto; scrollbar-width: thin; }
+  #metro-hud header > * { flex-shrink: 0; white-space: nowrap; }
+  #metro-hud header strong { font-size: 11px; }
+  #metro-hud header button { min-height: 30px; padding: 4px 6px; font-size: 10px; }
+  .metro-route { position: static; grid-area: 2 / 1; min-width: 0; width: auto; max-height: 64px; margin: 0; padding: 6px; overflow-y: auto; pointer-events: auto; z-index: 1; }
+  .metro-route-summary { display: block; margin: 0; }
+  .metro-route-summary strong { font-size: 11px; }
+  .metro-route-summary span { display: block; font-size: 9px; margin-top: 3px; }
+  .metro-route :is(.metro-route-stops, progress, .metro-stock-name, .metro-consist, .rail-opposing) { display: none; }
+  .metro-lower { display: contents; }
+  .metro-telemetry { grid-area: 3 / 1; align-self: end; display: block; min-height: 0; width: auto; max-height: 100%; padding: 6px; overflow-y: auto; pointer-events: auto; z-index: 1; }
+  .metro-dial { width: 46px; height: 40px; margin: 0 auto; }
+  .metro-dial-ring, .metro-dial::after { width: 46px; }
+  .metro-speed { inset: 9px 0 auto; } .metro-speed strong { font-size: 19px; } .metro-speed small { font-size: 7px; }
+  .metro-limits { margin-top: 4px; gap: 4px; } .metro-limits div { min-width: 0; padding: 2px; }
+  .metro-limits strong { font-size: 14px; } .metro-limits small { font-size: 8px; }
+  .metro-metrics { display: none; }
+  .metro-console { grid-area: 2 / 2 / 4 / 3; min-height: 0; width: auto; padding: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; pointer-events: auto; z-index: 1; }
+  .metro-console-heading { position: sticky; top: -6px; padding-block: 4px; background: #102530; z-index: 1; }
+  .metro-console-heading strong { font-size: 12px; } .metro-console-heading span { font-size: 10px; }
+  .metro-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #metro-hud .metro-actions button { min-height: 38px; font-size: 10px; }
+  #metro-hud [data-metro-action=return] { grid-column: 1 / -1; }
+  .rail-air { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rail-air span { grid-column: 1 / -1; }
+  #metro-hud .rail-air button { min-width: 0; padding-inline: 2px; font-size: 9px; }
+  .rail-shortcuts { position: static; grid-area: 4 / 1 / 5 / 3; min-width: 0; margin: 0; padding: 3px 6px; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: thin; pointer-events: auto; font-size: 9px; }
+  .rail-free-controls { top: auto; right: calc(55% + 8px); bottom: 40px; max-width: calc(45% - 16px); grid-template-columns: repeat(3, minmax(0, 1fr)); z-index: 2; }
+  #metro-hud[data-rail-view=free] .metro-telemetry { visibility: hidden; }
+  #rail-audio-mix { right: 8px; bottom: 36px; max-height: calc(100% - 96px); }
+}
