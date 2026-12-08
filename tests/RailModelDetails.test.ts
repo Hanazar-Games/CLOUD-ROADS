@@ -44,6 +44,40 @@ test('airport fasteners render only near the observer and adjacent tracks', () =
   world.dispose();
 });
 
+test('distant tracks retain aligned rails while detailed profiles follow the observer', () => {
+  const scene = new Scene(), line = new MetroLine(), world = new MetroWorld(scene, 0, line);
+  const x = line.airport.platformEnd - 28;
+  const update = (lane: number) => {
+    const point = line.track(x, 'airport', lane);
+    world.update({ x: 0, z: 0 }, { ...point, y: point.y + 2.5 });
+  };
+  update(0);
+  const profiles = scene.getObjectsByProperty('name', 'rail-detailed-profile') as InstancedMesh[];
+  expect(profiles.length).toBeGreaterThan(20);
+  expect(profiles.filter(mesh => mesh.visible).length).toBeGreaterThan(0);
+  expect(profiles.filter(mesh => mesh.visible).length).toBeLessThan(profiles.length / 3);
+  const outer = profiles.filter(mesh => mesh.parent?.name === 'airport-rail-10');
+  expect(outer.every(mesh => !mesh.visible)).toBe(true);
+  let released = 0;
+  for (const near of profiles) {
+    const far = near.parent!.getObjectByName('rail-distant-profile') as InstancedMesh;
+    expect(far.visible).toBe(!near.visible);
+    expect(far.count).toBe(near.count);
+    expect(far.instanceMatrix.array).toEqual(near.instanceMatrix.array);
+    expect(far.boundingSphere).not.toBeNull();
+    expect(far.geometry.index!.count).toBeLessThan(near.geometry.attributes.position.count / 3);
+    near.geometry.addEventListener('dispose', () => released++);
+    far.geometry.addEventListener('dispose', () => released++);
+  }
+  update(9);
+  expect(outer.some(mesh => mesh.visible)).toBe(true);
+  const main = line.track(x);
+  world.update({ x: 0, z: 0 }, { ...main, y: main.y + 2.5 });
+  expect(profiles.some(mesh => mesh.visible && mesh.parent?.name === 'metro-tracks')).toBe(true);
+  world.dispose();
+  expect(released).toBe(profiles.length * 2);
+});
+
 test('freight wheelsets animate independently on cloned wagons', () => {
   const scene = new Scene(), line = new MetroLine();
   const world = new MetroWorld(scene, 0, line, DEFAULT_METRO_CONSIST, 'standard', 'freight', { ...DEFAULT_RAIL_FREIGHT, wagons: 3 });

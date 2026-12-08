@@ -235,21 +235,8 @@ export class MetroWorld {
     if (!near) return;
     this.stream(viewer.x);
     this.streamAirport(viewer.x, viewer.z);
-    for (const [index, section] of this.airportTracks) {
-      const close = Math.abs(viewer.x - (this.line.airport.start + (index + .5) * RAIL_CHUNK_METRES)) < 450;
-      for (const track of section.children) {
-        const lane = Number(track.name.slice('airport-rail-'.length)) - 1;
-        const fasteners = track.getObjectByName('rail-track-fasteners');
-        if (fasteners) fasteners.visible = close && Math.abs(viewer.z - this.line.centerZ(viewer.x, 'airport', lane)) < 22;
-      }
-    }
-    for (const [index, chunk] of this.chunks) {
-      const close = Math.abs(viewer.x - (this.line.railStart + (index + .5) * RAIL_CHUNK_METRES)) < 1000;
-      for (const track of chunk.children) {
-        const fasteners = track.getObjectByName('rail-track-fasteners');
-        if (fasteners) fasteners.visible = close;
-      }
-    }
+    for (const section of this.airportTracks.values()) for (const track of section.children) this.updateTrackDetail(track, viewer, 'airport');
+    for (const chunk of this.chunks.values()) for (const track of chunk.children) this.updateTrackDetail(track, viewer, 'main');
     if (this.npc && Math.abs(viewer.x - this.npc.train.x) < 2600) {
       const { train } = this.npc;
       const models = (this.npc.root ??= this.createNpcFormation(train)).children;
@@ -296,6 +283,21 @@ export class MetroWorld {
       coupler.visible = Math.abs(viewer.x - this.train.x - offset) < 1700;
       if (coupler.visible) this.placeCar(coupler, this.train, offset);
     }
+  }
+
+  private updateTrackDetail(track: Object3D, viewer: { x: number; z: number }, route: RailRoute): void {
+    const { railLane, railEnd } = track.userData;
+    if (typeof railLane !== 'number') return;
+    const close = Math.max(track.position.x - viewer.x, viewer.x - railEnd, 0) < 180;
+    const across = Math.abs(viewer.z - this.line.centerZ(viewer.x, route, railLane));
+    const detailed = close && across < 22;
+    for (const name of ['rail-detailed-profile', 'rail-track-fasteners', 'rail-drainage-channels']) {
+      const mesh = track.getObjectByName(name);
+      if (mesh) mesh.visible = detailed;
+    }
+    const far = track.getObjectByName('rail-distant-profile'), sleepers = track.getObjectByName('rail-track-sleepers');
+    if (far) far.visible = !detailed;
+    if (sleepers) sleepers.visible = close && across < 85;
   }
 
   private placeCar(object: Object3D, train: MetroPhysics, offset: number): void {
@@ -483,6 +485,7 @@ export class MetroWorld {
     root.name = route === 'airport' ? `airport-rail-${lane + 1}` : route === 'yard' ? 'rail-yard-tracks'
       : lane === 0 ? 'metro-tracks' : this.line.trackCount === 1 ? 'rail-passing-siding' : `metro-parallel-${lane + 1}`;
     root.position.x = start;
+    root.userData.railLane = lane; root.userData.railEnd = end;
     const boxes = new BoxGeometry();
     const steel = new MeshStandardMaterial({ color: 0x848f96, metalness: .55, roughness: .38, emissive: 0x1e2c35, emissiveIntensity: .3 });
     const timber = new MeshStandardMaterial({ color: route === 'yard' ? 0x615b51 : 0x82908e, roughness: .94 });
@@ -491,8 +494,10 @@ export class MetroWorld {
     const spans = Math.ceil((end - start) / 5);
     const sleepers = Math.ceil((end - start) / (route === 'airport' ? 1 : .76));
     const rails = new InstancedMesh(createRailProfile(), steel, spans * 2);
+    rails.name = 'rail-detailed-profile';
     const bed = new InstancedMesh(boxes, ballast, spans);
     const ties = new InstancedMesh(boxes, timber, sleepers);
+    ties.name = 'rail-track-sleepers';
     const clips = new InstancedMesh(boxes, steel, Math.ceil(sleepers / 2) * 4);
     clips.name = 'rail-track-fasteners';
     const drains = new InstancedMesh(boxes, timber, spans * 2);
@@ -547,6 +552,11 @@ export class MetroWorld {
     for (const mesh of [bed, ties, rails, conductor, poles, clips, drains, cover]) if (mesh) {
       mesh.receiveShadow = true; mesh.computeBoundingSphere(); root.add(mesh);
     }
+    const distant = new InstancedMesh(new BoxGeometry(.07, .16, 1).translate(0, -.08, 0), steel, rails.count);
+    distant.name = 'rail-distant-profile';
+    distant.instanceMatrix.copy(rails.instanceMatrix);
+    distant.receiveShadow = true; distant.visible = false; distant.computeBoundingSphere();
+    root.add(distant);
     return root;
   }
 
