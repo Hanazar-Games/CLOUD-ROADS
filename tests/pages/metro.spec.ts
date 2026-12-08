@@ -3,6 +3,10 @@ import { expect, test } from '@playwright/test';
 test('Pages loads all three metro generations and applies each model cap', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const preset = document.querySelector<HTMLSelectElement>('#graphics-preset')!;
+    preset.value = 'minimal'; preset.dispatchEvent(new Event('change', { bubbles: true }));
+  }, { once: true }));
   await page.goto('./?seed=CLOUD-PAGES-METRO-GENERATIONS');
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();

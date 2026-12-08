@@ -196,7 +196,7 @@ test('the longest train fits every station and renders the selected door count',
 });
 
 test('configuration protects the road corridor and leaves room for adjacent doors to slide', () => {
-  expect(readMetroLayout({ firstGap: METRO_GAP_MAX, secondGap: METRO_GAP_MAX })).toBeUndefined();
+  expect(readMetroLayout({ firstGap: METRO_GAP_MAX + 1, secondGap: METRO_GAP_MAX })).toBeUndefined();
   expect(readMetroConsist({ carLength: 24.1, cars: 8, doors: 5 })).toBeUndefined();
   expect(readMetroConsist({ carLength: 18.41, cars: 3, doors: 3 })).toBeUndefined();
   const shortest = { carLength: 14, cars: 1, doors: 5 };
@@ -402,18 +402,18 @@ test('single-track NPCs approach and wait on a siding while double-track NPCs pa
   }
 });
 
-test('mixed freight supports 200 loaded wagons and multiple engines actually improve acceleration', () => {
-  const mix = Object.fromEntries(RAIL_CARGO_TYPES.map(type => [type, 20])) as Record<RailCargo, number>;
+test('mixed freight supports 102 total vehicles and multiple engines actually improve acceleration', () => {
+  const mix = Object.fromEntries(RAIL_CARGO_TYPES.map((type, index) => [type, index < 8 ? 10 : 9])) as Record<RailCargo, number>;
   const freight = { ...DEFAULT_RAIL_FREIGHT, model: 'summit' as const, mix, wagonLength: 18, load: 55 };
   const line = new MetroLine();
   const one = new MetroPhysics(line, DEFAULT_METRO_CONSIST, { ...freight, locomotives: 1 });
   const four = new MetroPhysics(line, DEFAULT_METRO_CONSIST, { ...freight, locomotives: 4 });
-  expect(freightCount(freight)).toBe(200);
-  expect(four.vehicleLengths).toHaveLength(204);
+  expect(freightCount(freight)).toBe(98);
+  expect(four.vehicleLengths).toHaveLength(102);
   expect(four.length).toBeCloseTo(freightLength({ ...freight, locomotives: 4 }));
-  expect(four.length).toBeCloseTo(3834.4);
-  expect(readMetroConsist({ cars: 16, doors: 3, carLength: 18 })).toBeDefined();
-  expect(readMetroConsist({ cars: 17, doors: 3, carLength: 18 })).toBeUndefined();
+  expect(four.length).toBeCloseTo(1916.8);
+  expect(readMetroConsist({ cars: 25, doors: 3, carLength: 18 })).toBeDefined();
+  expect(readMetroConsist({ cars: 26, doors: 3, carLength: 18 })).toBeUndefined();
   expect(readRailFreight({ ...freight, mix: { ...mix, timber: 21 } })).toBeUndefined();
   for (const train of [one, four]) {
     const departure = line.departure('airport', line.stations[0], 1, 9, train.length);
@@ -422,7 +422,7 @@ test('mixed freight supports 200 loaded wagons and multiple engines actually imp
     train.setNotch(8);
     advance(train, 15);
   }
-  expect(one.speed).toBe(0);
+  expect(one.speed).toBeLessThan(four.speed);
   expect(four.speed).toBeGreaterThan(.65);
   const airport = line.departure('airport', line.stations[0], 1, 9, four.length);
   four.resetAt(airport.x, airport.route);

@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test';
+
+test('starts at the airport, saves random station spacing and runs a 25-car metro', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=CLOUD-AIRPORT-STATION-PLAN');
+  await page.locator('#metro-toggle').click();
+  await expect(page.locator('#rail-departure')).toHaveValue('airport');
+  await page.locator('#metro-config').click();
+  await page.locator('#metro-spacing').selectOption('random');
+  await page.locator('#metro-first-gap').fill('700');
+  await page.locator('#metro-second-gap').fill('1600');
+  await page.locator('#metro-spacing-seed').fill('73');
+  await page.locator('#metro-cars').fill('25');
+  await page.locator('#metro-car-length').fill('24');
+  await expect(page.locator('#metro-editor-preview')).toContainText('随机站距 700–1600 m');
+  await page.locator('#metro-editor-apply').click();
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  await expect(hud).toHaveAttribute('data-rail-route', 'airport');
+  await expect(hud.locator('.metro-route-stops')).toContainText('机场总站');
+  await expect(hud.locator('.metro-consist')).toContainText('25 节 · 619.2 m');
+  await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyP');
+  await page.screenshot({ path: info.outputPath('airport-station-25-car-metro.png') });
+  await hud.locator('[data-metro-action="return"]').click();
+  const position = page.locator('[data-metric="Walking position"]');
+  const airport = (await position.textContent())!.split(',')[0];
+  await page.locator('#rail-station-number').fill('12');
+  await page.locator('#rail-jump button').click();
+  await expect.poll(async () => (await position.textContent())!.split(',')[0]).not.toBe(airport);
+  const x = (await position.textContent())!.split(',')[0];
+  await page.reload(); await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await expect(page.locator('#metro-spacing')).toHaveValue('random');
+  await expect(page.locator('#metro-spacing-seed')).toHaveValue('73');
+  await page.locator('#metro-editor-close').click();
+  await page.locator('#rail-station-number').fill('12'); await page.locator('#rail-jump button').click();
+  await expect.poll(async () => (await position.textContent())!.split(',')[0]).toBe(x);
+  expect(errors).toEqual([]);
+});
+
+test('validates the 102-vehicle freight limit and applies fixed 700 m spacing', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?seed=CLOUD-FREIGHT-HALF-LENGTH');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#rail-kind').selectOption('freight');
+  await page.locator('#metro-config').click();
+  await page.locator('#metro-spacing').selectOption('fixed');
+  await page.locator('#metro-first-gap').fill('700');
+  await expect(page.locator('#metro-second-gap')).toBeDisabled();
+  await page.getByText('货运编组', { exact: true }).click();
+  await page.locator('#rail-locomotives').fill('4');
+  await page.locator('#rail-mixed').check();
+  for (const [index, type] of ['containers', 'ore', 'tank', 'timber', 'grain', 'coal', 'steel', 'vehicles', 'machinery', 'refrigerated'].entries()) {
+    await page.locator(`#rail-cargo-${type}`).fill(String(index < 4 ? 20 : index === 4 ? 18 : 0));
+  }
+  await expect(page.locator('#metro-editor-preview')).toContainText('98 节货车');
+  await page.locator('#rail-cargo-coal').fill('1');
+  await expect(page.locator('#metro-editor-preview')).toHaveText('货运整列最多 102 节，包含机车。');
+  await page.locator('#metro-editor-apply').click();
+  await expect(page.locator('#metro-editor')).toBeVisible();
+  await page.locator('#rail-cargo-coal').fill('0');
+  await page.locator('#metro-editor-apply').click();
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  await expect(hud.locator('.metro-consist')).toContainText('98 节货车 · 4 台机车');
+  await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyP');
+  await page.screenshot({ path: info.outputPath('phone-102-vehicle-freight.png') });
+  await hud.locator('[data-metro-action="return"]').click();
+  const position = async () => Number((await page.locator('[data-metric="Walking position"]').textContent())!.split(',')[0]);
+  const airport = await position();
+  await page.locator('#rail-station-number').fill('2'); await page.locator('#rail-jump button').click();
+  await expect.poll(position).not.toBe(airport);
+  const first = await position();
+  await page.locator('#rail-station-number').fill('3'); await page.locator('#rail-jump button').click();
+  await expect.poll(async () => (await position()) - first).toBe(700);
+});

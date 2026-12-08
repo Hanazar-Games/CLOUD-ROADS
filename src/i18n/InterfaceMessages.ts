@@ -58,6 +58,25 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 车厢节数	Number of cars	車両数	객차 수	Número de vagones
 每节每侧车门组数	Door pairs per side of each car	各車両の片側ドア数	객차 한쪽당 출입문 수	Pares de puertas por lado y vagón
 站间距	Station spacing	駅間距離	역 간 거리	Distancia entre estaciones
+站距模式	Spacing mode	駅間距離モード	역 간격 모드	Modo de distancia
+固定站距	Fixed station spacing	固定の駅間距離	고정 역 간격	Distancia fija entre estaciones
+区间随机站距	Random spacing within range	範囲内のランダム駅間距離	범위 내 무작위 역 간격	Distancia aleatoria en un intervalo
+交替站距	Alternating station spacing	交互の駅間距離	교대 역 간격	Distancias alternas entre estaciones
+最小站距	Minimum spacing	最小駅間距離	최소 역 간격	Distancia mínima
+最大站距	Maximum spacing	最大駅間距離	최대 역 간격	Distancia máxima
+站距随机种子	Station spacing seed	駅間距離のシード	역 간격 시드	Semilla de distancias
+站距至少 700 m；随机种子相同，车站位置保持一致。	Spacing is at least 700 m. The same seed keeps station positions identical.	駅間距離は 700 m 以上。同じシードでは駅の位置も同じです。	역 간격은 최소 700 m입니다. 같은 시드는 같은 역 위치를 생성합니다.	La distancia mínima es de 700 m. La misma semilla mantiene las posiciones de las estaciones.
+站距设置用于正线车站；机场接入段按弯道半径布置。	Spacing settings apply to main-line stations; airport access length follows the curve radius.	駅間距離の設定は本線の駅に適用します。空港接続部の長さは曲線半径に応じて決まります。	역 간격 설정은 본선 역에 적용되며 공항 연결 구간은 곡선 반경에 맞춥니다.	La distancia se aplica a las estaciones de la vía principal; el acceso al aeropuerto se adapta al radio de curva.
+最大站距不能小于最小站距。	Maximum spacing cannot be less than minimum spacing.	最大駅間距離は最小駅間距離以上にしてください。	최대 역 간격은 최소 역 간격보다 작을 수 없습니다.	La distancia máxima no puede ser menor que la mínima.
+货运整列最多 102 节，包含机车。	Freight consists are limited to 102 vehicles including locomotives.	貨物編成は機関車を含めて最大 102 両です。	화물 편성은 기관차를 포함하여 최대 102량입니다.	Los trenes de carga admiten hasta 102 vehículos incluidas las locomotoras.
+每类货物最多 20 节，最多 4 台机车；整列合计最多 102 节，包含机车。	Up to 20 wagons per cargo type and 4 locomotives, with 102 vehicles total including locomotives.	貨物ごとに最大 20 両、機関車は最大 4 両。全体で機関車を含めて最大 102 両です。	화물 종류당 최대 20량, 기관차 최대 4량이며 전체는 기관차를 포함해 최대 102량입니다.	Hasta 20 vagones por tipo de carga y 4 locomotoras; máximo de 102 vehículos en total incluidas las locomotoras.
+随机站距	Random station spacing	ランダム駅間距離	무작위 역 간격	Distancia aleatoria
+机场总站	Airport terminal	空港ターミナル駅	공항 터미널역	Estación del aeropuerto
+机场铁路 · 站距规划与长编组	Airport rail · Station planning and longer trains	空港鉄道 · 駅間距離と長編成	공항 철도 · 역 간격 및 장대 편성	Ferrocarril del aeropuerto · Distancias y trenes largos
+铁路默认从机场总站出发，增加换乘大厅、候车细节和导向标识；机场支线以平滑弯道分批汇入正线。	Rail departures now start at the airport terminal, with a transfer hall, waiting areas and wayfinding. Airport tracks join the main line through smooth, staggered curves.	鉄道は空港ターミナル駅から出発。乗換ホール、待合設備、案内を追加し、支線は滑らかな曲線で順次本線へ合流します。	철도는 공항 터미널역에서 출발하며 환승 홀, 대기 시설과 안내 표지를 추가했습니다. 공항 지선은 부드러운 곡선으로 차례로 본선에 합류합니다.	Los trenes salen de la estación del aeropuerto, con vestíbulo de conexión, zonas de espera y señalización. Las vías se incorporan a la principal mediante curvas suaves y escalonadas.
+站距支持固定、区间随机和交替模式，范围 700–5000 m；随机种子随配置保存，重访和联机保持一致。	Station spacing supports fixed, ranged-random and alternating modes from 700–5000 m. The saved seed keeps revisits and multiplayer layouts consistent.	駅間距離は固定、範囲内ランダム、交互の各モードで 700–5000 m。保存したシードにより再訪とマルチプレイでも同じ配置になります。	역 간격은 700–5000 m 범위에서 고정, 구간 무작위, 교대 모드를 지원합니다. 저장된 시드로 재방문과 멀티플레이 배치가 일치합니다.	Las distancias admiten modos fijo, aleatorio por intervalo y alterno entre 700 y 5000 m. La semilla guardada mantiene la distribución al volver y en multijugador.
+地铁支持 1–25 节，站台适配最长编组。货运保留 10 类货物、每类最多 20 节和最多 4 台机车，整列上限调整为 102 节，包含机车。	Metros support 1–25 cars with matching platforms. Freight keeps 10 cargo types, up to 20 wagons per type and 4 locomotives, with a total cap of 102 vehicles including locomotives.	地下鉄は 1–25 両で、最長編成にホームを対応。貨物は 10 種類、各最大 20 両、機関車最大 4 両を維持し、全体は機関車を含めて最大 102 両です。	지하철은 1–25량이며 승강장도 최장 편성에 맞춥니다. 화물은 10종, 종류당 최대 20량, 기관차 최대 4량을 유지하며 전체는 기관차 포함 최대 102량입니다.	Los metros admiten de 1 a 25 coches y andenes adaptados. La carga mantiene 10 tipos, hasta 20 vagones por tipo y 4 locomotoras, con un máximo total de 102 vehículos incluidas las locomotoras.
+车厢、车钩与驾驶室视角沿轨道弧长定位，改善长编组过弯时的间距；短站距自动调整隧道过渡并保留净空。	Cars, couplers and cab cameras follow track arc length to preserve spacing on curves. Short station intervals adapt tunnel transitions while keeping clearance.	車両、連結器、運転室視点を線路の弧長に沿って配置し、曲線の車間を改善。短い駅間距離ではトンネル移行部を調整して空間を確保します。	차량, 연결기와 운전실 시점이 선로의 호 길이를 따라 배치되어 곡선에서 간격을 유지합니다. 짧은 역 간격에서는 터널 전이를 조정하고 여유 공간을 확보합니다.	Los coches, enganches y cámaras siguen la longitud de la vía para mantener la separación en curvas. Las distancias cortas adaptan las transiciones del túnel y conservan el gálibo.
 山路口至云海中央	Mountain Road to Yunhai Central	山道口から雲海中央まで	산길 입구에서 윈하이 중앙까지	De Camino de Montaña a Yunhai Central
 云海中央至机场西	Yunhai Central to Airport West	雲海中央から空港西まで	윈하이 중앙에서 공항 서쪽까지	De Yunhai Central a Aeropuerto Oeste
 恢复默认值	Restore defaults	既定値に戻す	기본값 복원	Restablecer valores
@@ -82,7 +101,6 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 机场西	Airport West	空港西	공항 서쪽	Aeropuerto Oeste
 站间距随联机房间同步。	Station spacing is shared by the room.	駅間距離はルームで共有されます。	역 간 거리는 방에서 공유됩니다.	La distancia entre estaciones se comparte en la sala.
 请检查输入的编组和站间距。	Check the train formation and station spacing.	編成と駅間距離を確認してください。	열차 편성과 역 간 거리를 확인하세요.	Revisa la composición y la distancia entre estaciones.
-两段站间距合计上限	Maximum combined station spacing	駅間距離の合計上限	역 간 거리 합계 상한	Distancia total máxima entre estaciones
 请回到车站后再调整地铁。	Return to the station to adjust the metro.	地下鉄の設定は駅に戻ってから変更してください。	역으로 돌아온 뒤 지하철을 조정하세요.	Vuelve a la estación para ajustar el metro.
 无法应用新的站间距。	Unable to apply the new station spacing.	新しい駅間距離を適用できません。	새 역 간 거리를 적용할 수 없습니다.	No se pudo aplicar la nueva distancia entre estaciones.
 本次配置已应用，浏览器当前无法保存。	Settings applied. The browser could not save them.	設定を適用しました。ブラウザーに保存できませんでした。	설정을 적용했습니다. 브라우저에 저장하지 못했습니다.	Configuración aplicada. El navegador no pudo guardarla.

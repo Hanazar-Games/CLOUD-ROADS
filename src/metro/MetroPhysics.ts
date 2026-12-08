@@ -24,6 +24,11 @@ export class MetroPhysics {
   readonly diesel: boolean;
   private readonly driveMass: number;
   private readonly offsets: readonly number[];
+  private readonly pathOffsets: readonly number[];
+  private readonly path = new Map<number, ReturnType<MetroLine['track']>>();
+  private pathX = NaN;
+  private pathRoute: RailRoute = 'main';
+  private pathLane = 0;
   private readonly serviceDecel: number;
   private readonly tractionForce: number;
   private readonly tractionPower: number;
@@ -74,6 +79,7 @@ export class MetroPhysics {
       left += length + METRO_COUPLER_GAP;
       return center;
     });
+    this.pathOffsets = [...new Set([0, ...this.offsets, ...this.offsets.slice(0, -1).map((_, index) => this.couplerOffset(index))])].sort((a, b) => a - b);
     this.massTonnes = freight && locomotive ? locomotive.mass * this.locomotives + this.cargos.length * (24 + freight.load)
       : 42 * consist.cars * consist.carLength / DEFAULT_METRO_CONSIST.carLength;
     this.driveMass = freight ? this.massTonnes : DEFAULT_METRO_CONSIST.carLength / consist.carLength;
@@ -98,6 +104,29 @@ export class MetroPhysics {
 
   carOffset(index: number): number { return this.offsets[index]; }
 
+  trackAtOffset(offset: number): ReturnType<MetroLine['track']> {
+    if (this.pathX !== this.x || this.pathRoute !== this.route || this.pathLane !== this.lane) {
+      this.pathX = this.x; this.pathRoute = this.route; this.pathLane = this.lane;
+      this.path.clear(); this.path.set(0, this.line.track(this.x, this.route, this.lane));
+      const center = this.pathOffsets.indexOf(0);
+      for (const side of [-1, 1]) {
+        let x = this.x, previous = 0;
+        for (let index = center + side; index >= 0 && index < this.pathOffsets.length; index += side) {
+          const current = this.pathOffsets[index];
+          x = this.line.advance(x, current - previous, this.route, this.lane);
+          this.path.set(current, this.line.track(x, this.route, this.lane)); previous = current;
+        }
+      }
+    }
+    const cached = this.path.get(offset);
+    if (cached) return cached;
+    let nearest = 0;
+    for (const candidate of this.pathOffsets) if (Math.abs(candidate - offset) < Math.abs(nearest - offset)) nearest = candidate;
+    const x = this.line.advance(this.path.get(nearest)!.x, offset - nearest, this.route, this.lane);
+    const point = this.line.track(x, this.route, this.lane); this.path.set(offset, point);
+    return point;
+  }
+
   couplerOffset(index: number): number { return this.offsets[index] + this.vehicleLengths[index] / 2 + METRO_COUPLER_GAP / 2; }
 
   get drivingCabOffset(): number {
@@ -112,12 +141,12 @@ export class MetroPhysics {
   get stopped(): boolean { return this.speed <= STOPPED; }
   get locked(): boolean { return this.doors || this.doorPosition > 0; }
   get station() {
-    if (!this.stopped || this.route === 'airport' && this.x < this.line.airport.join) return;
+    if (!this.stopped || this.route === 'airport' && this.x < this.line.airportJoin(this.lane)) return;
     const id = this.line.nearestStationId(this.x);
     if (Math.abs(this.x - this.line.stationX(id)) <= 4) return this.line.stationAt(id);
   }
   get nextStation() {
-    const x = this.route === 'airport' && this.direction > 0 ? Math.max(this.x, this.line.airport.join + this.length / 2) : this.x;
+    const x = this.route === 'airport' && this.direction > 0 ? Math.max(this.x, this.line.airportJoin(this.lane) + this.length / 2) : this.x;
     return this.line.nextStation(x, this.direction);
   }
 
@@ -131,7 +160,7 @@ export class MetroPhysics {
   get speedLimit(): number {
     const half = this.length / 2;
     if (this.route === 'yard' && this.x - half < this.line.turnout) return this.line.yardSpeed / 3.6;
-    if (this.route === 'airport' && this.x - half < this.line.airport.join) return 35 / 3.6;
+    if (this.route === 'airport' && this.x - half < this.line.airportJoin(this.lane)) return 35 / 3.6;
     const { speed, tunnelSpeed } = this.line.geometry;
     return (this.line.tunnelOverlaps(this.x - half, this.x + half) ? Math.min(tunnelSpeed, speed) : speed) / 3.6;
   }
@@ -145,7 +174,7 @@ export class MetroPhysics {
       ? Math.max(0, this.x - this.length / 2 - this.line.turnout) : Infinity;
     const yardTarget = Math.sqrt((this.line.yardSpeed / 3.6) ** 2 + 2 * approachDeceleration * yardAhead);
     const platformAhead = this.route === 'airport' && this.direction < 0
-      ? Math.max(0, this.x - this.length / 2 - this.line.airport.join) : Infinity;
+      ? Math.max(0, this.x - this.length / 2 - this.line.airportJoin(this.lane)) : Infinity;
     const platformTarget = Math.sqrt((35 / 3.6) ** 2 + 2 * approachDeceleration * platformAhead);
     return Math.min(this.speedLimit, tunnelTarget, yardTarget, platformTarget, this.bufferSpeed, this.curveSpeed);
   }

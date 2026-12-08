@@ -338,7 +338,7 @@ export class MetroSession {
     const { train, line } = this.subway, next = train.nextStation, station = train.station;
     const simple = train.controls === 'simple';
     const inYard = train.route === 'yard' && train.x < line.turnout;
-    const inAirport = train.route === 'airport' && train.x + train.length / 2 < line.airport.join;
+    const inAirport = train.route === 'airport' && train.x - train.length / 2 < line.airportJoin(train.lane);
     const direction = train.direction > 0 ? '机场方向' : train.route === 'yard' ? '车辆段方向' : '山路方向';
     const speed = Math.round(train.speed * 3.6), limit = Math.round(train.speedLimit * 3.6), permitted = Math.round(train.permittedSpeed * 3.6);
     setText(this.values.speed, speed);
@@ -426,14 +426,17 @@ export class MetroSession {
     this.values.opposing.hidden = !npc;
     if (npc) setText(this.values.opposing, `对向列车 ${Math.round(Math.abs(npc.x - train.x))} m · ${npc.stopped ? '停靠' : '行驶'}`);
     const first = Math.max(0, line.nearestStationId(train.x) - 1);
-    const from = first === 0 ? train.routeStart : line.stationX(first) - 126, to = line.stationX(first + 2) + 175;
+    const onward = inAirport ? line.nextStation(line.airportJoin(train.lane) + train.length / 2, 1)! : undefined;
+    const stops = onward ? [{ id: -1, name: '机场总站', x: line.airport.platformEnd - 26 - train.length / 2 }, onward, line.stationAt(onward.id + 1)]
+      : [line.stationAt(first), line.stationAt(first + 1), line.stationAt(first + 2)];
+    const from = onward ? stops[0].x - 80 : first === 0 ? train.routeStart : line.stationX(first) - 126, to = stops[2].x + 175;
     if (this.route.max !== to - from) this.route.max = to - from;
     this.route.value = Math.max(0, Math.min(to - from, train.x - from));
     this.stops.forEach((node, i) => {
-      const stop = line.stationAt(first + i);
+      const stop = stops[i];
       setText(node, stop.name);
       setStyle(node, 'left', `${100 * (stop.x - from) / (to - from)}%`);
-      if (stop.id === (station ?? next)?.id) setAttribute(node, 'aria-current', 'step');
+      if (stop.id === (inAirport ? -1 : (station ?? next)?.id)) setAttribute(node, 'aria-current', 'step');
       else if (node.hasAttribute('aria-current')) node.removeAttribute('aria-current');
     });
   }
@@ -457,7 +460,7 @@ export class MetroSession {
     const offset = cab ? train.drivingCabOffset + train.direction * (train.drivingCabLength / 2 - cabFit.eyeDepth) : inside ? interiorOffset
       : this.view === 'follow' ? -train.direction * (halfLength + 13)
         : this.view === 'front' ? train.direction * (halfLength + 14) : this.view === 'top' ? -train.direction * 1.4 : sideOffset;
-    const eye = line.track(train.x + offset, train.route, train.lane);
+    const eye = train.trackAtOffset(offset);
     const { x, z } = this.origin;
     const near = inside || free || this.view === 'top' ? .14 : .5;
     if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
@@ -477,7 +480,7 @@ export class MetroSession {
         this.viewControls.orbit(this.camera, this.target);
         const cameraX = this.camera.position.x + x, cameraZ = this.camera.position.z + z;
         const ceiling = line.roofSurface(cameraX, cameraZ);
-        this.camera.position.y = Math.max(elevation + line.railY(cameraX, train.route) + .85,
+        this.camera.position.y = Math.max(elevation + line.railY(cameraX, train.route, train.lane) + .85,
           Math.min(this.camera.position.y, ceiling === undefined ? Infinity : elevation + ceiling - 1.43));
         this.camera.lookAt(this.target);
       }

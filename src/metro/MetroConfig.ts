@@ -1,4 +1,7 @@
-export interface MetroLayout { readonly firstGap: number; readonly secondGap: number; readonly track?: RailGeometry }
+export interface MetroLayout {
+  readonly firstGap: number; readonly secondGap: number; readonly track?: RailGeometry;
+  readonly spacing?: 'alternating' | 'fixed' | 'random'; readonly spacingSeed?: number;
+}
 export interface MetroConsist { readonly carLength: number; readonly cars: number; readonly doors: number }
 export interface MetroSettings {
   readonly layout: MetroLayout;
@@ -57,6 +60,7 @@ export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
 });
 export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
 export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
+export const FREIGHT_VEHICLE_MAX = 102;
 
 const vinishSource = 'https://vinish.dev/free-3d-models/subway-trains';
 export const METRO_MODELS = {
@@ -90,12 +94,11 @@ export function readMetroModel(value: unknown): MetroModelId | undefined {
   if (typeof value === 'string' && Object.hasOwn(METRO_MODELS, value)) return value as MetroModelId;
 }
 
-export const METRO_GAP_MIN = 800;
-export const METRO_GAP_MAX = 1680;
-export const METRO_MAX_SPAN = 2884;
+export const METRO_GAP_MIN = 700;
+export const METRO_GAP_MAX = 5000;
 export const METRO_CAR_MIN = 14;
 export const METRO_CAR_MAX = 24;
-export const METRO_CAR_COUNT_MAX = 16;
+export const METRO_CAR_COUNT_MAX = 25;
 export const METRO_DOOR_MAX = 5;
 export const METRO_COUPLER_GAP = .8;
 
@@ -109,11 +112,15 @@ const integer = (value: unknown, min: number, max: number): value is number =>
 
 export function readMetroLayout(value: unknown): MetroLayout | undefined {
   if (!value || typeof value !== 'object') return;
-  const { firstGap, secondGap, track } = value as Partial<MetroLayout>;
-  if (integer(firstGap, METRO_GAP_MIN, METRO_GAP_MAX) && integer(secondGap, METRO_GAP_MIN, METRO_GAP_MAX) && firstGap + secondGap <= METRO_MAX_SPAN) {
-    if (track === undefined) return { firstGap, secondGap };
+  const { firstGap, secondGap, track, spacing, spacingSeed } = value as Partial<MetroLayout>;
+  if (spacing !== undefined && spacing !== 'alternating' && spacing !== 'fixed' && spacing !== 'random') return;
+  if (spacingSeed !== undefined && !integer(spacingSeed, 0, 4294967295)) return;
+  if (spacing === 'random' && firstGap! > secondGap!) return;
+  if (integer(firstGap, METRO_GAP_MIN, METRO_GAP_MAX) && integer(secondGap, METRO_GAP_MIN, METRO_GAP_MAX)) {
+    const layout: MetroLayout = { firstGap, secondGap, ...(spacing === undefined ? {} : { spacing }), ...(spacingSeed === undefined ? {} : { spacingSeed }) };
+    if (track === undefined) return layout;
     const geometry = readRailGeometry(track);
-    if (geometry) return { firstGap, secondGap, track: geometry };
+    if (geometry) return { ...layout, track: geometry };
   }
 }
 
@@ -141,6 +148,7 @@ export function readRailFreight(value: unknown): RailFreight | undefined {
   if (locomotives !== undefined && !integer(locomotives, 1, 4)) return;
   if (model !== undefined && !Object.hasOwn(FREIGHT_MODELS, model)) return;
   if (mix !== undefined && (!mix || typeof mix !== 'object' || !RAIL_CARGO_TYPES.every(type => integer(mix[type], 0, 20)))) return;
+  if ((locomotives ?? 1) + (mix ? RAIL_CARGO_TYPES.reduce((sum, type) => sum + mix[type], 0) : wagons) > FREIGHT_VEHICLE_MAX) return;
   return { wagons, wagonLength, load, cargo, locomotives, model, mix };
 }
 
@@ -173,6 +181,7 @@ export function readMetroConsist(value: unknown): MetroConsist | undefined {
 }
 
 export const sameMetroLayout = (a: MetroLayout, b: MetroLayout): boolean => a.firstGap === b.firstGap && a.secondGap === b.secondGap
+  && (a.spacing ?? 'alternating') === (b.spacing ?? 'alternating') && (a.spacingSeed ?? 1) === (b.spacingSeed ?? 1)
   && (Object.keys(DEFAULT_RAIL_GEOMETRY) as (keyof RailGeometry)[]).every(key => (a.track?.[key] ?? DEFAULT_RAIL_GEOMETRY[key]) === (b.track?.[key] ?? DEFAULT_RAIL_GEOMETRY[key]));
 export const consistLength = ({ carLength, cars }: MetroConsist): number => cars * carLength + (cars - 1) * METRO_COUPLER_GAP;
 export const carOffset = ({ carLength, cars }: MetroConsist, index: number): number =>

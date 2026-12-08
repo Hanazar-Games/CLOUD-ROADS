@@ -96,7 +96,7 @@ export class Game {
   private readonly metroSceneryAnchor = { x: -Infinity, z: -Infinity };
   private readonly metroEditor: MetroEditor;
   private metroPreference = loadMetroSettings();
-  private railDeparture: RailDeparture = 'station';
+  private railDeparture: RailDeparture = 'airport';
   private railDepartureStation = 0;
   private resumeGround?: () => void;
   private readonly airportDock: AirportDock;
@@ -874,7 +874,8 @@ export class Game {
     document.body.classList.remove('metro-driving');
     element('app').inert = false;
     this.input.enabled = !this.contextLost;
-    if (returnToStation && this.world.metro.train.airportPlatform && !this.contextLost) {
+    if (returnToStation && this.world.metro.train.route === 'airport'
+      && this.world.metro.train.x - this.world.metro.train.length / 2 < this.world.metro.line.airportJoin(this.world.metro.train.lane) && !this.contextLost) {
       this.railDeparture = 'airport';
       this.placeAtRailDeparture(this.nearestMetroStation());
       this.world.metro.resetTraffic();

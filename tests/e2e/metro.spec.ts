@@ -210,6 +210,8 @@ test('boards the metro from the road, drives, then boards beneath the city at an
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-METRO');
   await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('station');
+  await page.locator('#metro-departure').selectOption('0');
   const board = page.locator('#metro-board');
   await expect(board).toBeEnabled({ timeout: 20000 });
   await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'glb', { timeout: 15000 });
@@ -326,16 +328,19 @@ test('changes both station gaps and the train formation, then restores them on r
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-METRO-CUSTOM');
   await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('station');
   await page.locator('#metro-departure').selectOption('1');
   await page.locator('#metro-config').click();
   const editor = page.locator('#metro-editor');
   const preview = page.locator('#metro-editor-preview');
   const fields = { 'car-length': '24', cars: '8', doors: '5', 'first-gap': '800', 'second-gap': '1600' };
+  await page.locator('#metro-spacing').selectOption('random');
   await page.locator('#metro-first-gap').fill('1600');
-  await page.locator('#metro-second-gap').fill('1600');
-  await expect(preview).toContainText('2884 m');
+  await page.locator('#metro-second-gap').fill('1500');
+  await expect(preview).toContainText('最大站距不能小于最小站距');
   await page.locator('#metro-editor-apply').click();
   await expect(editor).toBeVisible();
+  await page.locator('#metro-spacing').selectOption('alternating');
   for (const [name, value] of Object.entries(fields)) await page.locator(`#metro-${name}`).fill(value);
   await expect(preview).toHaveText('整列 197.6 m · 每侧共 40 组车门 · 站间共 2400 m');
   await page.screenshot({ path: info.outputPath('metro-custom-editor.png') });
@@ -380,10 +385,11 @@ test('localizes the train editor, validation and room controls', async ({ page }
   await page.getByRole('button', { name: 'Metro station' }).click();
   await page.getByRole('button', { name: 'Train and station spacing' }).click();
   await expect(page.getByRole('dialog', { name: 'Metro train and station spacing' })).toBeVisible();
+  await page.locator('#metro-spacing').selectOption('random');
   await page.locator('#metro-first-gap').fill('1600');
-  await page.locator('#metro-second-gap').fill('1600');
-  await expect(page.locator('#metro-editor-preview')).toHaveText('Maximum combined station spacing 2884 m');
-  expect(await page.locator('#metro-second-gap').evaluate((field: HTMLInputElement) => field.validationMessage)).toBe('Maximum combined station spacing 2884 m');
+  await page.locator('#metro-second-gap').fill('1500');
+  await expect(page.locator('#metro-editor-preview')).toHaveText('Maximum spacing cannot be less than minimum spacing.');
+  expect(await page.locator('#metro-second-gap').evaluate((field: HTMLInputElement) => field.validationMessage)).toBe('Maximum spacing cannot be less than minimum spacing.');
   await page.getByRole('button', { name: 'Return to station' }).click();
   await page.getByRole('button', { name: 'Multiplayer', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Multiplayer world' })).toBeVisible();
@@ -396,6 +402,7 @@ test('switches to both sourced metro models and restores the last choice', async
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-METRO-FLEET');
   await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('station');
   const dock = page.locator('#metro-dock'), picker = page.locator('#metro-model');
   await expect(picker).toHaveValue('standard');
   for (const [model, name] of [['vintage', '1990 · 复古红白型'], ['express', '2030 · 超流线型']] as const) {
@@ -463,6 +470,7 @@ test('loads the sourced station kit and orbits and zooms around the train', asyn
   await expect.poll(() => assets.length).toBeGreaterThan(0);
   await page.locator('#metro-board').click();
   await page.keyboard.press('KeyP');
+  await page.keyboard.press('KeyZ');
   const hud = page.locator('#metro-hud'), look = hud.locator('.metro-look');
   await expect(look).toBeVisible();
   await expect(hud.locator('[data-metro-value="look-help"]')).toContainText('360° 环绕');

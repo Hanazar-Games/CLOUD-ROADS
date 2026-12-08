@@ -46,9 +46,13 @@
             <label for="metro-doors">每节每侧车门组数 <span></span></label><input id="metro-doors" type="number" inputmode="numeric" required />
           </fieldset>
           <fieldset><legend>站间距</legend>
-            <label for="metro-first-gap">奇数站至偶数站 <span>m</span></label><input id="metro-first-gap" type="number" inputmode="numeric" required />
-            <label for="metro-second-gap">偶数站至下一站 <span>m</span></label><input id="metro-second-gap" type="number" inputmode="numeric" required />
+            <label for="metro-spacing">站距模式</label><select id="metro-spacing"><option value="fixed">固定站距</option><option value="random">区间随机站距</option><option value="alternating">交替站距</option></select>
+            <label for="metro-first-gap"><span id="metro-gap-first-label">奇数站至偶数站</span> <span>m</span></label><input id="metro-first-gap" type="number" inputmode="numeric" required />
+            <label for="metro-second-gap"><span id="metro-gap-second-label">偶数站至下一站</span> <span>m</span></label><input id="metro-second-gap" type="number" inputmode="numeric" required />
+            <label for="metro-spacing-seed">站距随机种子</label><input id="metro-spacing-seed" type="number" min="0" max="4294967295" step="1" value="1" inputmode="numeric" required />
           </fieldset>
+          <p class="rail-speed-help">站距至少 700 m；随机种子相同，车站位置保持一致。</p>
+          <p class="rail-speed-help">站距设置用于正线车站；机场接入段按弯道半径布置。</p>
           <details class="rail-settings"><summary>轨道生成</summary>
             <fieldset aria-label="轨道生成">
               <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
@@ -75,6 +79,7 @@
             </fieldset>
             <label class="rail-npc-choice"><input id="rail-mixed" type="checkbox" /> 混合编组</label>
             <fieldset id="rail-cargo-mix" aria-label="各类货车节数" hidden></fieldset>
+            <p class="rail-speed-help">每类货物最多 20 节，最多 4 台机车；整列合计最多 102 节，包含机车。</p>
           </details>
           <details class="rail-settings"><summary>行车与外观</summary>
             <fieldset aria-label="行车与外观">

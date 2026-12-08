@@ -36,7 +36,8 @@ it('shares the host map and poses within one room and removes departing players'
   try {
     const [host, friend, spectator] = await Promise.all([connect(), connect(), connect()]);
     const world = { seed: 'ROOM-FOREST', options: { ...DEFAULT_OPTIONS, terrain: 'forest', routeStyle: 3 },
-      metroLayout: { firstGap: 800, secondGap: 1600, track: { ...DEFAULT_RAIL_GEOMETRY, radius: 700, yardOffset: 77 } } };
+      metroLayout: { firstGap: 800, secondGap: 1600, spacing: 'random', spacingSeed: 73,
+        track: { ...DEFAULT_RAIL_GEOMETRY, radius: 700, yardOffset: 77 } } };
     host.send({ type: 'create', world });
     const owner = await host.welcome();
     expect(owner.code).toMatch(ROOM_CODE);
