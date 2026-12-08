@@ -766,6 +766,9 @@ export class Game {
     modelSelect.disabled = metro.kind === 'freight';
     element('metro-model-credit').hidden = metro.kind === 'freight';
     if (modelSelect.value !== metro.model) modelSelect.value = metro.model;
+    const details = element('metro-model-details'), profile = METRO_MODELS[metro.model];
+    const description = `${profile.description} · ${metro.train.tuning.metroSpeeds[metro.model]} km/h`;
+    if (sourceText(details) !== description) details.textContent = description;
     if (dock.dataset.metroType !== metro.model) {
       dock.dataset.metroType = metro.model;
       const credit = element<HTMLAnchorElement>('metro-model-credit'), info = METRO_MODELS[metro.model];

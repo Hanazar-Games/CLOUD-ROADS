@@ -1,10 +1,11 @@
 import {
-  BoxGeometry, CanvasTexture, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Mesh, MeshBasicMaterial,
+  BoxGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { DEFAULT_METRO_MODEL, type MetroModelId } from './MetroConfig';
+import { createMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
 
 const kitUrl = new URL('../../assets/metro/metro-car-kit.glb', import.meta.url).href;
 const fleetUrls = {
@@ -15,12 +16,12 @@ const fleetUrls = {
   mountain: undefined,
 } as const;
 const profiles = {
-  standard: { depth: .3, body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, interior: 0xabbdbb, seats: 0x297475,
-    sill: 2, windowTop: 2.999, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.24, signInset: -.006 },
+  standard: { depth: METRO_NOSE_DEPTH.standard, body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, interior: 0xabbdbb, seats: 0x297475,
+    sill: 2, windowTop: 2.999, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.02, signInset: .56 },
   vintage: { depth: .78, body: 0xd9bf95, lower: 0xa9362e, band: 0xe6b663, interior: 0xc8af8e, seats: 0x693a38,
     sill: 2.08, windowTop: 2.72, wallTop: 3.10, ceiling: 3.18, ceilingWidth: 2.38, doorScale: .91, signHeight: 2.86, signInset: .043 },
-  express: { depth: 1.40, body: 0x546c80, lower: 0x33465a, band: 0xff8536, interior: 0xa9b8c6, seats: 0x385f89,
-    sill: 1.98, windowTop: 2.93, wallTop: 3.16, ceiling: 3.28, ceilingWidth: 2.48, doorScale: .95, signHeight: 2.99, signInset: .58 },
+  express: { depth: METRO_NOSE_DEPTH.express, body: 0xdde8ec, lower: 0x435668, band: 0x32d2cd, interior: 0xb6c9d0, seats: 0x356c72,
+    sill: 1.98, windowTop: 2.93, wallTop: 3.16, ceiling: 3.28, ceilingWidth: 2.48, doorScale: .95, signHeight: 2.99, signInset: 1.60 },
   airport: { depth: .3, body: 0xdae5ea, lower: 0xa5bbc6, band: 0x267baf, interior: 0xc5d3d9, seats: 0x2f527e,
     sill: 2.02, windowTop: 2.9, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.24, signInset: -.006 },
   mountain: { depth: .3, body: 0xb8c9a6, lower: 0x4c6959, band: 0xb18c47, interior: 0xc6c8ae, seats: 0x5b735d,
@@ -156,7 +157,14 @@ export class MetroCarKit {
     const wheelsets: PartMesh[] = [], lamps: MetroCarDetails['lamps'] = [];
 
     for (const part of [standard ? 'roof' : 'roof-shell', 'sill', 'floor']) this.place(opaque, part, midpoint, span);
-    if (this.parts.has('roof-detail')) this.place(opaque, 'roof-detail', 0, Math.min(1, length / 15));
+    if (this.model === 'express') {
+      for (const z of [-length * .19, length * .19]) {
+        const fairing = new Mesh(new CapsuleGeometry(.41, 2.05, 4, 16).rotateX(Math.PI / 2), paint);
+        fairing.position.set(0, 3.57, z); fairing.scale.set(1.8, .34, 1);
+        opaque.add(fairing);
+      }
+      for (const side of [-1, 1]) this.box(opaque, lower, side * 1.34, .94, 0, .15, .33, length * .43);
+    } else if (this.parts.has('roof-detail')) this.place(opaque, 'roof-detail', 0, Math.min(1, length / 15));
     else for (const location of standard ? [-.29, .29] : [-.23, .23]) {
       const z = length * location, roofY = standard ? 3.60 : 3.62;
       const podWidth = this.model === 'airport' ? 1.74 : 1.42;
@@ -191,20 +199,29 @@ export class MetroCarKit {
       }
       if (cabEnds.includes(side)) {
         const end = side * length / 2, reversed = side > 0;
-        if (standard) this.standardFront(opaque, glass, gasket, band, end, side);
-        else for (const part of this.parts.keys()) {
-          if (part.startsWith('front-') && part !== 'front-lamps') this.place(part === 'front-glass' ? glass : opaque, part, end, 1, reversed);
+        let lights: PartMesh;
+        if (this.model === 'standard' || this.model === 'express') {
+          const nose = createMetroNose(this.model, end, side, paint, gasket, band);
+          root.add(nose.root, nose.glazing);
+          lights = nose.lamps;
+        } else {
+          const nose = new Group(); nose.name = `metro-nose-${this.model}`;
+          if (standard) this.standardFront(nose, glass, gasket, band, end, side);
+          else for (const part of this.parts.keys()) {
+            if (part.startsWith('front-') && part !== 'front-lamps') this.place(part === 'front-glass' ? glass : nose, part, end, 1, reversed);
+          }
+          root.add(batchMeshes(nose));
+          lights = this.mesh(standard ? 'headlamps' : 'front-lamps', true);
+          lights.position.z = end;
+          lights.rotation.y = reversed ? Math.PI : 0;
         }
         this.addHeadsign(root, end, side);
-        const lights = this.mesh(standard ? 'headlamps' : 'front-lamps', true);
         const head = lights.material;
         if (!this.tailLamp) {
           this.tailLamp = head.clone();
           this.tailLamp.color.setHex(0xba231b);
           this.tailLamp.emissive.setHex(0xfc3329);
         }
-        lights.position.z = end;
-        lights.rotation.y = reversed ? Math.PI : 0;
         lamps.push({ mesh: lights, side, head, tail: this.tailLamp });
         root.add(lights);
       } else {
@@ -251,6 +268,13 @@ export class MetroCarKit {
           glazing.scale.y = windowHeight;
         }
         this.box(opaque, paint, side * 1.416, windowY, end - .042, .068, windowHeight, .084);
+        if (this.model === 'vintage') {
+          for (let z = start + .16; z < end; z += .38) {
+            this.rod(opaque, serviceMetal, [side * 1.45, 1.25, z], [side * 1.466, 1.25, z], .017);
+            this.rod(opaque, serviceMetal, [side * 1.45, 3.04, z], [side * 1.466, 3.04, z], .014);
+          }
+          this.box(opaque, serviceMetal, side * 1.46, 2.44, center, .021, .026, bay - .14);
+        }
       }
       const seatStart = Math.max(start + .16, eastCab ? lo + 2.25 : lo);
       const seatEnd = Math.min(end - .16, westCab ? hi - 2.25 : hi);

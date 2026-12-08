@@ -2,7 +2,7 @@ import { element } from '../debug/DebugUI';
 import { translate, type Language } from '../i18n/Localization';
 import {
   DEFAULT_METRO_SETTINGS, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
-  DEFAULT_RAIL_GEOMETRY, METRO_MAX_SPAN, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
+  DEFAULT_RAIL_GEOMETRY, METRO_MAX_SPAN, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
   consistLength, freightCount, freightLength, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings,
 } from './MetroConfig';
 
@@ -66,6 +66,14 @@ export class MetroEditor {
   }));
   private readonly speedMode = element<HTMLSelectElement>('rail-speed-mode');
   private readonly speedCap = element<HTMLInputElement>('rail-speed-cap');
+  private readonly metroSpeeds = new Map((Object.keys(METRO_MODELS) as (keyof typeof METRO_MODELS)[]).map(id => {
+    const input = document.createElement('input');
+    input.id = `metro-speed-${id}`; input.type = 'number'; input.min = '25'; input.max = '320'; input.step = '1'; input.required = true;
+    const label = document.createElement('label');
+    label.htmlFor = input.id; label.textContent = `${METRO_MODELS[id].name} · km/h`;
+    element('metro-model-speeds').append(label, input);
+    return [id, input] as const;
+  }));
   private readonly customColor = element<HTMLInputElement>('rail-custom-color');
   private readonly color = element<HTMLInputElement>('rail-color');
   private readonly status = element('metro-editor-status');
@@ -139,6 +147,7 @@ export class MetroEditor {
     const cap = this.speedCap.valueAsNumber;
     const tuning = readRailTuning({ speedMode: this.speedMode.value, maxSpeed: this.speedCap.disabled && !Number.isFinite(cap)
       ? current.tuning.maxSpeed : cap,
+      metroSpeeds: Object.fromEntries([...this.metroSpeeds].map(([id, input]) => [id, input.valueAsNumber])),
       color: this.customColor.checked ? this.color.value : '' });
     if (consist && layout && freight && tuning) return { ...current, consist, layout, freight, tuning, npcTraffic: this.npcTraffic.checked };
   }
@@ -154,6 +163,7 @@ export class MetroEditor {
     for (const [type, input] of this.cargoFields) input.value = String(settings.freight.mix?.[type] ?? (settings.freight.cargo === type ? settings.freight.wagons : 0));
     this.speedMode.value = settings.tuning.speedMode;
     this.speedCap.value = String(settings.tuning.maxSpeed);
+    for (const [id, input] of this.metroSpeeds) input.value = String(settings.tuning.metroSpeeds[id]);
     this.customColor.checked = !!settings.tuning.color;
     this.color.value = settings.tuning.color || '#16888a';
     this.sync();

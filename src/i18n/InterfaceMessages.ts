@@ -159,9 +159,9 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 跟随视角 · V	Follow · V	追従視点 · V	추적 시점 · V	Seguir · V
 暂停 · P	Pause · P	一時停止 · P	일시 정지 · P	Pausa · P
 继续 · P	Resume · P	再開 · P	계속 · P	Reanudar · P
-云海标准型	Yunhai Standard	雲海標準形	윈하이 표준형	Yunhai estándar
-复古红白型	Vintage Red & Cream	レトロ赤白形	복고형 레드·크림	Clásico rojo y crema
-流线快车型	Streamlined Express	流線形急行	유선형 급행	Exprés aerodinámico
+2010 · 云海现代型	2010 · Yunhai Modern	2010 · 雲海現代形	2010 · 윈하이 현대형	2010 · Yunhai moderno
+1990 · 复古红白型	1990 · Vintage Red & Cream	1990 · レトロ赤白形	1990 · 복고형 레드·크림	1990 · Clásico rojo y crema
+2030 · 超流线型	2030 · Hyperstream	2030 · 超流線形	2030 · 초유선형	2030 · Ultraaerodinámico
 地铁模型来源与许可	Metro model source and license	地下鉄モデルの出典とライセンス	지하철 모델 출처 및 라이선스	Origen y licencia del modelo de metro
 正在载入车模…	Loading train model…	車両モデルを読み込み中…	열차 모델 불러오는 중…	Cargando el modelo del tren…
 简化车模	Basic train model	簡易車両モデル	간단한 열차 모델	Modelo básico del tren
@@ -170,6 +170,11 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 旅程导航	Journey navigation	旅のナビゲーション	여정 탐색	Navegación del viaje
 选择列车与出发位置，开始铁路旅程。	Choose a train and departure point to begin your rail journey.	列車と出発場所を選び、鉄道の旅を始めましょう。	열차와 출발 위치를 선택하고 철도 여행을 시작하세요.	Elige un tren y un punto de salida para comenzar tu viaje ferroviario.
 云海铁路 · 出发与界面焕新	Cloud Rail · Refined journeys and interface	雲海鉄道 · 出発と画面を刷新	운해 철도 · 출발 및 인터페이스 개선	Ferrocarril Yunhai · Viajes e interfaz renovados
+三代地铁 · 独立调速与驾驶指引	Three metro generations · Speed tuning and driving guidance	三世代の地下鉄 · 個別速度設定と運転案内	3세대 지하철 · 개별 속도 설정 및 운전 안내	Tres generaciones de metro · Ajuste de velocidad y guía de conducción
+1990 复古、2010 现代和 2030 超流线地铁，默认车型上限分别为 110、126、160 km/h，牵引与阻力随车型变化。	The 1990 vintage, 2010 modern and 2030 hyperstream metros default to 110, 126 and 160 km/h, with distinct traction and drag.	1990 レトロ、2010 現代、2030 超流線形の既定上限は 110、126、160 km/h。牽引力と抵抗も車種別です。	1990 복고형, 2010 현대형, 2030 초유선형 지하철의 기본 상한은 110, 126, 160 km/h이며 견인과 저항도 다릅니다.	Los metros clásico de 1990, moderno de 2010 y ultraaerodinámico de 2030 tienen límites de 110, 126 y 160 km/h, con tracción y resistencia propias.
+行车与外观支持独立保存各车型速度上限，可选择线路保护、车型速度、自定义上限或无电子限速。	Operation and appearance saves speed caps per model, with line protection, model caps, custom caps or no electronic cap.	運転と外観で車種別の速度上限を保存し、路線保護、車種上限、任意上限、電子制限なしを選べます。	운전과 외관에서 차종별 속도 상한을 저장하고 노선 보호, 차종 상한, 사용자 상한, 전자 제한 없음을 선택합니다.	Operación y aspecto guarda límites por modelo y permite protección de vía, límites por modelo, personalizados o sin límite electrónico.
+现代型采用圆润短车头，超流线型重做收束长车鼻、曲面风挡、贯穿灯带和车顶整流罩；复古型增加铆接细节和机械速度表。	The modern metro has a rounded short nose; the hyperstream has a tapered long nose, curved windscreen, continuous lights and roof fairings. The vintage adds rivets and a mechanical speedometer.	現代形は丸い短い先頭部、超流線形は長い先頭部、曲面窓、一体型ライト、屋根カバーを採用。レトロ形はリベットと機械式速度計を追加。	현대형은 둥근 짧은 전두부, 초유선형은 긴 전두부와 곡면창, 일체형 조명, 지붕 페어링을 사용합니다. 복고형은 리벳과 기계식 속도계를 추가했습니다.	El modelo moderno tiene frente corto redondeado; el ultraaerodinámico incorpora morro largo, parabrisas curvo, luces continuas y carenados. El clásico añade remaches y velocímetro mecánico.
+铁路出发新增驾驶指引，操纵台按状态提示发车、关门和制动步骤；货运增加制动管路、软管、手轮和防滑踏板。	Rail departures include driving guidance and the console shows departure, door and brake steps for the current state. Freight adds brake pipes, hoses, handwheels and grip steps.	鉄道出発に運転案内を追加。操作台は状態に応じて発車、ドア、制動手順を表示。貨物は配管、ホース、手輪、踏板を追加。	철도 출발에 운전 안내를 추가하고 운전대가 상태에 따라 출발, 문, 제동 단계를 안내합니다. 화물에는 제동 배관, 호스, 수동 핸들, 미끄럼 방지 발판을 추가했습니다.	Las salidas ferroviarias incluyen guía de conducción y pasos de salida, puertas y frenado según el estado. La carga añade tuberías, mangueras, volantes y estribos antideslizantes.
 铁路模型与站台细化：增加客室行李架、吊环、扶手和隔断，货运轮轴随列车运动；车站增加座椅、盲道、墙板和灯带。	Refined trains and platforms: passenger luggage racks, straps, armrests and partitions; moving freight wheelsets; station seating, tactile paving, wall panels and lighting.	列車とホームを精密化。荷物棚、つり革、ひじ掛け、仕切り、動く貨車の車輪、駅の座席、点字ブロック、壁面、照明を追加しました。	열차와 승강장을 세밀하게 개선했습니다. 짐 선반, 손잡이, 팔걸이, 칸막이, 화물차 윤축 애니메이션과 역의 좌석, 점자 블록, 벽 패널, 조명을 추가했습니다.	Trenes y andenes más detallados: portaequipajes, asideros, reposabrazos y mamparas; ruedas de carga animadas; asientos, pavimento táctil, paneles e iluminación en estaciones.
 车外视角支持拖动 360° 环绕、滚轮缩放与 C 回中，驾驶室和客室也能自由转头。	Drag exterior views to orbit 360°, scroll to zoom and press C to center. Look freely around the cab and passenger cabin.	車外はドラッグで360°回転、ホイールでズーム、Cで中央に戻せます。運転室と客室でも自由に見回せます。	외부 시점은 드래그로 360° 회전하고 휠로 확대하며 C로 중앙에 복귀합니다. 운전실과 객실에서도 자유롭게 둘러볼 수 있습니다.	Arrastra las vistas exteriores para girar 360°, usa la rueda para acercarte y C para centrar. Mira libremente dentro de la cabina y el coche de pasajeros.
 顶部导航在窄屏横向滚动，机场和铁路出发面板分组显示选项，主要出发操作固定在面板底部；短屏也可滚动访问全部内容。	Navigation scrolls horizontally on narrow screens. Airport and rail departure panels group their options and keep departure actions at the bottom; short screens can scroll through all content.	狭い画面では上部ナビを横スクロールできます。空港と鉄道の出発パネルは項目を整理し、出発操作を下部に固定。低い画面でもスクロールで全項目を操作できます。	좁은 화면에서 상단 탐색을 가로로 스크롤할 수 있습니다. 공항과 철도 출발 패널은 옵션을 그룹화하고 주요 출발 버튼을 하단에 고정하며, 낮은 화면에서도 전체 내용을 스크롤할 수 있습니다.	La navegación se desplaza horizontalmente en pantallas estrechas. Los paneles de salida agrupan opciones y mantienen las acciones abajo; las pantallas bajas permiten recorrer todo el contenido.
@@ -189,6 +194,34 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 混合编组	Mixed consist	混合編成	혼합 편성	Composición mixta
 各类货车节数	Wagon count by cargo	貨物別貨車数	화물별 화차 수	Vagones por carga
 行车与外观	Operation and appearance	運転と外観	운전과 외관	Operación y aspecto
+按车型速度驾驶	Use model speed caps	車種別の上限で運転	차종별 속도 상한 적용	Usar límites por modelo
+各车型速度上限	Speed cap by model	車種別の最高速度	차종별 최고 속도	Velocidad máxima por modelo
+等待车门关闭，联锁解除后按 W 发车。	Wait for the doors to close and the interlock to release, then press W to depart.	ドアが閉まり、インターロックが解除されたら W で発車。	문이 닫히고 인터록이 해제되면 W로 출발하세요.	Espera a que se cierren las puertas y se libere el enclavamiento, luego pulsa W para salir.
+按住 S 制动，停车后按 R 换向。	Hold S to brake, then press R to reverse when stopped.	S 長押しで制動、停止後 R で方向転換。	S를 눌러 제동하고 정차 후 R로 방향을 바꾸세요.	Mantén S para frenar y pulsa R al detenerte para invertir el sentido.
+如何驾驶列车	How to drive a train	列車の運転方法	열차 운전 방법	Cómo conducir un tren
+登车后关门，确认动力接通、制动已缓解。	After boarding, close the doors, turn on power and release the brakes.	乗車後はドアを閉め、動力とブレーキの緩解を確認します。	탑승 후 문을 닫고 동력을 켜고 제동을 해제하세요.	Al subir, cierra las puertas, conecta la potencia y libera los frenos.
+全真模式按 W / S 调整挡位，X 滑行；货运按 B / N 施闸与缓解。	In simulation, W / S change notches and X coasts; freight uses B / N to apply and release brakes.	全真モードは W / S でノッチ、X で惰行。貨物は B / N で制動と緩解。	시뮬레이션에서 W / S로 단계를 바꾸고 X로 타행합니다. 화물은 B / N으로 제동과 해제를 합니다.	En simulación, W / S cambia puntos y X deja rodar; en carga, B / N aplica y libera frenos.
+Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。	Q switches to simple mode: hold W to accelerate and S to brake; Space is emergency braking and A enables autopilot.	Q で簡易モード。W 長押しで加速、S で制動。Space は非常制動、A は自動運転。	Q로 간편 모드 전환: W를 누르면 가속, S는 제동입니다. Space는 비상 제동, A는 자동 운전입니다.	Q activa el modo sencillo: mantén W para acelerar y S para frenar; Space es el freno de emergencia y A activa el piloto automático.
+车型上限与无限速可在「行车与外观」中调整。	Model caps and uncapped driving are in Operation and appearance.	車種別の上限と速度制限なしは「運転と外観」で設定できます。	차종별 상한과 무제한 주행은 운전과 외관에서 조절합니다.	Los límites por modelo y la conducción sin límite se ajustan en Operación y aspecto.
+按车型速度驾驶使用下方上限；遵守线路限速时同时受线路保护。自定义上限覆盖车型限制，无电子限速取消速度上限，弯道仍有脱轨风险。	Model mode uses the caps below. Line mode also enforces route protection. A custom cap overrides model limits; no electronic cap removes speed limits. Curves can still cause derailment.	車種モードは下の上限を使用し、路線モードは路線保護も適用します。任意の上限は車種制限を上書きし、電子速度制限なしは上限を解除します。曲線では脱線の可能性があります。	차종 모드는 아래 상한을 사용하며 노선 모드는 노선 보호도 적용합니다. 사용자 상한은 차종 제한을 대체하며 전자 제한 없음은 속도 상한을 없앱니다. 곡선에서는 탈선할 수 있습니다.	El modo por modelo usa los límites inferiores. El modo de vía también aplica su protección. Un límite personalizado sustituye al del modelo; sin límite electrónico elimina el tope. Las curvas aún pueden causar descarrilamiento.
+圆润短车头 · 不锈钢车身 · 电子驾驶台	Rounded short nose · Stainless body · Electronic cab	丸みのある短い先頭部 · ステンレス車体 · 電子運転台	둥근 짧은 전두부 · 스테인리스 차체 · 전자 운전대	Frente corto redondeado · Acero inoxidable · Cabina electrónica
+经典方头 · 铆接车身 · 机械仪表	Classic square nose · Riveted body · Mechanical gauges	角形の先頭部 · リベット車体 · 機械式計器	고전 사각 전두부 · 리벳 차체 · 기계식 계기	Frente clásico cuadrado · Carrocería remachada · Instrumentos mecánicos
+收束长车鼻 · 全景曲面风挡 · 贯穿灯带	Tapered long nose · Panoramic curved windscreen · Full-width lights	絞り込んだ長い先頭部 · 曲面パノラマ窓 · 一体型ライト	긴 유선형 전두부 · 파노라마 곡면 전면창 · 일체형 조명	Morro largo afilado · Parabrisas panorámico curvo · Luces continuas
+机场通勤 · 大件行李架	Airport commuter · Large luggage racks	空港通勤 · 大型荷物棚	공항 통근 · 대형 수하물 선반	Servicio de aeropuerto · Portaequipajes grandes
+观景侧窗 · 山地通勤	Scenic side windows · Mountain commuter	展望側窓 · 山岳通勤	전망 측면창 · 산악 통근	Ventanas panorámicas · Servicio de montaña
+点击列车复位返回轨道。	Select Reset train to return to the track.	列車をリセットして線路に戻ります。	열차 재설정을 눌러 선로로 복귀하세요.	Pulsa Reiniciar tren para volver a la vía.
+按 P 继续驾驶。	Press P to resume driving.	P で運転を再開。	P를 눌러 운전을 계속하세요.	Pulsa P para reanudar la marcha.
+停车后按 Space 解除紧急制动。	Stop, then press Space to release the emergency brake.	停止後、Space で非常制動を解除。	정차 후 Space로 비상 제동을 해제하세요.	Detente y pulsa Space para liberar el freno de emergencia.
+返回车站，选择有供电线路或内燃机车。	Return to the station and choose an electrified line or a diesel locomotive.	駅に戻り、電化路線またはディーゼル機関車を選択。	역으로 돌아가 전철화 노선이나 디젤 기관차를 선택하세요.	Vuelve a la estación y elige una vía electrificada o una locomotora diésel.
+停车后按 E 接通动力。	Stop, then press E to turn on power.	停止後、E で動力を投入。	정차 후 E로 동력을 켜세요.	Detente y pulsa E para conectar la potencia.
+按 D 关门，等待车门联锁解除。	Press D to close the doors and wait for the interlock to release.	D でドアを閉め、インターロック解除を待ちます。	D로 문을 닫고 인터록 해제를 기다리세요.	Pulsa D para cerrar las puertas y espera a que se libere el enclavamiento.
+按 N 缓解空气制动，等待风压恢复。	Press N to release the air brake and wait for pressure to recover.	N で空気ブレーキを緩解し、圧力の回復を待ちます。	N으로 공기 제동을 해제하고 압력 회복을 기다리세요.	Pulsa N para liberar el freno neumático y espera a que se recupere la presión.
+自动按站运行；操作牵引或制动可接管。	Automatic station service; use traction or braking to take over.	駅ごとの自動運転中。牽引または制動で手動に切り替え。	역별 자동 운행 중입니다. 가속 또는 제동으로 수동 전환하세요.	Servicio automático por estaciones; usa tracción o freno para tomar el control.
+按住 W 发车，松开滑行；按住 S 制动。	Hold W to depart, release to coast; hold S to brake.	W 長押しで発車、離すと惰行。S 長押しで制動。	W를 눌러 출발하고 놓으면 타행합니다. S를 눌러 제동하세요.	Mantén W para salir, suelta para rodar; mantén S para frenar.
+按 W 逐级加挡发车，按 X 滑行。	Press W to raise traction notches and depart; X coasts.	W でノッチを上げて発車、X で惰行。	W로 단계를 올려 출발하고 X로 타행하세요.	Pulsa W para subir la tracción y salir; X deja rodar.
+按 X 收牵引，B 逐级施闸，N 缓解。	X cuts traction, B applies brake stages, N releases.	X で牽引を切り、B で段階制動、N で緩解。	X로 견인을 끊고 B로 단계 제동, N으로 해제하세요.	X corta la tracción, B aumenta el freno y N lo libera.
+按住 S 制动，停车后按 D 开门。	Hold S to brake, then press D to open doors when stopped.	S 長押しで制動、停止後 D でドアを開きます。	S를 눌러 제동하고 정차 후 D로 문을 여세요.	Mantén S para frenar y pulsa D al detenerte para abrir las puertas.
+按 S 减挡至制动区，停车后按 D 开门。	Press S down into braking notches, then D to open doors when stopped.	S で制動ノッチまで下げ、停止後 D でドアを開きます。	S로 제동 단계까지 내리고 정차 후 D로 문을 여세요.	Pulsa S hasta los puntos de freno y D al detenerte para abrir las puertas.
 遵守线路限速	Enforce line speed limits	路線制限速度に従う	노선 제한 속도 준수	Aplicar los límites de la vía
 无电子限速	No electronic speed cap	電子速度制限なし	전자 속도 제한 없음	Sin límite electrónico
 自定义上限	Custom cap	任意の上限	사용자 지정 상한	Límite personalizado

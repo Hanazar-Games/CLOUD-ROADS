@@ -16,9 +16,13 @@ export type RailControls = 'simulation' | 'simple';
 export type RailDeparture = 'station' | 'yard' | 'mainline' | 'airport';
 export type RailRoute = 'main' | 'yard' | 'airport';
 export type RailSupply = 'overhead' | 'third' | 'none';
-export type RailSpeedMode = 'line' | 'custom' | 'unrestricted';
-export interface RailTuning { readonly speedMode: RailSpeedMode; readonly maxSpeed: number; readonly color: string }
-export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({ speedMode: 'line', maxSpeed: 130, color: '' });
+export type RailSpeedMode = 'line' | 'model' | 'custom' | 'unrestricted';
+export interface RailTuning {
+  readonly speedMode: RailSpeedMode;
+  readonly maxSpeed: number;
+  readonly metroSpeeds: Readonly<Record<MetroModelId, number>>;
+  readonly color: string;
+}
 export const RAIL_CARGO = {
   containers: '集装箱', ore: '矿石', tank: '罐液', timber: '木材', grain: '谷物', coal: '煤炭',
   steel: '钢卷', vehicles: '汽车', machinery: '机械设备', refrigerated: '冷藏货物',
@@ -56,19 +60,28 @@ export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
 
 const vinishSource = 'https://vinish.dev/free-3d-models/subway-trains';
 export const METRO_MODELS = {
-  standard: { name: '云海标准型', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
-  vintage: { name: '复古红白型', credit: 'vinish.dev · CC BY 4.0', source: `${vinishSource}#:~:text=Vintage%20Subway%20Car` },
-  express: { name: '流线快车型', credit: 'vinish.dev · CC BY 4.0', source: `${vinishSource}#:~:text=Express%20Metro%20Car` },
-  airport: { name: '航港通勤型', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
-  mountain: { name: '高原观景型', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
+  standard: { name: '2010 · 云海现代型', year: 2010, maxSpeed: 126, acceleration: 1.38, power: 48, drag: .00038,
+    description: '圆润短车头 · 不锈钢车身 · 电子驾驶台', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
+  vintage: { name: '1990 · 复古红白型', year: 1990, maxSpeed: 110, acceleration: 1.15, power: 39, drag: .00052,
+    description: '经典方头 · 铆接车身 · 机械仪表', credit: 'vinish.dev · CC BY 4.0', source: `${vinishSource}#:~:text=Vintage%20Subway%20Car` },
+  express: { name: '2030 · 超流线型', year: 2030, maxSpeed: 160, acceleration: 1.60, power: 70, drag: .00024,
+    description: '收束长车鼻 · 全景曲面风挡 · 贯穿灯带', credit: 'vinish.dev · CC BY 4.0', source: `${vinishSource}#:~:text=Express%20Metro%20Car` },
+  airport: { name: '航港通勤型', year: 2010, maxSpeed: 126, acceleration: 1.38, power: 48, drag: .00038,
+    description: '机场通勤 · 大件行李架', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
+  mountain: { name: '高原观景型', year: 2010, maxSpeed: 126, acceleration: 1.38, power: 48, drag: .00038,
+    description: '观景侧窗 · 山地通勤', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
 } as const;
 export type MetroModelId = keyof typeof METRO_MODELS;
 export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
+export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({
+  speedMode: 'line', maxSpeed: 130, color: '',
+  metroSpeeds: Object.freeze(Object.fromEntries(Object.entries(METRO_MODELS).map(([id, model]) => [id, model.maxSpeed])) as Record<MetroModelId, number>),
+});
 
 export const METRO_CABS = {
-  standard: { deskDepth: .81, eyeDepth: 1.78, eyeHeight: 2.55, width: 1, desk: 0x3b515b, trim: 0x5f7881 },
+  standard: { deskDepth: .96, eyeDepth: 1.93, eyeHeight: 2.55, width: 1, desk: 0x3b515b, trim: 0x5f7881 },
   vintage: { deskDepth: .90, eyeDepth: 1.87, eyeHeight: 2.46, width: .89, desk: 0x705a43, trim: 0x989078 },
-  express: { deskDepth: 1.20, eyeDepth: 2.17, eyeHeight: 2.51, width: .77, desk: 0x364954, trim: 0x7795aa },
+  express: { deskDepth: 1.71, eyeDepth: 2.78, eyeHeight: 2.51, width: .87, desk: 0x243947, trim: 0x73acae },
   airport: { deskDepth: .81, eyeDepth: 1.78, eyeHeight: 2.55, width: 1, desk: 0x345063, trim: 0x748996 },
   mountain: { deskDepth: .90, eyeDepth: 1.88, eyeHeight: 2.54, width: .94, desk: 0x4d5343, trim: 0x8c9381 },
 } as const;
@@ -133,9 +146,13 @@ export function readRailFreight(value: unknown): RailFreight | undefined {
 
 export function readRailTuning(value: unknown): RailTuning | undefined {
   if (!value || typeof value !== 'object') return;
-  const { speedMode, maxSpeed, color } = value as Partial<RailTuning>;
-  if ((speedMode === 'line' || speedMode === 'custom' || speedMode === 'unrestricted')
-    && integer(maxSpeed, 25, 320) && typeof color === 'string' && (color === '' || /^#[0-9a-f]{6}$/i.test(color))) return { speedMode, maxSpeed, color };
+  const { speedMode, maxSpeed, metroSpeeds, color } = value as Partial<RailTuning>;
+  if ((speedMode === 'line' || speedMode === 'model' || speedMode === 'custom' || speedMode === 'unrestricted')
+    && integer(maxSpeed, 25, 320) && metroSpeeds && typeof metroSpeeds === 'object'
+    && (Object.keys(METRO_MODELS) as MetroModelId[]).every(id => integer(metroSpeeds[id], 25, 320))
+    && typeof color === 'string' && (color === '' || /^#[0-9a-f]{6}$/i.test(color))) {
+    return { speedMode, maxSpeed, metroSpeeds: { ...metroSpeeds }, color };
+  }
 }
 
 export const freightModel = (freight: RailFreight) => FREIGHT_MODELS[freight.model ?? 'atlas'];

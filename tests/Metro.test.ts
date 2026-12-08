@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Box3, Group, Matrix4, Raycaster, Scene, Vector3, type InstancedMesh } from 'three';
 import { readFile } from 'node:fs/promises';
-import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, METRO_GAP_MAX,
+import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, DEFAULT_RAIL_TUNING, METRO_GAP_MAX,
   RAIL_CARGO_TYPES, carDoors, freightCount, freightLength, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout,
   type RailCargo } from '../src/metro/MetroConfig';
 import { MetroLine, ROAD_EDGE } from '../src/metro/MetroLine';
@@ -315,7 +315,7 @@ test('the local GLB assembles two cabs on a short car and expands to a long midd
     expect(details.lamps).toHaveLength(ends.length);
     expect(details.wheelsets).toHaveLength(4);
     expect(details.doors.panels[0].mesh.count).toBe(consist.doors * 2);
-    const bounds = new Box3().setFromObject(root.getObjectByName('metro-glb-body')!);
+    const bounds = new Box3().setFromObject(root);
     expect(bounds.min.z).toBeCloseTo(-consist.carLength / 2, 0);
     expect(bounds.max.z).toBeCloseTo(consist.carLength / 2, 0);
     expect(bounds.max.y).toBeGreaterThan(3.8);
@@ -330,9 +330,10 @@ test.each(['vintage', 'express'] as const)('the %s GLB fits both ends of a confi
   const kit = await MetroCarKit.parse(base, model, shell);
   const config = { carLength: 14, cars: 1, doors: 5 }, { centers, width } = carDoors(config);
   const car = new Group(), details = kit.buildCar(car, config.carLength, centers, width, [-1, 1]);
-  expect(details.lamps.map(lamp => lamp.mesh.name)).toEqual(['metro-glb-front-lamps', 'metro-glb-front-lamps']);
+  expect(details.lamps).toHaveLength(2);
+  expect(details.lamps[0].head.emissive.getHex()).toBeGreaterThan(0);
   expect(details.doors.panels[0].mesh.count).toBe(10);
-  const shellBounds = new Box3().setFromObject(car.getObjectByName('metro-glb-body')!);
+  const shellBounds = new Box3().setFromObject(car);
   expect(shellBounds.min.z).toBeCloseTo(-7, 0);
   expect(shellBounds.max.z).toBeCloseTo(7, 0);
   expect(shellBounds.max.y).toBeLessThan(4);
@@ -446,7 +447,7 @@ test('electrification gates electric traction, and a disabled cap can derail a t
   advance(normal, 44);
   expect(normal.speed * 3.6).toBeGreaterThan(120);
   expect(normal.speed * 3.6).toBeLessThan(131);
-  const train = new MetroPhysics(liveLine, DEFAULT_METRO_CONSIST, undefined, { speedMode: 'unrestricted', maxSpeed: 180, color: '' });
+  const train = new MetroPhysics(liveLine, DEFAULT_METRO_CONSIST, undefined, { ...DEFAULT_RAIL_TUNING, speedMode: 'unrestricted', maxSpeed: 180 });
   train.lane = 9; train.resetAt(liveLine.airport.platformEnd + 70, 'airport');
   expect(train.signalSpeed).toBeLessThanOrEqual(35 / 3.6);
   expect(train.permittedSpeed).toBe(Infinity);

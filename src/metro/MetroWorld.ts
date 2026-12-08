@@ -58,7 +58,7 @@ export class MetroWorld {
     consist: MetroConsist = DEFAULT_METRO_CONSIST, model = DEFAULT_METRO_MODEL, kind: RailKind = 'metro',
     private freightSetup: RailFreight = DEFAULT_RAIL_FREIGHT, controls: RailControls = 'simulation', public npcTraffic = true,
     tuning: RailTuning = DEFAULT_RAIL_TUNING) {
-    this.train = new MetroPhysics(line, consist, kind === 'freight' ? freightSetup : undefined, tuning);
+    this.train = new MetroPhysics(line, consist, kind === 'freight' ? freightSetup : undefined, tuning, model);
     this.train.setControls(controls);
     this.selectedModel = model;
   }
@@ -136,6 +136,7 @@ export class MetroWorld {
     this.modelRequest?.abort();
     this.modelRequest = undefined;
     this.selectedModel = model;
+    this.train.model = model;
     this.kit = undefined;
     if (!this.root || this.train.freight) return;
     this.buildFormation(this.root);
@@ -181,7 +182,7 @@ export class MetroWorld {
       if (repaint && this.root) this.buildFormation(this.root);
       return;
     }
-    this.train = new MetroPhysics(this.line, consist, kind === 'freight' ? freight : undefined, tuning);
+    this.train = new MetroPhysics(this.line, consist, kind === 'freight' ? freight : undefined, tuning, this.model);
     this.train.lane = previous.lane;
     this.train.resetAt(previous.x, previous.route);
     this.train.direction = previous.direction;
@@ -202,7 +203,7 @@ export class MetroWorld {
     this.kit?.beginFormation();
     this.formation = new Group();
     this.formation.name = 'metro-train-and-platforms';
-    this.instruments = typeof document === 'undefined' ? [] : ([createCabDisplay('speed'), createCabDisplay('controls')]
+    this.instruments = typeof document === 'undefined' ? [] : ([createCabDisplay('speed', this.model), createCabDisplay('controls', this.model)]
       .filter((display): display is CabDisplay => display !== undefined));
     const count = this.train.vehicleLengths.length;
     const wagonTemplates = new Map<RailCargo, typeof this.cars[number]>();

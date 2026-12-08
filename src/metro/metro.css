@@ -24,7 +24,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 .metro-route progress::-webkit-progress-value { border-radius: 6px; background: #78dccb; }
 .metro-route :is(.metro-consist, .rail-opposing) { margin: 9px 0 0; color: #aec7d0; }
 .metro-route .metro-stock-name { margin: 8px 0 0; color: #9df6e0; font-weight: 650; }
-.metro-route .metro-stock-name + .metro-consist { margin-top: 3px; }
+.metro-route .metro-speed-policy + .metro-consist { margin-top: 3px; }
 .metro-lower { position: absolute; inset: auto 14px calc(56px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
 .metro-telemetry { width: 217px; }
 .metro-dial { position: relative; width: 124px; height: 105px; margin: 0 auto; }
@@ -63,6 +63,8 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 .rail-free-controls[hidden] { display: none; }
 #metro-hud .rail-free-controls button, #metro-hud .metro-actions button { touch-action: none; }
 .metro-console p { margin: 7px 0 0; font-size: 12px; min-height: 1.25em; color: #bad4d7; }
+.metro-console .rail-drive-hint { border-top: 1px solid #6ec8d333; padding-top: 7px; color: #d1eeeb; font-size: 11px; line-height: 1.6; }
+.metro-speed-policy { color: #9df6e0; margin: 4px 0; }
 .metro-alert .metro-console p { color: #ffaf9c; }
 .metro-effort { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 6px 0 8px; }
 .metro-effort small { display: block; }
@@ -117,6 +119,11 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-model-credit { color: #9df6e0; font-size: 10px; text-underline-offset: 3px; }
 #metro-model-status { color: #b7d0d5; font-size: 11px; }
 #metro-model-status:empty { display: none; }
+.metro-model-details { margin: 0; color: #bad4d7; font-size: 11px; line-height: 1.6; }
+.rail-driving-guide { color: #bad4d7; font-size: 11px; line-height: 1.7; }
+.rail-driving-guide summary { cursor: pointer; color: #9df6e0; }
+.rail-driving-guide ol { margin: 6px 0; padding-left: 20px; }
+.rail-driving-guide p, .rail-speed-help { margin: 6px 0; font-size: 11px; line-height: 1.7; color: #bad4d7; }
 .metro-dock-actions { position: sticky; bottom: -18px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 8px; margin: 16px -18px -18px; padding: 12px 18px; border-top: 1px solid #79e5ed30; background: #102b39; }
 #metro-dock #metro-board { background: #24665b; border-color: #83c9b6; font-weight: 650; }
 #metro-dock .metro-dock-actions button { min-height: 40px; }
@@ -182,6 +189,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 .rail-settings summary { cursor: pointer; padding: 5px 0; font-size: 13px; }
 .rail-settings[open] summary { margin-bottom: 4px; }
 #metro-editor input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+#metro-editor select { min-width: 0; width: 100%; }
 #metro-editor .rail-npc-choice { display: flex; gap: 8px; align-items: center; }
 #metro-editor input[type=checkbox] { width: 17px; min-height: 17px; accent-color: #79e3cc; }
 #metro-editor #rail-cargo-mix[hidden] { display: none; }
@@ -200,7 +208,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
   .metro-route-summary { display: block; margin: 0; }
   .metro-route-summary strong { font-size: 11px; }
   .metro-route-summary span { display: block; font-size: 9px; margin-top: 3px; }
-  .metro-route :is(.metro-route-stops, progress, .metro-stock-name, .metro-consist, .rail-opposing) { display: none; }
+  .metro-route :is(.metro-route-stops, progress, .metro-stock-name, .metro-consist, .metro-speed-policy, .rail-opposing) { display: none; }
   .metro-lower { display: contents; }
   .metro-telemetry { grid-area: 3 / 1; align-self: end; display: block; min-height: 0; width: auto; max-height: 100%; padding: 6px; overflow-y: auto; pointer-events: auto; z-index: 1; }
   .metro-dial { width: 46px; height: 40px; margin: 0 auto; }

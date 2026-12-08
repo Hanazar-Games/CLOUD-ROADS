@@ -1,8 +1,36 @@
 import { expect, test } from 'vitest';
-import { Scene, type InstancedMesh } from 'three';
+import { Box3, Mesh, Scene, type InstancedMesh } from 'three';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { MetroLine } from '../src/metro/MetroLine';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT } from '../src/metro/MetroConfig';
+import { createLocomotiveModel, createStagedMetroCar, createWagonModel } from '../src/metro/RailVehicleModel';
+import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
+
+test('freight brake plumbing and end fittings fit the coupling clearance and stay out of distant LOD', () => {
+  const wagon = createWagonModel('containers', 10, 35), distant = createWagonModel('containers', 10, 35, false);
+  const fittings = wagon.getObjectByName('rail-freight-fittings');
+  expect(fittings).toBeDefined();
+  expect(fittings!.children.length).toBeLessThanOrEqual(4);
+  const bounds = new Box3().setFromObject(fittings!);
+  expect(bounds.max.z).toBeLessThan(5.4);
+  expect(bounds.min.z).toBeGreaterThan(-5.4);
+  expect(bounds.min.y).toBeGreaterThan(.08);
+  expect(distant.getObjectByName('rail-freight-fittings')).toBeUndefined();
+  const locomotive = createLocomotiveModel('summit', 18, 'overhead', '', true, true);
+  expect(locomotive.root.getObjectByName('rail-freight-fittings')).toBeDefined();
+  expect(locomotive.wheelsets).toHaveLength(6);
+  for (const object of [wagon, distant, locomotive.root]) disposeAircraftObject(object);
+});
+
+test.each(['standard', 'express'] as const)('parked %s trains share the drivable nose with opaque distant glazing', model => {
+  const car = createStagedMetroCar(model, DEFAULT_METRO_CONSIST, 1, true);
+  expect(car.getObjectByName(`metro-nose-${model}`)).toBeDefined();
+  const glass = car.getObjectByName('metro-nose-glazing');
+  expect(glass).toBeDefined();
+  expect((glass!.children[0] as Mesh).material).toMatchObject({ transparent: false, depthWrite: true });
+  expect(new Box3().setFromObject(car).max.z).toBeCloseTo(DEFAULT_METRO_CONSIST.carLength / 2, 0);
+  disposeAircraftObject(car);
+});
 
 test('freight wheelsets animate independently on cloned wagons', () => {
   const scene = new Scene(), line = new MetroLine();

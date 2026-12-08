@@ -25,11 +25,16 @@
         </div>
         <div class="metro-fleet">
           <label for="metro-model">车型 <select id="metro-model"></select></label>
+          <p id="metro-model-details" class="metro-model-details"></p>
           <a id="metro-model-credit" target="_blank" rel="noopener noreferrer" aria-label="地铁模型来源与许可"></a>
           <span id="metro-model-status" role="status"></span>
         </div>
         <label for="rail-freight-model" id="rail-freight-model-label" hidden>货运机车 <select id="rail-freight-model"></select></label>
         <form id="rail-jump"><label for="rail-station-number">站号</label><input id="rail-station-number" type="number" min="1" step="1" inputmode="numeric" placeholder="001" required /><button type="submit">前往车站</button></form>
+        <details class="rail-driving-guide"><summary>如何驾驶列车</summary>
+          <ol><li>登车后关门，确认动力接通、制动已缓解。</li><li>全真模式按 W / S 调整挡位，X 滑行；货运按 B / N 施闸与缓解。</li><li>Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。</li></ol>
+          <p>车型上限与无限速可在「行车与外观」中调整。</p>
+        </details>
         <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="metro-editor">编组与站距</button><button id="metro-board" type="button">登车驾驶</button></div>
       </section>
       <dialog id="metro-editor" aria-labelledby="metro-editor-title">
@@ -73,10 +78,12 @@
           </details>
           <details class="rail-settings"><summary>行车与外观</summary>
             <fieldset aria-label="行车与外观">
-              <label for="rail-speed-mode">速度模式</label><select id="rail-speed-mode"><option value="line">遵守线路限速</option><option value="custom">自定义速度上限</option><option value="unrestricted">无电子限速</option></select>
+              <label for="rail-speed-mode">速度模式</label><select id="rail-speed-mode"><option value="line">遵守线路限速</option><option value="model">按车型速度驾驶</option><option value="custom">自定义速度上限</option><option value="unrestricted">无电子限速</option></select>
               <label for="rail-speed-cap">自定义上限 <span>km/h</span></label><input id="rail-speed-cap" type="number" min="25" max="320" value="130" required />
               <label class="rail-npc-choice"><input id="rail-custom-color" type="checkbox" /> 自定义涂装</label><input id="rail-color" type="color" value="#16888a" aria-label="列车颜色" />
             </fieldset>
+            <fieldset id="metro-model-speeds"><legend>各车型速度上限</legend></fieldset>
+            <p class="rail-speed-help">按车型速度驾驶使用下方上限；遵守线路限速时同时受线路保护。自定义上限覆盖车型限制，无电子限速取消速度上限，弯道仍有脱轨风险。</p>
           </details>
           <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>
           <output id="metro-editor-preview"></output>

@@ -1,5 +1,5 @@
-import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, RAIL_CARGO_TYPES, freightModel,
-  type MetroConsist, type RailCargo, type RailControls, type RailFreight, type RailRoute, type RailTuning } from './MetroConfig';
+import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_CARGO_TYPES, freightModel,
+  type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailRoute, type RailTuning } from './MetroConfig';
 import { MetroLine } from './MetroLine';
 
 const MAX_NOTCH = 4;
@@ -56,14 +56,14 @@ export class MetroPhysics {
   derailSide = 0;
 
   constructor(readonly line = new MetroLine(), readonly consist: MetroConsist = DEFAULT_METRO_CONSIST, readonly freight?: RailFreight,
-    public tuning: RailTuning = DEFAULT_RAIL_TUNING) {
+    public tuning: RailTuning = DEFAULT_RAIL_TUNING, public model: MetroModelId = DEFAULT_METRO_MODEL) {
     this.x = line.stations[0].x;
-    const model = freight && freightModel(freight);
+    const locomotive = freight && freightModel(freight);
     this.locomotives = freight ? freight.locomotives ?? 1 : 0;
     this.cargos = !freight ? [] : freight.mix
       ? RAIL_CARGO_TYPES.flatMap(type => Array<RailCargo>(freight.mix![type]).fill(type))
       : Array<RailCargo>(freight.wagons).fill(freight.cargo);
-    this.diesel = model ? model.supply === 'diesel' : false;
+    this.diesel = locomotive ? locomotive.supply === 'diesel' : false;
     this.vehicleLengths = freight
       ? [...this.cargos.map(() => freight.wagonLength), ...Array<number>(this.locomotives).fill(FREIGHT_LOCOMOTIVE_LENGTH)]
       : Array.from({ length: consist.cars }, () => consist.carLength);
@@ -74,11 +74,11 @@ export class MetroPhysics {
       left += length + METRO_COUPLER_GAP;
       return center;
     });
-    this.massTonnes = freight && model ? model.mass * this.locomotives + this.cargos.length * (24 + freight.load)
+    this.massTonnes = freight && locomotive ? locomotive.mass * this.locomotives + this.cargos.length * (24 + freight.load)
       : 42 * consist.cars * consist.carLength / DEFAULT_METRO_CONSIST.carLength;
     this.driveMass = freight ? this.massTonnes : DEFAULT_METRO_CONSIST.carLength / consist.carLength;
-    this.tractionForce = model ? model.force * this.locomotives : 0;
-    this.tractionPower = model ? model.power * this.locomotives : 0;
+    this.tractionForce = locomotive ? locomotive.force * this.locomotives : 0;
+    this.tractionPower = locomotive ? locomotive.power * this.locomotives : 0;
     this.serviceDecel = freight ? .96 - .20 * freight.load / 75 : SERVICE_BRAKES[3];
     this.maxNotch = freight ? 8 : MAX_NOTCH;
   }
@@ -170,9 +170,13 @@ export class MetroPhysics {
   }
 
   get permittedSpeed(): number {
-    if (this.tuning.speedMode === 'line') return this.signalSpeed;
-    return Math.min(this.bufferSpeed, this.tuning.speedMode === 'custom' ? this.tuning.maxSpeed / 3.6 : Infinity);
+    if (this.tuning.speedMode === 'line') return Math.min(this.signalSpeed, this.freight ? Infinity : this.modelSpeed);
+    const cap = this.tuning.speedMode === 'model' ? this.modelSpeed
+      : this.tuning.speedMode === 'custom' ? this.tuning.maxSpeed / 3.6 : Infinity;
+    return Math.min(this.bufferSpeed, cap);
   }
+
+  get modelSpeed(): number { return (this.freight ? this.tuning.maxSpeed : this.tuning.metroSpeeds[this.model]) / 3.6; }
 
   get stoppingDistance(): number {
     const netBraking = Math.max(.35, this.serviceDecel + this.grade * 9.81);
@@ -264,7 +268,8 @@ export class MetroPhysics {
     const doorTarget = Number(this.doors);
     this.doorPosition += clamp(doorTarget - this.doorPosition, -STEP / 1.1, STEP / 1.1);
     const speed = this.speed, grade = this.grade * 9.81;
-    const resistance = .032 + speed * .0021 + speed ** 2 * (this.freight ? .00030 : .00043);
+    const profile = METRO_MODELS[this.model];
+    const resistance = .032 + speed * .0021 + speed ** 2 * (this.freight ? .00030 : profile.drag);
     const speedError = this.permittedSpeed - speed;
     const nearEnd = this.endDistance < .85;
     const protection = nearEnd ? SERVICE_BRAKES[3] : clamp(.10 - speedError * 1.65 - grade - resistance, 0, SERVICE_BRAKES[3])
@@ -283,7 +288,7 @@ export class MetroPhysics {
 
     if (this.controls === 'simple' && this.simpleInput !== 0) this.holdDrive(this.simpleInput);
     const available = this.freight ? Math.min(this.tractionForce, this.tractionPower / Math.max(1, speed)) / this.driveMass
-      : Math.min(1.38, 38 / Math.max(1, speed)) * this.driveMass;
+      : Math.min(profile.acceleration, profile.power / Math.max(1, speed)) * this.driveMass;
     const taper = clamp((speedError + .09) / 1.25, 0, 1);
     const request = demand > .02 || this.notch <= 0 || !this.powered ? 0 : available * this.notch / this.maxNotch * taper;
     this.traction += clamp(request - this.traction, -2.5 * STEP, 1.55 * STEP);

@@ -398,7 +398,7 @@ test('switches to both sourced metro models and restores the last choice', async
   await page.locator('#metro-toggle').click();
   const dock = page.locator('#metro-dock'), picker = page.locator('#metro-model');
   await expect(picker).toHaveValue('standard');
-  for (const [model, name] of [['vintage', '复古红白型'], ['express', '流线快车型']] as const) {
+  for (const [model, name] of [['vintage', '1990 · 复古红白型'], ['express', '2030 · 超流线型']] as const) {
     await picker.selectOption(model);
     await expect(dock).toHaveAttribute('data-metro-type', model);
     await expect(dock).toHaveAttribute('data-metro-model', 'glb', { timeout: 15000 });

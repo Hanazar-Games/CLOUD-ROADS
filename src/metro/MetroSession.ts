@@ -77,6 +77,7 @@ export class MetroSession {
         <div class="metro-route-stops"><span data-metro-station></span><span data-metro-station></span><span data-metro-station></span></div>
         <progress aria-label="线路位置" max="${routeLength}" value="0"></progress>
         <p class="metro-stock-name">${train.freight ? freightModel(train.freight).name : METRO_MODELS[this.subway.model].name}</p>
+        <p class="metro-speed-policy" data-metro-value="speed-policy"></p>
         <p class="metro-consist">${train.freight
           ? `${train.cargos.length} 节货车 · ${train.locomotives} 台机车 · ${train.length.toFixed(1)} m · 总重 ${train.massTonnes} t`
           : `${train.consist.cars} 节 · ${train.length.toFixed(1)} m · 每节每侧 ${train.consist.doors} 组门`}</p>
@@ -104,6 +105,7 @@ export class MetroSession {
         </div>
         <div class="rail-sound"><button data-metro-action="sound" aria-pressed="false">铁路声音</button><button data-metro-action="music" aria-pressed="true">行车音乐 · M</button><button data-metro-action="horn">鸣笛 · H</button><button data-metro-action="mix" aria-expanded="false" aria-controls="rail-audio-mix">混音</button></div>
         <p data-metro-value="status" role="status"></p>
+        <p class="rail-drive-hint" data-metro-value="drive-hint"></p>
       </section></div>
       <section id="rail-audio-mix" aria-labelledby="rail-audio-heading" hidden>
         <div class="rail-audio-heading"><h2 id="rail-audio-heading">铁路混音</h2><button data-metro-action="close-mix">关闭混音</button></div>
@@ -342,12 +344,17 @@ export class MetroSession {
     setText(this.values.speed, speed);
     setText(this.values.limit, limit);
     setText(this.values.permitted, Number.isFinite(permitted) ? permitted : '∞');
+    const speedModes = { line: '遵守线路限速', model: '按车型速度驾驶', custom: '自定义速度上限', unrestricted: '无电子限速' };
+    const configuredSpeed = train.tuning.speedMode === 'custom' ? train.tuning.maxSpeed
+      : train.tuning.speedMode === 'line' ? permitted : Math.round(train.modelSpeed * 3.6);
+    setText(this.values['speed-policy'], `${speedModes[train.tuning.speedMode]} · ${train.tuning.speedMode === 'unrestricted' ? '∞' : configuredSpeed} km/h`);
     setText(this.values.acceleration, `${signed(train.acceleration, 2)} m/s²`);
     setText(this.values.grade, `${signed(train.grade * 100, 1)}%`);
     setText(this.values.stopping, `${Math.round(train.stoppingDistance)} m`);
-    setStyle(this.dial, '--metro-speed-angle', `${Math.min(speed, 160) * 270 / 160}deg`);
-    setStyle(this.dial, '--metro-limit-angle', `${Math.min(limit, 160) * 270 / 160}deg`);
-    this.dial.classList.toggle('metro-overspeed', speed > limit + 1);
+    const gaugeMax = Math.max(160, Math.ceil(Math.max(speed, Number.isFinite(permitted) ? permitted : 0) / 40) * 40);
+    setStyle(this.dial, '--metro-speed-angle', `${Math.min(speed, gaugeMax) * 270 / gaugeMax}deg`);
+    setStyle(this.dial, '--metro-limit-angle', `${Math.min(Number.isFinite(permitted) ? permitted : gaugeMax, gaugeMax) * 270 / gaugeMax}deg`);
+    this.dial.classList.toggle('metro-overspeed', speed > permitted + 1);
     setText(this.values.notch, simple && train.notch ? train.notch > 0 ? '加速' : '制动' : notchLabel(train.notch));
     setText(this.values.direction, direction);
     setText(this.values.next, inAirport ? '云海国际机场铁路总站' : inYard ? '云海车辆段'
@@ -366,6 +373,13 @@ export class MetroSession {
         : train.protectionBrake ? '速度防护正在制动' : !train.hasSupply ? '线路无供电 · 可选内燃货运机车' : !train.powered ? '动力已切断'
           : station && !train.freight ? '站台停车 · D 开门' : train.stopped ? '已停车' : train.notch === 0 ? '滑行中' : '');
     setText(this.values.status, status);
+    setText(this.values['drive-hint'], train.derailed ? '点击列车复位返回轨道。' : this.paused ? '按 P 继续驾驶。'
+      : train.emergency ? '停车后按 Space 解除紧急制动。' : !train.hasSupply ? '返回车站，选择有供电线路或内燃机车。'
+        : !train.powered ? '停车后按 E 接通动力。' : train.locked ? train.doors ? '按 D 关门，等待车门联锁解除。' : '等待车门关闭，联锁解除后按 W 发车。'
+          : train.airNotch > 0 ? '按 N 缓解空气制动，等待风压恢复。' : this.autopilot.active ? '自动按站运行；操作牵引或制动可接管。'
+            : train.stopped ? simple ? '按住 W 发车，松开滑行；按住 S 制动。' : '按 W 逐级加挡发车，按 X 滑行。'
+              : train.freight ? simple ? '按住 S 制动，停车后按 R 换向。' : '按 X 收牵引，B 逐级施闸，N 缓解。'
+                : simple ? '按住 S 制动，停车后按 D 开门。' : '按 S 减挡至制动区，停车后按 D 开门。');
     const movable = this.view === 'cab' || this.view === 'passengers' || this.view === 'free';
     this.root.classList.toggle('metro-cab-mode', movable);
     this.root.classList.toggle('metro-alert', train.emergency || train.protectionBrake);
