@@ -1,4 +1,4 @@
-import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_CARGO_TYPES, freightModel,
+import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_CARGO_TYPES, freightModel, railSpeed,
   type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailRoute, type RailTuning } from './MetroConfig';
 import { MetroLine } from './MetroLine';
 
@@ -165,24 +165,38 @@ export class MetroPhysics {
 
   get speedLimit(): number {
     const half = this.length / 2;
-    if (this.route === 'yard' && this.x - half < this.line.turnout) return this.line.yardSpeed / 3.6;
-    if (this.route === 'airport' && this.x - half < this.line.airportJoin(this.lane)) return 35 / 3.6;
-    const { speed, tunnelSpeed } = this.line.geometry;
-    return (this.line.tunnelOverlaps(this.x - half, this.x + half) ? Math.min(tunnelSpeed, speed) : speed) / 3.6;
+    const { speed, tunnelSpeed, airportSpeed, yardSpeed, turnoutSpeed } = this.line.geometry;
+    if (this.route === 'yard' && this.x - half < this.line.turnout) return railSpeed(yardSpeed);
+    if (this.route === 'airport' && this.x - half < this.line.airportJoin(this.lane)) return railSpeed(airportSpeed);
+    let limit = railSpeed(speed);
+    if (this.line.tunnelOverlaps(this.x - half, this.x + half)) limit = Math.min(limit, railSpeed(tunnelSpeed));
+    if (this.route === 'siding' && turnoutSpeed && !this.line.branchesIn(this.x - half, this.x + half).next().done)
+      return Math.min(limit, railSpeed(turnoutSpeed));
+    return limit;
   }
 
   get endDistance(): number { return this.direction > 0 ? Infinity : this.x - this.minX; }
 
   get signalSpeed(): number {
     const approach = this.line.tunnelApproach(this.x, this.direction) - this.length / 2;
-    const tunnelTarget = approach > 0 ? Math.sqrt((this.line.geometry.tunnelSpeed / 3.6) ** 2 + 2 * approachDeceleration * approach) : Infinity;
+    const { tunnelSpeed, yardSpeed, airportSpeed, turnoutSpeed } = this.line.geometry;
+    const targetAt = (speed: number, distance: number) => Math.sqrt(railSpeed(speed) ** 2 + 2 * approachDeceleration * distance);
+    const tunnelTarget = approach > 0 ? targetAt(tunnelSpeed, approach) : Infinity;
     const yardAhead = this.route === 'yard' && this.direction < 0
       ? Math.max(0, this.x - this.length / 2 - this.line.turnout) : Infinity;
-    const yardTarget = Math.sqrt((this.line.yardSpeed / 3.6) ** 2 + 2 * approachDeceleration * yardAhead);
+    const yardTarget = targetAt(yardSpeed, yardAhead);
     const platformAhead = this.route === 'airport' && this.direction < 0
       ? Math.max(0, this.x - this.length / 2 - this.line.airportJoin(this.lane)) : Infinity;
-    const platformTarget = Math.sqrt((35 / 3.6) ** 2 + 2 * approachDeceleration * platformAhead);
-    return Math.min(this.speedLimit, tunnelTarget, yardTarget, platformTarget, this.bufferSpeed, this.curveSpeed);
+    const platformTarget = targetAt(airportSpeed, platformAhead);
+    let turnoutTarget = Infinity;
+    if (this.route === 'siding' && turnoutSpeed) {
+      const front = this.x + this.direction * this.length / 2, far = front + this.direction * 800;
+      for (const branch of this.line.branchesIn(Math.min(front, far), Math.max(front, far))) {
+        const distance = ((this.direction > 0 ? branch.start : branch.end) - front) * this.direction;
+        turnoutTarget = Math.min(turnoutTarget, targetAt(turnoutSpeed, Math.max(0, distance)));
+      }
+    }
+    return Math.min(this.speedLimit, tunnelTarget, yardTarget, platformTarget, turnoutTarget, this.bufferSpeed, this.curveSpeed);
   }
 
   private get curveSpeed(): number {
@@ -205,13 +219,13 @@ export class MetroPhysics {
   }
 
   get permittedSpeed(): number {
-    if (this.tuning.speedMode === 'line') return Math.min(this.signalSpeed, this.freight ? Infinity : this.modelSpeed);
+    if (this.tuning.speedMode === 'line') return Math.min(this.signalSpeed, this.modelSpeed);
     const cap = this.tuning.speedMode === 'model' ? this.modelSpeed
-      : this.tuning.speedMode === 'custom' ? this.tuning.maxSpeed / 3.6 : Infinity;
+      : this.tuning.speedMode === 'custom' ? railSpeed(this.tuning.maxSpeed) : Infinity;
     return Math.min(this.bufferSpeed, cap);
   }
 
-  get modelSpeed(): number { return (this.freight ? this.tuning.maxSpeed : this.tuning.metroSpeeds[this.model]) / 3.6; }
+  get modelSpeed(): number { return railSpeed(this.freight ? this.tuning.freightSpeed ?? 130 : this.tuning.metroSpeeds[this.model]); }
 
   get stoppingDistance(): number {
     const netBraking = Math.max(.35, this.serviceDecel + this.grade * 9.81);

@@ -65,13 +65,26 @@
               <label for="rail-supply">线路供电</label><select id="rail-supply"><option value="overhead">架空接触网</option><option value="third">地面第三轨</option><option value="none">无接触网 · 内燃货运</option></select>
               <label for="rail-radius">正线最小曲线半径 <span>m</span></label><input id="rail-radius" type="number" required />
               <label for="rail-curve">正线弯道横移 <span>m</span></label><input id="rail-curve" type="number" required />
-              <label for="rail-grade">最大坡度 <span>%</span></label><input id="rail-grade" type="number" required />
+              <label for="rail-curveBends">站间弯道数 <span></span></label><input id="rail-curveBends" type="number" required />
+              <label for="rail-grade">最大上坡坡度 <span>%</span></label><input id="rail-grade" type="number" required />
+              <label for="rail-downhillGrade">最大下坡坡度 <span>%</span></label><input id="rail-downhillGrade" type="number" required />
+              <label for="rail-altitude-mode">铁路海拔模式</label><select id="rail-altitude-mode"><option value="relative">相对抬升与下沉</option><option value="absolute">绝对海拔目标</option></select>
+              <label for="rail-rise">站间抬升高度 <span>m</span></label><input id="rail-rise" type="number" required />
+              <label for="rail-fall">站间下沉高度 <span>m</span></label><input id="rail-fall" type="number" required />
+              <label for="rail-altitudeMin">铁路海拔下目标 <span>m</span></label><input id="rail-altitudeMin" type="number" required />
+              <label for="rail-altitudeMax">铁路海拔上目标 <span>m</span></label><input id="rail-altitudeMax" type="number" required />
               <label for="rail-tunnelLength">隧道长度 <span>m</span></label><input id="rail-tunnelLength" type="number" required />
               <label for="rail-depth">目标下沉深度 <span>m</span></label><input id="rail-depth" type="number" required />
               <label for="rail-speed">正线限速 <span>km/h</span></label><input id="rail-speed" type="number" required />
               <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
+              <label for="rail-airportSpeed">机场支线限速 <span>km/h</span></label><input id="rail-airportSpeed" type="number" required />
+              <label for="rail-yardSpeed">车辆段限速 <span>km/h</span></label><input id="rail-yardSpeed" type="number" required />
+              <label for="rail-turnoutSpeed">道岔侧线限速 <span>km/h</span></label><input id="rail-turnoutSpeed" type="number" required />
+              <label for="rail-hubInterval">每隔几站设大站 <span></span></label><input id="rail-hubInterval" type="number" required />
               <label for="rail-yardOffset">车场与正线间距 <span>m</span></label><input id="rail-yardOffset" type="number" required />
             </fieldset>
+            <label class="rail-npc-choice"><input id="rail-flyovers" type="checkbox" /> 生成铁路立交</label>
+            <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
             <p class="panel-help">沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
           </details>
           <details class="rail-settings"><summary>货运编组</summary>
@@ -89,11 +102,12 @@
           <details class="rail-settings"><summary>行车与外观</summary>
             <fieldset aria-label="行车与外观">
               <label for="rail-speed-mode">速度模式</label><select id="rail-speed-mode"><option value="line">遵守线路限速</option><option value="model">按车型速度驾驶</option><option value="custom">自定义速度上限</option><option value="unrestricted">无电子限速</option></select>
-              <label for="rail-speed-cap">自定义上限 <span>km/h</span></label><input id="rail-speed-cap" type="number" min="25" max="320" value="130" required />
+              <label for="rail-speed-cap">自定义上限 <span>km/h</span></label><input id="rail-speed-cap" type="number" min="0" max="320" value="130" required />
+              <label for="rail-freight-speed">货运速度上限 <span>km/h</span></label><input id="rail-freight-speed" type="number" min="0" max="320" value="130" required />
               <label class="rail-npc-choice"><input id="rail-custom-color" type="checkbox" /> 自定义涂装</label><input id="rail-color" type="color" value="#16888a" aria-label="列车颜色" />
             </fieldset>
             <fieldset id="metro-model-speeds"><legend>各车型速度上限</legend></fieldset>
-            <p class="rail-speed-help">按车型速度驾驶使用下方上限；遵守线路限速时同时受线路保护。自定义上限覆盖车型限制，无电子限速取消速度上限，弯道仍有脱轨风险。</p>
+            <p class="rail-speed-help">车型与货运速度可独立设置，填 0 取消该项上限。无电子限速模式适用于手动和自动驾驶，仍保留终端缓冲保护与脱轨物理。</p>
           </details>
           <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>
           <output id="metro-editor-preview"></output>

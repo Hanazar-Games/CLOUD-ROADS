@@ -351,12 +351,12 @@ export class MetroSession {
     const direction = train.direction > 0 ? '机场方向' : train.route === 'yard' ? '车辆段方向' : '山路方向';
     const speed = Math.round(train.speed * 3.6), limit = Math.round(train.speedLimit * 3.6), permitted = Math.round(train.permittedSpeed * 3.6);
     setText(this.values.speed, speed);
-    setText(this.values.limit, limit);
+    setText(this.values.limit, Number.isFinite(limit) ? limit : '∞');
     setText(this.values.permitted, Number.isFinite(permitted) ? permitted : '∞');
     const speedModes = { line: '遵守线路限速', model: '按车型速度驾驶', custom: '自定义速度上限', unrestricted: '无电子限速' };
     const configuredSpeed = train.tuning.speedMode === 'custom' ? train.tuning.maxSpeed
       : train.tuning.speedMode === 'line' ? permitted : Math.round(train.modelSpeed * 3.6);
-    setText(this.values['speed-policy'], `${speedModes[train.tuning.speedMode]} · ${train.tuning.speedMode === 'unrestricted' ? '∞' : configuredSpeed} km/h`);
+    setText(this.values['speed-policy'], `${speedModes[train.tuning.speedMode]} · ${train.tuning.speedMode === 'unrestricted' || !Number.isFinite(configuredSpeed) || configuredSpeed === 0 ? '∞' : configuredSpeed} km/h`);
     setText(this.values.acceleration, `${signed(train.acceleration, 2)} m/s²`);
     setText(this.values.grade, `${signed(train.grade * 100, 1)}%`);
     setText(this.values.stopping, `${Math.round(train.stoppingDistance)} m`);

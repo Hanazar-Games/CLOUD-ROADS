@@ -221,7 +221,8 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 全真模式按 W / S 调整挡位，X 滑行；货运按 B / N 施闸与缓解。	In simulation, W / S change notches and X coasts; freight uses B / N to apply and release brakes.	全真モードは W / S でノッチ、X で惰行。貨物は B / N で制動と緩解。	시뮬레이션에서 W / S로 단계를 바꾸고 X로 타행합니다. 화물은 B / N으로 제동과 해제를 합니다.	En simulación, W / S cambia puntos y X deja rodar; en carga, B / N aplica y libera frenos.
 Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。	Q switches to simple mode: hold W to accelerate and S to brake; Space is emergency braking and A enables autopilot.	Q で簡易モード。W 長押しで加速、S で制動。Space は非常制動、A は自動運転。	Q로 간편 모드 전환: W를 누르면 가속, S는 제동입니다. Space는 비상 제동, A는 자동 운전입니다.	Q activa el modo sencillo: mantén W para acelerar y S para frenar; Space es el freno de emergencia y A activa el piloto automático.
 车型上限与无限速可在「行车与外观」中调整。	Model caps and uncapped driving are in Operation and appearance.	車種別の上限と速度制限なしは「運転と外観」で設定できます。	차종별 상한과 무제한 주행은 운전과 외관에서 조절합니다.	Los límites por modelo y la conducción sin límite se ajustan en Operación y aspecto.
-按车型速度驾驶使用下方上限；遵守线路限速时同时受线路保护。自定义上限覆盖车型限制，无电子限速取消速度上限，弯道仍有脱轨风险。	Model mode uses the caps below. Line mode also enforces route protection. A custom cap overrides model limits; no electronic cap removes speed limits. Curves can still cause derailment.	車種モードは下の上限を使用し、路線モードは路線保護も適用します。任意の上限は車種制限を上書きし、電子速度制限なしは上限を解除します。曲線では脱線の可能性があります。	차종 모드는 아래 상한을 사용하며 노선 모드는 노선 보호도 적용합니다. 사용자 상한은 차종 제한을 대체하며 전자 제한 없음은 속도 상한을 없앱니다. 곡선에서는 탈선할 수 있습니다.	El modo por modelo usa los límites inferiores. El modo de vía también aplica su protección. Un límite personalizado sustituye al del modelo; sin límite electrónico elimina el tope. Las curvas aún pueden causar descarrilamiento.
+货运速度上限	Freight speed cap	貨物列車の速度上限	화물 열차 속도 상한	Velocidad máxima de mercancías
+车型与货运速度可独立设置，填 0 取消该项上限。无电子限速模式适用于手动和自动驾驶，仍保留终端缓冲保护与脱轨物理。	Set passenger and freight speed caps independently. Enter 0 to clear a cap. Uncapped mode applies to manual and automatic driving. Buffer-stop protection and derailment physics still apply.	車種と貨物列車の速度上限は個別に設定でき、0 で解除します。電子速度制限なしは手動と自動運転に適用され、車止めの保護と脱線の物理挙動は有効です。	차종과 화물의 속도 상한을 각각 설정하고 0을 입력해 해제할 수 있습니다. 전자 제한 없음은 수동과 자동 운전에 적용되며 종단 보호와 탈선 물리는 유지됩니다.	Ajusta por separado los límites de pasajeros y mercancías. Usa 0 para eliminar un límite. El modo sin límite se aplica a la conducción manual y automática. Se mantienen la protección de fin de vía y la física del descarrilamiento.
 圆润短车头 · 不锈钢车身 · 电子驾驶台	Rounded short nose · Stainless body · Electronic cab	丸みのある短い先頭部 · ステンレス車体 · 電子運転台	둥근 짧은 전두부 · 스테인리스 차체 · 전자 운전대	Frente corto redondeado · Acero inoxidable · Cabina electrónica
 经典方头 · 铆接车身 · 机械仪表	Classic square nose · Riveted body · Mechanical gauges	角形の先頭部 · リベット車体 · 機械式計器	고전 사각 전두부 · 리벳 차체 · 기계식 계기	Frente clásico cuadrado · Carrocería remachada · Instrumentos mecánicos
 收束长车鼻 · 全景曲面风挡 · 贯穿灯带	Tapered long nose · Panoramic curved windscreen · Full-width lights	絞り込んだ長い先頭部 · 曲面パノラマ窓 · 一体型ライト	긴 유선형 전두부 · 파노라마 곡면 전면창 · 일체형 조명	Morro largo afilado · Parabrisas panorámico curvo · Luces continuas
@@ -287,10 +288,26 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 轨道生成	Track generation	線路生成	선로 생성	Generación de vías
 正线最小曲线半径	Minimum main-line curve radius	本線の最小曲線半径	본선 최소 곡선 반경	Radio mínimo de curva en vía principal
 正线弯道横移	Main-line curve offset	本線曲線の横方向変位	본선 곡선 횡오프셋	Desplazamiento lateral de la curva
+站间弯道数	Curves between stations	駅間の曲線数	역 사이 곡선 수	Curvas entre estaciones
+最大上坡坡度	Maximum uphill grade	上りの最大勾配	최대 오르막 경사	Pendiente máxima de subida
+最大下坡坡度	Maximum downhill grade	下りの最大勾配	최대 내리막 경사	Pendiente máxima de bajada
+铁路海拔模式	Rail altitude mode	鉄道の標高モード	철도 고도 모드	Modo de altitud ferroviaria
+相对抬升与下沉	Relative rise and dip	相対的な上昇と下降	상대 상승과 하강	Subida y descenso relativos
+绝对海拔目标	Absolute altitude targets	絶対標高の目標	절대 고도 목표	Objetivos de altitud absoluta
+站间抬升高度	Rise between stations	駅間の上昇量	역 사이 상승 높이	Elevación entre estaciones
+站间下沉高度	Dip between stations	駅間の下降量	역 사이 하강 높이	Descenso entre estaciones
+铁路海拔下目标	Low rail altitude target	鉄道の低い標高目標	철도 최저 고도 목표	Objetivo bajo de altitud ferroviaria
+铁路海拔上目标	High rail altitude target	鉄道の高い標高目標	철도 최고 고도 목표	Objetivo alto de altitud ferroviaria
 隧道长度	Tunnel length	トンネルの長さ	터널 길이	Longitud del túnel
 目标下沉深度	Target depth	目標深さ	목표 깊이	Profundidad objetivo
 正线限速	Main-line speed limit	本線制限速度	본선 제한 속도	Límite de la vía principal
 隧道限速	Tunnel speed limit	トンネル制限速度	터널 제한 속도	Límite del túnel
+机场支线限速	Airport branch speed limit	空港支線の制限速度	공항 지선 제한 속도	Límite del ramal al aeropuerto
+车辆段限速	Depot speed limit	車両基地の制限速度	차량기지 제한 속도	Límite del depósito
+道岔侧线限速	Siding speed limit	側線の制限速度	측선 제한 속도	Límite de la vía de apartado
+每隔几站设大站	Stations per major station	大規模駅の設置間隔	대형역 배치 간격	Intervalo entre estaciones principales
+生成铁路立交	Generate rail flyovers	鉄道立体交差を生成	철도 입체 교차 생성	Generar cruces ferroviarios a distinto nivel
+站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。	Grades alternate toward high and low targets between stations. Available distance and maximum grades limit the actual altitude. Enter 0 to clear a speed limit or disable major stations.	駅間の勾配は高低の目標に交互に近づき、実際の標高は駅間距離と最大勾配で制限されます。制限速度に 0 を入力すると解除され、大規模駅の間隔に 0 を入力すると生成されません。	역 사이 경사는 높은 목표와 낮은 목표에 번갈아 접근하며 실제 고도는 역 간 거리와 최대 경사의 영향을 받습니다. 속도 제한이나 대형역 배치 간격에 0을 입력하면 해당 기능이 해제됩니다.	Las pendientes alternan entre objetivos altos y bajos. La distancia disponible y las pendientes máximas limitan la altitud real. Usa 0 para eliminar un límite de velocidad o desactivar las estaciones principales.
 车场与正线间距	Depot offset from main line	車両基地と本線の間隔	차량기지와 본선 간격	Separación entre depósito y vía principal
 货运编组	Freight formation	貨物列車の編成	화물 열차 편성	Composición de mercancías
 货车节数	Wagon count	貨車数	화차 수	Número de vagones

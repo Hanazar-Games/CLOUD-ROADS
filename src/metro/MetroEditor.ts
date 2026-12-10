@@ -3,7 +3,7 @@ import { translate, type Language } from '../i18n/Localization';
 import {
   DEFAULT_METRO_SETTINGS, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
   DEFAULT_RAIL_GEOMETRY, FREIGHT_VEHICLE_MAX, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
-  consistLength, freightCount, freightForSupply, freightLength, freightModel, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings,
+  consistLength, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings,
 } from './MetroConfig';
 
 const storageKey = 'cloud-roads.metro.v1';
@@ -55,6 +55,8 @@ export class MetroEditor {
   private readonly supply = element<HTMLSelectElement>('rail-supply');
   private readonly corridor = element<HTMLSelectElement>('rail-corridor');
   private readonly structure = element<HTMLSelectElement>('rail-structure');
+  private readonly altitudeMode = element<HTMLSelectElement>('rail-altitude-mode');
+  private readonly flyovers = element<HTMLInputElement>('rail-flyovers');
   private readonly spacing = element<HTMLSelectElement>('metro-spacing');
   private readonly spacingSeed = element<HTMLInputElement>('metro-spacing-seed');
   private readonly mix = element<HTMLInputElement>('rail-mixed');
@@ -70,9 +72,10 @@ export class MetroEditor {
   }));
   private readonly speedMode = element<HTMLSelectElement>('rail-speed-mode');
   private readonly speedCap = element<HTMLInputElement>('rail-speed-cap');
+  private readonly freightSpeed = element<HTMLInputElement>('rail-freight-speed');
   private readonly metroSpeeds = new Map((Object.keys(METRO_MODELS) as (keyof typeof METRO_MODELS)[]).map(id => {
     const input = document.createElement('input');
-    input.id = `metro-speed-${id}`; input.type = 'number'; input.min = '25'; input.max = '320'; input.step = '1'; input.required = true;
+    input.id = `metro-speed-${id}`; input.type = 'number'; input.min = '0'; input.max = '320'; input.step = '1'; input.required = true;
     const label = document.createElement('label');
     label.htmlFor = input.id; label.textContent = `${METRO_MODELS[id].name} · km/h`;
     element('metro-model-speeds').append(label, input);
@@ -90,7 +93,7 @@ export class MetroEditor {
     const { carLength, cars, doors, firstGap, secondGap } = this.fields;
     const ranges = [[carLength, METRO_CAR_MIN, METRO_CAR_MAX, .1], [cars, 1, METRO_CAR_COUNT_MAX, 1], [doors, 1, METRO_DOOR_MAX, 1],
       [firstGap, METRO_GAP_MIN, METRO_GAP_MAX, 1], [secondGap, METRO_GAP_MIN, METRO_GAP_MAX, 1],
-      ...this.trackFields.map(([key, input]) => [input, ...RAIL_GEOMETRY_RANGES[key], key === 'tracks' ? 1 : .1] as const)] as const;
+      ...this.trackFields.map(([key, input]) => [input, ...RAIL_GEOMETRY_RANGES[key], integerRailGeometry(key) ? 1 : .1] as const)] as const;
     for (const [input, min, max, step] of ranges) {
       input.min = String(min); input.max = String(max); input.step = String(step);
       const unit = input.labels?.[0].querySelector('span:last-child');
@@ -132,7 +135,7 @@ export class MetroEditor {
     this.fields.firstGap.disabled = this.fields.secondGap.disabled = locked;
     this.spacing.disabled = this.spacingSeed.disabled = locked;
     this.supply.disabled = locked;
-    this.corridor.disabled = this.structure.disabled = locked;
+    this.corridor.disabled = this.structure.disabled = this.altitudeMode.disabled = this.flyovers.disabled = locked;
     for (const [, input] of this.trackFields) input.disabled = locked;
     this.status.textContent = locked ? '轨道与站间距随联机房间同步。' : '';
     this.write(this.host.settings());
@@ -144,7 +147,8 @@ export class MetroEditor {
     const consist = readMetroConsist({ carLength: carLength.valueAsNumber, cars: cars.valueAsNumber, doors: doors.valueAsNumber });
     const current = this.host.settings();
     const track = { ...Object.fromEntries(this.trackFields.map(([key, input]) => [key, input.valueAsNumber])),
-      supply: this.supply.value, corridor: this.corridor.value, structure: this.structure.value };
+      supply: this.supply.value, corridor: this.corridor.value, structure: this.structure.value,
+      altitudeMode: this.altitudeMode.value, flyovers: this.flyovers.checked };
     const layout = this.host.layoutLocked() ? current.layout
       : readMetroLayout({ firstGap: firstGap.valueAsNumber, secondGap: this.spacing.value === 'fixed' ? firstGap.valueAsNumber : secondGap.valueAsNumber,
         spacing: this.spacing.value, spacingSeed: this.spacingSeed.valueAsNumber, track });
@@ -155,6 +159,7 @@ export class MetroEditor {
     const cap = this.speedCap.valueAsNumber;
     const tuning = readRailTuning({ speedMode: this.speedMode.value, maxSpeed: this.speedCap.disabled && !Number.isFinite(cap)
       ? current.tuning.maxSpeed : cap,
+      freightSpeed: this.freightSpeed.valueAsNumber,
       metroSpeeds: Object.fromEntries([...this.metroSpeeds].map(([id, input]) => [id, input.valueAsNumber])),
       color: this.customColor.checked ? this.color.value : '' });
     if (consist && layout && freight && tuning) return { ...current, consist, layout,
@@ -170,6 +175,8 @@ export class MetroEditor {
     this.supply.value = settings.layout.track?.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
     this.corridor.value = settings.layout.track?.corridor ?? DEFAULT_RAIL_GEOMETRY.corridor;
     this.structure.value = settings.layout.track?.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
+    this.altitudeMode.value = settings.layout.track?.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
+    this.flyovers.checked = settings.layout.track?.flyovers ?? DEFAULT_RAIL_GEOMETRY.flyovers;
     for (const key of Object.keys(this.fields) as (keyof typeof this.fields)[]) this.fields[key].value = String(values[key]);
     for (const [key, input] of this.trackFields) input.value = String((settings.layout.track ?? DEFAULT_RAIL_GEOMETRY)[key]);
     for (const key of Object.keys(this.freightFields) as (keyof typeof this.freightFields)[]) this.freightFields[key].value = String(settings.freight[key] ?? 1);
@@ -177,6 +184,7 @@ export class MetroEditor {
     for (const [type, input] of this.cargoFields) input.value = String(settings.freight.mix?.[type] ?? (settings.freight.cargo === type ? settings.freight.wagons : 0));
     this.speedMode.value = settings.tuning.speedMode;
     this.speedCap.value = String(settings.tuning.maxSpeed);
+    this.freightSpeed.value = String(settings.tuning.freightSpeed ?? DEFAULT_METRO_SETTINGS.tuning.freightSpeed);
     for (const [id, input] of this.metroSpeeds) input.value = String(settings.tuning.metroSpeeds[id]);
     this.customColor.checked = !!settings.tuning.color;
     this.color.value = settings.tuning.color || '#16888a';
@@ -186,7 +194,7 @@ export class MetroEditor {
   private sync(): void {
     const random = this.spacing.value === 'random', fixed = this.spacing.value === 'fixed';
     this.fields.secondGap.disabled = this.host.layoutLocked() || fixed;
-    element<HTMLInputElement>('rail-bridgeHeight').disabled = this.host.layoutLocked() || this.structure.value !== 'viaduct';
+    element<HTMLInputElement>('rail-bridgeHeight').disabled = this.host.layoutLocked() || this.structure.value !== 'viaduct' && !this.flyovers.checked;
     this.spacingSeed.disabled = this.host.layoutLocked() || !random;
     element('metro-gap-first-label').textContent = random ? '最小站距' : fixed ? '固定站距' : '奇数站至偶数站';
     element('metro-gap-second-label').textContent = random ? '最大站距' : '偶数站至下一站';
@@ -202,12 +210,16 @@ export class MetroEditor {
     const invalidRange = random && firstGap.valueAsNumber > secondGap.valueAsNumber;
     const language = document.documentElement.lang as Language;
     secondGap.setCustomValidity(invalidRange ? translate('最大站距不能小于最小站距。', language) : '');
+    const altitudeMin = element<HTMLInputElement>('rail-altitudeMin'), altitudeMax = element<HTMLInputElement>('rail-altitudeMax');
+    const invalidAltitude = altitudeMin.valueAsNumber > altitudeMax.valueAsNumber;
+    altitudeMax.setCustomValidity(invalidAltitude ? translate('上限不能低于下限。', language) : '');
     const wagons = this.mix.checked ? [...this.cargoFields.values()].reduce((sum, input) => sum + input.valueAsNumber, 0) : this.freightFields.wagons.valueAsNumber;
     const tooLong = wagons + this.freightFields.locomotives.valueAsNumber > FREIGHT_VEHICLE_MAX;
     this.freightFields.locomotives.setCustomValidity(tooLong ? translate('货运整列最多 102 节，包含机车。', language) : '');
     const settings = this.read();
     if (!settings) {
-      this.preview.textContent = invalidRange ? '最大站距不能小于最小站距。' : tooLong ? '货运整列最多 102 节，包含机车。' : '请检查输入的编组和站间距。';
+      this.preview.textContent = invalidAltitude ? '上限不能低于下限。' : invalidRange ? '最大站距不能小于最小站距。'
+        : tooLong ? '货运整列最多 102 节，包含机车。' : '请检查输入的编组和站间距。';
       return;
     }
     const { consist, freight, kind } = settings;

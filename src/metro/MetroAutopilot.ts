@@ -78,7 +78,8 @@ export class MetroAutopilot {
     const decel = Math.max(.27, Math.min(.91, (train.freight ? .53 : .74) + train.grade * 9.81));
     const delay = .9 * decel;
     const stationSpeed = Math.sqrt(2 * decel * Math.max(.12, distance - .55) + delay ** 2) - delay;
-    const target = Math.min(Math.max(0, Math.min(train.signalSpeed, train.permittedSpeed) - .55), stationSpeed);
+    const cap = train.permittedSpeed;
+    const target = Math.min(cap - Math.min(.55, cap * .1), stationSpeed);
     const error = target - train.speed;
     const traction = Math.min(train.maxNotch, Math.max(1, Math.ceil(error * train.maxNotch)));
     const descending = train.grade < -.018;

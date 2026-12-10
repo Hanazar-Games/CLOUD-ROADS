@@ -24,6 +24,7 @@ export interface RailTuning {
   readonly speedMode: RailSpeedMode;
   readonly maxSpeed: number;
   readonly metroSpeeds: Readonly<Record<MetroModelId, number>>;
+  readonly freightSpeed?: number;
   readonly color: string;
 }
 export const RAIL_CARGO = {
@@ -49,17 +50,28 @@ export interface RailGeometry {
   readonly depth: number; readonly speed: number; readonly tunnelSpeed: number; readonly yardOffset: number;
   readonly tracks: number; readonly separation: number; readonly bedWidth: number; readonly supply: RailSupply;
   readonly corridor: 'independent' | 'roadside'; readonly structure: 'ground' | 'viaduct'; readonly bridgeHeight: number;
+  readonly curveBends: number; readonly downhillGrade: number; readonly rise: number; readonly fall: number;
+  readonly altitudeMode: 'relative' | 'absolute'; readonly altitudeMin: number; readonly altitudeMax: number;
+  readonly airportSpeed: number; readonly yardSpeed: number; readonly turnoutSpeed: number;
+  readonly hubInterval: number; readonly flyovers: boolean;
 }
 export const RAIL_GEOMETRY_RANGES = {
-  radius: [100.1, 1600], grade: [3, 5], curve: [0, 28], tunnelLength: [360, 620],
-  depth: [6, 10], speed: [65, 180], tunnelSpeed: [35, 110], yardOffset: [48, 85], tracks: [1, 4],
+  radius: [100.1, 1600], grade: [3, 5], downhillGrade: [3, 5], curve: [0, 120], curveBends: [1, 3], rise: [0, 45], fall: [0, 45],
+  altitudeMin: [0, 6000], altitudeMax: [0, 6000],
+  tunnelLength: [360, 620], depth: [6, 10], speed: [0, 320], tunnelSpeed: [0, 320], airportSpeed: [0, 320],
+  yardSpeed: [0, 320], turnoutSpeed: [0, 320], yardOffset: [48, 85], tracks: [1, 4], hubInterval: [0, 20],
   separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 32],
 } as const;
 export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   radius: 300, grade: 4, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 62,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
   corridor: 'independent', structure: 'ground', bridgeHeight: 12,
+  curveBends: 1, downhillGrade: 4, rise: 0, fall: 0,
+  altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500,
+  airportSpeed: 35, yardSpeed: 25, turnoutSpeed: 55, hubInterval: 0, flyovers: false,
 });
+export const railSpeed = (kmh: number): number => kmh === 0 ? Infinity : kmh / 3.6;
+export const integerRailGeometry = (key: string): boolean => key === 'tracks' || key === 'curveBends' || key === 'hubInterval';
 export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
 export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
 export const FREIGHT_VEHICLE_MAX = 102;
@@ -89,7 +101,7 @@ export function metroAirportLane(model: MetroModelId): number {
 }
 export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
 export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({
-  speedMode: 'line', maxSpeed: 130, color: '',
+  speedMode: 'line', maxSpeed: 130, freightSpeed: 130, color: '',
   metroSpeeds: Object.freeze(Object.fromEntries(Object.entries(METRO_MODELS).map(([id, model]) => [id, model.maxSpeed])) as Record<MetroModelId, number>),
 });
 
@@ -144,16 +156,19 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   if (supply !== 'overhead' && supply !== 'third' && supply !== 'none') return;
   const corridor = raw.corridor ?? DEFAULT_RAIL_GEOMETRY.corridor, structure = raw.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
   if (corridor !== 'independent' && corridor !== 'roadside' || structure !== 'ground' && structure !== 'viaduct') return;
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, corridor, structure };
+  const altitudeMode = raw.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
+  if (altitudeMode !== 'relative' && altitudeMode !== 'absolute') return;
+  if (raw.flyovers !== undefined && typeof raw.flyovers !== 'boolean') return;
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, corridor, structure, altitudeMode, flyovers: raw.flyovers ?? false };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
-    const n = candidate ?? DEFAULT_RAIL_GEOMETRY[key];
+    const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];
     const [min, max] = RAIL_GEOMETRY_RANGES[key];
-    if (key === 'tracks' && !integer(n, min, max)) return;
+    if (integerRailGeometry(key) && !integer(n, min, max)) return;
     if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max || Math.abs(n * 10 - Math.round(n * 10)) > 1e-7) return;
     geometry[key] = Math.round(n * 10) / 10;
   }
-  return geometry;
+  if (geometry.altitudeMin <= geometry.altitudeMax) return geometry;
 }
 
 export function readRailFreight(value: unknown): RailFreight | undefined {
@@ -170,18 +185,19 @@ export function readRailFreight(value: unknown): RailFreight | undefined {
 
 export function readRailTuning(value: unknown): RailTuning | undefined {
   if (!value || typeof value !== 'object') return;
-  const { speedMode, maxSpeed, metroSpeeds, color } = value as Partial<RailTuning>;
+  const { speedMode, maxSpeed, metroSpeeds, color, freightSpeed = DEFAULT_RAIL_TUNING.freightSpeed! } = value as Partial<RailTuning>;
+  const validCap = (n: unknown): n is number => integer(n, 0, 320);
   if ((speedMode === 'line' || speedMode === 'model' || speedMode === 'custom' || speedMode === 'unrestricted')
-    && integer(maxSpeed, 25, 320) && metroSpeeds && typeof metroSpeeds === 'object'
+    && validCap(maxSpeed) && validCap(freightSpeed) && metroSpeeds && typeof metroSpeeds === 'object'
     && typeof color === 'string' && (color === '' || /^#[0-9a-f]{6}$/i.test(color))) {
     const speeds = { ...DEFAULT_RAIL_TUNING.metroSpeeds };
     for (const id of Object.keys(METRO_MODELS) as MetroModelId[]) {
       if (!Object.hasOwn(metroSpeeds, id)) continue;
       const speed = metroSpeeds[id];
-      if (!integer(speed, 25, 320)) return;
+      if (!validCap(speed)) return;
       speeds[id] = speed;
     }
-    return { speedMode, maxSpeed, metroSpeeds: speeds, color };
+    return { speedMode, maxSpeed, freightSpeed, metroSpeeds: speeds, color };
   }
 }
 

@@ -26,7 +26,8 @@ test('each metro cap survives serialization without changing the other models or
   const restored = readRailTuning(JSON.parse(JSON.stringify(tuning)))!;
   expect(restored.metroSpeeds).toMatchObject({ vintage: 145, standard: 126, express: 210 });
   expect(restored.maxSpeed).toBe(DEFAULT_RAIL_TUNING.maxSpeed);
-  for (const cap of [NaN, Infinity, 0, 321, 126.5]) {
+  expect(readRailTuning({ ...tuning, metroSpeeds: { ...tuning.metroSpeeds, standard: 0 } })?.metroSpeeds.standard).toBe(0);
+  for (const cap of [NaN, Infinity, -1, 321, 126.5]) {
     expect(readRailTuning({ ...tuning, metroSpeeds: { ...tuning.metroSpeeds, standard: cap } })).toBeUndefined();
   }
 });

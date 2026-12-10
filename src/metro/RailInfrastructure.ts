@@ -4,8 +4,10 @@ import type { RailRoute } from './MetroConfig';
 import type { MetroLine } from './MetroLine';
 
 export function createRailBridge(line: MetroLine, route: RailRoute, lane: number, start: number, end: number): Group | undefined {
-  if (line.geometry.structure !== 'viaduct') return;
+  if (line.geometry.structure !== 'viaduct' && !line.geometry.flyovers) return;
   if (route === 'siding' || route === 'main' && lane > 0) return;
+  const crossings = [...line.flyoversIn(start - 2500, end + 2500)];
+  if (!crossings.length && line.geometry.structure !== 'viaduct') return;
   const root = new Group(), deck = new Group(), piers = new Group(), bearings = new Group();
   root.name = 'rail-bridge';
   const concrete = new MeshStandardMaterial({ color: 0x818b8c, roughness: .86 });
@@ -43,6 +45,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
   for (let x = Math.ceil(start / 48) * 48; x < end; x += 48) {
     const lift = line.bridgeLift(x, route, lane);
     if (lift < 4.2) continue;
+    if (crossings.some(crossing => Math.abs(crossing.x - x) < 16)) continue;
     const width = sectionWidth(x);
     put(piers, concrete, x, 0, -lift - .4, 4.1, 1, 3.4);
     put(piers, concrete, x, 0, -(lift + 2.8) / 2, 1.55, lift - 3, 1.8);
@@ -61,9 +64,30 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
   return root;
 }
 
-export function createRailTurnout(line: MetroLine, x: number, lane: number): Group {
+export function createFlyoverTracks(line: MetroLine, x: number, y: number): Group {
+  const root = new Group();
+  root.name = 'rail-flyover-crossing';
+  root.position.set(x, y, line.centerZ(x) + line.extraWidth / 2);
+  const steel = new MeshStandardMaterial({ color: 0x7c8e97, roughness: .37, metalness: .45 });
+  const concrete = new MeshStandardMaterial({ color: 0x636e6e, roughness: .86 });
+  const ballast = new MeshStandardMaterial({ color: 0x555c58, roughness: 1 });
+  const length = line.extraWidth + 62;
+  const box = (material: Material, across: number, height: number, z: number, width: number, thickness: number, run: number) => {
+    const mesh = new Mesh(new BoxGeometry(width, thickness, run), material);
+    mesh.position.set(across, height, z); root.add(mesh);
+  };
+  for (const lane of [-2.7, 2.7]) {
+    box(ballast, lane, -.39, 0, 4, .4, length);
+    for (const side of [-1, 1]) box(steel, lane + side * .7175, -.08, 0, .08, .16, length);
+    for (let z = -length / 2 + 1; z < length / 2; z += 1) box(concrete, lane, -.22, z, 2.6, .12, .24);
+    for (const z of [-length / 2 + .4, length / 2 - .4]) box(concrete, lane, .3, z, 2.7, .55, .45);
+  }
+  return batchMeshes(root);
+}
+
+export function createRailTurnout(line: MetroLine, x: number, lane: number, branch: { start: number; end: number }): Group {
   const root = new Group(), body = new Group(), point = line.track(x, 'main', lane);
-  root.name = 'rail-turnout'; root.userData.railPoints = true;
+  root.name = 'rail-turnout'; root.userData.railPoints = { ...branch, lane };
   root.position.set(point.x, point.y, point.z); root.rotation.y = -point.heading;
   const steel = new MeshStandardMaterial({ color: 0x394d54, metalness: .5, roughness: .52 });
   const concrete = new MeshStandardMaterial({ color: 0x9a9f98, roughness: .9 });
