@@ -40,6 +40,7 @@ export class MetroPhysics {
   private curveLimit = Infinity;
   private accumulator = 0;
   route: RailRoute = 'main';
+  sidingSelected = false;
   lane = 0;
   controls: RailControls = 'simulation';
   pipePressure = 500;
@@ -90,7 +91,7 @@ export class MetroPhysics {
   }
 
   get minX(): number {
-    const start = this.route === 'main' && this.lane === 0 ? this.line.railStart : this.routeStart;
+    const start = (this.route === 'main' || this.route === 'siding') && this.lane === 0 ? this.line.railStart : this.routeStart;
     return start + this.length / 2 + 3;
   }
   get routeStart(): number {
@@ -283,8 +284,25 @@ export class MetroPhysics {
     this.traction = 0;
   }
 
+  selectSiding(selected: boolean): void { this.sidingSelected = selected; }
+
+  private updatePoints(): void {
+    if (!this.sidingSelected && (this.route === 'yard' || this.route === 'airport')) return;
+    if (this.route === 'yard') {
+      if (this.x - this.length / 2 <= this.line.turnout) return;
+      this.route = 'main';
+    }
+    if (this.route === 'airport' && this.x - this.length / 2 <= this.line.airportJoin(this.lane)) return;
+    if (this.route === 'airport') { this.lane = this.line.airportMainLane(this.lane); this.route = 'main'; }
+    const desired = this.sidingSelected ? 'siding' : 'main';
+    if (desired === this.route || this.lane !== 0 && this.lane !== this.line.trackCount - 1) return;
+    if ([...this.line.branchesIn(this.x - this.length / 2 - 3, this.x + this.length / 2 + 3)].length) return;
+    this.route = desired; this.curvatureCell = this.previewCell = NaN;
+  }
+
   step(dt: number): void {
     if (!Number.isFinite(dt) || dt <= 0) return;
+    this.updatePoints();
     this.accumulator += Math.min(.15, dt);
     while (this.accumulator + 1e-10 >= STEP) {
       this.accumulator = Math.max(0, this.accumulator - STEP);

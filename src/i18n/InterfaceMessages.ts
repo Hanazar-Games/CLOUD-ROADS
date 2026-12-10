@@ -368,4 +368,23 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 车门提示音量	Door chime volume	ドアチャイムの音量	출입문 알림음 음량	Volumen del aviso de puertas
 铁路鸣笛音量	Train horn volume	列車の警笛音量	열차 경적 음량	Volumen de la bocina del tren
 铁路音乐音量	Railway music volume	鉄道 BGM の音量	철도 음악 음량	Volumen de música ferroviaria
+前往沿线公路	Go to the roadside road	沿線道路へ移動	철도 병행 도로로 이동	Ir a la carretera paralela
+线路走廊	Route corridor	路線回廊	노선 회랑	Corredor de la línea
+独立铁路	Independent railway	独立した鉄道	독립 철도	Ferrocarril independiente
+沿公路并行 · 共用走廊	Alongside the road · Shared corridor	道路と並行・共通回廊	도로와 병행 · 공용 회랑	Junto a la carretera · Corredor compartido
+线路结构	Track structure	線路構造	선로 구조	Estructura de la vía
+地面路基	Ground-level track	地上路盤	지상 노반	Vía a nivel del suelo
+连续高架桥	Continuous viaduct	連続高架橋	연속 고가교	Viaducto continuo
+桥面抬升	Deck elevation	橋面の高さ	교량 상판 높이	Elevación del tablero
+无接触网 · 内燃货运	No contact wires · Diesel freight	架線なし・ディーゼル貨物	가선 없음 · 디젤 화물	Sin catenaria · Carga diésel
+沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。	The parallel road is drivable and shares road, bridge, tunnel, traffic and terrain systems. Viaducts preserve airport underpass clearance. Turnouts depend on station spacing and curve radius; short gaps retain the main line. Freight without contact wires automatically uses diesel locomotives.	沿線道路は走行でき、道路・橋・トンネル・交通・地形生成を共有します。高架でも空港地下の建築限界を確保します。分岐は駅間隔と曲線半径に合わせて生成し、短い区間は本線を維持します。架線なしの貨物はディーゼル機関車を使用します。	병행 도로는 주행할 수 있으며 도로, 교량, 터널, 교통과 지형 시스템을 공유합니다. 고가교도 공항 지하 통과 여유를 확보합니다. 분기기는 역 간격과 곡선 반경에 맞춰 생성하며 간격이 짧으면 본선을 유지합니다. 가선 없는 화물은 디젤 기관차를 사용합니다.	La carretera paralela permite conducir y comparte los sistemas de carreteras, puentes, túneles, tráfico y terreno. Los viaductos conservan el gálibo bajo el aeropuerto. Los desvíos dependen de la separación entre estaciones y del radio; los tramos cortos conservan la vía principal. La carga sin catenaria usa locomotoras diésel.
+道岔：正线 · T	Points: main line · T	分岐：本線 · T	분기기: 본선 · T	Desvío: vía principal · T
+道岔：侧线 · T	Points: siding · T	分岐：側線 · T	분기기: 측선 · T	Desvío: vía secundaria · T
+下次道岔选择侧线，全列通过后切换。	Siding selected for the next turnout. The route changes after the whole train clears the points.	次の分岐は側線です。編成全体が分岐を通過してから切り替えます。	다음 분기에서 측선을 선택합니다. 열차 전체가 분기기를 통과한 후 전환합니다.	Vía secundaria seleccionada para el próximo desvío. Cambia cuando todo el tren haya pasado.
+下次道岔选择正线，全列通过后切换。	Main line selected for the next turnout. The route changes after the whole train clears the points.	次の分岐は本線です。編成全体が分岐を通過してから切り替えます。	다음 분기에서 본선을 선택합니다. 열차 전체가 분기기를 통과한 후 전환합니다.	Vía principal seleccionada para el próximo desvío. Cambia cuando todo el tren haya pasado.
+内燃机车	Diesel locomotive	ディーゼル機関車	디젤 기관차	Locomotora diésel
+无需接触网	No contact wires needed	架線不要	가선 불필요	Sin necesidad de catenaria
+沿线公路	Parallel road	沿線道路	병행 도로	Carretera paralela
+高架	Viaduct	高架	고가교	Viaducto
+铁路走廊 · 高架桥与道岔	Rail corridors · Viaducts and points	鉄道回廊・高架橋と分岐	철도 회랑 · 고가교와 분기기	Corredores ferroviarios · Viaductos y desvíos
 `;

@@ -17,7 +17,7 @@ export interface MetroSettings {
 export type RailKind = 'metro' | 'freight';
 export type RailControls = 'simulation' | 'simple';
 export type RailDeparture = 'station' | 'yard' | 'mainline' | 'airport';
-export type RailRoute = 'main' | 'yard' | 'airport';
+export type RailRoute = 'main' | 'yard' | 'airport' | 'siding';
 export type RailSupply = 'overhead' | 'third' | 'none';
 export type RailSpeedMode = 'line' | 'model' | 'custom' | 'unrestricted';
 export interface RailTuning {
@@ -48,15 +48,17 @@ export interface RailGeometry {
   readonly radius: number; readonly grade: number; readonly curve: number; readonly tunnelLength: number;
   readonly depth: number; readonly speed: number; readonly tunnelSpeed: number; readonly yardOffset: number;
   readonly tracks: number; readonly separation: number; readonly bedWidth: number; readonly supply: RailSupply;
+  readonly corridor: 'independent' | 'roadside'; readonly structure: 'ground' | 'viaduct'; readonly bridgeHeight: number;
 }
 export const RAIL_GEOMETRY_RANGES = {
-  radius: [180, 1600], grade: [3, 5], curve: [0, 28], tunnelLength: [360, 620],
+  radius: [100.1, 1600], grade: [3, 5], curve: [0, 28], tunnelLength: [360, 620],
   depth: [6, 10], speed: [65, 180], tunnelSpeed: [35, 110], yardOffset: [48, 85], tracks: [1, 4],
-  separation: [5.4, 10], bedWidth: [3.8, 6.8],
+  separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 32],
 } as const;
 export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   radius: 300, grade: 4, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 62,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
+  corridor: 'independent', structure: 'ground', bridgeHeight: 12,
 });
 export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
 export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
@@ -126,9 +128,12 @@ export function readMetroLayout(value: unknown): MetroLayout | undefined {
 
 export function readRailGeometry(value: unknown): RailGeometry | undefined {
   if (!value || typeof value !== 'object') return;
-  const supply = (value as Partial<RailGeometry>).supply ?? DEFAULT_RAIL_GEOMETRY.supply;
+  const raw = value as Partial<RailGeometry>;
+  const supply = raw.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
   if (supply !== 'overhead' && supply !== 'third' && supply !== 'none') return;
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply };
+  const corridor = raw.corridor ?? DEFAULT_RAIL_GEOMETRY.corridor, structure = raw.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
+  if (corridor !== 'independent' && corridor !== 'roadside' || structure !== 'ground' && structure !== 'viaduct') return;
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, corridor, structure };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? DEFAULT_RAIL_GEOMETRY[key];
@@ -164,6 +169,9 @@ export function readRailTuning(value: unknown): RailTuning | undefined {
 }
 
 export const freightModel = (freight: RailFreight) => FREIGHT_MODELS[freight.model ?? 'atlas'];
+export function freightForSupply(freight: RailFreight, supply: RailSupply): RailFreight {
+  return supply === 'none' && freightModel(freight).supply === 'electric' ? { ...freight, model: 'delta' } : freight;
+}
 export const freightCount = (freight: RailFreight): number =>
   freight.mix ? RAIL_CARGO_TYPES.reduce((sum, type) => sum + freight.mix![type], 0) : freight.wagons;
 export const freightLength = (freight: RailFreight): number => {

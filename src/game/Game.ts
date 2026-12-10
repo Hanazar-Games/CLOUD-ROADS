@@ -45,6 +45,7 @@ import type { MetroStation } from '../metro/MetroLine';
 import { DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, readMetroModel, sameMetroLayout,
   type FreightModelId, type MetroModelId, type MetroSettings, type RailDeparture } from '../metro/MetroConfig';
 import { MetroEditor, loadMetroSettings, saveMetroSettings } from '../metro/MetroEditor';
+import { RAIL_ROAD_ID, RailRoadSpine } from '../metro/RailRoadSpine';
 
 const biomeNames = { valley: '山谷', forest: '森林', rock: '岩石', alpine: '高山', snow: '雪区', desert: '沙漠' };
 const cloudNames = { below: '云下', inside: '云中', above: '云上', between: '云间空隙' };
@@ -350,6 +351,16 @@ export class Game {
       this.input.clear();
       if (document.pointerLockElement) document.exitPointerLock();
       this.metroEditor.show();
+    }, { signal: this.events.signal });
+    element('rail-road').addEventListener('click', () => {
+      if (this.metro || !this.input.enabled || this.world.searching) return;
+      const route = this.world.network.routes.find(route => route.id === RAIL_ROAD_ID);
+      if (!(route?.road instanceof RailRoadSpine)) return;
+      this.stopTravel();
+      const x = this.world.metro.train.x;
+      route.road.update(x);
+      const point = route.road.nearest(x, this.world.metro.line.centerZ(x) - route.road.offset)!;
+      this.placeAtRailPoint({ ...point.position, heading: point.heading });
     }, { signal: this.events.signal });
     const metroDeparture = element<HTMLSelectElement>('metro-departure');
     metroDeparture.addEventListener('change', () => {
@@ -749,7 +760,7 @@ export class Game {
       this.stopTravel();
       this.placeAtRailDeparture(this.world.metro.line.stationAt(this.railDepartureStation));
     }
-    this.metroPreference = { ...settings, layout: this.multiplayer.world ? this.metroPreference.layout : settings.layout };
+    this.metroPreference = { ...settings, freight: this.world.metro.freight, layout: this.multiplayer.world ? this.metroPreference.layout : settings.layout };
     if (!saveMetroSettings(this.metroPreference)) return '本次配置已应用，浏览器当前无法保存。';
   }
 
@@ -761,6 +772,7 @@ export class Game {
     if (kindSelect.value !== metro.kind) kindSelect.value = metro.kind;
     element('rail-freight-model-label').hidden = metro.kind !== 'freight';
     element('rail-platform-label').hidden = this.railDeparture !== 'airport';
+    element('rail-road').hidden = this.world.metro.line.geometry.corridor !== 'roadside';
     element<HTMLSelectElement>('rail-freight-model').value = metro.freight.model ?? 'atlas';
     element<HTMLSelectElement>('rail-platform').value = String(this.airportRailLane());
     modelSelect.disabled = metro.kind === 'freight';

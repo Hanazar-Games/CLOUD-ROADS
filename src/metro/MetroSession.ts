@@ -14,7 +14,7 @@ const keyActions: Readonly<Record<string, string>> = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyX: 'neutral', KeyD: 'doors',
   KeyR: 'reverse', KeyV: 'view', KeyC: 'center', Space: 'emergency', Escape: 'pause', KeyP: 'pause',
   KeyQ: 'mode', KeyZ: 'cycle', KeyF: 'free', KeyB: 'air-apply', KeyN: 'air-release', KeyE: 'power',
-  KeyA: 'auto',
+  KeyA: 'auto', KeyT: 'points',
   KeyH: 'horn', KeyM: 'music',
 };
 const freeKeys: Readonly<Record<string, string>> = {
@@ -102,6 +102,7 @@ export class MetroSession {
           <button data-metro-action="doors"${train.freight ? ' hidden' : ''}>开门 · D</button><button data-metro-action="reverse">换向 · R</button><button data-metro-action="emergency" aria-pressed="false">紧急制动</button>
           <button data-metro-action="exit"${train.freight ? ' hidden' : ''}>下车</button><button data-metro-action="return">返回最近站</button><button data-metro-action="auto" aria-pressed="false">自动驾驶 · A</button>
           <button data-metro-action="recover" hidden>列车复位</button>
+          <button data-metro-action="points" aria-pressed="false">道岔：正线 · T</button>
         </div>
         <div class="rail-sound"><button data-metro-action="sound" aria-pressed="false">铁路声音</button><button data-metro-action="music" aria-pressed="true">行车音乐 · M</button><button data-metro-action="horn">鸣笛 · H</button><button data-metro-action="mix" aria-expanded="false" aria-controls="rail-audio-mix">混音</button></div>
         <p data-metro-value="status" role="status"></p>
@@ -295,6 +296,10 @@ export class MetroSession {
     else if (action === 'return') { this.exit(false); return; }
     else if (action === 'sound') this.sound.toggle();
     else if (action === 'music') this.sound.toggleMusic();
+    else if (action === 'points') {
+      train.selectSiding(!train.sidingSelected);
+      this.notify(train.sidingSelected ? '下次道岔选择侧线，全列通过后切换。' : '下次道岔选择正线，全列通过后切换。');
+    }
     else if (this.paused) return;
     else if (action === 'horn') this.sound.horn(train.diesel);
     else if (action === 'recover' && train.derailed) {
@@ -410,6 +415,8 @@ export class MetroSession {
     setText(this.buttons.cycle, `${viewLabels[outside.find(view => view === this.view) ?? 'follow']} · Z`);
     setText(this.buttons.view, this.view === 'cab' ? '跟随视角 · V' : '驾驶室 · V');
     setText(this.buttons.pause, this.paused ? '继续 · P' : '暂停 · P');
+    setAttribute(this.buttons.points, 'aria-pressed', train.sidingSelected);
+    setText(this.buttons.points, train.sidingSelected ? '道岔：侧线 · T' : '道岔：正线 · T');
     setText(this.buttons.doors, train.doors ? '关门 · D' : '开门 · D');
     setAttribute(this.buttons.emergency, 'aria-pressed', train.emergency);
     this.buttons.exit.disabled = this.paused || (!station && !train.airportPlatform) || !train.doors || train.doorPosition <= .97;

@@ -12,6 +12,7 @@ import { highwayInterchange, type HighwayInterchange } from './HighwayInterchang
 import { crossroadSite } from './CrossroadSite';
 import { junctionProtection } from './JunctionProtection';
 import type { ServiceGround } from '../service/ServiceTerrain';
+import { RAIL_ROAD_ID } from '../metro/RailRoadSpine';
 
 export interface JunctionRamp { id: string; sample: RoadSample; direction: 'left' | 'right' | 'return' }
 export interface Junction { id: string; route: string; distance: number; sample: RoadSample; kind: 'fork' | 'stack' | 'crossroads'; exits: string[]; ramps: JunctionRamp[]; interchange?: HighwayInterchange; protection?: ServiceGround }
@@ -29,11 +30,12 @@ export class RoadNetwork {
   active: NetworkRoute;
   version = 0;
 
-  constructor(seed: string, private readonly terrain: RoadTerrain, private readonly options: Readonly<WorldOptions>, road: RoadSpine) {
+  constructor(seed: string, private readonly terrain: RoadTerrain, private readonly options: Readonly<WorldOptions>, road: RoadSpine, railRoad?: RoadSpine) {
     road.openStart = true;
     this.active = this.add({ id: 'root', seed, prefix: [] }, road);
     const origin = { ...road.generator.start, heading: Math.PI, grade: -road.generator.start.grade, routeId: 'back' };
     this.add({ id: 'back', seed: `${seed}:back`, origin, prefix: [] });
+    if (railRoad) this.add({ id: RAIL_ROAD_ID, seed: `${seed}:rail-road`, prefix: [] }, railRoad);
   }
 
   get routes(): NetworkRoute[] { return [...this.cache.values()]; }
@@ -84,7 +86,7 @@ export class RoadNetwork {
     });
     for (const route of candidates) {
       if (this.cache.size <= 11) break;
-      if (route === this.active || route.id === parent?.id || route.id === 'root' || route.id === 'back') continue;
+      if (route === this.active || route.id === parent?.id || route.id === 'root' || route.id === 'back' || route.id === RAIL_ROAD_ID) continue;
       if (this.junctions.some(j => (j.route === this.active.id || j.route === parent?.id) && j.exits.includes(route.id)
         && Math.hypot(j.sample.position.x - x, j.sample.position.z - z) < 4000)) continue;
       this.cache.delete(route.id); this.version++;

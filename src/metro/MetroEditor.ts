@@ -3,7 +3,7 @@ import { translate, type Language } from '../i18n/Localization';
 import {
   DEFAULT_METRO_SETTINGS, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
   DEFAULT_RAIL_GEOMETRY, FREIGHT_VEHICLE_MAX, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
-  consistLength, freightCount, freightLength, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings,
+  consistLength, freightCount, freightForSupply, freightLength, freightModel, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings,
 } from './MetroConfig';
 
 const storageKey = 'cloud-roads.metro.v1';
@@ -53,6 +53,8 @@ export class MetroEditor {
     locomotives: element<HTMLInputElement>('rail-locomotives'),
   };
   private readonly supply = element<HTMLSelectElement>('rail-supply');
+  private readonly corridor = element<HTMLSelectElement>('rail-corridor');
+  private readonly structure = element<HTMLSelectElement>('rail-structure');
   private readonly spacing = element<HTMLSelectElement>('metro-spacing');
   private readonly spacingSeed = element<HTMLInputElement>('metro-spacing-seed');
   private readonly mix = element<HTMLInputElement>('rail-mixed');
@@ -130,6 +132,7 @@ export class MetroEditor {
     this.fields.firstGap.disabled = this.fields.secondGap.disabled = locked;
     this.spacing.disabled = this.spacingSeed.disabled = locked;
     this.supply.disabled = locked;
+    this.corridor.disabled = this.structure.disabled = locked;
     for (const [, input] of this.trackFields) input.disabled = locked;
     this.status.textContent = locked ? '轨道与站间距随联机房间同步。' : '';
     this.write(this.host.settings());
@@ -140,7 +143,8 @@ export class MetroEditor {
     const { carLength, cars, doors, firstGap, secondGap } = this.fields;
     const consist = readMetroConsist({ carLength: carLength.valueAsNumber, cars: cars.valueAsNumber, doors: doors.valueAsNumber });
     const current = this.host.settings();
-    const track = { ...Object.fromEntries(this.trackFields.map(([key, input]) => [key, input.valueAsNumber])), supply: this.supply.value };
+    const track = { ...Object.fromEntries(this.trackFields.map(([key, input]) => [key, input.valueAsNumber])),
+      supply: this.supply.value, corridor: this.corridor.value, structure: this.structure.value };
     const layout = this.host.layoutLocked() ? current.layout
       : readMetroLayout({ firstGap: firstGap.valueAsNumber, secondGap: this.spacing.value === 'fixed' ? firstGap.valueAsNumber : secondGap.valueAsNumber,
         spacing: this.spacing.value, spacingSeed: this.spacingSeed.valueAsNumber, track });
@@ -153,7 +157,9 @@ export class MetroEditor {
       ? current.tuning.maxSpeed : cap,
       metroSpeeds: Object.fromEntries([...this.metroSpeeds].map(([id, input]) => [id, input.valueAsNumber])),
       color: this.customColor.checked ? this.color.value : '' });
-    if (consist && layout && freight && tuning) return { ...current, consist, layout, freight, tuning, npcTraffic: this.npcTraffic.checked };
+    if (consist && layout && freight && tuning) return { ...current, consist, layout,
+      freight: current.kind === 'freight' ? freightForSupply(freight, layout.track?.supply ?? DEFAULT_RAIL_GEOMETRY.supply) : freight,
+      tuning, npcTraffic: this.npcTraffic.checked };
   }
 
   private write(settings: MetroSettings): void {
@@ -162,6 +168,8 @@ export class MetroEditor {
     this.spacing.value = settings.layout.spacing ?? 'alternating';
     this.spacingSeed.value = String(settings.layout.spacingSeed ?? 1);
     this.supply.value = settings.layout.track?.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
+    this.corridor.value = settings.layout.track?.corridor ?? DEFAULT_RAIL_GEOMETRY.corridor;
+    this.structure.value = settings.layout.track?.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
     for (const key of Object.keys(this.fields) as (keyof typeof this.fields)[]) this.fields[key].value = String(values[key]);
     for (const [key, input] of this.trackFields) input.value = String((settings.layout.track ?? DEFAULT_RAIL_GEOMETRY)[key]);
     for (const key of Object.keys(this.freightFields) as (keyof typeof this.freightFields)[]) this.freightFields[key].value = String(settings.freight[key] ?? 1);
@@ -178,6 +186,7 @@ export class MetroEditor {
   private sync(): void {
     const random = this.spacing.value === 'random', fixed = this.spacing.value === 'fixed';
     this.fields.secondGap.disabled = this.host.layoutLocked() || fixed;
+    element<HTMLInputElement>('rail-bridgeHeight').disabled = this.host.layoutLocked() || this.structure.value !== 'viaduct';
     this.spacingSeed.disabled = this.host.layoutLocked() || !random;
     element('metro-gap-first-label').textContent = random ? '最小站距' : fixed ? '固定站距' : '奇数站至偶数站';
     element('metro-gap-second-label').textContent = random ? '最大站距' : '偶数站至下一站';
@@ -206,6 +215,9 @@ export class MetroEditor {
     this.preview.textContent = kind === 'freight'
       ? `整列 ${freightLength(freight).toFixed(1)} m · ${count} 节货车 · 载货 ${count * freight.load} t · ${freight.locomotives ?? 1} 台机车`
       : `整列 ${consistLength(consist).toFixed(1)} m · 每侧共 ${consist.cars * consist.doors} 组车门 · ${random ? `随机站距 ${firstGap.value}–${secondGap.value} m` : fixed ? `固定站距 ${firstGap.value} m` : `站间共 ${total} m`}`;
+    if (kind === 'freight' && freightModel(freight).supply === 'diesel') this.preview.textContent += ' · 内燃机车 · 无需接触网';
+    if (settings.layout.track?.structure === 'viaduct') this.preview.textContent += ` · 高架 ${settings.layout.track.bridgeHeight} m`;
+    if (this.corridor.value === 'roadside') this.preview.textContent += ' · 沿线公路';
   }
 
   dispose(): void {

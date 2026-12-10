@@ -227,7 +227,8 @@ test('custom track geometry shapes the shared terrain and the depot route joins 
   train.setNotch(train.maxNotch);
   advance(train, 34);
   expect(train.speed * 3.6).toBeLessThanOrEqual(line.yardSpeed + .3);
-  advance(train, 40);
+  for (let seconds = 0; seconds < 300 && train.x - train.length / 2 <= line.turnout + 1; seconds++) advance(train, 1);
+  advance(train, 5);
   expect(train.x - train.length / 2).toBeGreaterThan(line.turnout);
   expect(train.speed * 3.6).toBeGreaterThan(line.yardSpeed);
   expect(train.speedLimit * 3.6).toBeCloseTo(96);

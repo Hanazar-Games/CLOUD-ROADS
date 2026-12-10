@@ -35,7 +35,7 @@
           <ol><li>登车后关门，确认动力接通、制动已缓解。</li><li>全真模式按 W / S 调整挡位，X 滑行；货运按 B / N 施闸与缓解。</li><li>Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。</li></ol>
           <p>车型上限与无限速可在「行车与外观」中调整。</p>
         </details>
-        <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="metro-editor">编组与站距</button><button id="metro-board" type="button">登车驾驶</button></div>
+        <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="metro-editor">编组与站距</button><button id="metro-board" type="button">登车驾驶</button><button id="rail-road" type="button" hidden>前往沿线公路</button></div>
       </section>
       <dialog id="metro-editor" aria-labelledby="metro-editor-title">
         <header><h2 id="metro-editor-title">地铁编组与站距</h2><button id="metro-editor-close" type="button">返回车站</button></header>
@@ -58,7 +58,10 @@
               <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
               <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
-              <label for="rail-supply">线路供电</label><select id="rail-supply"><option value="overhead">架空接触网</option><option value="third">地面第三轨</option><option value="none">无供电</option></select>
+              <label for="rail-corridor">线路走廊</label><select id="rail-corridor"><option value="independent">独立铁路</option><option value="roadside">沿公路并行 · 共用走廊</option></select>
+              <label for="rail-structure">线路结构</label><select id="rail-structure"><option value="ground">地面路基</option><option value="viaduct">连续高架桥</option></select>
+              <label for="rail-bridgeHeight">桥面抬升 <span>m</span></label><input id="rail-bridgeHeight" type="number" required />
+              <label for="rail-supply">线路供电</label><select id="rail-supply"><option value="overhead">架空接触网</option><option value="third">地面第三轨</option><option value="none">无接触网 · 内燃货运</option></select>
               <label for="rail-radius">正线最小曲线半径 <span>m</span></label><input id="rail-radius" type="number" required />
               <label for="rail-curve">正线弯道横移 <span>m</span></label><input id="rail-curve" type="number" required />
               <label for="rail-grade">最大坡度 <span>%</span></label><input id="rail-grade" type="number" required />
@@ -68,6 +71,7 @@
               <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
               <label for="rail-yardOffset">车场与正线间距 <span>m</span></label><input id="rail-yardOffset" type="number" required />
             </fieldset>
+            <p class="panel-help">沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
           </details>
           <details class="rail-settings"><summary>货运编组</summary>
             <fieldset aria-label="货运编组">
