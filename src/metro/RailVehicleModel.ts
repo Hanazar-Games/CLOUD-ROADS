@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { carDoors, FREIGHT_MODELS, type FreightModelId, type MetroConsist, type MetroModelId, type RailCargo, type RailSupply } from './MetroConfig';
-import { createMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
+import { createMetroNose, hasMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
 
 const railOffset = .7175;
 const axleHeight = .40;
@@ -26,6 +26,8 @@ const passengerProfiles = {
   express: { body: 0xdde8ec, lower: 0x435668, band: 0x32d2cd, roof: 3.51, rake: METRO_NOSE_DEPTH.express, sill: 1.98, glassTop: 2.93 },
   airport: { body: 0xdae5ea, lower: 0xa5bbc6, band: 0x267baf, roof: 3.62, rake: .37, sill: 2.02, glassTop: 2.90 },
   mountain: { body: 0xb8c9a6, lower: 0x4c6959, band: 0xb18c47, roof: 3.67, rake: .23, sill: 1.84, glassTop: 3.04 },
+  urban: { body: 0xdedee8, lower: 0x483c59, band: 0x895bc2, roof: 3.60, rake: METRO_NOSE_DEPTH.urban, sill: 1.91, glassTop: 2.93 },
+  rapid: { body: 0xaec6d4, lower: 0x334556, band: 0xe88534, roof: 3.60, rake: METRO_NOSE_DEPTH.rapid, sill: 1.82, glassTop: 3.03 },
 } as const;
 
 function metal(color: number | string, roughness = .66, metalness = .18): MeshStandardMaterial {
@@ -110,7 +112,16 @@ function chassis(root: Group, length: number, frame: MeshStandardMaterial, wheel
     }
     if (detail) {
       tube(root, frame, [-.73, .58, bogie], [.73, .58, bogie], .13, 12);
-      for (const side of [-1, 1]) tube(root, wheel, [side * .82, .49, bogie - .5], [side * .82, .49, bogie + .5], .024);
+      for (const side of [-1, 1]) {
+        box(root, frame, side * .99, .54, bogie, .24, .24, 1.37);
+        tube(root, wheel, [side * .82, .49, bogie - .5], [side * .82, .49, bogie + .5], .024);
+        tube(root, frame, [side * .99, .57, bogie - .21], [side * .99, .57, bogie + .21], .112, 10);
+        tube(root, wheel, [side * .99, .57, bogie + .21], [side * 1.11, .51, bogie + .56], .037, 8);
+        for (const offset of [-.34, .34]) {
+          box(root, wheel, side * 1.035, .724, bogie + offset, .255, .045, .265);
+          tube(root, frame, [side * 1.035, .64, bogie + offset], [side * 1.035, .72, bogie + offset], .073, 8);
+        }
+      }
     }
   }
 }
@@ -296,7 +307,7 @@ export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist,
     }
     if (side !== cabEnd) box(root, frame, 0, 2.23, side * (half + .025), 1.55, 2.23, .16);
   }
-  const nose = cabEnd && (model === 'standard' || model === 'express')
+  const nose = cabEnd && hasMetroNose(model)
     ? createMetroNose(model, cabEnd * half, cabEnd, paint, frame, stripe, false) : undefined;
   if (cabEnd && !nose) {
     const nose = cabEnd * half, z = nose - cabEnd * profile.rake / 2;

@@ -5,7 +5,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { DEFAULT_METRO_MODEL, type MetroModelId } from './MetroConfig';
-import { createMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
+import { createMetroNose, hasMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
 
 const kitUrl = new URL('../../assets/metro/metro-car-kit.glb', import.meta.url).href;
 const fleetUrls = {
@@ -14,6 +14,8 @@ const fleetUrls = {
   express: new URL('../../assets/metro/express-cab.glb', import.meta.url).href,
   airport: undefined,
   mountain: undefined,
+  urban: undefined,
+  rapid: undefined,
 } as const;
 const profiles = {
   standard: { depth: METRO_NOSE_DEPTH.standard, body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, interior: 0xabbdbb, seats: 0x297475,
@@ -26,6 +28,10 @@ const profiles = {
     sill: 2.02, windowTop: 2.9, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.24, signInset: -.006 },
   mountain: { depth: .3, body: 0xb8c9a6, lower: 0x4c6959, band: 0xb18c47, interior: 0xc6c8ae, seats: 0x5b735d,
     sill: 1.84, windowTop: 3.04, wallTop: 3.36, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.24, signInset: -.006 },
+  urban: { depth: METRO_NOSE_DEPTH.urban, body: 0xdedee8, lower: 0x483c59, band: 0x895bc2, interior: 0xd2ccd9, seats: 0x604077,
+    sill: 1.91, windowTop: 2.93, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.07, signInset: .40 },
+  rapid: { depth: METRO_NOSE_DEPTH.rapid, body: 0xaec6d4, lower: 0x334556, band: 0xe88534, interior: 0xc0d1db, seats: 0x3c596e,
+    sill: 1.82, windowTop: 3.03, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .97, signHeight: 3.02, signInset: 1.01 },
 } as const;
 const partNames = ['nose', 'roof', 'destination', 'headlamps', 'door-frame', 'windscreen', 'window', 'door-window', 'sill',
   'bogie', 'wheelset', 'floor', 'roof-equipment', 'seat-bay', 'grab-pole', 'gangway'] as const;
@@ -157,7 +163,7 @@ export class MetroCarKit {
     const wheelsets: PartMesh[] = [], lamps: MetroCarDetails['lamps'] = [];
 
     for (const part of [standard ? 'roof' : 'roof-shell', 'sill', 'floor']) this.place(opaque, part, midpoint, span);
-    if (this.model === 'express') {
+    if (this.model === 'express' || this.model === 'rapid') {
       for (const z of [-length * .19, length * .19]) {
         const fairing = new Mesh(new CapsuleGeometry(.41, 2.05, 4, 16).rotateX(Math.PI / 2), paint);
         fairing.position.set(0, 3.57, z); fairing.scale.set(1.8, .34, 1);
@@ -200,7 +206,7 @@ export class MetroCarKit {
       if (cabEnds.includes(side)) {
         const end = side * length / 2, reversed = side > 0;
         let lights: PartMesh;
-        if (this.model === 'standard' || this.model === 'express') {
+        if (hasMetroNose(this.model)) {
           const nose = createMetroNose(this.model, end, side, paint, gasket, band);
           root.add(nose.root, nose.glazing);
           lights = nose.lamps;

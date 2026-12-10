@@ -14,7 +14,7 @@ const keyActions: Readonly<Record<string, string>> = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyX: 'neutral', KeyD: 'doors',
   KeyR: 'reverse', KeyV: 'view', KeyC: 'center', Space: 'emergency', Escape: 'pause', KeyP: 'pause',
   KeyQ: 'mode', KeyZ: 'cycle', KeyF: 'free', KeyB: 'air-apply', KeyN: 'air-release', KeyE: 'power',
-  KeyA: 'auto', KeyT: 'points',
+  KeyA: 'auto', KeyT: 'points', KeyY: 'skip',
   KeyH: 'horn', KeyM: 'music',
 };
 const freeKeys: Readonly<Record<string, string>> = {
@@ -78,6 +78,7 @@ export class MetroSession {
         <progress aria-label="线路位置" max="${routeLength}" value="0"></progress>
         <p class="metro-stock-name">${train.freight ? freightModel(train.freight).name : METRO_MODELS[this.subway.model].name}</p>
         <p class="metro-speed-policy" data-metro-value="speed-policy"></p>
+        <p class="metro-speed-policy" data-metro-value="skip" hidden></p>
         <p class="metro-consist">${train.freight
           ? `${train.cargos.length} 节货车 · ${train.locomotives} 台机车 · ${train.length.toFixed(1)} m · 总重 ${train.massTonnes} t`
           : `${train.consist.cars} 节 · ${train.length.toFixed(1)} m · 每节每侧 ${train.consist.doors} 组门`}</p>
@@ -103,6 +104,7 @@ export class MetroSession {
           <button data-metro-action="exit"${train.freight ? ' hidden' : ''}>下车</button><button data-metro-action="return">返回最近站</button><button data-metro-action="auto" aria-pressed="false">自动驾驶 · A</button>
           <button data-metro-action="recover" hidden>列车复位</button>
           <button data-metro-action="points" aria-pressed="false">道岔：正线 · T</button>
+          <button data-metro-action="skip" aria-pressed="false">跳过下一站 · Y</button>
         </div>
         <div class="rail-sound"><button data-metro-action="sound" aria-pressed="false">铁路声音</button><button data-metro-action="music" aria-pressed="true">行车音乐 · M</button><button data-metro-action="horn">鸣笛 · H</button><button data-metro-action="mix" aria-expanded="false" aria-controls="rail-audio-mix">混音</button></div>
         <p data-metro-value="status" role="status"></p>
@@ -300,6 +302,7 @@ export class MetroSession {
       train.selectSiding(!train.sidingSelected);
       this.notify(train.sidingSelected ? '下次道岔选择侧线，全列通过后切换。' : '下次道岔选择正线，全列通过后切换。');
     }
+    else if (action === 'skip') this.autopilot.toggleSkip();
     else if (this.paused) return;
     else if (action === 'horn') this.sound.horn(train.diesel);
     else if (action === 'recover' && train.derailed) {
@@ -340,7 +343,8 @@ export class MetroSession {
   }
 
   private sync(): void {
-    const { train, line } = this.subway, next = train.nextStation, station = train.station;
+    const { train, line } = this.subway, next = this.autopilot.nextStop, station = train.station;
+    const skip = this.autopilot.skippedStation;
     const simple = train.controls === 'simple';
     const inYard = train.route === 'yard' && train.x < line.turnout;
     const inAirport = train.route === 'airport' && train.x - train.length / 2 < line.airportJoin(train.lane);
@@ -363,9 +367,16 @@ export class MetroSession {
     setText(this.values.notch, simple && train.notch ? train.notch > 0 ? '加速' : '制动' : notchLabel(train.notch));
     setText(this.values.direction, direction);
     setText(this.values.next, inAirport ? '云海国际机场铁路总站' : inYard ? '云海车辆段'
-      : station ? `${station.name}站` : next ? `下一站 ${next.name}` : '线路终点');
+      : station ? `${station.name}站` : next ? `下一站 ${next.name}` : train.stoppingLane ? '线路终点' : '直通线');
     setText(this.values.distance, inYard ? `距接轨 ${Math.round(line.turnout - train.x)} m`
-      : inAirport ? `${train.lane + 1} 号站台` : station ? '已停靠' : `${Math.round(next ? Math.abs(next.x - train.x) : train.endDistance)} m`);
+      : inAirport || station ? `${train.lane + 1} 号站台` : !train.stoppingLane ? `${train.lane + 1} 号股道`
+        : `${Math.round(next ? Math.abs(next.x - train.x) : train.endDistance)} m`);
+    this.values.skip.hidden = !skip;
+    if (skip) setText(this.values.skip, `自动驾驶直通 · ${skip.name}`);
+    setAttribute(this.buttons.skip, 'aria-pressed', !!skip);
+    setText(this.buttons.skip, skip ? '取消跳站 · Y' : '跳过下一站 · Y');
+    const upcoming = train.nextStation;
+    this.buttons.skip.disabled = !train.stoppingLane || !upcoming || !line.nextStation(upcoming.x, train.direction);
     const brakeKind = train.regenerative <= .08 ? (train.pipePressure < 497 && !simple ? '空气制动' : '制动')
       : train.brake - train.regenerative > .05 ? '再生＋摩擦' : '再生制动';
     setText(this.values['brake-kind'], train.emergency ? '紧急制动' : train.protectionBrake ? '限速制动' : brakeKind);
@@ -391,6 +402,7 @@ export class MetroSession {
     this.root.dataset.railMode = train.controls;
     this.root.dataset.railView = this.view;
     this.root.dataset.railRoute = train.route;
+    this.root.dataset.railLane = String(train.lane + 1);
     this.root.dataset.railSpeedMode = train.tuning.speedMode;
     const locked = document.pointerLockElement === this.look;
     this.root.classList.toggle('metro-look-locked', locked);
@@ -416,6 +428,7 @@ export class MetroSession {
     setText(this.buttons.view, this.view === 'cab' ? '跟随视角 · V' : '驾驶室 · V');
     setText(this.buttons.pause, this.paused ? '继续 · P' : '暂停 · P');
     setAttribute(this.buttons.points, 'aria-pressed', train.sidingSelected);
+    this.buttons.points.disabled = !train.stoppingLane;
     setText(this.buttons.points, train.sidingSelected ? '道岔：侧线 · T' : '道岔：正线 · T');
     setText(this.buttons.doors, train.doors ? '关门 · D' : '开门 · D');
     setAttribute(this.buttons.emergency, 'aria-pressed', train.emergency);
@@ -442,6 +455,7 @@ export class MetroSession {
     this.stops.forEach((node, i) => {
       const stop = stops[i];
       setText(node, stop.name);
+      node.classList.toggle('metro-stop-skipped', stop.id === skip?.id);
       setStyle(node, 'left', `${100 * (stop.x - from) / (to - from)}%`);
       if (stop.id === (inAirport ? -1 : (station ?? next)?.id)) setAttribute(node, 'aria-current', 'step');
       else if (node.hasAttribute('aria-current')) node.removeAttribute('aria-current');

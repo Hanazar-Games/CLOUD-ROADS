@@ -387,4 +387,16 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 沿线公路	Parallel road	沿線道路	병행 도로	Carretera paralela
 高架	Viaduct	高架	고가교	Viaducto
 铁路走廊 · 高架桥与道岔	Rail corridors · Viaducts and points	鉄道回廊・高架橋と分岐	철도 회랑 · 고가교와 분기기	Corredores ferroviarios · Viaductos y desvíos
+车站站台	Station platform	駅のホーム	역 승강장	Andén de la estación
+出发股道	Departure track	出発線	출발 선로	Vía de salida
+直通线	Through track	通過線	통과 선로	Vía de paso
+入口侧站台	Entrance-side platform	入口側ホーム	입구 쪽 승강장	Andén del lado de la entrada
+外侧站台	Outer platform	外側ホーム	바깥쪽 승강장	Andén exterior
+跳过下一站 · Y	Skip next stop · Y	次の駅を通過 · Y	다음 역 통과 · Y	Omitir la próxima parada · Y
+取消跳站 · Y	Cancel skip · Y	通過を取り消す · Y	통과 취소 · Y	Cancelar omisión · Y
+自动驾驶直通	Autopilot runs through	自動運転で通過	자동 운전으로 통과	El piloto automático pasa sin parar
+城市快起型	Urban metro	都市型メトロ	도시형 전동차	Metro urbano
+市域快线型	Regional rapid metro	広域快速メトロ	광역 급행 전동차	Metro regional rápido
+紫线涂装 · 短车鼻 · 高频站间启停	Purple livery · Short nose · Frequent stops	紫の帯・短い先頭部・高頻度停車	보라색 도색 · 짧은 전두부 · 잦은 정차	Librea púrpura · Morro corto · Paradas frecuentes
+琥珀腰线 · 渐缩车头 · 市域长距离运行	Amber stripe · Tapered cab · Longer trips	琥珀の帯・流線形先頭部・長距離運転	호박색 띠 · 유선형 선두부 · 장거리 운행	Franja ámbar · Cabina afilada · Viajes largos
 `;

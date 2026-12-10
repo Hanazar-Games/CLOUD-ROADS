@@ -4,11 +4,21 @@ import { batchMeshes } from '../aviation/model-utils.js';
 const outline = [[-.82, 0], [.82, 0], [1, .12], [1, .56], [.97, .77], [.80, .94], [.55, 1],
   [-.55, 1], [-.80, .94], [-.97, .77], [-1, .56], [-1, .12]];
 
-export const METRO_NOSE_DEPTH = { standard: .88, express: 2.4 } as const;
+export const METRO_NOSE_DEPTH = { standard: .88, express: 2.4, urban: .63, rapid: 1.56 } as const;
+const noseShapes = {
+  standard: { tip: 1.20, roof: 3.60, lampWidth: 2.04, lampY: 1.91, slopedGlass: false },
+  express: { tip: .68, roof: 3.51, lampWidth: 1.18, lampY: 1.73, slopedGlass: true },
+  urban: { tip: 1.32, roof: 3.60, lampWidth: 1.78, lampY: 1.89, slopedGlass: false },
+  rapid: { tip: .92, roof: 3.60, lampWidth: 1.52, lampY: 1.83, slopedGlass: true },
+};
+
+export function hasMetroNose(model: string): model is keyof typeof METRO_NOSE_DEPTH {
+  return Object.hasOwn(METRO_NOSE_DEPTH, model);
+}
 
 export function createMetroNose(model: keyof typeof METRO_NOSE_DEPTH, end: number, side: number,
   paint: MeshStandardMaterial, trim: MeshStandardMaterial, band: MeshStandardMaterial, interior = true) {
-  const future = model === 'express', depth = METRO_NOSE_DEPTH[model];
+  const { tip, roof, lampWidth, lampY, slopedGlass: future } = noseShapes[model], depth = METRO_NOSE_DEPTH[model];
   const root = new Group(), glazing = new Group();
   root.name = `metro-nose-${model}`;
   glazing.name = 'metro-nose-glazing';
@@ -16,8 +26,8 @@ export function createMetroNose(model: keyof typeof METRO_NOSE_DEPTH, end: numbe
   const rings = 17, count = outline.length, bottom = 1.12;
   for (let ring = 0; ring < rings; ring++) {
     const t = ring / (rings - 1), eased = Math.sin(t * Math.PI / 2);
-    const width = future ? .68 + .75 * eased : 1.20 + .23 * eased;
-    const top = 1.96 + (future ? 1.55 : 1.64) * (t * t * (3 - 2 * t));
+    const width = tip + (1.43 - tip) * eased;
+    const top = 1.96 + (roof - 1.96) * (t * t * (3 - 2 * t));
     for (const [x, y] of outline) {
       positions.push(x * width, bottom + y * (top - bottom), end - side * depth * t);
       uv.push((x + 1) / 2, t);
@@ -55,9 +65,9 @@ export function createMetroNose(model: keyof typeof METRO_NOSE_DEPTH, end: numbe
   for (let ring = last - 1; ring > first; ring--) perimeter.push(point(ring, left));
   root.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(perimeter, true, 'centripetal'), 72, .022, 6, true), trim));
   const lampMaterial = new MeshStandardMaterial({ color: 0xe4ffff, emissive: 0xb5fff8, emissiveIntensity: 1.4 });
-  const lamps = new Mesh(new BoxGeometry(future ? 1.18 : 2.04, future ? .047 : .072, .035), lampMaterial);
-  lamps.position.set(0, future ? 1.73 : 1.91, end + side * .022);
-  const recess = new Mesh(new BoxGeometry(future ? 1.29 : 2.15, .16, .04), trim);
+  const lamps = new Mesh(new BoxGeometry(lampWidth, future ? .047 : .072, .035), lampMaterial);
+  lamps.position.set(0, lampY, end + side * .022);
+  const recess = new Mesh(new BoxGeometry(lampWidth + .11, .16, .04), trim);
   recess.position.copy(lamps.position); recess.position.z -= side * .026;
   root.add(recess);
   const lights = new Group(); lights.add(lamps);

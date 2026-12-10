@@ -71,6 +71,7 @@ export class MetroStationKit {
     const dark = new MeshStandardMaterial({ color: 0x29383e, roughness: .69 });
     const joints = new MeshStandardMaterial({ color: 0x2d383c, roughness: .9 });
     const light = new MeshBasicMaterial({ color: 0xd4f2ed });
+    const boarding = new MeshBasicMaterial({ color: 0x81bcc1 });
     const add = (material: MeshStandardMaterial | MeshBasicMaterial, x: number, y: number, z: number, w: number, h: number, l: number) => {
       const mesh = new Mesh(new BoxGeometry(w, h, l), material);
       mesh.position.set(x, y, z); fixtures.add(mesh); return mesh;
@@ -91,6 +92,10 @@ export class MetroStationKit {
     }
     for (const z of [-width * .25, .25]) add(joints, 0, .002, z, length - .1, .002, .012);
     for (const x of offsets) {
+      for (const side of [-1, 1]) {
+        add(boarding, x + side * .65, .005, width / 2 - .91, .052, .008, .46);
+        add(boarding, x + side * .44, .005, width / 2 - 1.13, .46, .008, .05);
+      }
       const back = -width / 2 + .04, roof = underground ? 3.62 : 3.76;
       add(steel, x, roof + .025, -.25, 3.25, .10, .38);
       add(light, x, roof - .031, -.25, 3.05, .025, .21);

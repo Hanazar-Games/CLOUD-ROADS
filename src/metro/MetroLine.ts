@@ -1,4 +1,4 @@
-import { DEFAULT_METRO_LAYOUT, DEFAULT_RAIL_GEOMETRY, type MetroLayout, type RailDeparture, type RailRoute } from './MetroConfig';
+import { AIRPORT_METRO_MODELS, FREIGHT_MODELS, DEFAULT_METRO_LAYOUT, DEFAULT_RAIL_GEOMETRY, type MetroLayout, type RailDeparture, type RailRoute } from './MetroConfig';
 import { HUB_LAYOUT } from '../aviation/airport-layout.js';
 import { createRng } from '../world/WorldSeed';
 
@@ -20,7 +20,7 @@ export const PLATFORM_WIDTH = 4.8;
 const TERRAIN_START_BLEND = 280;
 export const PARALLEL_TRACK_SPACING = 5.4;
 export const SIDING_HALF_LENGTH = 195;
-export const AIRPORT_PLATFORM_COUNT = 10;
+export const AIRPORT_PLATFORM_COUNT = AIRPORT_METRO_MODELS.length + Object.keys(FREIGHT_MODELS).length;
 export const AIRPORT_PLATFORM_SPACING = 9;
 export const AIRPORT_RAIL_OFFSET = 348;
 
@@ -62,8 +62,8 @@ export class MetroLine {
     const raised = geometry.structure === 'viaduct';
     this.yardCurveRun = Math.max(204, Math.sqrt(12 * geometry.yardOffset * geometry.radius));
     this.turnout = this.yardSpawn + 100 + Math.max(this.yardCurveRun, raised ? geometry.bridgeHeight * 1.875 / (geometry.grade / 100) : 0);
-    this.parallelStart = this.turnout + 8;
     this.trackCount = this.geometry.tracks ?? DEFAULT_RAIL_GEOMETRY.tracks;
+    this.parallelStart = this.trackCount > 1 ? this.railStart : this.turnout + 8;
     this.interval = layout.spacing === 'fixed' ? 2 * layout.firstGap : layout.firstGap + layout.secondGap;
     this.middle = this.stationX(1);
     const last = this.stationX(2);
@@ -85,6 +85,7 @@ export class MetroLine {
   }
 
   readonly trackCount: number;
+  get platformLanes(): readonly number[] { return this.trackCount > 1 ? [0, this.trackCount - 1] : [0]; }
   get extraWidth(): number { return (Math.max(2, this.trackCount) - 1) * this.geometry.separation; }
 
   stationX(id: number): number {
@@ -204,7 +205,7 @@ export class MetroLine {
     }
   }
 
-  airportMainLane(lane: number): number { return lane < 5 ? 0 : this.trackCount - 1; }
+  airportMainLane(lane: number): number { return lane < AIRPORT_METRO_MODELS.length ? 0 : this.trackCount - 1; }
 
   airportJoin(lane: number): number {
     const offset = AIRPORT_RAIL_OFFSET + lane * AIRPORT_PLATFORM_SPACING - this.airportMainLane(lane) * this.geometry.separation;
@@ -274,7 +275,7 @@ export class MetroLine {
     const x = place === 'yard' ? Math.max(this.yardSpawn, this.yardStart + length / 2 + 3)
       : station.x + (station.id % 2 ? this.geometry.tunnelLength / 2 + this.exitRun + 45 : 166);
     const route = place === 'yard' ? 'yard' as const : 'main' as const;
-    const track = this.track(x, route);
+    const track = this.track(x, route, lane);
     return { x, y: place === 'yard' ? .22 : track.y - .65, z: (place === 'yard' ? this.centerZ(this.yardSpawn, route) : track.z) - 8,
       route, heading: Math.PI, direction, accessX: place === 'yard' ? this.yardSpawn : x };
   }
@@ -338,8 +339,9 @@ export class MetroLine {
     if (relative >= -TUNNEL_HALF_WIDTH && relative <= TUNNEL_HALF_WIDTH + this.extraWidth && !this.inRampOpening(x, z)) return TUNNEL_ROOF;
   }
 
-  platform(station: MetroStation) {
-    return { y: this.railY(station.x) + PLATFORM_HEIGHT, z: this.centerZ(station.x) - PLATFORM_OFFSET };
+  platform(station: MetroStation, lane = 0) {
+    return { y: this.railY(station.x) + PLATFORM_HEIGHT,
+      z: this.centerZ(station.x, 'main', lane) + (lane === 0 ? -PLATFORM_OFFSET : PLATFORM_OFFSET) };
   }
 
   inRampOpening(x: number, z: number): boolean {
@@ -365,8 +367,12 @@ export class MetroLine {
     const id = this.nearestStationId(x), distance = Math.abs(x - this.stationX(id));
     if (distance <= halfLength) {
       const station = this.stationAt(id);
-      const platform = this.platform(station);
-      if (Math.abs(z - platform.z) <= PLATFORM_WIDTH / 2) offer(platform.y);
+      const near = this.platform(station);
+      if (Math.abs(z - near.z) <= PLATFORM_WIDTH / 2) offer(near.y);
+      if (this.trackCount > 1) {
+        const far = this.platform(station, this.trackCount - 1);
+        if (Math.abs(z - far.z) <= PLATFORM_WIDTH / 2) offer(far.y);
+      }
       const access = this.stationAccess(station);
       if (distance <= access.halfWidth && z >= access.startZ && z <= access.endZ) {
         offer(access.startY + (access.endY - access.startY) * (z - access.startZ) / (access.endZ - access.startZ));

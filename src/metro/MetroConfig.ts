@@ -65,6 +65,7 @@ export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
 export const FREIGHT_VEHICLE_MAX = 102;
 
 const vinishSource = 'https://vinish.dev/free-3d-models/subway-trains';
+const innersceneSource = 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2';
 export const METRO_MODELS = {
   standard: { name: '2010 · 云海现代型', year: 2010, maxSpeed: 126, acceleration: 1.38, power: 48, drag: .00038,
     description: '圆润短车头 · 不锈钢车身 · 电子驾驶台', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
@@ -76,8 +77,16 @@ export const METRO_MODELS = {
     description: '机场通勤 · 大件行李架', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
   mountain: { name: '高原观景型', year: 2010, maxSpeed: 126, acceleration: 1.38, power: 48, drag: .00038,
     description: '观景侧窗 · 山地通勤', credit: 'Innerscene · CC0', source: 'https://www.innerscene.com/tools/library/3d-parts/metro-train-3-car-set-with-interior-a00de0a2' },
+  urban: { name: '2018 · 城市快起型', year: 2018, maxSpeed: 105, acceleration: 1.67, power: 45, drag: .00043,
+    description: '紫线涂装 · 短车鼻 · 高频站间启停', credit: 'Innerscene · CC0', source: innersceneSource },
+  rapid: { name: '2026 · 市域快线型', year: 2026, maxSpeed: 145, acceleration: 1.43, power: 63, drag: .00030,
+    description: '琥珀腰线 · 渐缩车头 · 市域长距离运行', credit: 'Innerscene · CC0', source: innersceneSource },
 } as const;
 export type MetroModelId = keyof typeof METRO_MODELS;
+export const AIRPORT_METRO_MODELS = ['standard', 'vintage', 'express', 'airport', 'mountain'] as const satisfies readonly MetroModelId[];
+export function metroAirportLane(model: MetroModelId): number {
+  return model === 'urban' ? 0 : model === 'rapid' ? 2 : AIRPORT_METRO_MODELS.findIndex(id => id === model);
+}
 export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
 export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({
   speedMode: 'line', maxSpeed: 130, color: '',
@@ -90,6 +99,8 @@ export const METRO_CABS = {
   express: { deskDepth: 1.71, eyeDepth: 2.78, eyeHeight: 2.51, width: .87, desk: 0x243947, trim: 0x73acae },
   airport: { deskDepth: .81, eyeDepth: 1.78, eyeHeight: 2.55, width: 1, desk: 0x345063, trim: 0x748996 },
   mountain: { deskDepth: .90, eyeDepth: 1.88, eyeHeight: 2.54, width: .94, desk: 0x4d5343, trim: 0x8c9381 },
+  urban: { deskDepth: .79, eyeDepth: 1.67, eyeHeight: 2.52, width: .96, desk: 0x434052, trim: 0x8a799f },
+  rapid: { deskDepth: 1.25, eyeDepth: 2.11, eyeHeight: 2.53, width: .94, desk: 0x303c46, trim: 0xb28b53 },
 } as const;
 
 export function readMetroModel(value: unknown): MetroModelId | undefined {
@@ -162,9 +173,15 @@ export function readRailTuning(value: unknown): RailTuning | undefined {
   const { speedMode, maxSpeed, metroSpeeds, color } = value as Partial<RailTuning>;
   if ((speedMode === 'line' || speedMode === 'model' || speedMode === 'custom' || speedMode === 'unrestricted')
     && integer(maxSpeed, 25, 320) && metroSpeeds && typeof metroSpeeds === 'object'
-    && (Object.keys(METRO_MODELS) as MetroModelId[]).every(id => integer(metroSpeeds[id], 25, 320))
     && typeof color === 'string' && (color === '' || /^#[0-9a-f]{6}$/i.test(color))) {
-    return { speedMode, maxSpeed, metroSpeeds: { ...metroSpeeds }, color };
+    const speeds = { ...DEFAULT_RAIL_TUNING.metroSpeeds };
+    for (const id of Object.keys(METRO_MODELS) as MetroModelId[]) {
+      if (!Object.hasOwn(metroSpeeds, id)) continue;
+      const speed = metroSpeeds[id];
+      if (!integer(speed, 25, 320)) return;
+      speeds[id] = speed;
+    }
+    return { speedMode, maxSpeed, metroSpeeds: speeds, color };
   }
 }
 

@@ -7,3 +7,9 @@ export function createRailProfile(): ExtrudeGeometry {
     depth: 1, bevelEnabled: false, curveSegments: 1,
   }).translate(0, 0, -.5);
 }
+
+export function createConcreteSleeper(): ExtrudeGeometry {
+  const shape = new Shape([[-.5, -.5], [.5, -.5], [.47, .14], [.38, .5], [.22, .5],
+    [.12, .23], [-.12, .23], [-.22, .5], [-.38, .5], [-.47, .14]].map(([x, y]) => new Vector2(x, y)));
+  return new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -.5);
+}

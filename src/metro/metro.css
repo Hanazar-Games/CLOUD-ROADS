@@ -18,6 +18,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 .metro-route-stops { position: relative; height: 22px; margin-inline: 16px; }
 .metro-route-stops span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .metro-route-stops span::after { content: ''; display: block; width: 1px; height: 4px; margin: 2px auto 0; background: currentColor; }
+.metro-route-stops .metro-stop-skipped { text-decoration: line-through; opacity: .7; }
 .metro-route [aria-current] { color: #9df6e0; font-weight: 650; }
 .metro-route progress { display: block; width: calc(100% - 32px); height: 5px; margin-inline: 16px; appearance: none; accent-color: #78dccb; border: 0; border-radius: 6px; background: #324f5c; }
 .metro-route progress::-webkit-progress-bar { border-radius: 6px; background: #324f5c; }
@@ -73,7 +74,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 .metro-effort .metro-traction::-webkit-meter-optimum-value { background: #86dfcf; }
 .metro-effort .metro-brake::-webkit-meter-optimum-value { background: #eab984; }
 .metro-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-#metro-hud button, #metro-board, #metro-departure, #metro-model, #rail-departure, #rail-kind, #rail-platform, #rail-freight-model {
+#metro-hud button, #metro-board, #metro-departure, #metro-model, #rail-departure, #rail-kind, #rail-platform, #rail-station-track, #rail-freight-model {
   color: #e6f7f6; background: #193746; pointer-events: auto; cursor: pointer; border: 1px solid #638fa8;
   min-height: 35px; border-radius: 6px; padding: 5px 7px; font: 600 12px system-ui, sans-serif;
 }
@@ -86,7 +87,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-hud [data-metro-action=emergency][aria-pressed=true] { background: #9c3439; border-color: #f79389; }
 #metro-hud [data-metro-action=return] { grid-column: span 2; background: transparent; }
 #metro-hud [data-metro-action=auto] { grid-column: 1 / -1; }
-#metro-hud [data-metro-action=points], #rail-road { grid-column: 1 / -1; }
+#rail-road { grid-column: 1 / -1; }
 #metro-hud [data-metro-action=auto][aria-pressed=true] { color: #aff5e1; background: #294e49; border-color: #86dfcf; }
 #metro-hud [data-metro-action=recover] { grid-column: 1 / -1; background: #793e38; border-color: #e3a38f; }
 .rail-sound { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }

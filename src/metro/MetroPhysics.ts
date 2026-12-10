@@ -141,8 +141,13 @@ export class MetroPhysics {
 
   get stopped(): boolean { return this.speed <= STOPPED; }
   get locked(): boolean { return this.doors || this.doorPosition > 0; }
+  get stoppingLane(): boolean {
+    const lane = this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane;
+    return this.line.trackCount === 1 || lane === 0 || lane === this.line.trackCount - 1;
+  }
   get station() {
-    if (!this.stopped || this.route === 'airport' && this.x < this.line.airportJoin(this.lane)) return;
+    if (!this.stopped || !this.stoppingLane || this.route === 'airport' && this.x - this.length / 2 < this.line.airportJoin(this.lane)
+      || this.route === 'yard' && this.x < this.line.turnout) return;
     const id = this.line.nearestStationId(this.x);
     if (Math.abs(this.x - this.line.stationX(id)) <= 4) return this.line.stationAt(id);
   }
