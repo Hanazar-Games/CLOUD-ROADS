@@ -37,3 +37,85 @@ test('configures rail alignment and independent speed limits and restores them a
   await expect(page.locator('#metro-speed-standard')).toHaveValue('145');
   expect(errors).toEqual([]);
 });
+
+test('changes a main-line station from underground to surface and saves its platform and curves', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=CLOUD-RAIL-STATION-LAYOUT');
+  await page.locator('#metro-toggle').click();
+  const openSettings = async () => {
+    await page.locator('#metro-config').click();
+    const group = page.locator('.rail-settings').filter({ has: page.locator('#rail-structure') });
+    if (await group.getAttribute('open') === null) await group.locator('summary').click();
+  };
+  await openSettings();
+  await page.locator('#rail-structure').selectOption('underground');
+  await page.locator('#rail-platformLength').fill('410');
+  await page.locator('#rail-curve-direction').selectOption('toward');
+  await page.locator('#rail-curveCoverage').fill('55');
+  await page.locator('#rail-curveBends').fill('5');
+  await page.locator('#metro-editor-apply').click();
+  await expect(page.locator('#metro-board')).toBeEnabled();
+  await page.locator('#rail-departure').selectOption('station');
+  await page.locator('#metro-departure').selectOption('1');
+  await expect(page.locator('#rail-departure')).toHaveValue('station');
+  const position = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
+  const streetY = (await position())[1];
+  const disembark = async () => {
+    await page.locator('#metro-board').click();
+    const hud = page.locator('#metro-hud');
+    await hud.locator('[data-metro-action="doors"]').click();
+    await hud.locator('[data-metro-action="exit"]').click();
+    await expect(hud).toHaveCount(0);
+  };
+  await disembark();
+  await expect.poll(async () => (await position())[1]).toBeLessThan(streetY - 6);
+  await openSettings();
+  await page.locator('#rail-structure').selectOption('surface');
+  await page.locator('#metro-editor-apply').click();
+  await disembark();
+  await expect.poll(async () => (await position())[1]).toBeGreaterThan(streetY);
+  await page.reload();
+  await page.locator('#metro-toggle').click();
+  await openSettings();
+  for (const [key, value] of Object.entries({ structure: 'surface', platformLength: '410', 'curve-direction': 'toward', curveCoverage: '55', curveBends: '5' })) {
+    await expect(page.locator(`#rail-${key}`)).toHaveValue(value);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('opens railway generation directly from main settings and restores its road-style values and livery', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?seed=CLOUD-RAIL-MAIN-SETTINGS');
+  await page.locator('#controls-toggle').click();
+  await page.locator('#settings-search').fill('沿线城市密度');
+  await page.locator('#settings-search-results button').first().click();
+  await expect(page.locator('[data-settings-target="rail"]')).toHaveAttribute('aria-current', 'true');
+  await page.locator('#rail-profile-preset').selectOption('mountain');
+  await expect(page.locator('#rail-curveBends')).toHaveValue('3');
+  await page.locator('#rail-cityDensity').fill('70');
+  await page.locator('#rail-city-style').selectOption('commercial');
+  await page.locator('#rail-radius').fill('777.7');
+  await page.locator('#rail-grade-slider').press('End');
+  await expect(page.locator('#rail-grade')).toHaveValue('40');
+  await page.locator('#rail-downhillGrade').fill('1');
+  await page.getByText('行车与外观', { exact: true }).click();
+  await page.locator('#rail-custom-body').check();
+  await page.locator('#rail-body-color').fill('#4467af');
+  await page.locator('#rail-custom-color').check();
+  await page.locator('#rail-color').fill('#da532b');
+  await page.locator('#rail-custom-roof').check();
+  await page.locator('#rail-roof-color').fill('#c3bf46');
+  await page.locator('#rail-stripe-style').selectOption('plain');
+  await expect(page.locator('#rail-color')).toBeDisabled();
+  await page.locator('#rail-stripe-style').selectOption('double');
+  await page.locator('#metro-editor-apply').click();
+  await expect(page.locator('#explorer')).toBeHidden();
+  await page.reload();
+  await page.locator('#controls-toggle').click();
+  await page.locator('[data-settings-target="rail"]').click();
+  for (const [key, value] of Object.entries({ grade: '40', downhillGrade: '1', radius: '777.7', cityDensity: '70', 'city-style': 'commercial',
+    'body-color': '#4467af', color: '#da532b', 'roof-color': '#c3bf46', 'stripe-style': 'double' })) {
+    await expect(page.locator(`#rail-${key}`)).toHaveValue(value);
+  }
+});

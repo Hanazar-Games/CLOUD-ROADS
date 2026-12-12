@@ -3,7 +3,11 @@ import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, DEF
 import { MetroLine, PLATFORM_HEIGHT, ROAD_EDGE } from '../src/metro/MetroLine';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
-import { Scene } from 'three';
+import { InstancedMesh, Scene } from 'three';
+import { RoadCorridor } from '../src/road/RoadCorridor';
+import { HeightFunction } from '../src/terrain/HeightFunction';
+import { railDistrictBuildings } from '../src/world/RailDistricts';
+import { createRailBridge, updateRailBridgeClearance } from '../src/metro/RailInfrastructure';
 
 test('keeps long platforms straight and fits varied curves and slopes into the available distance', () => {
   const line = new MetroLine({ firstGap: 2300, secondGap: 2500, track: {
@@ -82,4 +86,117 @@ test('keeps maximum curves clear of the road and uses rail height at long platfo
   const tight = new MetroLine({ firstGap: 700, secondGap: 700 });
   const station = tight.stationAt(1), x = station.x - 290;
   expect(tight.pedestrianSurface(x, tight.platform(station).z, 600, Infinity)).toBeCloseTo(tight.railY(x) + PLATFORM_HEIGHT);
+});
+
+test('places regular platforms on the selected level and honors the requested length', () => {
+  const layout = { firstGap: 700, secondGap: 700 };
+  const short = new MetroLine({ ...layout, track: readRailGeometry({ platformLength: 80 }) });
+  expect(short.platformLength(short.stationAt(0), 24)).toBe(80);
+  for (const structure of ['surface', 'underground', 'viaduct'] as const) {
+    const track = readRailGeometry({ structure, platformLength: 415 })!;
+    expect(track).toBeDefined();
+    const line = new MetroLine({ ...layout, track });
+    const station = line.stationAt(1), deck = line.platform(station), end = station.x + 206;
+    expect(line.platformLength(station, 90)).toBe(415);
+    expect(line.platformLength(station, 620)).toBe(644);
+    expect(line.pedestrianSurface(end, deck.z, 90, deck.y + .1)).toBeCloseTo(deck.y, 5);
+    expect(line.inTunnel(station.x)).toBe(structure === 'underground');
+    expect(line.bridgeLift(station.x) > 5).toBe(structure === 'viaduct');
+    if (structure === 'underground') {
+      expect(line.stationX(0) - line.geometry.tunnelLength / 2).toBeGreaterThan(line.turnout);
+      expect(line.roofSurface(end, deck.z)).toBeDefined();
+      expect(line.railY(end)).toBeCloseTo(line.railY(station.x), 5);
+    }
+    expect(line.inTunnel(line.airport.tunnelStart + 50)).toBe(true);
+    const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+    world.update({ x: station.x, z: 0 }, line.track(station.x));
+    expect(scene.getObjectByName(`metro-platform-${station.id}-2`)).toBeDefined();
+    expect(!!scene.getObjectByName('metro-tunnel')).toBe(structure === 'underground');
+    expect(world.surface(end, deck.z, deck.y + .1)).toBeCloseTo(deck.y, 5);
+    world.dispose();
+  }
+});
+
+test('fits a directional curve into a chosen fraction of the station gap', () => {
+  const layout = { firstGap: 4000, secondGap: 700 };
+  const track = readRailGeometry({ curveBends: 1, curve: 45, curveDirection: 'away', curveCoverage: 50 })!;
+  const line = new MetroLine({ ...layout, track });
+  const start = line.stationX(6), base = line.centerZ(start);
+  expect(line.centerZ(start + 650)).toBeCloseTo(base, 6);
+  expect(line.centerZ(start + 2000)).toBeGreaterThan(base + 25);
+  const towardRoad = new MetroLine({ ...layout, track: { ...track, curveDirection: 'toward' } });
+  expect(towardRoad.centerZ(start + 2000)).toBeLessThan(base);
+  expect(towardRoad.centerZ(start + 2000)).toBeGreaterThanOrEqual(ROAD_EDGE + 31);
+});
+
+test('accepts road-style grade limits and keeps low-grade tunnels clear', () => {
+  const track = readRailGeometry({ grade: 1, downhillGrade: 40, structure: 'underground', depth: 9, radius: 100.1 })!;
+  expect(track).toMatchObject({ grade: 1, downhillGrade: 40, radius: 100.1 });
+  expect(readRailGeometry({ grade: 40.1 })).toBeUndefined();
+  const line = new MetroLine({ firstGap: 700, secondGap: 700, track });
+  for (let x = line.railStart; x < line.airport.tunnelEnd + 2000; x += 8) {
+    expect(line.grade(x)).toBeLessThanOrEqual(.01001);
+    if (line.inTunnel(x)) expect(line.railY(x) + 4.55).toBeLessThan(-.905);
+  }
+  for (const lane of [0, 4, 9]) {
+    const join = line.airportJoin(lane);
+    for (let x = line.airport.platformEnd; x < join; x += 6) expect(Math.abs(line.grade(x, 'airport', lane))).toBeLessThanOrEqual(.01001);
+    expect(line.track(join, 'airport', lane).y).toBeCloseTo(line.railY(join), 6);
+  }
+});
+
+test('seeds city buildings consistently and excludes road, airport and unstable plots', () => {
+  const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, cityDensity: 100 } });
+  const center = line.stationX(0), flat = () => 200, open = new RoadCorridor([]);
+  const original = railDistrictBuildings('city-a', line, [], open, flat, center);
+  expect(original.length).toBeGreaterThan(10);
+  expect(railDistrictBuildings('city-a', line, [], open, flat, center)).toEqual(original);
+  expect(railDistrictBuildings('city-b', line, [], open, flat, center)).not.toEqual(original);
+  const { x, z } = original[0], point = { y: 200, z, nx: 0, ny: 1, nz: 0, ground: 1 };
+  const road = new RoadCorridor([{ a: { x: x - 70, ...point }, b: { x: x + 70, ...point } }]);
+  const remaining = railDistrictBuildings('city-a', line, [], road, flat, center);
+  expect(remaining.length).toBeLessThan(original.length);
+  expect(remaining.every(({ x, z, width, length }) => !road.overlapsFootprint({ minX: x - width / 2, maxX: x + width / 2,
+    minZ: z - length / 2, maxZ: z + length / 2 }, 12))).toBe(true);
+  expect(railDistrictBuildings('city-a', line, [], open, px => px * .45, center)).toEqual([]);
+  const airport = { id: 'test', x, z: z + 400, elevation: 200, halfWidth: 50, halfLength: 50, length: 100, width: 100, terrainOffsetX: 0 };
+  expect(railDistrictBuildings('city-a', line, [airport], open, flat, center)).not.toContainEqual(original[0]);
+  const terrain = new HeightFunction('city-a', 'alpine', 'mountain', undefined, line.layout);
+  const hillside = railDistrictBuildings('city-a', terrain.metroLine, terrain.airports, open, (px, pz) => terrain.sample(px, pz), center);
+  expect(hillside.some(plot => plot.ground - plot.base > 4.2)).toBe(true);
+  expect(hillside.filter(plot => Math.abs(plot.x - center) < 180).length).toBeGreaterThan(2);
+  for (const cityStyle of ['residential', 'commercial', 'industrial'] as const) {
+    const preferred = new MetroLine({ ...line.layout, track: { ...line.geometry, cityStyle } });
+    const plots = railDistrictBuildings('city-a', preferred, [], open, flat, center);
+    expect(new Set(plots.map(plot => plot.style))).toEqual(new Set([cityStyle]));
+  }
+});
+
+test('reserves the full width of wider roads and service access strips between building sample points', () => {
+  const ground = { y: 200, nx: 0, ny: 1, nz: 0, ground: 1, halfWidth: 16 };
+  const road = new RoadCorridor([{ a: { ...ground, x: -60, z: 22 }, b: { ...ground, x: 60, z: 22 } }]);
+  const area = { minX: -8, maxX: 8, minZ: -10, maxZ: 10 };
+  expect(road.overlapsFootprint(area)).toBe(true);
+  expect(road.overlapsFootprint(area, 0, 210, 220)).toBe(false);
+  const a = { x: -20, z: 3, y: 200, slopeX: 0, slopeZ: 0, halfWidth: 1 };
+  const service = new RoadCorridor([], undefined, [{ elevated: false, pads: [], barriers: [], access: [{ a, b: { ...a, x: 20 } }] }]);
+  expect(service.overlapsFootprint(area)).toBe(true);
+});
+
+test('hides only rail bridge supports that would intersect a road below the deck', () => {
+  const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, structure: 'viaduct' } });
+  const bridge = createRailBridge(line, 'main', 0, 8400, 8784)!;
+  const piers = bridge.getObjectByName('rail-bridge-piers')!.children[0] as InstancedMesh;
+  const count = piers.count, x = 8544;
+  expect(count).toBeGreaterThan(0);
+  const point = { x, y: 100, nx: 0, ny: 1, nz: 0, ground: 1, halfWidth: 4 };
+  const route = (y: number) => new RoadCorridor([{ a: { ...point, y, z: 60 }, b: { ...point, y, z: 350 } }]);
+  updateRailBridgeClearance(bridge, route(100), 100);
+  expect(piers.count).toBeGreaterThan(0);
+  expect(piers.count).toBeLessThan(count);
+  updateRailBridgeClearance(bridge, route(140), 100);
+  expect(piers.count).toBe(count);
+  const z = line.centerZ(x);
+  expect(line.crossesBelow({ x, y: line.railY(x) + 10, z }, 15)).toBe(true);
+  expect(line.crossesBelow({ x, y: line.railY(x) - 3, z }, 15)).toBe(false);
 });

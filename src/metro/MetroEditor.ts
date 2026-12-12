@@ -38,15 +38,23 @@ interface MetroEditorHost {
 }
 
 const trackKeys = Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[];
+const profiles = {
+  straight: { curve: 0, curveBends: 1, curveCoverage: 100, rise: 0, fall: 0 },
+  gentle: { curve: 22, curveBends: 1, curveCoverage: 80, rise: 6, fall: 4, radius: 300 },
+  winding: { curve: 60, curveBends: 2, curveCoverage: 100, rise: 18, fall: 12, radius: 240 },
+  mountain: { curve: 100, curveBends: 3, curveCoverage: 100, rise: 45, fall: 35, radius: 150 },
+} as const;
 
 export class MetroEditor {
-  private readonly dialog = element<HTMLDialogElement>('metro-editor');
+  private readonly dialog = element<HTMLDialogElement>('explorer');
+  private readonly section = element('settings-rail');
   private readonly fields = {
     carLength: element<HTMLInputElement>('metro-car-length'), cars: element<HTMLInputElement>('metro-cars'),
     doors: element<HTMLInputElement>('metro-doors'), firstGap: element<HTMLInputElement>('metro-first-gap'),
     secondGap: element<HTMLInputElement>('metro-second-gap'),
   };
   private readonly trackFields = trackKeys.map(key => [key, element<HTMLInputElement>(`rail-${key}`)] as const);
+  private readonly sliders = ['radius', 'grade', 'downhillGrade'].map(key => [element<HTMLInputElement>(`rail-${key}-slider`), element<HTMLInputElement>(`rail-${key}`)] as const);
   private readonly freightFields = {
     wagons: element<HTMLInputElement>('rail-wagons'), wagonLength: element<HTMLInputElement>('rail-wagonLength'),
     load: element<HTMLInputElement>('rail-load'), cargo: element<HTMLSelectElement>('rail-cargo'),
@@ -55,7 +63,10 @@ export class MetroEditor {
   private readonly supply = element<HTMLSelectElement>('rail-supply');
   private readonly corridor = element<HTMLSelectElement>('rail-corridor');
   private readonly structure = element<HTMLSelectElement>('rail-structure');
+  private readonly curveDirection = element<HTMLSelectElement>('rail-curve-direction');
   private readonly altitudeMode = element<HTMLSelectElement>('rail-altitude-mode');
+  private readonly profile = element<HTMLSelectElement>('rail-profile-preset');
+  private readonly cityStyle = element<HTMLSelectElement>('rail-city-style');
   private readonly flyovers = element<HTMLInputElement>('rail-flyovers');
   private readonly spacing = element<HTMLSelectElement>('metro-spacing');
   private readonly spacingSeed = element<HTMLInputElement>('metro-spacing-seed');
@@ -83,6 +94,11 @@ export class MetroEditor {
   }));
   private readonly customColor = element<HTMLInputElement>('rail-custom-color');
   private readonly color = element<HTMLInputElement>('rail-color');
+  private readonly customBody = element<HTMLInputElement>('rail-custom-body');
+  private readonly bodyColor = element<HTMLInputElement>('rail-body-color');
+  private readonly customRoof = element<HTMLInputElement>('rail-custom-roof');
+  private readonly roofColor = element<HTMLInputElement>('rail-roof-color');
+  private readonly stripe = element<HTMLSelectElement>('rail-stripe-style');
   private readonly status = element('metro-editor-status');
   private readonly preview = element('metro-editor-preview');
   private readonly npcTraffic = element<HTMLInputElement>('rail-npc');
@@ -100,8 +116,23 @@ export class MetroEditor {
       if (unit) unit.textContent = [`${min}–${max}`, unit.textContent].filter(Boolean).join(' ');
     }
     const options = { signal: this.events.signal };
-    this.dialog.addEventListener('close', () => host.close(), options);
-    element('metro-editor-close').addEventListener('click', () => this.dialog.close(), options);
+    for (const [slider, number] of this.sliders) {
+      slider.min = number.min; slider.max = number.max; slider.step = number.step;
+      slider.addEventListener('input', () => { number.value = slider.value; }, options);
+    }
+    this.dialog.addEventListener('beforetoggle', event => {
+      if ((event as ToggleEvent).newState === 'open') this.prepare();
+    }, options);
+    element('metro-editor-close').addEventListener('click', () => host.close(), options);
+    this.profile.addEventListener('change', () => {
+      const key = this.profile.value;
+      if (!Object.hasOwn(profiles, key)) return;
+      const values = profiles[key as keyof typeof profiles];
+      for (const [id, value] of Object.entries(values)) element<HTMLInputElement>(`rail-${id}`).value = String(value);
+      this.altitudeMode.value = 'relative';
+      this.profile.value = '';
+      this.sync();
+    }, options);
     element('metro-editor-defaults').addEventListener('click', () => {
       this.write({ ...host.settings(), consist: DEFAULT_METRO_SETTINGS.consist, freight: DEFAULT_METRO_SETTINGS.freight, npcTraffic: true,
         tuning: DEFAULT_METRO_SETTINGS.tuning,
@@ -123,23 +154,23 @@ export class MetroEditor {
         this.status.textContent = message;
         return;
       }
-      this.dialog.close();
+      host.close();
     }, options);
   }
 
-  get open(): boolean { return this.dialog.open; }
+  get open(): boolean { return this.dialog.open && !this.section.hidden; }
 
-  show(): void {
-    if (this.open) return;
+  private prepare(): void {
     const locked = this.host.layoutLocked();
     this.fields.firstGap.disabled = this.fields.secondGap.disabled = locked;
     this.spacing.disabled = this.spacingSeed.disabled = locked;
     this.supply.disabled = locked;
-    this.corridor.disabled = this.structure.disabled = this.altitudeMode.disabled = this.flyovers.disabled = locked;
+    this.corridor.disabled = this.structure.disabled = this.curveDirection.disabled = this.altitudeMode.disabled = this.flyovers.disabled = locked;
+    this.profile.disabled = locked;
+    this.cityStyle.disabled = locked;
     for (const [, input] of this.trackFields) input.disabled = locked;
     this.status.textContent = locked ? '轨道与站间距随联机房间同步。' : '';
     this.write(this.host.settings());
-    this.dialog.showModal();
   }
 
   private read(): MetroSettings | undefined {
@@ -147,8 +178,8 @@ export class MetroEditor {
     const consist = readMetroConsist({ carLength: carLength.valueAsNumber, cars: cars.valueAsNumber, doors: doors.valueAsNumber });
     const current = this.host.settings();
     const track = { ...Object.fromEntries(this.trackFields.map(([key, input]) => [key, input.valueAsNumber])),
-      supply: this.supply.value, corridor: this.corridor.value, structure: this.structure.value,
-      altitudeMode: this.altitudeMode.value, flyovers: this.flyovers.checked };
+      supply: this.supply.value, corridor: this.corridor.value, structure: this.structure.value, curveDirection: this.curveDirection.value,
+      altitudeMode: this.altitudeMode.value, cityStyle: this.cityStyle.value, flyovers: this.flyovers.checked };
     const layout = this.host.layoutLocked() ? current.layout
       : readMetroLayout({ firstGap: firstGap.valueAsNumber, secondGap: this.spacing.value === 'fixed' ? firstGap.valueAsNumber : secondGap.valueAsNumber,
         spacing: this.spacing.value, spacingSeed: this.spacingSeed.valueAsNumber, track });
@@ -161,7 +192,8 @@ export class MetroEditor {
       ? current.tuning.maxSpeed : cap,
       freightSpeed: this.freightSpeed.valueAsNumber,
       metroSpeeds: Object.fromEntries([...this.metroSpeeds].map(([id, input]) => [id, input.valueAsNumber])),
-      color: this.customColor.checked ? this.color.value : '' });
+      color: this.customColor.checked ? this.color.value : '', bodyColor: this.customBody.checked ? this.bodyColor.value : '',
+      roofColor: this.customRoof.checked ? this.roofColor.value : '', stripeStyle: this.stripe.value });
     if (consist && layout && freight && tuning) return { ...current, consist, layout,
       freight: current.kind === 'freight' ? freightForSupply(freight, layout.track?.supply ?? DEFAULT_RAIL_GEOMETRY.supply) : freight,
       tuning, npcTraffic: this.npcTraffic.checked };
@@ -175,7 +207,9 @@ export class MetroEditor {
     this.supply.value = settings.layout.track?.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
     this.corridor.value = settings.layout.track?.corridor ?? DEFAULT_RAIL_GEOMETRY.corridor;
     this.structure.value = settings.layout.track?.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
+    this.curveDirection.value = settings.layout.track?.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
     this.altitudeMode.value = settings.layout.track?.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
+    this.cityStyle.value = settings.layout.track?.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
     this.flyovers.checked = settings.layout.track?.flyovers ?? DEFAULT_RAIL_GEOMETRY.flyovers;
     for (const key of Object.keys(this.fields) as (keyof typeof this.fields)[]) this.fields[key].value = String(values[key]);
     for (const [key, input] of this.trackFields) input.value = String((settings.layout.track ?? DEFAULT_RAIL_GEOMETRY)[key]);
@@ -188,10 +222,20 @@ export class MetroEditor {
     for (const [id, input] of this.metroSpeeds) input.value = String(settings.tuning.metroSpeeds[id]);
     this.customColor.checked = !!settings.tuning.color;
     this.color.value = settings.tuning.color || '#16888a';
+    this.customBody.checked = !!settings.tuning.bodyColor;
+    this.bodyColor.value = settings.tuning.bodyColor || '#c8d5d5';
+    this.customRoof.checked = !!settings.tuning.roofColor;
+    this.roofColor.value = settings.tuning.roofColor || '#5c6268';
+    this.stripe.value = settings.tuning.stripeStyle ?? 'single';
     this.sync();
   }
 
   private sync(): void {
+    for (const [slider, number] of this.sliders) {
+      slider.disabled = number.disabled;
+      if (number.validity.valid) slider.value = number.value;
+      slider.style.setProperty('--range-fill', `${(slider.valueAsNumber - Number(slider.min)) / (Number(slider.max) - Number(slider.min)) * 100}%`);
+    }
     const random = this.spacing.value === 'random', fixed = this.spacing.value === 'fixed';
     this.fields.secondGap.disabled = this.host.layoutLocked() || fixed;
     element<HTMLInputElement>('rail-bridgeHeight').disabled = this.host.layoutLocked() || this.structure.value !== 'viaduct' && !this.flyovers.checked;
@@ -204,7 +248,10 @@ export class MetroEditor {
     this.freightFields.cargo.disabled = this.mix.checked;
     this.freightFields.wagons.disabled = this.mix.checked;
     this.speedCap.disabled = this.speedMode.value !== 'custom';
-    this.color.disabled = !this.customColor.checked;
+    this.customColor.disabled = this.stripe.value === 'plain';
+    this.color.disabled = this.customColor.disabled || !this.customColor.checked;
+    this.bodyColor.disabled = !this.customBody.checked;
+    this.roofColor.disabled = !this.customRoof.checked;
     const { firstGap, secondGap } = this.fields;
     const total = firstGap.valueAsNumber + secondGap.valueAsNumber;
     const invalidRange = random && firstGap.valueAsNumber > secondGap.valueAsNumber;
@@ -234,6 +281,5 @@ export class MetroEditor {
 
   dispose(): void {
     this.events.abort();
-    this.dialog.close();
   }
 }

@@ -21,6 +21,7 @@ export class SettingsDialog {
       bindings: '按自己的习惯安排按键，也可以恢复默认绑定。', equipment: '灯光、车窗与座舱设备，支持情况随车型变化。',
       traffic: '调整车流规模、速度差异与驾驶行为。', garage: '设置停车场车辆、楼层加载与照明。',
       world: '规划地形与路线；生成参数需应用后生效，并返回起点。', weather: '切换季节、光线与天气，观察沿途风景变化。',
+      rail: '调整铁路生成、站台、列车编组与涂装。',
       graphics: '平衡画面细节与性能；先选预设，再微调滑条。', audio: '分层调整音乐、车辆与环境声音，可即时试听。',
       presets: '将喜欢的组合保存到本机，或用 JSON 导入导出。', explore: '快速前往沿途景观，或切换自由探索工具。',
       diagnostics: '查看声音与世界运行记录，导出本次会话的诊断信息。',
@@ -157,7 +158,8 @@ export class SettingsDialog {
     }
   }
 
-  show(): void {
+  show(category?: string): void {
+    if (category) this.selectCategory(element(`settings-${category}`), true);
     if (this.dialog.inert || this.open) return;
     if (document.pointerLockElement) document.exitPointerLock();
     this.syncParameters(); this.clearInput(); this.dialog.showModal();
@@ -178,6 +180,7 @@ export class SettingsDialog {
     }
     this.content.scrollTop = top ? 0 : this.positions.get(section) ?? 0;
     element('settings-context').textContent = section.id === 'settings-world' ? '生成参数需应用 · 应用后返回起点'
+      : section.id === 'settings-rail' ? '铁路配置在应用后保存'
       : section.id === 'settings-presets' ? '主动保存后保留设置 · 不保存行驶进度'
         : section.id === 'settings-bindings' ? '按键修改自动保存到本机 · 可恢复默认'
           : section.id === 'settings-diagnostics' ? '日志仅保留于本次会话 · 可手动导出'

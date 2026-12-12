@@ -45,7 +45,7 @@ export function airportTerrainHeight(airports: readonly AirportPlacement[], x: n
   return natural;
 }
 
-export function airportClearance(airports: readonly AirportPlacement[], x: number, z: number): boolean {
-  return airports.some(site => Math.abs(x - site.x - site.terrainOffsetX) < site.halfWidth && Math.abs(z - site.z + 400) < site.halfLength
-    || site.id === 'coast' && x >= 118 && x <= site.x - 600 && Math.abs(z - 128) < 22);
+export function airportClearance(airports: readonly AirportPlacement[], x: number, z: number, halfX = 0, halfZ = 0): boolean {
+  return airports.some(site => Math.abs(x - site.x - site.terrainOffsetX) < site.halfWidth + halfX && Math.abs(z - site.z + 400) < site.halfLength + halfZ
+    || site.id === 'coast' && x + halfX >= 118 && x - halfX <= site.x - 600 && Math.abs(z - 128) < 22 + halfZ);
 }

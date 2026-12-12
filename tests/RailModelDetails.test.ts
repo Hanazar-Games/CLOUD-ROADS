@@ -16,7 +16,7 @@ test('freight brake plumbing and end fittings fit the coupling clearance and sta
   expect(bounds.min.z).toBeGreaterThan(-5.4);
   expect(bounds.min.y).toBeGreaterThan(.08);
   expect(distant.getObjectByName('rail-freight-fittings')).toBeUndefined();
-  const locomotive = createLocomotiveModel('summit', 18, 'overhead', '', true, true);
+  const locomotive = createLocomotiveModel('summit', 18, 'overhead', undefined, true, true);
   expect(locomotive.root.getObjectByName('rail-freight-fittings')).toBeDefined();
   expect(locomotive.wheelsets).toHaveLength(6);
   for (const object of [wagon, distant, locomotive.root]) disposeAircraftObject(object);

@@ -1,4 +1,13 @@
 export interface RoadEdge<T extends { x: number; z: number } = { x: number; z: number }> { a: T; b: T }
+export interface Footprint { minX: number; maxX: number; minZ: number; maxZ: number }
+
+export function segmentOverlapsFootprint({ a, b }: RoadEdge, area: Footprint, margin: number): boolean {
+  const halfX = (area.maxX - area.minX) / 2 + margin, halfZ = (area.maxZ - area.minZ) / 2 + margin;
+  const dx = (b.x - a.x) / 2, dz = (b.z - a.z) / 2;
+  const x = (a.x + b.x - area.minX - area.maxX) / 2, z = (a.z + b.z - area.minZ - area.maxZ) / 2;
+  return Math.abs(x) <= halfX + Math.abs(dx) && Math.abs(z) <= halfZ + Math.abs(dz)
+    && Math.abs(x * dz - z * dx) <= halfX * Math.abs(dz) + halfZ * Math.abs(dx);
+}
 interface Node {
   start: number; end: number;
   minX: number; maxX: number; minZ: number; maxZ: number;

@@ -4,7 +4,7 @@ import {
   type Material,
 } from 'three';
 import { batchMeshes } from '../aviation/model-utils.js';
-import { carDoors, FREIGHT_MODELS, type FreightModelId, type MetroConsist, type MetroModelId, type RailCargo, type RailSupply } from './MetroConfig';
+import { carDoors, FREIGHT_MODELS, type FreightModelId, type MetroConsist, type MetroModelId, type RailAppearance, type RailCargo, type RailSupply } from './MetroConfig';
 import { createMetroNose, hasMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
 
 const railOffset = .7175;
@@ -179,13 +179,15 @@ export interface LocomotiveAppearance {
 }
 
 export function createLocomotiveModel(model: FreightModelId, length: number, supply: RailSupply,
-  livery = '', workingCab = false, animated = false): LocomotiveAppearance {
+  appearance: RailAppearance = { color: '' }, workingCab = false, animated = false): LocomotiveAppearance {
   const locomotive = FREIGHT_MODELS[model], shape = roofProfiles[model], electric = locomotive.supply === 'electric';
   const root = new Group(), solid = new Group(), windows = new Group();
   solid.name = `rail-locomotive-shell-${model}`;
   windows.name = 'rail-cab-glazing';
-  const paint = metal(livery || locomotive.color, .39, .32), stripe = metal(shape.nose, .44);
+  const paint = metal(appearance.bodyColor || locomotive.color, .39, .32);
+  const stripe = appearance.stripeStyle === 'plain' ? paint : metal(appearance.color || shape.nose, .44);
   const frame = metal(0x29343a), steel = metal(0x797e7a, .47, .53), grille = metal(0x172026, .88, .10);
+  const roofPaint = appearance.roofColor ? metal(appearance.roofColor, .48, .34) : frame;
   const glass = new MeshStandardMaterial({
     color: 0x476f85, metalness: .27, roughness: .19, transparent: workingCab, opacity: workingCab ? .24 : 1,
     depthWrite: !workingCab, side: DoubleSide, emissive: 0x0c2638, emissiveIntensity: .25,
@@ -197,11 +199,12 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
   chassis(solid, length, frame, steel, true, shape.axles, moving);
   section(solid, paint, [[-1.37, 1.06], [1.37, 1.06], [1.4, 3.12], [1.4 - shape.shoulder, 3.56],
     [-1.4 + shape.shoulder, 3.56], [-1.4, 3.12]], -cabStart, cabStart);
-  section(solid, frame, [[-1.28, 3.555], [1.28, 3.555], [1.04, 3.80], [-1.04, 3.80]], -cabStart - .34, cabStart + .34);
+  section(solid, roofPaint, [[-1.28, 3.555], [1.28, 3.555], [1.04, 3.80], [-1.04, 3.80]], -cabStart - .34, cabStart + .34);
   for (const half of [-1, 1]) {
     box(solid, frame, half * .79, .85, 0, .48, .42, 4.9);
     box(solid, steel, half * 1.386, 1.29, 0, .023, .045, 2 * cabStart);
-    box(solid, stripe, half * 1.414, 1.58, 0, .031, .165, 2 * cabStart);
+    if (stripe !== paint) box(solid, stripe, half * 1.414, 1.58, 0, .031, .165, 2 * cabStart);
+    if (appearance.stripeStyle === 'double') box(solid, stripe, half * 1.414, 1.77, 0, .029, .057, 2 * cabStart);
     for (const z of shape.grilles) {
       box(solid, grille, half * 1.414, 2.62, z, .045, .88, 1.12);
       for (let slat = -4; slat <= 4; slat++) box(solid, steel, half * 1.442, 2.62 + slat * .083, z, .022, .027, 1.02);
@@ -232,7 +235,7 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
     box(solid, frame, 0, .65, side * (end + .14), .34, .16, .16);
     const capLength = shape.length - shape.slope + .15;
     box(solid, paint, 0, 3.315, roof, shape.width + .16, .33, capLength);
-    box(solid, frame, 0, 3.526, roof, shape.width, .145, capLength - .13);
+    box(solid, roofPaint, 0, 3.526, roof, shape.width, .145, capLength - .13);
     for (const half of [-1, 1]) {
       const edge = half * 1.256;
       tube(solid, frame, [edge, 2.17, side * (end - .02)], [edge * .95, 3.19, side * (end - shape.slope + .022)], .052);

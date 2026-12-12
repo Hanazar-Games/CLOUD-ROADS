@@ -64,6 +64,41 @@ test('points queue a route change until the entire formation is clear in either 
   expect(train.route).toBe('main');
 });
 
+test('turnout models move their blades and keep the switch aligned with the occupied route', () => {
+  const scene = new Scene(), world = new MetroWorld(scene, 0, new MetroLine());
+  const line = world.line, branch = line.branchBetween(0)!;
+  const viewer = line.track(branch.start + 80), origin = { x: 0, z: 0 };
+  world.update(origin, viewer);
+  const blades = scene.getObjectByName('rail-turnout')!.getObjectByName('rail-points-blades')!;
+  const main = blades.position.x;
+  world.train.resetAt((branch.start + branch.end) / 2);
+  world.train.selectSiding(true);
+  world.update(origin, viewer);
+  expect(blades.position.x).toBe(main);
+  world.train.x = branch.end + world.train.length / 2 + 5;
+  world.train.step(1 / 60);
+  world.update(origin, viewer);
+  expect(blades.position.x).not.toBe(main);
+  world.dispose();
+});
+
+test('single-track passing loops obey the chosen radius and skip constrained station approaches', () => {
+  const track = { ...DEFAULT_RAIL_GEOMETRY, tracks: 1, radius: 1600, separation: 10, curve: 95 };
+  const room = new MetroLine({ firstGap: 1800, secondGap: 1800, track });
+  const id = 6, center = room.stationX(id), siding = room.passingSidingAt(id)!;
+  expect(siding).toBeDefined();
+  expect(siding.end - center).toBeGreaterThan(300);
+  expect(room.centerZ(center, 'main', 1) - room.centerZ(center)).toBeCloseTo(10, 8);
+  for (let x = siding.start; x <= siding.end; x += 3) {
+    expect(Math.abs(room.curvature(x, 'main', 1))).toBeLessThanOrEqual(1 / track.radius + 1e-6);
+  }
+  expect(Array.from(room.passingSidingsIn(siding.start + 1, siding.start + 5))).toEqual([siding]);
+  expect(room.passingSidingAt(0)).toBeUndefined();
+  const tight = new MetroLine({ firstGap: 700, secondGap: 700, track });
+  expect(tight.passingSidingAt(id)).toBeUndefined();
+  expect(tight.centerZ(tight.stationX(id), 'main', 1)).toBe(tight.centerZ(tight.stationX(id)));
+});
+
 test('the roadside route uses the drivable road sampling interface and retains a bounded window after distant jumps', () => {
   const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, corridor: 'roadside' } });
   const road = new RailRoadSpine('SHARED-RAIL-ROAD', line, 200);

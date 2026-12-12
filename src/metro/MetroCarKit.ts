@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
-import { DEFAULT_METRO_MODEL, type MetroModelId } from './MetroConfig';
+import { DEFAULT_METRO_MODEL, type MetroModelId, type RailAppearance } from './MetroConfig';
 import { createMetroNose, hasMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
 
 const kitUrl = new URL('../../assets/metro/metro-car-kit.glb', import.meta.url).href;
@@ -136,24 +136,27 @@ export class MetroCarKit {
     group.add(mesh);
   }
 
-  buildCar(root: Group, length: number, centers: number[], width: number, cabEnds: readonly number[], livery?: string): MetroCarDetails {
+  buildCar(root: Group, length: number, centers: number[], width: number, cabEnds: readonly number[], appearance: RailAppearance = { color: '' }): MetroCarDetails {
     const opaque = new Group(), glass = new Group(), fittings = new Group();
     fittings.name = 'metro-passenger-fittings';
     opaque.name = 'metro-glb-body';
     glass.name = 'metro-glb-glazing';
     const profile = profiles[this.model], standard = !fleetUrls[this.model];
-    const paint = new MeshStandardMaterial({ color: profile.body, metalness: .24, roughness: .37, emissive: 0x223235, emissiveIntensity: .21 });
+    const { color, bodyColor, roofColor, stripeStyle } = appearance;
+    const paint = new MeshStandardMaterial({ color: bodyColor || profile.body, metalness: .24, roughness: .37, emissive: 0x223235, emissiveIntensity: .21 });
     const lower = profile.lower === profile.body ? paint : paint.clone();
-    lower.color.setHex(profile.lower);
+    if (lower !== paint) {
+      if (bodyColor) lower.color.multiplyScalar(.73);
+      else lower.color.setHex(profile.lower);
+    }
     const gasket = new MeshStandardMaterial({ color: 0x203239, roughness: .78 });
     const serviceMetal = new MeshStandardMaterial({ color: 0x7c8d92, roughness: .52, metalness: .54 });
-    const band = new MeshStandardMaterial({ color: profile.band, roughness: .38, metalness: .2 });
-    if (livery) band.color.set(livery);
+    const band = stripeStyle === 'plain' ? paint : new MeshStandardMaterial({ color: color || profile.band, roughness: .38, metalness: .2 });
     const cabinLight = new MeshStandardMaterial({ color: 0xd2e6dc, emissive: 0xc3e0cd, emissiveIntensity: .48 });
     const lining = new MeshStandardMaterial({ color: profile.interior, roughness: .55, emissive: 0x6e8986, emissiveIntensity: .43 });
     const cushions = new MeshStandardMaterial({ color: profile.seats, roughness: .69, emissive: 0x192a30, emissiveIntensity: .4 });
+    this.material('door-frame').color.set(bodyColor || (standard ? this.parts.get('door-frame')!.material.color : profile.body));
     if (!standard) {
-      this.material('door-frame').color.setHex(profile.body);
       this.material('seat-bay').color.copy(cushions.color).multiplyScalar(.65);
     }
     const westCab = cabEnds.includes(1), eastCab = cabEnds.includes(-1);
@@ -162,10 +165,13 @@ export class MetroCarKit {
     const midpoint = (first + last) / 2, span = last - first;
     const wheelsets: PartMesh[] = [], lamps: MetroCarDetails['lamps'] = [];
 
-    for (const part of [standard ? 'roof' : 'roof-shell', 'sill', 'floor']) this.place(opaque, part, midpoint, span);
+    const roof = this.place(opaque, standard ? 'roof' : 'roof-shell', midpoint, span);
+    const roofPaint = roofColor ? new MeshStandardMaterial({ color: roofColor, roughness: .48, metalness: .34 }) : undefined;
+    if (roofPaint) roof.material = roofPaint;
+    for (const part of ['sill', 'floor']) this.place(opaque, part, midpoint, span);
     if (this.model === 'express' || this.model === 'rapid') {
       for (const z of [-length * .19, length * .19]) {
-        const fairing = new Mesh(new CapsuleGeometry(.41, 2.05, 4, 16).rotateX(Math.PI / 2), paint);
+        const fairing = new Mesh(new CapsuleGeometry(.41, 2.05, 4, 16).rotateX(Math.PI / 2), roofPaint ?? paint);
         fairing.position.set(0, 3.57, z); fairing.scale.set(1.8, .34, 1);
         opaque.add(fairing);
       }
@@ -192,10 +198,21 @@ export class MetroCarKit {
       this.box(opaque, serviceMetal, side * 1.19, .76, z, .048, .31, length * .13);
       for (const offset of [-.37, 0, .37]) this.box(opaque, gasket, side * 1.219, .75, z + offset, .021, .20, .046);
       this.box(opaque, gasket, side * 1.12, .49, -z, .25, .24, 1.39);
+      this.box(opaque, serviceMetal, side * 1.265, .63, -z, .049, .21, 1.22);
+      for (const offset of [-.42, -.14, .14, .42]) {
+        this.box(opaque, gasket, side * 1.291, .63, -z + offset, .014, .105, .08);
+      }
     }
     for (const side of [-1, 1]) {
       const bogie = side * length * .31;
       this.place(opaque, 'bogie', bogie);
+      for (const across of [-1, 1]) {
+        this.box(opaque, gasket, across * 1.123, .59, bogie, .068, .095, 2.28);
+        for (const axle of [-.74, .74]) {
+          this.box(opaque, serviceMetal, across * 1.16, .48, bogie + axle, .07, .17, .22);
+          this.rod(opaque, gasket, [across * 1.16, .57, bogie + axle], [across * 1.18, .72, bogie + axle + .17], .045);
+        }
+      }
       for (const offset of [-1.1, 1.1]) {
         const wheelset = this.mesh('wheelset', true);
         wheelset.position.set(0, .42, bogie + offset);
@@ -214,7 +231,9 @@ export class MetroCarKit {
           const nose = new Group(); nose.name = `metro-nose-${this.model}`;
           if (standard) this.standardFront(nose, glass, gasket, band, end, side);
           else for (const part of this.parts.keys()) {
-            if (part.startsWith('front-') && part !== 'front-lamps') this.place(part === 'front-glass' ? glass : nose, part, end, 1, reversed);
+            if (!part.startsWith('front-') || part === 'front-lamps') continue;
+            const placed = this.place(part === 'front-glass' ? glass : nose, part, end, 1, reversed);
+            if (part === 'front-upper' && bodyColor) placed.material = paint;
           }
           root.add(batchMeshes(nose));
           lights = this.mesh(standard ? 'headlamps' : 'front-lamps', true);
@@ -259,7 +278,8 @@ export class MetroCarKit {
       const bay = end - start, center = (start + end) / 2;
       for (const side of [-1, 1]) {
         this.box(opaque, lower, side * 1.416, (1.12 + profile.sill) / 2, center, .068, profile.sill - 1.12, bay);
-        this.box(opaque, band, side * 1.454, 1.80, center, .024, standard ? .16 : .09, bay);
+        if (stripeStyle !== 'plain') this.box(opaque, band, side * 1.454, 1.80, center, .024, standard ? .16 : .09, bay);
+        if (stripeStyle === 'double') this.box(opaque, band, side * 1.454, 1.61, center, .022, .061, bay);
         this.box(opaque, paint, side * 1.416, (profile.wallTop + profile.windowTop) / 2, center, .068, profile.wallTop - profile.windowTop, bay);
         const windows = Math.ceil(bay / 2.9), pitch = bay / windows;
         const windowHeight = profile.windowTop - profile.sill, windowY = (profile.windowTop + profile.sill) / 2;
@@ -326,6 +346,7 @@ export class MetroCarKit {
         this.box(opaque, cabinLight, side * 1.45, header, center, .025, .034, Math.min(.38, width * .5));
         this.box(opaque, serviceMetal, side * 1.462, 1.10, center, .15, .053, width + .07);
         this.box(opaque, gasket, side * 1.501, 1.13, center, .053, .010, width - .07);
+        for (const mark of [-.33, -.11, .11, .33]) this.box(opaque, serviceMetal, side * 1.50, 1.139, center + width * mark, .047, .008, .032);
         for (const edge of [-1, 1]) this.box(opaque, serviceMetal, side * 1.456, 1.73, center + edge * (halfWidth + .018), .049, 1.23, .036);
         this.addRouteSign(opaque, center, header, side, width);
       }

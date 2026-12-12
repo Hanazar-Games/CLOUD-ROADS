@@ -126,7 +126,7 @@ export class Game {
       settings: () => this.currentMetroSettings(),
       layoutLocked: () => !!this.multiplayer.world,
       apply: settings => this.applyMetroSettings(settings),
-      close: () => { if (this.input.enabled) this.canvas.focus(); },
+      close: () => this.settings.close(),
     });
     this.airportDock = new AirportDock(() => this.world, point => {
       if (!this.world.roadReady || this.world.searching || !this.input.enabled) return;
@@ -350,7 +350,7 @@ export class Game {
       if (this.metro || !this.input.enabled || this.world.searching) return;
       this.input.clear();
       if (document.pointerLockElement) document.exitPointerLock();
-      this.metroEditor.show();
+      this.settings.show('rail');
     }, { signal: this.events.signal });
     element('rail-road').addEventListener('click', () => {
       if (this.metro || !this.input.enabled || this.world.searching) return;
@@ -758,16 +758,17 @@ export class Game {
   private applyMetroSettings(settings: MetroSettings): string | undefined {
     if (this.metro || this.contextLost || !this.input.enabled || this.world.searching) return '请回到车站后再调整地铁。';
     const subway = this.world.metro;
+    const atRail = this.nearRailDeparture();
     const layoutChanged = !sameMetroLayout(settings.layout, subway.line.layout);
     if (layoutChanged) {
       if (this.multiplayer.world) return '轨道与站间距随联机房间同步。';
       const stationId = this.nearestMetroStation().id;
       if (!this.loadSeed(this.world.seed, this.world.options, settings)) return '无法应用新的轨道设置。';
-      this.placeAtRailDeparture(this.world.metro.line.stationAt(stationId));
+      if (atRail) this.placeAtRailDeparture(this.world.metro.line.stationAt(stationId));
     } else subway.setService(settings.kind, settings.consist, settings.freight, settings.controls, settings.tuning);
     this.world.metro.npcTraffic = settings.npcTraffic;
     this.world.metro.setModel(settings.model);
-    if (!layoutChanged && (this.railDeparture === 'airport' || this.railDeparture === 'yard' && !this.fitsRailYard())) {
+    if (atRail && !layoutChanged && (this.railDeparture === 'airport' || this.railDeparture === 'yard' && !this.fitsRailYard())) {
       this.stopTravel();
       this.placeAtRailDeparture(this.world.metro.line.stationAt(this.railDepartureStation));
     }

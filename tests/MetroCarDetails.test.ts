@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
-import { Box3, Group } from 'three';
+import { Box3, Group, Mesh, MeshStandardMaterial } from 'three';
 import { MetroCarKit } from '../src/metro/MetroCarKit';
 import { carDoors } from '../src/metro/MetroConfig';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
@@ -20,5 +20,21 @@ test.each([14, 24])('fits detailed passenger fittings into a %i m car and batche
   expect(bounds.max.y).toBeLessThan(3.4);
   expect(Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z))).toBeLessThan(length / 2);
   expect(details.doors.panels[0].mesh.count).toBe(10);
+  disposeAircraftObject(root);
+});
+
+test('uses independent body, stripe and roof colors on the detailed carriage', async () => {
+  const file = await readFile(new URL('../assets/metro/metro-car-kit.glb', import.meta.url));
+  const kit = await MetroCarKit.parse(Uint8Array.from(file).buffer);
+  const root = new Group(), { centers, width } = carDoors({ carLength: 20, cars: 1, doors: 3 });
+  const details = kit.buildCar(root, 20, centers, width, [-1, 1], { color: '#da532b', bodyColor: '#4467af', roofColor: '#c3bf46', stripeStyle: 'double' });
+  const colors = new Set<number>();
+  root.traverse(node => {
+    if (node instanceof Mesh && node.material instanceof MeshStandardMaterial) colors.add(node.material.color.getHex());
+  });
+  expect(colors).toContain(0xda532b);
+  expect(colors).toContain(0x4467af);
+  expect(colors).toContain(0xc3bf46);
+  expect((details.doors.panels[0].mesh.material as MeshStandardMaterial).color.getHex()).toBe(0x4467af);
   disposeAircraftObject(root);
 });

@@ -384,13 +384,15 @@ test('localizes the train editor, validation and room controls', async ({ page }
   await page.goto('/?seed=CLOUD-METRO-LOCALE');
   await page.getByRole('button', { name: 'Metro station' }).click();
   await page.getByRole('button', { name: 'Train and station spacing' }).click();
-  await expect(page.getByRole('dialog', { name: 'Metro train and station spacing' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Journey settings' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Rail and metro' })).toBeVisible();
   await page.locator('#metro-spacing').selectOption('random');
   await page.locator('#metro-first-gap').fill('1600');
   await page.locator('#metro-second-gap').fill('1500');
   await expect(page.locator('#metro-editor-preview')).toHaveText('Maximum spacing cannot be less than minimum spacing.');
   expect(await page.locator('#metro-second-gap').evaluate((field: HTMLInputElement) => field.validationMessage)).toBe('Maximum spacing cannot be less than minimum spacing.');
-  await page.getByRole('button', { name: 'Return to station' }).click();
+  await expect(page.locator('#metro-editor-close')).toHaveText('Back to journey');
+  await page.locator('#metro-editor-close').click();
   await page.getByRole('button', { name: 'Multiplayer', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Multiplayer world' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create a room with this world' })).toBeVisible();

@@ -173,25 +173,24 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
   min-height: 36px; border-radius: 5px; padding: 6px 9px; font: 600 13px system-ui, sans-serif;
 }
 #metro-config, #metro-editor button { cursor: pointer; }
-#metro-editor {
-  color: #e6f7f6; background: #102530; border: 1px solid #638fa8; border-radius: 12px;
-  width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px;
-}
-#metro-editor::backdrop { background: #071820b8; backdrop-filter: blur(4px); }
-#metro-editor header, .metro-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#metro-editor h2 { font-size: 18px; margin: 0; }
+.metro-editor-actions { position: sticky; bottom: -1px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #102530; padding: 8px; border-radius: 7px; }
+.metro-editor-actions #metro-editor-apply { margin-left: auto; }
 #metro-editor fieldset {
-  display: grid; grid-template-columns: minmax(0, 1fr) 105px; align-items: center; gap: 8px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(105px, 36%); align-items: center; gap: 8px;
   border: 1px solid #6ec8d348; border-radius: 7px; min-width: 0; padding: 10px;
 }
 #metro-editor legend, #metro-editor label { font-size: 13px; }
 #metro-editor label span { color: #aec7d0; }
 #metro-editor label span { font-size: 11px; }
+#metro-editor :is(#metro-gap-first-label, #metro-gap-second-label) { float: none; color: inherit; opacity: 1; font: inherit; letter-spacing: normal; }
 #metro-editor form { display: grid; gap: 12px; margin-top: 12px; }
 .rail-settings summary { cursor: pointer; padding: 5px 0; font-size: 13px; }
 .rail-settings[open] summary { margin-bottom: 4px; }
 #metro-editor input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
-#metro-editor select { min-width: 0; width: 100%; }
+#metro-editor select { min-width: 0; width: 100%; margin: 0; }
+#metro-editor .rail-value { grid-template-columns: minmax(0, 1fr) 69px; gap: 8px; margin: 0; }
+#metro-editor .rail-value input[type=range] { padding: 0; border: 0; background: linear-gradient(to right, var(--accent) var(--range-fill, 0%), #284555 var(--range-fill, 0%)) center / 100% 6px no-repeat; }
+@media (max-width: 540px) { #metro-editor .rail-value { grid-column: 1 / -1; } }
 #metro-editor .rail-npc-choice { display: flex; gap: 8px; align-items: center; }
 #metro-editor input[type=checkbox] { width: 17px; min-height: 17px; accent-color: #79e3cc; }
 #metro-editor #rail-cargo-mix[hidden] { display: none; }

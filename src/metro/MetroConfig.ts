@@ -20,12 +20,19 @@ export type RailDeparture = 'station' | 'yard' | 'mainline' | 'airport';
 export type RailRoute = 'main' | 'yard' | 'airport' | 'siding';
 export type RailSupply = 'overhead' | 'third' | 'none';
 export type RailSpeedMode = 'line' | 'model' | 'custom' | 'unrestricted';
-export interface RailTuning {
+export type RailCityStyle = 'mixed' | 'residential' | 'commercial' | 'industrial';
+export type RailStripeStyle = 'single' | 'double' | 'plain';
+export interface RailAppearance {
+  readonly color: string;
+  readonly bodyColor?: string;
+  readonly roofColor?: string;
+  readonly stripeStyle?: RailStripeStyle;
+}
+export interface RailTuning extends RailAppearance {
   readonly speedMode: RailSpeedMode;
   readonly maxSpeed: number;
   readonly metroSpeeds: Readonly<Record<MetroModelId, number>>;
   readonly freightSpeed?: number;
-  readonly color: string;
 }
 export const RAIL_CARGO = {
   containers: '集装箱', ore: '矿石', tank: '罐液', timber: '木材', grain: '谷物', coal: '煤炭',
@@ -49,29 +56,34 @@ export interface RailGeometry {
   readonly radius: number; readonly grade: number; readonly curve: number; readonly tunnelLength: number;
   readonly depth: number; readonly speed: number; readonly tunnelSpeed: number; readonly yardOffset: number;
   readonly tracks: number; readonly separation: number; readonly bedWidth: number; readonly supply: RailSupply;
-  readonly corridor: 'independent' | 'roadside'; readonly structure: 'ground' | 'viaduct'; readonly bridgeHeight: number;
+  readonly corridor: 'independent' | 'roadside'; readonly structure: 'ground' | 'surface' | 'underground' | 'viaduct'; readonly bridgeHeight: number;
+  readonly platformLength: number;
+  readonly curveDirection: 'alternating' | 'away' | 'toward'; readonly curveCoverage: number;
   readonly curveBends: number; readonly downhillGrade: number; readonly rise: number; readonly fall: number;
   readonly altitudeMode: 'relative' | 'absolute'; readonly altitudeMin: number; readonly altitudeMax: number;
   readonly airportSpeed: number; readonly yardSpeed: number; readonly turnoutSpeed: number;
   readonly hubInterval: number; readonly flyovers: boolean;
+  readonly cityDensity: number; readonly cityStyle: RailCityStyle;
 }
 export const RAIL_GEOMETRY_RANGES = {
-  radius: [100.1, 1600], grade: [3, 5], downhillGrade: [3, 5], curve: [0, 120], curveBends: [1, 3], rise: [0, 45], fall: [0, 45],
+  radius: [100.1, 1600], grade: [1, 40], downhillGrade: [1, 40], curve: [0, 120], curveBends: [1, 6], curveCoverage: [10, 100], rise: [0, 45], fall: [0, 45],
   altitudeMin: [0, 6000], altitudeMax: [0, 6000],
   tunnelLength: [360, 620], depth: [6, 10], speed: [0, 320], tunnelSpeed: [0, 320], airportSpeed: [0, 320],
   yardSpeed: [0, 320], turnoutSpeed: [0, 320], yardOffset: [48, 85], tracks: [1, 4], hubInterval: [0, 20],
-  separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 32],
+  separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 32], platformLength: [0, 650], cityDensity: [0, 100],
 } as const;
 export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   radius: 300, grade: 4, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 62,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
   corridor: 'independent', structure: 'ground', bridgeHeight: 12,
+  platformLength: 0, curveDirection: 'alternating', curveCoverage: 100,
   curveBends: 1, downhillGrade: 4, rise: 0, fall: 0,
   altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500,
   airportSpeed: 35, yardSpeed: 25, turnoutSpeed: 55, hubInterval: 0, flyovers: false,
+  cityDensity: 35, cityStyle: 'mixed',
 });
 export const railSpeed = (kmh: number): number => kmh === 0 ? Infinity : kmh / 3.6;
-export const integerRailGeometry = (key: string): boolean => key === 'tracks' || key === 'curveBends' || key === 'hubInterval';
+export const integerRailGeometry = (key: string): boolean => ['tracks', 'curveBends', 'curveCoverage', 'hubInterval', 'platformLength', 'cityDensity'].includes(key);
 export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
 export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
 export const FREIGHT_VEHICLE_MAX = 102;
@@ -155,11 +167,15 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   const supply = raw.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
   if (supply !== 'overhead' && supply !== 'third' && supply !== 'none') return;
   const corridor = raw.corridor ?? DEFAULT_RAIL_GEOMETRY.corridor, structure = raw.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
-  if (corridor !== 'independent' && corridor !== 'roadside' || structure !== 'ground' && structure !== 'viaduct') return;
+  if (corridor !== 'independent' && corridor !== 'roadside' || !['ground', 'surface', 'underground', 'viaduct'].includes(structure)) return;
+  const curveDirection = raw.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
+  if (curveDirection !== 'alternating' && curveDirection !== 'away' && curveDirection !== 'toward') return;
   const altitudeMode = raw.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
   if (altitudeMode !== 'relative' && altitudeMode !== 'absolute') return;
+  const cityStyle = raw.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
+  if (!['mixed', 'residential', 'commercial', 'industrial'].includes(cityStyle)) return;
   if (raw.flyovers !== undefined && typeof raw.flyovers !== 'boolean') return;
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, corridor, structure, altitudeMode, flyovers: raw.flyovers ?? false };
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, corridor, structure, curveDirection, altitudeMode, cityStyle, flyovers: raw.flyovers ?? false };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];
@@ -185,11 +201,13 @@ export function readRailFreight(value: unknown): RailFreight | undefined {
 
 export function readRailTuning(value: unknown): RailTuning | undefined {
   if (!value || typeof value !== 'object') return;
-  const { speedMode, maxSpeed, metroSpeeds, color, freightSpeed = DEFAULT_RAIL_TUNING.freightSpeed! } = value as Partial<RailTuning>;
+  const { speedMode, maxSpeed, metroSpeeds, color, bodyColor = '', roofColor = '', stripeStyle = 'single',
+    freightSpeed = DEFAULT_RAIL_TUNING.freightSpeed! } = value as Partial<RailTuning>;
   const validCap = (n: unknown): n is number => integer(n, 0, 320);
+  const validColor = (color: unknown): color is string => typeof color === 'string' && (color === '' || /^#[0-9a-f]{6}$/i.test(color));
   if ((speedMode === 'line' || speedMode === 'model' || speedMode === 'custom' || speedMode === 'unrestricted')
     && validCap(maxSpeed) && validCap(freightSpeed) && metroSpeeds && typeof metroSpeeds === 'object'
-    && typeof color === 'string' && (color === '' || /^#[0-9a-f]{6}$/i.test(color))) {
+    && validColor(color) && validColor(bodyColor) && validColor(roofColor) && ['single', 'double', 'plain'].includes(stripeStyle)) {
     const speeds = { ...DEFAULT_RAIL_TUNING.metroSpeeds };
     for (const id of Object.keys(METRO_MODELS) as MetroModelId[]) {
       if (!Object.hasOwn(metroSpeeds, id)) continue;
@@ -197,7 +215,8 @@ export function readRailTuning(value: unknown): RailTuning | undefined {
       if (!validCap(speed)) return;
       speeds[id] = speed;
     }
-    return { speedMode, maxSpeed, freightSpeed, metroSpeeds: speeds, color };
+    return { speedMode, maxSpeed, freightSpeed, metroSpeeds: speeds, color,
+      ...(bodyColor ? { bodyColor } : {}), ...(roofColor ? { roofColor } : {}), ...(stripeStyle !== 'single' ? { stripeStyle } : {}) };
   }
 }
 

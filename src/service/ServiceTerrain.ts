@@ -1,4 +1,4 @@
-import { RoadIndex, type RoadEdge } from '../road/RoadIndex';
+import { RoadIndex, segmentOverlapsFootprint, type Footprint, type RoadEdge } from '../road/RoadIndex';
 import { accessQuads, ribbonHeight, type SurfaceQuad } from '../road/SurfaceRibbon';
 
 export interface ServicePoint { x: number; y: number; z: number }
@@ -52,9 +52,9 @@ export class ServiceTerrain {
     this.access = sites.flatMap(site => site.access);
     this.index = new RoadIndex(this.access);
     this.ribbons = accessQuads(this.access);
-    this.accessReach = Math.max(10, ...this.access.map(e => Math.max(e.a.halfWidth ?? 3.5, e.b.halfWidth ?? 3.5) * 2));
     this.pads = sites.flatMap(site => site.pads);
     this.crossAccess = sites.flatMap(site => site.crossover?.access ?? []);
+    this.accessReach = Math.max(10, ...[...this.access, ...this.crossAccess].map(e => Math.max(e.a.halfWidth ?? 3.5, e.b.halfWidth ?? 3.5) * 2));
     this.crossIndex = new RoadIndex(this.crossAccess);
     for (const site of sites) if (site.elevated) {
       for (const pad of site.pads) this.elevatedPads.add(pad);
@@ -62,7 +62,7 @@ export class ServiceTerrain {
     }
   }
 
-  private local(pad: ServicePad, x: number, z: number) {
+  private local(pad: Pick<ServicePad, 'x' | 'z' | 'heading'>, x: number, z: number) {
     const dx = x - pad.x, dz = z - pad.z, cos = Math.cos(pad.heading), sin = Math.sin(pad.heading);
     return { x: dx * cos + dz * sin, along: dx * sin - dz * cos };
   }
@@ -125,6 +125,32 @@ export class ServiceTerrain {
       || this.pads.some(pad => { const p = this.local(pad, x, z); return Math.abs(p.x) < pad.halfWidth + 8 && Math.abs(p.along) < pad.halfLength + 8; })
       || this.index.within(x - this.accessReach, z - this.accessReach, x + this.accessReach, z + this.accessReach).some(i => ribbonHeight(this.ribbons[i], x, z) !== undefined)
       || !!this.index.nearest(x, z, 10) || !!this.crossIndex.nearest(x, z, 12);
+  }
+
+  overlapsFootprint(area: Footprint, margin: number, minY: number, maxY: number): boolean {
+    const halfX = (area.maxX - area.minX) / 2, halfZ = (area.maxZ - area.minZ) / 2;
+    const x = (area.minX + area.maxX) / 2, z = (area.minZ + area.maxZ) / 2;
+    const overlapsPad = (pad: { x: number; y: number; z: number; halfWidth: number; halfLength: number; heading: number }, bottom: number, top: number) => {
+      if (top < minY || bottom > maxY) return false;
+      const c = Math.abs(Math.cos(pad.heading)), s = Math.abs(Math.sin(pad.heading));
+      const dx = Math.abs(x - pad.x), dz = Math.abs(z - pad.z);
+      const p = this.local(pad, x, z);
+      return dx <= halfX + pad.halfWidth * c + pad.halfLength * s + margin
+        && dz <= halfZ + pad.halfWidth * s + pad.halfLength * c + margin
+        && Math.abs(p.x) <= pad.halfWidth + halfX * c + halfZ * s + margin
+        && Math.abs(p.along) <= pad.halfLength + halfX * s + halfZ * c + margin;
+    };
+    if (this.pads.some(pad => overlapsPad(pad, pad.y - Math.abs(pad.grade) * pad.halfLength, pad.y + Math.abs(pad.grade) * pad.halfLength))) return true;
+    if (this.sites.some(({ excavation }) => excavation && overlapsPad(excavation, excavation.bottom, excavation.y))) return true;
+    const overlapsAccess = (edges: typeof this.access, index: RoadIndex) => {
+      const reach = this.accessReach + margin;
+      return index.within(area.minX - reach, area.minZ - reach, area.maxX + reach, area.maxZ + reach).some(i => {
+        const edge = edges[i], { a, b } = edge;
+        return Math.max(a.y, b.y) >= minY && Math.min(a.y, b.y) <= maxY
+          && segmentOverlapsFootprint(edge, area, margin + Math.max(a.halfWidth ?? 3.5, b.halfWidth ?? 3.5));
+      });
+    };
+    return overlapsAccess(this.access, this.index) || overlapsAccess(this.crossAccess, this.crossIndex);
   }
 
   crossesBelow(point: ServicePoint, radius: number): boolean {

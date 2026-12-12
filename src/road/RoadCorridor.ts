@@ -1,6 +1,6 @@
 import { roadFrame } from './RoadFrame';
 import type { RoadSample } from './RoadSegment';
-import { RoadIndex, type RoadEdge } from './RoadIndex';
+import { RoadIndex, segmentOverlapsFootprint, type Footprint, type RoadEdge } from './RoadIndex';
 import { CHUNK_SIZE } from '../world/ChunkPlanner';
 import type { BridgeSpan } from '../bridge/BridgeDetector';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
@@ -19,14 +19,17 @@ export class RoadCorridor {
   private readonly signatures = new Map<string, string>();
   readonly roadHalfWidth: number;
   private readonly bedHalfWidth: number;
+  private readonly widestEdge: number;
   readonly services: ServiceTerrain;
 
-  constructor(readonly edges: readonly CorridorEdge[], options: Readonly<WorldOptions> = DEFAULT_OPTIONS, services: readonly ServiceGround[] = []) {
+  constructor(readonly edges: readonly CorridorEdge[], options: Readonly<WorldOptions> = DEFAULT_OPTIONS, services: readonly ServiceGround[] = [],
+    private readonly railBelow?: (point: RoadSample['position'], radius: number) => boolean) {
     this.index = new RoadIndex(edges);
     this.surfaceEdges = edges.filter(({ a, b }) => !a.tunnel || !b.tunnel);
     this.surfaceIndex = this.surfaceEdges.length === edges.length ? this.index : new RoadIndex(this.surfaceEdges);
     this.roadHalfWidth = roadProfile(options).outerHalfWidth;
     this.bedHalfWidth = this.roadHalfWidth + 6.8;
+    this.widestEdge = edges.reduce((width, { a, b }) => Math.max(width, a.halfWidth ?? 0, b.halfWidth ?? 0), this.roadHalfWidth);
     this.services = new ServiceTerrain(services);
   }
 
@@ -66,6 +69,16 @@ export class RoadCorridor {
 
   serviceCover(x: number, z: number): boolean { return this.services.contains(x, z); }
 
+  overlapsFootprint(area: Footprint, margin = 0, minY = -Infinity, maxY = Infinity): boolean {
+    const reach = this.widestEdge + margin;
+    const intersectsRoad = this.index.within(area.minX - reach, area.minZ - reach, area.maxX + reach, area.maxZ + reach).some(i => {
+      const edge = this.edges[i], { a, b } = edge;
+      return Math.max(a.y, b.y) >= minY && Math.min(a.y, b.y) <= maxY
+        && segmentOverlapsFootprint(edge, area, Math.max(a.halfWidth ?? this.roadHalfWidth, b.halfWidth ?? this.roadHalfWidth) + margin);
+    });
+    return intersectsRoad || this.services.overlapsFootprint(area, margin, minY, maxY);
+  }
+
   distance(x: number, z: number, radius: number, surface = false): number {
     const nearest = (surface ? this.surfaceIndex : this.index).nearest(x, z, radius);
     return nearest ? Math.sqrt(nearest.distanceSquared) : Infinity;
@@ -73,7 +86,7 @@ export class RoadCorridor {
 
   crossesBelow(sample: RoadSample, radius: number): boolean {
     const { x, y, z } = sample.position;
-    if (this.services.crossesBelow(sample.position, radius)) return true;
+    if (this.railBelow?.(sample.position, radius) || this.services.crossesBelow(sample.position, radius)) return true;
     for (const index of this.index.within(x - radius, z - radius, x + radius, z + radius)) {
       const { a, b } = this.edges[index], dx = b.x - a.x, dz = b.z - a.z;
       if (a.routeId === sample.routeId && Math.abs((a.distance ?? sample.distance) - sample.distance) < 80) continue;

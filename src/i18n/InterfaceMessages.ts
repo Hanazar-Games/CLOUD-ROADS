@@ -286,9 +286,47 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 客运地铁	Passenger metro	旅客地下鉄	여객 지하철	Metro de pasajeros
 货运列车	Freight train	貨物列車	화물 열차	Tren de mercancías
 轨道生成	Track generation	線路生成	선로 생성	Generación de vías
+铁路与地铁	Rail and metro	鉄道と地下鉄	철도와 지하철	Ferrocarril y metro
+调整铁路生成、站台、列车编组与涂装。	Adjust rail generation, platforms, train formations and liveries.	線路生成、ホーム、列車編成と塗装を調整します。	선로 생성, 승강장, 열차 편성과 도색을 조정합니다.	Ajusta las vías, los andenes, las composiciones y la pintura.
+铁路配置在应用后保存	Rail settings are saved when applied	適用すると鉄道設定が保存されます	적용하면 철도 설정이 저장됩니다	Los ajustes ferroviarios se guardan al aplicarlos
+套用铁路走向	Apply rail alignment preset	線形プリセットを適用	선형 사전 설정 적용	Aplicar un trazado ferroviario predefinido
+手动设置	Manual settings	手動設定	수동 설정	Ajustes manuales
+站间直线	Straight between stations	駅間を直線で結ぶ	역 사이 직선	Recta entre estaciones
+舒缓铁路	Gentle rail alignment	緩やかな線形	완만한 선형	Trazado ferroviario suave
+蜿蜒铁路	Winding rail alignment	曲線の多い線形	굴곡진 선형	Trazado ferroviario sinuoso
+山地铁路	Mountain rail alignment	山岳鉄道の線形	산악 철도 선형	Trazado ferroviario de montaña
+沿线城市密度	City density along the line	沿線の市街地密度	철도 연선의 도시 밀도	Densidad urbana a lo largo de la vía
+沿线街区类型	District type along the line	沿線の街区タイプ	철도 연선 지구 유형	Tipo de barrio junto a la vía
+按种子混合	Seeded mix	シードによる組み合わせ	시드에 따른 혼합	Mezcla según la semilla
+住宅区	Residential district	住宅街	주거 지구	Barrio residencial
+商务区	Business district	商業地区	업무 지구	Distrito comercial
+工业区	Industrial district	工業地区	산업 지구	Distrito industrial
+站间上下坡上限可在 1–40% 内分别设置。机场、车场和站台附近使用缓坡，优先保留净空与接轨距离。	Set uphill and downhill limits independently from 1–40%. Airport, depot and platform approaches use gentler grades to preserve clearance and track connections.	駅間の上りと下りの勾配上限を 1–40% で個別に設定できます。空港、車両基地、ホーム付近では、空間と線路接続の距離を確保するため緩い勾配を使います。	역 사이의 오르막과 내리막 한도를 1–40%에서 각각 설정할 수 있습니다. 공항, 차량기지와 승강장 주변은 여유 공간과 접속 거리를 위해 경사가 완만합니다.	Ajusta por separado las pendientes de subida y bajada entre 1 y 40%. Los accesos del aeropuerto, el depósito y los andenes emplean pendientes más suaves para conservar el gálibo y las conexiones.
+自定义车身主色	Custom body color	車体のメインカラーを変更	차체 기본색 변경	Personalizar el color de la carrocería
+车身主色	Body color	車体のメインカラー	차체 기본색	Color de la carrocería
+自定义饰带颜色	Custom stripe color	帯色を変更	띠 색상 변경	Personalizar el color de la franja
+饰带颜色	Stripe color	帯色	띠 색상	Color de la franja
+自定义车顶颜色	Custom roof color	屋根の色を変更	지붕 색상 변경	Personalizar el color del techo
+车顶颜色	Roof color	屋根の色	지붕 색상	Color del techo
+车身饰带样式	Body stripe style	車体の帯パターン	차체 띠 모양	Estilo de franja de la carrocería
+单饰带	Single stripe	単帯	한 줄 띠	Una franja
+双饰带	Double stripe	二重帯	두 줄 띠	Dos franjas
+无饰带	No stripe	帯なし	띠 없음	Sin franja
+线路与车站布置	Line and station layout	路線と駅の配置	노선 및 역 배치	Trazado de la línea y las estaciones
+地上地下混合	Mixed surface and underground	地上・地下の混在	지상·지하 혼합	Tramos en superficie y subterráneos
+地面站	Surface stations	地上駅	지상역	Estaciones en superficie
+地下站	Underground stations	地下駅	지하역	Estaciones subterráneas
+高架站	Elevated stations	高架駅	고가역	Estaciones elevadas
+站台目标长度	Target platform length	ホームの目標長	승강장 목표 길이	Longitud objetivo del andén
+车站布置应用于正线。站台长度填 0 随编组调整，停靠长列车时自动加长。机场保留既有接入与下穿净空。	Station layout applies to the main line. Enter 0 for automatic platform length. Platforms extend to fit long trains. The airport keeps its connections and underpass clearance.	駅の配置は本線に適用されます。ホーム長に 0 を入力すると編成に合わせ、長い列車にも対応します。空港の接続とアンダーパスの高さは維持されます。	역 배치는 본선에 적용됩니다. 승강장 길이에 0을 입력하면 편성에 맞추며 긴 열차는 자동으로 길이를 늘립니다. 공항 연결과 지하 통과 높이는 유지됩니다.	El trazado de las estaciones se aplica a la vía principal. Introduce 0 para ajustar el andén a la composición. Los andenes se alargan para trenes largos. Se conservan los accesos y el gálibo bajo el aeropuerto.
 正线最小曲线半径	Minimum main-line curve radius	本線の最小曲線半径	본선 최소 곡선 반경	Radio mínimo de curva en vía principal
 正线弯道横移	Main-line curve offset	本線曲線の横方向変位	본선 곡선 횡오프셋	Desplazamiento lateral de la curva
 站间弯道数	Curves between stations	駅間の曲線数	역 사이 곡선 수	Curvas entre estaciones
+站间弯道方向	Curve direction between stations	駅間の曲線方向	역 사이 곡선 방향	Dirección de las curvas entre estaciones
+交替转弯	Alternate directions	左右交互	방향 교대	Direcciones alternas
+向远离公路一侧弯曲	Curve away from the road	道路と反対側へ曲がる	도로 반대 방향으로 굽기	Curvas alejándose de la carretera
+向公路一侧弯曲	Curve toward the road	道路側へ曲がる	도로 쪽으로 굽기	Curvas hacia la carretera
+弯道占用可用站间比例	Share of available distance used for curves	使用可能な駅間距離に占める曲線の割合	가용 역 간 거리 중 곡선 비율	Porcentaje de la distancia disponible destinado a curvas
 最大上坡坡度	Maximum uphill grade	上りの最大勾配	최대 오르막 경사	Pendiente máxima de subida
 最大下坡坡度	Maximum downhill grade	下りの最大勾配	최대 내리막 경사	Pendiente máxima de bajada
 铁路海拔模式	Rail altitude mode	鉄道の標高モード	철도 고도 모드	Modo de altitud ferroviaria

@@ -1,7 +1,15 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material } from 'three';
+import { Box3, BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material, type Matrix4, type Object3D } from 'three';
 import { batchMeshes } from '../aviation/model-utils.js';
+import type { RoadCorridor } from '../road/RoadCorridor';
+import type { Footprint } from '../road/RoadIndex';
 import type { RailRoute } from './MetroConfig';
 import type { MetroLine } from './MetroLine';
+
+const refreshSupports = new WeakMap<Object3D, (corridor?: RoadCorridor, elevation?: number) => void>();
+
+export function updateRailBridgeClearance(bridge: Object3D, corridor: RoadCorridor, elevation: number): void {
+  refreshSupports.get(bridge)?.(corridor, elevation);
+}
 
 export function createRailBridge(line: MetroLine, route: RailRoute, lane: number, start: number, end: number): Group | undefined {
   if (line.geometry.structure !== 'viaduct' && !line.geometry.flyovers) return;
@@ -9,6 +17,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
   const crossings = [...line.flyoversIn(start - 2500, end + 2500)];
   if (!crossings.length && line.geometry.structure !== 'viaduct') return;
   const root = new Group(), deck = new Group(), piers = new Group(), bearings = new Group();
+  const supports: { area: Footprint; low: number; high: number; parts: Map<Material, Matrix4[]> }[] = [];
   root.name = 'rail-bridge';
   const concrete = new MeshStandardMaterial({ color: 0x818b8c, roughness: .86 });
   const steel = new MeshStandardMaterial({ color: 0x3c525c, metalness: .48, roughness: .48 });
@@ -46,21 +55,63 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
     const lift = line.bridgeLift(x, route, lane);
     if (lift < 4.2) continue;
     if (crossings.some(crossing => Math.abs(crossing.x - x) < 16)) continue;
-    const width = sectionWidth(x);
-    put(piers, concrete, x, 0, -lift - .4, 4.1, 1, 3.4);
-    put(piers, concrete, x, 0, -(lift + 2.8) / 2, 1.55, lift - 3, 1.8);
-    put(piers, concrete, x, 0, -2.65, width - .65, .5, 1.8);
-    for (const side of [-1, 1]) put(bearings, rubber, x, side * (width / 2 - .55), -2.35, .65, .2, .86);
+    const width = sectionWidth(x), paired = width >= 13;
+    const shaftWidth = paired ? Math.min(3.1, 1.9 + lift * .035) : Math.min(4.8, 2.65 + lift * .06);
+    const support = new Group();
+    for (const offset of paired ? [-width * .24, width * .24] : [0]) {
+      put(support, concrete, x, offset, -lift - .48, shaftWidth + 2.5, 1.3, 4.65);
+      put(support, concrete, x, offset, -lift + .29, shaftWidth + .95, .8, 3.45);
+      put(support, concrete, x, offset, -(lift + 2.45) / 2, shaftWidth, lift - 2.45, 2.45);
+      put(support, concrete, x, offset, -3.02, shaftWidth + 1.25, .65, 2.8);
+    }
+    put(support, concrete, x, 0, -2.57, width - .72, .62, 2.55);
+    put(support, steel, x, 0, -2.10, width - 1.15, .23, .92);
+    for (const side of [-1, 1]) put(support, rubber, x, side * (width / 2 - .55), -2.35, .65, .2, .86);
+    const bounds = new Box3().setFromObject(support), parts = new Map<Material, Matrix4[]>();
+    for (const node of support.children as Mesh<BoxGeometry, Material>[]) {
+      if (!parts.has(node.material)) parts.set(node.material, []);
+      parts.get(node.material)!.push(node.matrix);
+    }
+    supports.push({ area: { minX: bounds.min.x + start, maxX: bounds.max.x + start, minZ: bounds.min.z, maxZ: bounds.max.z },
+      low: bounds.min.y, high: bounds.max.y, parts });
   }
   if (!deck.children.length) {
     for (const material of [concrete, steel, rubber]) material.dispose();
     box.dispose(); return;
   }
-  for (const [group, name] of [[deck, 'rail-bridge-deck'], [piers, 'rail-bridge-piers'], [bearings, 'rail-bridge-bearings']] as const) {
-    group.name = name;
-    if (group.children.length) root.add(batchMeshes(group));
+  deck.name = 'rail-bridge-deck';
+  root.add(batchMeshes(deck));
+  if (supports.length) {
+    piers.name = 'rail-bridge-piers'; bearings.name = 'rail-bridge-bearings';
+    const supportBox = new BoxGeometry();
+    const meshes = [concrete, steel, rubber].map(material => {
+      const mesh = new InstancedMesh(supportBox, material, supports.reduce((count, support) => count + (support.parts.get(material)?.length ?? 0), 0));
+      mesh.castShadow = mesh.receiveShadow = true;
+      (material === concrete ? piers : bearings).add(mesh);
+      return mesh;
+    });
+    root.add(piers, bearings);
+    let last = '';
+    const refresh = (corridor?: RoadCorridor, elevation = 0) => {
+      const visible = supports.map(({ area, low, high }) => !corridor?.overlapsFootprint(area, 1.5, elevation + low - 1, elevation + high + 3.5));
+      const signature = visible.map(Number).join('');
+      if (signature === last) return;
+      last = signature;
+      for (const mesh of meshes) {
+        mesh.count = 0;
+        for (const [i, support] of supports.entries()) {
+          if (!visible[i]) continue;
+          for (const matrix of support.parts.get(mesh.material) ?? []) mesh.setMatrixAt(mesh.count++, matrix);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+      }
+    };
+    refreshSupports.set(root, refresh);
+    refresh();
+  } else {
+    rubber.dispose();
   }
-  if (!piers.children.length) rubber.dispose();
   return root;
 }
 
@@ -86,11 +137,24 @@ export function createFlyoverTracks(line: MetroLine, x: number, y: number): Grou
 }
 
 export function createRailTurnout(line: MetroLine, x: number, lane: number, branch: { start: number; end: number }): Group {
-  const root = new Group(), body = new Group(), point = line.track(x, 'main', lane);
+  const root = new Group(), body = new Group(), blades = new Group(), point = line.track(x, 'main', lane);
   root.name = 'rail-turnout'; root.userData.railPoints = { ...branch, lane };
-  root.position.set(point.x, point.y, point.z); root.rotation.y = -point.heading;
+  root.position.set(point.x, point.y, point.z); root.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
   const steel = new MeshStandardMaterial({ color: 0x394d54, metalness: .5, roughness: .52 });
+  const rail = new MeshStandardMaterial({ color: 0x77848a, metalness: .58, roughness: .42 });
   const concrete = new MeshStandardMaterial({ color: 0x9a9f98, roughness: .9 });
+  const direction = x < (branch.start + branch.end) / 2 ? -1 : 1;
+  const detail = (target: Group, material: Material, across: number, y: number, along: number, width: number, height: number, length: number) => {
+    const part = new Mesh(new BoxGeometry(width, height, length), material);
+    part.position.set(across, y, along); target.add(part);
+  };
+  for (const side of [-1, 1]) {
+    detail(body, steel, side * .518, -.102, direction * 3.65, .071, .128, 3.72);
+    detail(blades, rail, side * .63, -.097, direction * 1.85, .056, .134, 3.48);
+    for (const along of [1.15, 2.48, 3.81]) detail(body, steel, side * .60, -.171, direction * along, .32, .038, .29);
+  }
+  detail(blades, steel, 0, -.17, direction * 1.72, 1.58, .061, .094);
+  blades.name = 'rail-points-blades';
   for (const [material, across, y, z, w, h, length] of [
     [concrete, 2.4, -.25, 0, 1.05, .24, 1.6], [steel, 2.4, .04, 0, .65, .34, .95],
     [steel, 1.2, -.08, 0, 1.8, .08, .1], [steel, 3.1, .55, 1.4, .08, 1.3, .08],
@@ -101,6 +165,6 @@ export function createRailTurnout(line: MetroLine, x: number, lane: number, bran
   lever.name = 'rail-points-lever'; lever.position.set(2.4, .53, 0);
   const indicator = new Mesh(new BoxGeometry(.46, .30, .18), new MeshBasicMaterial({ color: 0x81ddc0 }));
   indicator.name = 'rail-points-indicator'; indicator.position.set(3.1, 1.24, 1.4);
-  root.add(batchMeshes(body), lever, indicator);
+  root.add(batchMeshes(body), batchMeshes(blades), lever, indicator);
   return root;
 }

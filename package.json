@@ -1,7 +1,7 @@
 {
   "name": "cloud-roads",
   "private": true,
-  "version": "1.32.4",
+  "version": "1.32.5",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"

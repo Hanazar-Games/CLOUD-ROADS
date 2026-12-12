@@ -50,6 +50,7 @@ import { AirportWorld } from '../aviation/AirportWorld';
 import { MetroWorld } from '../metro/MetroWorld';
 import { DEFAULT_METRO_SETTINGS, type MetroSettings } from '../metro/MetroConfig';
 import { RailRoadSpine } from '../metro/RailRoadSpine';
+import { RailDistricts } from './RailDistricts';
 
 export interface GroundSample {
   height: number;
@@ -117,6 +118,7 @@ export class World {
   private corridor = new RoadCorridor([]);
   private readonly basicTerrain = new RoadCorridor([]);
   private readonly groundScenery = new Group();
+  private readonly railDistricts: RailDistricts;
   private corridorVersion = -1;
   private networkVersion = -1;
   private renderX = Infinity;
@@ -131,6 +133,7 @@ export class World {
     this.airports = new AirportWorld(scene, this.height, (x, z) => this.groundHeight(x, z));
     this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine,
       metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning);
+    this.railDistricts = new RailDistricts(this.groundScenery, seed, this.metro.line, this.height.airports);
     this.garage = new Garage(seed, { x: 640, y: this.height.sample(640, 128), z: 128 });
     this.garages = [this.garage];
     this.garageMesh = new GarageMesh(this.groundScenery, this.garage);
@@ -247,6 +250,7 @@ export class World {
       this.prepareRoutes(position.x, position.z);
     }
     this.chunks.update(position.x, position.z, this.forward, travelPosition || this.roadReady ? this.corridor : null);
+    this.railDistricts.update(x, z, this.origin, this.corridor, (px, pz) => this.terrainHeight(px, pz), this.roadReady && !this.season.extraterrestrial);
     this.roadSample = this.road.nearest(position.x, position.z);
     const nearRoute = !!this.roadSample && Math.hypot(this.roadSample.position.x - x, this.roadSample.position.z - z) < this.chunks.viewRadius * CHUNK_SIZE + 1500;
     this.roadDebug.update({ version: this.corridorVersion, segments: this.road.segments, samples: this.road.samples }, this.origin.x, this.origin.z, nearRoute);
@@ -345,7 +349,9 @@ export class World {
     this.crossings = this.crossingPlanner.plan(this.renderRoutes.map(route => route.source.samples), this.corridor)
       .sort((a, b) => Math.hypot(a.anchor.position.x - x, a.anchor.position.z - z) - Math.hypot(b.anchor.position.x - x, b.anchor.position.z - z))
       .filter((site, i, all) => all.slice(0, i).every(other => Math.hypot(site.anchor.position.x - other.anchor.position.x, site.anchor.position.z - other.anchor.position.z) > 2000)).slice(0, 3);
-    this.corridor = new RoadCorridor([...this.corridor.edges, ...this.crossings.flatMap(site => site.edges)], this.options, grounds);
+    this.corridor = new RoadCorridor([...this.corridor.edges, ...this.crossings.flatMap(site => site.edges)], this.options, grounds,
+      (point, radius) => this.metro.line.crossesBelow(point, radius));
+    this.metro.updateRoadClearance(this.corridor);
     for (const [id, mesh] of this.extraRoads) if (!this.renderRoutes.slice(1).some(route => route.id === id)) { mesh.dispose(); this.extraRoads.delete(id); }
   }
   get serviceSearchProgress(): number | null { return this.scout?.kind === 'service' ? this.scout.progress : null; }
@@ -592,6 +598,7 @@ export class World {
   dispose(): void {
     this.airports.dispose();
     this.metro.dispose();
+    this.railDistricts.dispose();
     this.modelLoads.dispose();
     this.garageMesh.dispose();
     for (const mesh of this.serviceGarages.values()) mesh.dispose(); this.serviceGarages.clear();

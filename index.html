@@ -36,85 +36,8 @@
           <ol><li>登车后关门，确认动力接通、制动已缓解。</li><li>全真模式按 W / S 调整挡位，X 滑行；货运按 B / N 施闸与缓解。</li><li>Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。</li></ol>
           <p>车型上限与无限速可在「行车与外观」中调整。</p>
         </details>
-        <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="metro-editor">编组与站距</button><button id="metro-board" type="button">登车驾驶</button><button id="rail-road" type="button" hidden>前往沿线公路</button></div>
+        <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="explorer">编组与站距</button><button id="metro-board" type="button">登车驾驶</button><button id="rail-road" type="button" hidden>前往沿线公路</button></div>
       </section>
-      <dialog id="metro-editor" aria-labelledby="metro-editor-title">
-        <header><h2 id="metro-editor-title">地铁编组与站距</h2><button id="metro-editor-close" type="button">返回车站</button></header>
-        <form id="metro-editor-form">
-          <fieldset><legend>列车编组</legend>
-            <label for="metro-car-length">单节车厢长度 <span>m</span></label><input id="metro-car-length" type="number" inputmode="decimal" required />
-            <label for="metro-cars">车厢节数 <span></span></label><input id="metro-cars" type="number" inputmode="numeric" required />
-            <label for="metro-doors">每节每侧车门组数 <span></span></label><input id="metro-doors" type="number" inputmode="numeric" required />
-          </fieldset>
-          <fieldset><legend>站间距</legend>
-            <label for="metro-spacing">站距模式</label><select id="metro-spacing"><option value="fixed">固定站距</option><option value="random">区间随机站距</option><option value="alternating">交替站距</option></select>
-            <label for="metro-first-gap"><span id="metro-gap-first-label">奇数站至偶数站</span> <span>m</span></label><input id="metro-first-gap" type="number" inputmode="numeric" required />
-            <label for="metro-second-gap"><span id="metro-gap-second-label">偶数站至下一站</span> <span>m</span></label><input id="metro-second-gap" type="number" inputmode="numeric" required />
-            <label for="metro-spacing-seed">站距随机种子</label><input id="metro-spacing-seed" type="number" min="0" max="4294967295" step="1" value="1" inputmode="numeric" required />
-          </fieldset>
-          <p class="rail-speed-help">站距至少 700 m；随机种子相同，车站位置保持一致。</p>
-          <p class="rail-speed-help">站距设置用于正线车站；机场接入段按弯道半径布置。</p>
-          <details class="rail-settings"><summary>轨道生成</summary>
-            <fieldset aria-label="轨道生成">
-              <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
-              <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
-              <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
-              <label for="rail-corridor">线路走廊</label><select id="rail-corridor"><option value="independent">独立铁路</option><option value="roadside">沿公路并行 · 共用走廊</option></select>
-              <label for="rail-structure">线路结构</label><select id="rail-structure"><option value="ground">地面路基</option><option value="viaduct">连续高架桥</option></select>
-              <label for="rail-bridgeHeight">桥面抬升 <span>m</span></label><input id="rail-bridgeHeight" type="number" required />
-              <label for="rail-supply">线路供电</label><select id="rail-supply"><option value="overhead">架空接触网</option><option value="third">地面第三轨</option><option value="none">无接触网 · 内燃货运</option></select>
-              <label for="rail-radius">正线最小曲线半径 <span>m</span></label><input id="rail-radius" type="number" required />
-              <label for="rail-curve">正线弯道横移 <span>m</span></label><input id="rail-curve" type="number" required />
-              <label for="rail-curveBends">站间弯道数 <span></span></label><input id="rail-curveBends" type="number" required />
-              <label for="rail-grade">最大上坡坡度 <span>%</span></label><input id="rail-grade" type="number" required />
-              <label for="rail-downhillGrade">最大下坡坡度 <span>%</span></label><input id="rail-downhillGrade" type="number" required />
-              <label for="rail-altitude-mode">铁路海拔模式</label><select id="rail-altitude-mode"><option value="relative">相对抬升与下沉</option><option value="absolute">绝对海拔目标</option></select>
-              <label for="rail-rise">站间抬升高度 <span>m</span></label><input id="rail-rise" type="number" required />
-              <label for="rail-fall">站间下沉高度 <span>m</span></label><input id="rail-fall" type="number" required />
-              <label for="rail-altitudeMin">铁路海拔下目标 <span>m</span></label><input id="rail-altitudeMin" type="number" required />
-              <label for="rail-altitudeMax">铁路海拔上目标 <span>m</span></label><input id="rail-altitudeMax" type="number" required />
-              <label for="rail-tunnelLength">隧道长度 <span>m</span></label><input id="rail-tunnelLength" type="number" required />
-              <label for="rail-depth">目标下沉深度 <span>m</span></label><input id="rail-depth" type="number" required />
-              <label for="rail-speed">正线限速 <span>km/h</span></label><input id="rail-speed" type="number" required />
-              <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
-              <label for="rail-airportSpeed">机场支线限速 <span>km/h</span></label><input id="rail-airportSpeed" type="number" required />
-              <label for="rail-yardSpeed">车辆段限速 <span>km/h</span></label><input id="rail-yardSpeed" type="number" required />
-              <label for="rail-turnoutSpeed">道岔侧线限速 <span>km/h</span></label><input id="rail-turnoutSpeed" type="number" required />
-              <label for="rail-hubInterval">每隔几站设大站 <span></span></label><input id="rail-hubInterval" type="number" required />
-              <label for="rail-yardOffset">车场与正线间距 <span>m</span></label><input id="rail-yardOffset" type="number" required />
-            </fieldset>
-            <label class="rail-npc-choice"><input id="rail-flyovers" type="checkbox" /> 生成铁路立交</label>
-            <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
-            <p class="panel-help">沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
-          </details>
-          <details class="rail-settings"><summary>货运编组</summary>
-            <fieldset aria-label="货运编组">
-              <label for="rail-locomotives">牵引机车数量 <span></span></label><input id="rail-locomotives" type="number" min="1" max="4" required />
-              <label for="rail-wagons">货车节数 <span></span></label><input id="rail-wagons" type="number" min="0" max="20" required />
-              <label for="rail-wagonLength">单节货车长度 <span>m</span></label><input id="rail-wagonLength" type="number" min="10" max="18" required />
-              <label for="rail-load">每节载重 <span>t</span></label><input id="rail-load" type="number" min="0" max="75" required />
-              <label for="rail-cargo">货车类型</label><select id="rail-cargo"></select>
-            </fieldset>
-            <label class="rail-npc-choice"><input id="rail-mixed" type="checkbox" /> 混合编组</label>
-            <fieldset id="rail-cargo-mix" aria-label="各类货车节数" hidden></fieldset>
-            <p class="rail-speed-help">每类货物最多 20 节，最多 4 台机车；整列合计最多 102 节，包含机车。</p>
-          </details>
-          <details class="rail-settings"><summary>行车与外观</summary>
-            <fieldset aria-label="行车与外观">
-              <label for="rail-speed-mode">速度模式</label><select id="rail-speed-mode"><option value="line">遵守线路限速</option><option value="model">按车型速度驾驶</option><option value="custom">自定义速度上限</option><option value="unrestricted">无电子限速</option></select>
-              <label for="rail-speed-cap">自定义上限 <span>km/h</span></label><input id="rail-speed-cap" type="number" min="0" max="320" value="130" required />
-              <label for="rail-freight-speed">货运速度上限 <span>km/h</span></label><input id="rail-freight-speed" type="number" min="0" max="320" value="130" required />
-              <label class="rail-npc-choice"><input id="rail-custom-color" type="checkbox" /> 自定义涂装</label><input id="rail-color" type="color" value="#16888a" aria-label="列车颜色" />
-            </fieldset>
-            <fieldset id="metro-model-speeds"><legend>各车型速度上限</legend></fieldset>
-            <p class="rail-speed-help">车型与货运速度可独立设置，填 0 取消该项上限。无电子限速模式适用于手动和自动驾驶，仍保留终端缓冲保护与脱轨物理。</p>
-          </details>
-          <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>
-          <output id="metro-editor-preview"></output>
-          <p id="metro-editor-status" role="status"></p>
-          <div class="metro-editor-actions"><button id="metro-editor-defaults" type="button">恢复默认值</button><button id="metro-editor-apply" type="submit">应用配置</button></div>
-        </form>
-      </dialog>
       <dialog id="multiplayer-dialog" aria-labelledby="multiplayer-title">
         <header><h2 id="multiplayer-title">世界联机</h2><form method="dialog"><button aria-label="关闭联机面板">返回</button></form></header>
         <section id="multiplayer-lobby">
@@ -138,7 +61,7 @@
         <header class="settings-header"><div><p class="eyebrow">CLOUD ROADS / CONTROL CENTER</p><h2 id="settings-title">旅程设置</h2></div><button id="settings-close" type="button" aria-label="关闭设置">返回旅程 <kbd>Esc</kbd></button></header>
         <p id="settings-help">设置期间暂停行驶，声音可试听。拖动滑条或输入数值后按 Enter；Esc 取消编辑。Ctrl / ⌘ K 搜索。</p>
         <div class="settings-search"><label for="settings-search">搜索全部设置与操作</label><div class="settings-search-row"><input id="settings-search" type="search" placeholder="搜索车型、植被、雨刮、音量…" autocomplete="off" aria-controls="settings-search-results" aria-describedby="settings-search-status" /><button id="settings-search-clear" type="button" disabled>清除</button></div><div class="settings-quick" aria-label="常用设置"><span>常用</span><button type="button" data-settings-shortcut="vehicle-kind">载具</button><button type="button" data-settings-shortcut="tree-density">植被数量</button><button type="button" data-settings-shortcut="weather-clear">天气</button><button type="button" data-settings-shortcut="master-volume">音量</button></div><span id="settings-search-status" role="status"></span><div id="settings-search-results" aria-label="搜索结果" hidden></div></div>
-        <div class="settings-layout"><nav class="settings-nav" aria-label="设置分类"><button type="button" data-settings-target="language" aria-controls="settings-language">语言 / Language</button><button type="button" data-settings-target="driving" aria-controls="settings-driving">驾驶与视角</button><button type="button" data-settings-target="autopilot" aria-controls="settings-autopilot">自动驾驶</button><button type="button" data-settings-target="bindings" aria-controls="settings-bindings">快捷键</button><button type="button" data-settings-target="equipment" aria-controls="settings-equipment">车载设备</button><button type="button" data-settings-target="traffic" aria-controls="settings-traffic">NPC 交通</button><button type="button" data-settings-target="garage" aria-controls="settings-garage">地下停车场</button><button type="button" data-settings-target="world" aria-controls="settings-world">世界与道路</button><button type="button" data-settings-target="weather" aria-controls="settings-weather">天气与时间</button><button type="button" data-settings-target="graphics" aria-controls="settings-graphics">性能与画质</button><button type="button" data-settings-target="audio" aria-controls="settings-audio">声音与音乐</button><button type="button" data-settings-target="diagnostics" aria-controls="settings-diagnostics">诊断与日志</button><button type="button" data-settings-target="presets" aria-controls="settings-presets">我的预设</button><button type="button" data-settings-target="explore" aria-controls="settings-explore">探索工具</button></nav><div class="settings-content" id="settings-content">
+        <div class="settings-layout"><nav class="settings-nav" aria-label="设置分类"><button type="button" data-settings-target="language" aria-controls="settings-language">语言 / Language</button><button type="button" data-settings-target="driving" aria-controls="settings-driving">驾驶与视角</button><button type="button" data-settings-target="autopilot" aria-controls="settings-autopilot">自动驾驶</button><button type="button" data-settings-target="bindings" aria-controls="settings-bindings">快捷键</button><button type="button" data-settings-target="equipment" aria-controls="settings-equipment">车载设备</button><button type="button" data-settings-target="traffic" aria-controls="settings-traffic">NPC 交通</button><button type="button" data-settings-target="garage" aria-controls="settings-garage">地下停车场</button><button type="button" data-settings-target="world" aria-controls="settings-world">世界与道路</button><button type="button" data-settings-target="rail" aria-controls="settings-rail">铁路与地铁</button><button type="button" data-settings-target="weather" aria-controls="settings-weather">天气与时间</button><button type="button" data-settings-target="graphics" aria-controls="settings-graphics">性能与画质</button><button type="button" data-settings-target="audio" aria-controls="settings-audio">声音与音乐</button><button type="button" data-settings-target="diagnostics" aria-controls="settings-diagnostics">诊断与日志</button><button type="button" data-settings-target="presets" aria-controls="settings-presets">我的预设</button><button type="button" data-settings-target="explore" aria-controls="settings-explore">探索工具</button></nav><div class="settings-content" id="settings-content">
 <section class="settings-category" id="settings-language" aria-labelledby="heading-language"><h3 id="heading-language">语言 / Language</h3>
         <label for="interface-language">界面语言</label>
         <select id="interface-language" translate="no"><option value="zh-CN" lang="zh-CN">中文（简体）</option><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option><option value="es" lang="es">Español</option></select>
@@ -508,6 +431,95 @@
             <p id="settings-status" role="status">当前：高山雪岭 · 1 档 · 舒缓山路 · 最大坡度 6% · 山路 · 8 米</p>
           </form>
         </details>
+</section>
+<section class="settings-category" id="settings-rail" aria-labelledby="heading-rail"><h3 id="heading-rail">铁路与地铁</h3>
+      <div id="metro-editor">
+        <form id="metro-editor-form">
+          <fieldset><legend>列车编组</legend>
+            <label for="metro-car-length">单节车厢长度 <span>m</span></label><input id="metro-car-length" type="number" inputmode="decimal" required />
+            <label for="metro-cars">车厢节数 <span></span></label><input id="metro-cars" type="number" inputmode="numeric" required />
+            <label for="metro-doors">每节每侧车门组数 <span></span></label><input id="metro-doors" type="number" inputmode="numeric" required />
+          </fieldset>
+          <fieldset><legend>站间距</legend>
+            <label for="metro-spacing">站距模式</label><select id="metro-spacing"><option value="fixed">固定站距</option><option value="random">区间随机站距</option><option value="alternating">交替站距</option></select>
+            <label for="metro-first-gap"><span id="metro-gap-first-label">奇数站至偶数站</span> <span>m</span></label><input id="metro-first-gap" type="number" inputmode="numeric" required />
+            <label for="metro-second-gap"><span id="metro-gap-second-label">偶数站至下一站</span> <span>m</span></label><input id="metro-second-gap" type="number" inputmode="numeric" required />
+            <label for="metro-spacing-seed">站距随机种子</label><input id="metro-spacing-seed" type="number" min="0" max="4294967295" step="1" value="1" inputmode="numeric" required />
+          </fieldset>
+          <p class="rail-speed-help">站距至少 700 m；随机种子相同，车站位置保持一致。</p>
+          <p class="rail-speed-help">站距设置用于正线车站；机场接入段按弯道半径布置。</p>
+          <details class="rail-settings"><summary>轨道生成</summary>
+            <fieldset aria-label="轨道生成">
+              <label for="rail-profile-preset">套用铁路走向</label><select id="rail-profile-preset"><option value="">手动设置</option><option value="straight">站间直线</option><option value="gentle">舒缓铁路</option><option value="winding">蜿蜒铁路</option><option value="mountain">山地铁路</option></select>
+              <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
+              <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
+              <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
+              <label for="rail-corridor">线路走廊</label><select id="rail-corridor"><option value="independent">独立铁路</option><option value="roadside">沿公路并行 · 共用走廊</option></select>
+              <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="viaduct">高架站</option></select>
+              <label for="rail-platformLength">站台目标长度 <span>m</span></label><input id="rail-platformLength" type="number" required />
+              <label for="rail-bridgeHeight">桥面抬升 <span>m</span></label><input id="rail-bridgeHeight" type="number" required />
+              <label for="rail-supply">线路供电</label><select id="rail-supply"><option value="overhead">架空接触网</option><option value="third">地面第三轨</option><option value="none">无接触网 · 内燃货运</option></select>
+              <label for="rail-radius">正线最小曲线半径 <span>m</span></label><div class="parameter-control rail-value"><input type="range" id="rail-radius-slider" aria-label="正线最小曲线半径" /><input id="rail-radius" type="number" required /></div>
+              <label for="rail-curve">正线弯道横移 <span>m</span></label><input id="rail-curve" type="number" required />
+              <label for="rail-curveBends">站间弯道数 <span></span></label><input id="rail-curveBends" type="number" required />
+              <label for="rail-curve-direction">站间弯道方向</label><select id="rail-curve-direction"><option value="alternating">交替转弯</option><option value="away">向远离公路一侧弯曲</option><option value="toward">向公路一侧弯曲</option></select>
+              <label for="rail-curveCoverage">弯道占用可用站间比例 <span>%</span></label><input id="rail-curveCoverage" type="number" required />
+              <label for="rail-grade">最大上坡坡度 <span>%</span></label><div class="parameter-control rail-value"><input type="range" id="rail-grade-slider" aria-label="最大上坡坡度" /><input id="rail-grade" type="number" required /></div>
+              <label for="rail-downhillGrade">最大下坡坡度 <span>%</span></label><div class="parameter-control rail-value"><input type="range" id="rail-downhillGrade-slider" aria-label="最大下坡坡度" /><input id="rail-downhillGrade" type="number" required /></div>
+              <label for="rail-altitude-mode">铁路海拔模式</label><select id="rail-altitude-mode"><option value="relative">相对抬升与下沉</option><option value="absolute">绝对海拔目标</option></select>
+              <label for="rail-rise">站间抬升高度 <span>m</span></label><input id="rail-rise" type="number" required />
+              <label for="rail-fall">站间下沉高度 <span>m</span></label><input id="rail-fall" type="number" required />
+              <label for="rail-altitudeMin">铁路海拔下目标 <span>m</span></label><input id="rail-altitudeMin" type="number" required />
+              <label for="rail-altitudeMax">铁路海拔上目标 <span>m</span></label><input id="rail-altitudeMax" type="number" required />
+              <label for="rail-tunnelLength">隧道长度 <span>m</span></label><input id="rail-tunnelLength" type="number" required />
+              <label for="rail-depth">目标下沉深度 <span>m</span></label><input id="rail-depth" type="number" required />
+              <label for="rail-speed">正线限速 <span>km/h</span></label><input id="rail-speed" type="number" required />
+              <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
+              <label for="rail-airportSpeed">机场支线限速 <span>km/h</span></label><input id="rail-airportSpeed" type="number" required />
+              <label for="rail-yardSpeed">车辆段限速 <span>km/h</span></label><input id="rail-yardSpeed" type="number" required />
+              <label for="rail-turnoutSpeed">道岔侧线限速 <span>km/h</span></label><input id="rail-turnoutSpeed" type="number" required />
+              <label for="rail-hubInterval">每隔几站设大站 <span></span></label><input id="rail-hubInterval" type="number" required />
+              <label for="rail-cityDensity">沿线城市密度 <span>%</span></label><input id="rail-cityDensity" type="number" required />
+              <label for="rail-city-style">沿线街区类型</label><select id="rail-city-style"><option value="mixed">按种子混合</option><option value="residential">住宅区</option><option value="commercial">商务区</option><option value="industrial">工业区</option></select>
+              <label for="rail-yardOffset">车场与正线间距 <span>m</span></label><input id="rail-yardOffset" type="number" required />
+            </fieldset>
+            <label class="rail-npc-choice"><input id="rail-flyovers" type="checkbox" /> 生成铁路立交</label>
+            <p class="panel-help">站间上下坡上限可在 1–40% 内分别设置。机场、车场和站台附近使用缓坡，优先保留净空与接轨距离。</p>
+            <p class="panel-help">车站布置应用于正线。站台长度填 0 随编组调整，停靠长列车时自动加长。机场保留既有接入与下穿净空。</p>
+            <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
+            <p class="panel-help">沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
+          </details>
+          <details class="rail-settings"><summary>货运编组</summary>
+            <fieldset aria-label="货运编组">
+              <label for="rail-locomotives">牵引机车数量 <span></span></label><input id="rail-locomotives" type="number" min="1" max="4" required />
+              <label for="rail-wagons">货车节数 <span></span></label><input id="rail-wagons" type="number" min="0" max="20" required />
+              <label for="rail-wagonLength">单节货车长度 <span>m</span></label><input id="rail-wagonLength" type="number" min="10" max="18" required />
+              <label for="rail-load">每节载重 <span>t</span></label><input id="rail-load" type="number" min="0" max="75" required />
+              <label for="rail-cargo">货车类型</label><select id="rail-cargo"></select>
+            </fieldset>
+            <label class="rail-npc-choice"><input id="rail-mixed" type="checkbox" /> 混合编组</label>
+            <fieldset id="rail-cargo-mix" aria-label="各类货车节数" hidden></fieldset>
+            <p class="rail-speed-help">每类货物最多 20 节，最多 4 台机车；整列合计最多 102 节，包含机车。</p>
+          </details>
+          <details class="rail-settings"><summary>行车与外观</summary>
+            <fieldset aria-label="行车与外观">
+              <label for="rail-speed-mode">速度模式</label><select id="rail-speed-mode"><option value="line">遵守线路限速</option><option value="model">按车型速度驾驶</option><option value="custom">自定义速度上限</option><option value="unrestricted">无电子限速</option></select>
+              <label for="rail-speed-cap">自定义上限 <span>km/h</span></label><input id="rail-speed-cap" type="number" min="0" max="320" value="130" required />
+              <label for="rail-freight-speed">货运速度上限 <span>km/h</span></label><input id="rail-freight-speed" type="number" min="0" max="320" value="130" required />
+              <label class="rail-npc-choice"><input id="rail-custom-color" type="checkbox" /> 自定义饰带颜色</label><input id="rail-color" type="color" value="#16888a" aria-label="饰带颜色" />
+              <label class="rail-npc-choice"><input id="rail-custom-body" type="checkbox" /> 自定义车身主色</label><input id="rail-body-color" type="color" value="#c8d5d5" aria-label="车身主色" />
+              <label class="rail-npc-choice"><input id="rail-custom-roof" type="checkbox" /> 自定义车顶颜色</label><input id="rail-roof-color" type="color" value="#5c6268" aria-label="车顶颜色" />
+              <label for="rail-stripe-style">车身饰带样式</label><select id="rail-stripe-style"><option value="single">单饰带</option><option value="double">双饰带</option><option value="plain">无饰带</option></select>
+            </fieldset>
+            <fieldset id="metro-model-speeds"><legend>各车型速度上限</legend></fieldset>
+            <p class="rail-speed-help">车型与货运速度可独立设置，填 0 取消该项上限。无电子限速模式适用于手动和自动驾驶，仍保留终端缓冲保护与脱轨物理。</p>
+          </details>
+          <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>
+          <output id="metro-editor-preview"></output>
+          <p id="metro-editor-status" role="status"></p>
+          <div class="metro-editor-actions"><button id="metro-editor-close" type="button">返回旅程</button><button id="metro-editor-defaults" type="button">恢复默认值</button><button id="metro-editor-apply" type="submit">应用配置</button></div>
+        </form>
+      </div>
 </section>
 <section class="settings-category" id="settings-weather" aria-labelledby="heading-weather"><h3 id="heading-weather">天气与时间</h3>
         <details class="world-options" open>
