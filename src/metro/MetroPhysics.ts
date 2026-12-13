@@ -303,7 +303,9 @@ export class MetroPhysics {
     this.traction = 0;
   }
 
-  selectSiding(selected: boolean): void { this.sidingSelected = selected; }
+  get canSelectSiding(): boolean { return this.stoppingLane && this.line.geometry.sidingInterval > 0; }
+
+  selectSiding(selected: boolean): void { if (this.canSelectSiding) this.sidingSelected = selected; }
 
   private updatePoints(): void {
     if (!this.sidingSelected && (this.route === 'yard' || this.route === 'airport')) return;

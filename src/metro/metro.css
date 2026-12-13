@@ -12,6 +12,8 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 .metro-look-locked .metro-look, .metro-look-locked .metro-look:active { cursor: none; }
 #metro-hud header { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; align-items: center; gap: 7px; padding: 9px 11px; }
 #metro-hud header strong { margin-right: auto; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.metro-view-tools { display: flex; align-items: center; gap: inherit; min-width: 0; overflow-x: auto; scrollbar-width: thin; pointer-events: auto; }
+#metro-hud header :is(strong, button) { flex-shrink: 0; white-space: nowrap; }
 .metro-route { position: absolute; top: 76px; left: 14px; width: min(320px, calc(100% - 28px)); font-size: 11px; }
 .metro-route-summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 9px; color: #a9c9d0; }
 .metro-route-summary strong { color: #ecf9f7; font-size: 13px; }
@@ -45,7 +47,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 .metro-metrics { display: grid; gap: 5px; border-top: 1px solid #527b844a; margin: 9px 0 0; padding-top: 8px; font-size: 11px; }
 .metro-metrics div { display: flex; justify-content: space-between; gap: 7px; }
 .metro-metrics dt { color: #b7d0d5; }
-.metro-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
+.metro-metrics dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .metro-console { width: min(342px, 100%); }
 .metro-console-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .metro-console-heading strong { color: #9df6e0; font-size: 16px; }
@@ -62,7 +64,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-hud[data-rail-mode=simple] [data-rail-simulation], .rail-shortcuts [hidden] { display: none; }
 .rail-free-controls { position: absolute; top: 80px; right: 14px; display: grid; grid-template-columns: repeat(3, auto); gap: 4px; }
 .rail-free-controls[hidden] { display: none; }
-#metro-hud .rail-free-controls button, #metro-hud .metro-actions button { touch-action: none; }
+#metro-hud .rail-free-controls button, #metro-hud[data-rail-mode=simple] :is([data-metro-action=up], [data-metro-action=down]) { touch-action: none; }
 .metro-console p { margin: 7px 0 0; font-size: 12px; min-height: 1.25em; color: #bad4d7; }
 .metro-console .rail-drive-hint { border-top: 1px solid #6ec8d333; padding-top: 7px; color: #d1eeeb; font-size: 11px; line-height: 1.6; }
 .metro-speed-policy { color: #9df6e0; margin: 4px 0; }
@@ -131,14 +133,15 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-dock .metro-dock-actions button { min-height: 40px; }
 @media (max-height: 500px) { #metro-dock { padding: 10px 12px; } #metro-dock .dock-heading .eyebrow { display: none; } .metro-departure-fields { gap: 8px; } .metro-dock-actions { bottom: -10px; margin: 10px -12px -10px; padding: 8px 12px; } #metro-dock .metro-dock-actions button { min-height: 34px; } }
 @media (max-width: 600px) {
-  #metro-hud header { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; padding: 5px 7px; gap: 4px; }
+  #metro-hud { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 5px; padding: max(8px, env(safe-area-inset-top)) 8px max(5px, env(safe-area-inset-bottom)); }
+  #metro-hud header { position: static; z-index: 2; min-width: 0; padding: 5px 7px; gap: 4px; pointer-events: auto; }
   #metro-hud header strong { font-size: 12px; gap: 4px; white-space: nowrap; }
   #metro-hud header button { min-height: 32px; font-size: 10px; padding-inline: 5px; }
-  .metro-route { top: calc(max(8px, env(safe-area-inset-top)) + 50px); left: 8px; right: 8px; width: auto; padding: 8px 10px; }
+  .metro-route { position: static; min-width: 0; width: auto; padding: 8px 10px; }
   .metro-route-summary { margin-bottom: 4px; }
   .metro-route .metro-consist { margin-top: 5px; }
-  .metro-lower { inset: auto 8px calc(83px + env(safe-area-inset-bottom)); flex-direction: column; align-items: stretch; gap: 5px; }
-  .metro-telemetry { align-self: flex-start; width: auto;
+  .metro-lower { position: static; z-index: 1; min-height: 0; max-height: 100%; align-self: end; flex-direction: column; align-items: stretch; gap: 5px; }
+  .metro-telemetry { flex-shrink: 0; align-self: flex-start; width: auto;
     display: flex; gap: 5px; align-items: center; padding: 5px 7px; }
   .metro-dial { width: 57px; height: 50px; margin: 0; }
   .metro-dial-ring, .metro-dial::after { width: 57px; }
@@ -150,15 +153,15 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
   .metro-limits div { min-width: 49px; padding: 3px; }
   .metro-limits small { font-size: 9px; }
   .metro-metrics { border-top: 0; border-left: 1px solid #527b844a; margin: 0; padding: 0 0 0 6px; gap: 2px; font-size: 9px; }
-  .metro-console { width: 100%; padding: 8px 9px; }
+  .metro-console { width: 100%; min-height: 0; padding: 8px 9px; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; }
   #rail-audio-mix { inset: auto 8px calc(80px + env(safe-area-inset-bottom)) auto; max-height: calc(100% - 132px); }
   .metro-console-heading strong { font-size: 13px; }
   .metro-effort { padding: 2px 0 5px; }
   .metro-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   #metro-hud .metro-actions button { min-height: 42px; padding-inline: 3px; }
   #metro-hud [data-metro-action=return] { grid-column: auto; font-size: 11px; }
-  .rail-shortcuts { inset: auto 8px calc(5px + env(safe-area-inset-bottom)); gap: 2px 9px; font-size: 10px; }
-  .rail-free-controls { top: calc(max(8px, env(safe-area-inset-top)) + 148px); right: 8px; }
+  .rail-shortcuts { position: static; min-width: 0; gap: 2px 9px; font-size: 10px; }
+  .rail-free-controls { top: calc(max(8px, env(safe-area-inset-top)) + 148px); right: 8px; z-index: 2; }
   #metro-dock { right: 12px; }
 }
 @media (max-height: 490px) and (orientation: landscape) {
@@ -201,8 +204,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 
 @media (max-height: 500px) {
   #metro-hud { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); grid-template-rows: 44px auto minmax(0, 1fr) 24px; gap: 6px; padding: 8px; }
-  #metro-hud header { position: static; grid-column: 1 / -1; min-width: 0; padding: 3px 6px; gap: 4px; z-index: 2; pointer-events: auto; overflow-x: auto; scrollbar-width: thin; }
-  #metro-hud header > * { flex-shrink: 0; white-space: nowrap; }
+  #metro-hud header { position: static; grid-column: 1 / -1; min-width: 0; padding: 3px 6px; gap: 4px; z-index: 2; pointer-events: auto; }
   #metro-hud header strong { font-size: 11px; }
   #metro-hud header button { min-height: 30px; padding: 4px 6px; font-size: 10px; }
   .metro-route { position: static; grid-area: 2 / 1; min-width: 0; width: auto; max-height: 64px; margin: 0; padding: 6px; overflow-y: auto; pointer-events: auto; z-index: 1; }

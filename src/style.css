@@ -129,7 +129,8 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 4px 6px 4px 0; vertica
 @media (max-width: 850px) {
   :root { --dock-top: 124px; }
   .masthead { inset: 18px 20px auto; flex-wrap: wrap; gap: 10px; }
-  .header-actions { width: 100%; }
+  .header-actions { width: 100%; gap: 5px; }
+  .header-actions button { padding-inline: 7px; }
 }
 @media (max-height: 650px) { #debug { top: 80px; max-height: calc(100dvh - 190px); } #notice { right: 22px; left: auto; bottom: 105px; transform: none; max-width: calc(100vw - 330px); white-space: normal; } }
 @media (max-width: 620px) {
@@ -139,7 +140,7 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 4px 6px 4px 0; vertica
   .brand svg { width: 28px; height: 24px; }
   .brand small { letter-spacing: 1px; font-size: 7px; margin-top: 4px; }
   .header-actions { gap: 5px; padding: 5px; }
-  .header-actions button { min-width: 0; min-height: 38px; padding-inline: 10px; }
+  .header-actions button { min-width: 0; min-height: 38px; }
   .controls { display: none; } .telemetry { gap: 16px; } .telemetry b { font-size: 14px; } .telemetry small { font-size: 7px; }
   #notice { right: 16px; left: 16px; bottom: 90px; max-width: none; transform: none; white-space: normal; text-align: center; }
   #debug { top: 105px; z-index: 1; max-width: calc(100vw - 44px); }

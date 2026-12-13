@@ -74,6 +74,22 @@ test('isolates optional train horn and door voices on separate live buses', asyn
   assert.equal(horn.connections.length, 0);
 });
 
+test('a muted horn layer cannot duck the background score', async () => {
+  const audio = new AudioEngine(() => new Context(), undefined, { railHorn: 0 });
+  assert.equal(await audio.unlock(), true);
+  audio.setState('running');
+  audio.tone(310, .8, 0, 'triangle', 'sfx', .17, 'alert', 'railHorn');
+  assert.equal(audio.alerts.size, 0);
+  assert.equal(audio.voices.size, 0);
+  audio.setLayerVolume('railHorn', .8);
+  audio.tone(310, .8, 0, 'triangle', 'sfx', .17, 'alert', 'railHorn');
+  assert.ok(audio.alerts.get('railHorn') > 0);
+  audio.setLayerVolume('railHorn', 0);
+  assert.equal(audio.alerts.size, 0);
+  assert.equal(audio.music.gain.value, audio.volumes.music);
+  audio.dispose();
+});
+
 test('rapid theme changes keep fading sources bounded and dispose every connection', async () => {
   const audio = await setup();
   for (let i = 0; i < 100; i++) {

@@ -38,7 +38,9 @@ export class RailRoadSpine extends RoadSpine {
   constructor(private readonly corridorSeed: string, readonly line: MetroLine, private readonly elevation: number,
     private readonly corridorOptions: Readonly<WorldOptions> = DEFAULT_OPTIONS,
     private readonly corridorTerrain: RoadTerrain = { sample: () => elevation }) {
-    const offset = roadProfile(corridorOptions).outerHalfWidth + 18 + line.geometry.separation;
+    const { separation, sidingInterval, sidingOffset, bedWidth } = line.geometry;
+    const verge = Math.max(18 + separation, sidingInterval ? sidingOffset + bedWidth / 2 + 4.2 : 0);
+    const offset = roadProfile(corridorOptions).outerHalfWidth + verge;
     super(corridorSeed, corridorTerrain, corridorOptions, sample(line, elevation, corridorOptions.roadWidth, offset, line.railStart));
     this.offset = offset;
     this.openStart = true;

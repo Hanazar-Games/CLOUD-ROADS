@@ -478,6 +478,8 @@
               <label for="rail-airportSpeed">机场支线限速 <span>km/h</span></label><input id="rail-airportSpeed" type="number" required />
               <label for="rail-yardSpeed">车辆段限速 <span>km/h</span></label><input id="rail-yardSpeed" type="number" required />
               <label for="rail-turnoutSpeed">道岔侧线限速 <span>km/h</span></label><input id="rail-turnoutSpeed" type="number" required />
+              <label for="rail-sidingInterval">站间侧线生成间隔 <span></span></label><input id="rail-sidingInterval" type="number" required />
+              <label for="rail-sidingOffset">侧线距正线 <span>m</span></label><input id="rail-sidingOffset" type="number" required />
               <label for="rail-hubInterval">每隔几站设大站 <span></span></label><input id="rail-hubInterval" type="number" required />
               <label for="rail-cityDensity">沿线城市密度 <span>%</span></label><input id="rail-cityDensity" type="number" required />
               <label for="rail-city-style">沿线街区类型</label><select id="rail-city-style"><option value="mixed">按种子混合</option><option value="residential">住宅区</option><option value="commercial">商务区</option><option value="industrial">工业区</option></select>
@@ -487,6 +489,7 @@
             <p class="panel-help">站间上下坡上限可在 1–40% 内分别设置。机场、车场和站台附近使用缓坡，优先保留净空与接轨距离。</p>
             <p class="panel-help">车站布置应用于正线。站台长度填 0 随编组调整，停靠长列车时自动加长。机场保留既有接入与下穿净空。</p>
             <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
+            <p class="panel-help">侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。</p>
             <p class="panel-help">沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
           </details>
           <details class="rail-settings"><summary>货运编组</summary>

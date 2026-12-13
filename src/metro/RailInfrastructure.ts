@@ -26,7 +26,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
   let centerOffset = 0;
   const sectionWidth = (x: number) => {
     if (route !== 'main') { centerOffset = 0; return line.geometry.bedWidth + 2.4; }
-    const loop = Math.abs(line.centerZ(x, 'siding') - line.centerZ(x));
+    const loop = line.branchOffset(x);
     const left = -loop, right = line.extraWidth + (line.trackCount > 1 ? loop : 0);
     centerOffset = (left + right) / 2;
     return right - left + line.geometry.bedWidth + 2.4;
@@ -56,13 +56,19 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
     if (lift < 4.2) continue;
     if (crossings.some(crossing => Math.abs(crossing.x - x) < 16)) continue;
     const width = sectionWidth(x), paired = width >= 13;
-    const shaftWidth = paired ? Math.min(3.1, 1.9 + lift * .035) : Math.min(4.8, 2.65 + lift * .06);
+    const shaftWidth = paired ? Math.min(4.6, 1.9 + lift * .035) : Math.min(6.2, 2.65 + lift * .06);
+    const shaftDepth = Math.min(5.4, 2.45 + Math.max(0, lift - 20) * .05);
     const support = new Group();
     for (const offset of paired ? [-width * .24, width * .24] : [0]) {
-      put(support, concrete, x, offset, -lift - .48, shaftWidth + 2.5, 1.3, 4.65);
-      put(support, concrete, x, offset, -lift + .29, shaftWidth + .95, .8, 3.45);
-      put(support, concrete, x, offset, -(lift + 2.45) / 2, shaftWidth, lift - 2.45, 2.45);
-      put(support, concrete, x, offset, -3.02, shaftWidth + 1.25, .65, 2.8);
+      put(support, concrete, x, offset, -lift - .48, shaftWidth + 2.5, 1.3, shaftDepth + 2.2);
+      put(support, concrete, x, offset, -lift + .29, shaftWidth + .95, .8, shaftDepth + 1);
+      put(support, concrete, x, offset, -(lift + 2.45) / 2, shaftWidth, lift - 2.45, shaftDepth);
+      put(support, concrete, x, offset, -3.02, shaftWidth + 1.25, .65, shaftDepth + .35);
+    }
+    if (paired && lift >= 28) {
+      for (let drop = 14; drop < lift - 8; drop += 18) {
+        put(support, concrete, x, 0, -drop, width * .48, 1.3, shaftDepth * .76);
+      }
     }
     put(support, concrete, x, 0, -2.57, width - .72, .62, 2.55);
     put(support, steel, x, 0, -2.10, width - 1.15, .23, .92);

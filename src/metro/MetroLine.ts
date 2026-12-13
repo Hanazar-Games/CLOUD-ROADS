@@ -82,14 +82,6 @@ export class MetroLine {
     this.yardCurveRun = Math.max(204, Math.sqrt(12 * geometry.yardOffset * geometry.radius));
     const extendedRamp = underground || this.rampGrade < .03;
     this.tunnelRampRun = extendedRamp ? geometry.depth * 1.5 / this.rampGrade : 0;
-    this.turnout = this.yardSpawn + 100 + Math.max(this.yardCurveRun, underground ? this.tunnelRampRun : 0, raised ? geometry.bridgeHeight * 1.875 / this.rampGrade : 0);
-    this.first = underground ? Math.max(956, this.turnout + PLATFORM_CLEARANCE) : 956;
-    this.trackCount = this.geometry.tracks ?? DEFAULT_RAIL_GEOMETRY.tracks;
-    this.parallelStart = this.trackCount > 1 ? this.railStart : this.turnout + 8;
-    this.passingRamp = Math.sqrt(6 * geometry.separation * geometry.radius);
-    this.interval = layout.spacing === 'fixed' ? 2 * layout.firstGap : layout.firstGap + layout.secondGap;
-    this.middle = this.stationX(1);
-    const last = this.stationX(2);
     this.exitRun = Math.min(370, shortestGap - mixedLength / 2 - 150);
     this.tunnelDepth = extendedRamp ? geometry.depth : Math.max(6, Math.min(geometry.depth, this.rampGrade / 1.5 * Math.min(320, this.exitRun)));
     this.airportJoinRun = Math.max(760, this.tunnelDepth * 1.875 / this.rampGrade);
@@ -97,12 +89,23 @@ export class MetroLine {
     const join = platformEnd + Math.max(this.airportJoinRun, Math.sqrt(12 * (AIRPORT_RAIL_OFFSET + 9 * AIRPORT_PLATFORM_SPACING) * this.geometry.radius)) + 9 * 32;
     this.airport = Object.freeze({ start: HUB_LAYOUT.worldX - 3000, platformStart: platformEnd - 700, platformEnd, join,
       tunnelStart: HUB_LAYOUT.worldX - 300, tunnelEnd: Math.max(HUB_LAYOUT.worldX + HUB_LAYOUT.eastRunwayX + 185, join + 400) });
+    this.airportRampRun = Math.max(345, this.tunnelRampRun + 20, raised ? (this.tunnelDepth + geometry.bridgeHeight) * 1.875 / this.rampGrade + 20 : 0);
+    const yardAccess = this.yardSpawn + 100;
+    const accessLift = raised ? geometry.bridgeHeight * (1 - this.airportDepthFactor(yardAccess)) : 0;
+    this.turnout = yardAccess + Math.max(this.yardCurveRun, underground ? this.tunnelRampRun : 0, accessLift * 1.875 / this.rampGrade);
+    this.first = underground ? Math.max(956, this.turnout + PLATFORM_CLEARANCE) : 956;
+    this.trackCount = this.geometry.tracks;
+    this.parallelStart = this.trackCount > 1 ? this.railStart : this.turnout + 8;
+    this.passingRamp = Math.sqrt(6 * geometry.separation * geometry.radius);
+    this.interval = layout.spacing === 'fixed' ? 2 * layout.firstGap : layout.firstGap + layout.secondGap;
+    this.middle = this.stationX(1);
+    const last = this.stationX(2);
     const half = this.geometry.tunnelLength / 2;
     this.initialCurveStart = this.middle + Math.max(380, this.stationClearance(1));
     this.initialCurveEnd = last - this.stationClearance(2);
     const curveRun = this.initialCurveEnd - this.initialCurveStart;
-    this.curveOffset = Math.min(this.geometry.curve, Math.max(0, curveRun) ** 2 / (12 * this.geometry.radius));
-    this.airportRampRun = Math.max(345, this.tunnelRampRun + 20, raised ? (this.tunnelDepth + geometry.bridgeHeight) * 1.875 / this.rampGrade + 20 : 0);
+    this.curveOffset = this.branchBetween(1) || this.initialCurveStart <= this.airport.tunnelEnd && this.initialCurveEnd >= this.airport.tunnelStart
+      ? 0 : Math.min(this.geometry.curve, Math.max(0, curveRun) ** 2 / (12 * this.geometry.radius));
     this.stations = [this.createStation(0), this.createStation(1), this.createStation(2)];
     this.firstSectionEnd = last + 175;
     this.tunnelStart = this.middle - half;
@@ -231,8 +234,7 @@ export class MetroLine {
     const progress = route === 'airport' ? railBlend((x - this.airport.platformEnd) / (this.airportJoin(lane) - this.airport.platformEnd)) : 0;
     const branch = route === 'airport' ? (AIRPORT_RAIL_OFFSET + lane * AIRPORT_PLATFORM_SPACING) * (1 - progress)
       + this.airportMainLane(lane) * this.geometry.separation * progress : lane * this.geometry.separation * siding;
-    const loop = route === 'siding' ? this.branchAt(x) : undefined;
-    const loopOffset = loop ? this.geometry.separation * railBlend(Math.min(x - loop.start, loop.end - x) / ((loop.end - loop.start) / 2)) : 0;
+    const loopOffset = route === 'siding' ? this.branchOffset(x) : 0;
     return 173 + initial + sweep + yard + branch + (lane === 0 ? -loopOffset : loopOffset);
   }
 
@@ -264,16 +266,23 @@ export class MetroLine {
   }
 
   branchBetween(id: number): { id: number; start: number; end: number } | undefined {
-    if (id < 0 || id % 4 || this.flyoverBetween(id)) return;
+    const { sidingInterval, sidingOffset, radius } = this.geometry;
+    if (!sidingInterval || id < 0 || id % sidingInterval || this.flyoverBetween(id)) return;
     const start = this.stationX(id) + this.stationClearance(id), end = this.stationX(id + 1) - this.stationClearance(id + 1);
-    if (end - start < Math.sqrt(48 * this.geometry.separation * this.geometry.radius)
+    if (end - start < Math.sqrt(48 * sidingOffset * radius)
       || end >= this.airport.tunnelStart && start <= this.airport.tunnelEnd) return;
     return { id, start, end };
   }
 
   branchAt(x: number) { const branch = this.branchBetween(this.previousStationId(x)); return branch && x >= branch.start && x <= branch.end ? branch : undefined; }
+
+  branchOffset(x: number): number {
+    const branch = this.branchAt(x);
+    return branch ? this.geometry.sidingOffset * railBlend(2 * Math.min(x - branch.start, branch.end - x) / (branch.end - branch.start)) : 0;
+  }
+
   branchTrackExtent(branch: { start: number; end: number }): readonly [number, number] {
-    const taper = (branch.end - branch.start) / 2 * railJoinFraction(this.geometry.separation);
+    const taper = (branch.end - branch.start) / 2 * railJoinFraction(this.geometry.sidingOffset);
     return [branch.start + taper, branch.end - taper];
   }
 
@@ -385,8 +394,8 @@ export class MetroLine {
     const steps = Math.max(1, Math.ceil((end - start) / 7));
     for (let step = 0; step <= steps; step++) {
       const px = start + (end - start) * step / steps, lateral = Math.sqrt(Math.max(0, radius ** 2 - (px - x) ** 2)) + 4;
-      const main = this.centerZ(px), side = this.centerZ(px, 'siding');
-      if (z >= side - lateral && z <= main + this.extraWidth + (main - side) + lateral && this.railY(px) < gap) return true;
+      const main = this.centerZ(px), offset = this.branchOffset(px);
+      if (z >= main - offset - lateral && z <= main + this.extraWidth + offset + lateral && this.railY(px) < gap) return true;
       if (px >= this.yardStart && px <= this.turnout && Math.abs(z - this.centerZ(px, 'yard')) <= lateral && this.railY(px, 'yard') < gap) return true;
       if (px >= this.airport.start && px <= this.airport.join && z > main + this.extraWidth) {
         for (let lane = 0; lane < AIRPORT_PLATFORM_COUNT; lane++) {
@@ -439,11 +448,13 @@ export class MetroLine {
 
   terrainHeight(x: number, z: number, elevation: number, ground: number): number {
     if (x < this.railStart - 280 || z < ROAD_EDGE || z > 1260) return ground;
-    const nearEdge = this.centerZ(x) + 12, edge = nearEdge + this.extraWidth;
+    const main = this.centerZ(x), inset = this.branchOffset(x);
+    const shoulder = main - Math.max(12, inset + this.geometry.bedWidth / 2 + 1);
+    const edge = main + 12 + this.extraWidth + inset;
     const blendWidth = 140 + Math.min(680, Math.abs(ground - elevation));
     const endBlend = 1 - smooth((this.railStart - x) / TERRAIN_START_BLEND);
     const sideBlend = 1 - smooth((z - edge) / blendWidth);
-    const bench = elevation + (this.railY(x) - this.bridgeLift(x) - .65) * smooth((z - 145) / (nearEdge - 24 - 145));
+    const bench = elevation + (this.railY(x) - this.bridgeLift(x) - .65) * smooth((z - 145) / Math.max(1, shoulder - 145));
     const yardZ = this.centerZ(x, 'yard');
     const yardWeight = x <= this.turnout + 230
       ? (1 - smooth(Math.max(this.yardStart - x, x - this.turnout) / 230)) * (1 - smooth((Math.abs(z - yardZ) - 17) / blendWidth)) : 0;
@@ -451,7 +462,7 @@ export class MetroLine {
     let height = ground + (bench - ground) * weight;
     if (this.geometry.structure === 'underground' && yardWeight > 0) {
       const yardBed = elevation + this.railY(x, 'yard') - .65;
-      const separate = smooth((yardZ - this.centerZ(x) - 6) / 19);
+      const separate = smooth((yardZ - main - 6) / 19);
       const shoulder = 1 - smooth((Math.abs(z - yardZ) - 4) / 9);
       height += (yardBed - height) * yardWeight * separate * shoulder;
     }

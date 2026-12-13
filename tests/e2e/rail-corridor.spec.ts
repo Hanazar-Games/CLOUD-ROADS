@@ -13,13 +13,15 @@ test('configures a shared viaduct corridor, operates points and reaches its driv
   await page.getByText('轨道生成', { exact: true }).first().click();
   await page.locator('#rail-corridor').selectOption('roadside');
   await page.locator('#rail-structure').selectOption('viaduct');
-  await page.locator('#rail-bridgeHeight').fill('12');
+  await page.locator('#rail-bridgeHeight').fill('64');
+  await page.locator('#rail-sidingInterval').fill('3');
+  await page.locator('#rail-sidingOffset').fill('14.5');
   await page.locator('#rail-supply').selectOption('third');
   await page.locator('#rail-radius').fill('100');
   await page.locator('#metro-editor-apply').click();
   await expect(page.locator('#metro-editor')).toBeVisible();
   await page.locator('#rail-radius').fill('100.1');
-  await expect(page.locator('#metro-editor-preview')).toContainText('高架 12 m');
+  await expect(page.locator('#metro-editor-preview')).toContainText('高架 64 m');
   await page.locator('#metro-editor-apply').click();
   await page.locator('#rail-departure').selectOption('station');
   await page.locator('#rail-station-number').fill('1'); await page.locator('#rail-jump button').click();
@@ -44,7 +46,8 @@ test('configures a shared viaduct corridor, operates points and reaches its driv
   await expect(page.locator('[data-metric="Active route"]')).toHaveText('rail-corridor');
   await page.screenshot({ path: info.outputPath('shared-road-corridor.png') });
   await page.reload(); await page.locator('#metro-toggle').click(); await page.locator('#metro-config').click();
-  for (const [id, value] of [['rail-corridor', 'roadside'], ['rail-structure', 'viaduct'], ['rail-bridgeHeight', '12'], ['rail-radius', '100.1'], ['rail-supply', 'third']]) {
+  for (const [id, value] of [['rail-corridor', 'roadside'], ['rail-structure', 'viaduct'], ['rail-bridgeHeight', '64'],
+    ['rail-sidingInterval', '3'], ['rail-sidingOffset', '14.5'], ['rail-radius', '100.1'], ['rail-supply', 'third']]) {
     await expect(page.locator(`#${id}`)).toHaveValue(value);
   }
   expect(errors).toEqual([]);
@@ -58,12 +61,19 @@ test('freight without contact wires selects a diesel locomotive and can move on 
   await page.locator('#metro-config').click();
   await page.getByText('轨道生成', { exact: true }).first().click();
   await page.locator('#rail-supply').selectOption('none');
+  await page.locator('#rail-sidingOffset').fill('');
+  await page.locator('#rail-sidingInterval').fill('0');
+  await expect(page.locator('#rail-sidingOffset')).toBeDisabled();
   await expect(page.locator('#metro-editor-preview')).toContainText('内燃机车');
   await page.locator('#metro-editor-apply').click();
   await expect(page.locator('#rail-freight-model')).toHaveValue('delta');
   await page.locator('#rail-freight-model').selectOption('summit');
   await expect(page.locator('#rail-freight-model')).toHaveValue('delta');
   await page.locator('#metro-board').click();
+  const points = page.locator('[data-metro-action="points"]');
+  await expect(points).toBeDisabled();
+  await page.keyboard.press('KeyT');
+  await expect(points).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('KeyQ'); await page.keyboard.down('KeyW');
   await expect.poll(async () => Number(await page.locator('[data-metro-value="speed"]').textContent())).toBeGreaterThan(0);
   await page.keyboard.up('KeyW');

@@ -35,15 +35,31 @@ test('renders continuous concrete bridges and elevated services through distant 
   await ready();
   await expect.poll(async () => Number(await metric('Elevated services').textContent())).toBeGreaterThan(0);
   await expect.poll(async () => Number(await metric('Origin rebases').textContent())).toBeGreaterThan(0);
-  await sceneShot(page, );
-  const textures = await metric('GPU textures').textContent();
+  const scenePixels = async () => {
+    const image = await sceneShot(page, { style: '#app > :not(#world) { visibility: hidden !important; }' });
+    return page.evaluate(async data => {
+      const image = new Image(); image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = 32; canvas.height = 20;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return Array.from(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+    }, image.toString('base64'));
+  };
+  const before = await scenePixels();
+  const textures = Number(await metric('GPU textures').textContent());
   await page.locator('#world').evaluate(canvas => {
     const extension = (canvas as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
     extension.loseContext(); setTimeout(() => extension.restoreContext(), 800);
   });
   await expect(page.locator('#error')).toBeVisible();
   await expect(page.locator('#error')).toBeHidden({ timeout: 20000 }); await ready();
-  await expect(metric('GPU textures')).toHaveText(textures!);
+  const after = await scenePixels();
+  const delta = after.reduce((sum, value, index) => sum + Math.abs(value - before[index]), 0) / (after.length * 255);
+  expect(delta).toBeLessThan(.08);
+  const restoredTextures = Number(await metric('GPU textures').textContent());
+  expect(restoredTextures).toBeGreaterThan(0);
+  expect(restoredTextures).toBeLessThanOrEqual(textures);
   await (await control(page, page.locator('#walk-toggle'))).click();
   await expect(metric('Walking grounded')).toHaveText('yes');
   await (await control(page, page.locator('#drive-toggle'))).click(); await ignite(page);

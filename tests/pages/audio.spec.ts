@@ -84,3 +84,58 @@ test('built audio previews, recovery and the independent test tone emit sound', 
   await expect(page.locator('#music-volume')).toHaveValue('0');
   expect(warnings).toEqual([]); expect(errors).toEqual([]);
 });
+
+test('rail horn and music independently produce sound and stop when the page is hidden', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const preset = document.querySelector<HTMLSelectElement>('#graphics-preset')!;
+      preset.value = 'minimal'; preset.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { once: true });
+    const Native = AudioContext;
+    let meter: AnalyserNode | undefined;
+    window.AudioContext = class extends Native {
+      createDynamicsCompressor() {
+        const limiter = super.createDynamicsCompressor();
+        meter = this.createAnalyser(); limiter.connect(meter);
+        return limiter;
+      }
+    };
+    Reflect.set(window, 'railAudioPeak', () => {
+      if (!meter) return 0;
+      const samples = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(samples);
+      return Math.max(...samples.map(Math.abs));
+    });
+  });
+  await page.goto('./?seed=PAGES-RAIL-AUDIO');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-board').click();
+  const action = (name: string) => page.locator(`[data-metro-action="${name}"]`);
+  if (await action('sound').getAttribute('aria-pressed') === 'false') await action('sound').click();
+  const peak = () => page.evaluate(() => (Reflect.get(window, 'railAudioPeak') as () => number)());
+  await expect.poll(peak).toBeGreaterThan(.0005);
+  await action('music').click();
+  await expect.poll(peak).toBeLessThan(.00015);
+  await action('horn').click();
+  await expect.poll(peak).toBeGreaterThan(.004);
+  await action('pause').click();
+  await expect(action('horn')).toBeDisabled();
+  await expect.poll(peak).toBeLessThan(.00015);
+  await action('music').click();
+  await expect.poll(peak).toBeLessThan(.00015);
+  await action('pause').click();
+  await expect.poll(peak).toBeGreaterThan(.0005);
+  const hidden = (value: boolean) => page.evaluate(hidden => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, value);
+  await hidden(true);
+  await expect(action('pause')).toHaveText('继续 · P');
+  await expect.poll(peak).toBeLessThan(.00015);
+  await hidden(false);
+  await expect(action('horn')).toBeDisabled();
+  await action('pause').click();
+  await expect.poll(peak).toBeGreaterThan(.0005);
+  expect(errors).toEqual([]);
+});

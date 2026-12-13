@@ -197,6 +197,11 @@ export class MetroCarKit {
       this.box(opaque, gasket, side * .76, .76, z, .82, .41, length * .135);
       this.box(opaque, serviceMetal, side * 1.19, .76, z, .048, .31, length * .13);
       for (const offset of [-.37, 0, .37]) this.box(opaque, gasket, side * 1.219, .75, z + offset, .021, .20, .046);
+      for (const offset of [-.47, .47]) {
+        this.box(opaque, serviceMetal, side * 1.22, .81, z + offset, .035, .034, .14);
+        this.box(opaque, gasket, side * 1.204, .42, z + offset, .075, .15, .065);
+      }
+      this.rod(opaque, serviceMetal, [side * 1.17, .48, z - .63], [side * 1.17, .48, z + .63], .019);
       this.box(opaque, gasket, side * 1.12, .49, -z, .25, .24, 1.39);
       this.box(opaque, serviceMetal, side * 1.265, .63, -z, .049, .21, 1.22);
       for (const offset of [-.42, -.14, .14, .42]) {

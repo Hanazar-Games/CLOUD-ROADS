@@ -31,7 +31,7 @@ export class AudioEngine {
     this.targets = new WeakMap();
     this.beat = 0;
     this.nextBeat = 0;
-    this.alertUntil = 0;
+    this.alerts = new Map();
     this.nextStall = 0;
     this.unlocking = null;
   }
@@ -48,7 +48,6 @@ export class AudioEngine {
         if (this.context?.state === 'closed') {
           this.releaseGraph();
           this.ready = false;
-          this.alertUntil = 0;
           this.nextStall = 0;
           this.nextBeat = 0;
         }
@@ -112,7 +111,7 @@ export class AudioEngine {
             if (!resumed && this.context === context) {
               context.close().catch(() => {});
               this.releaseGraph(); this.ready = false;
-              this.nextBeat = this.alertUntil = this.nextStall = 0;
+              this.nextBeat = this.nextStall = 0;
             }
           } finally {
             clearTimeout(timer);
@@ -124,7 +123,6 @@ export class AudioEngine {
         if (context && this.context === context && (!this.ready || context.state === 'closed')) {
           context.close().catch(() => {});
           this.ready = false;
-          this.alertUntil = 0;
           this.nextStall = 0;
           this.nextBeat = 0;
           this.releaseGraph();
@@ -146,6 +144,7 @@ export class AudioEngine {
   }
 
   releaseGraph() {
+    this.alerts.clear();
     for (const voice of [...this.voices, ...this.retiringVoices]) this.releaseVoice(voice);
     for (const source of [this.engine, this.noiseSource]) { try { source?.stop(); } catch { /* A failed graph may contain an unstarted source. */ } }
     for (const key of graphKeys) { this[key]?.disconnect(); this[key] = null; }
@@ -164,6 +163,7 @@ export class AudioEngine {
     if (!Object.hasOwn(this.layers, layer) || !Number.isFinite(value)) return;
     this.layers[layer] = bounded(value);
     if (this.layerBuses[layer]) this.target(this.layerBuses[layer].gain, this.layers[layer], .01);
+    if (!this.layers[layer]) this.stopVoices('sfx', layer);
   }
 
   toggle() {
@@ -196,7 +196,10 @@ export class AudioEngine {
   }
 
   mixMusic() {
-    if (this.music) this.target(this.music.gain, this.volumes.music * (this.context.currentTime < this.alertUntil ? .4 : 1), .05);
+    if (!this.music) return;
+    const now = this.context.currentTime;
+    for (const [layer, end] of this.alerts) if (end <= now) this.alerts.delete(layer);
+    this.target(this.music.gain, this.volumes.music * (this.alerts.size ? .4 : 1), .05);
   }
 
   setBackground(background) {
@@ -217,11 +220,11 @@ export class AudioEngine {
     if (state === 'countdown' || state === 'menu') this.beat = 0;
   }
 
-  stopVoices(bus) {
+  stopVoices(bus, layer) {
     if (!this.context) return;
     const now = this.context.currentTime;
     for (const voice of this.voices) {
-      if (bus && voice.bus !== bus) continue;
+      if (bus && voice.bus !== bus || layer && voice.layer !== layer) continue;
       const level = voice.start >= now ? 0 : voice.gain.gain.value;
       voice.gain.gain.cancelScheduledValues(now);
       voice.gain.gain.setValueAtTime(level, now);
@@ -231,7 +234,8 @@ export class AudioEngine {
       this.retiringVoices.add(voice);
     }
     if (!bus || bus === 'music') this.nextBeat = 0;
-    if (!bus || bus === 'sfx') { this.alertUntil = 0; this.nextStall = 0; this.mixMusic(); }
+    if (layer) { this.alerts.delete(layer); this.mixMusic(); }
+    else if (!bus || bus === 'sfx') { this.alerts.clear(); this.nextStall = 0; this.mixMusic(); }
   }
 
   releaseVoice(voice) {
@@ -241,8 +245,10 @@ export class AudioEngine {
   }
 
   tone(frequency, duration = 0.15, offset = 0, type = 'sine', bus = 'sfx', volume = 0.3, kind = 'tone', layer) {
-    if (!this.context || this.context.state !== 'running' || !this.enabled || this.background || this.state === 'paused' || !this.volumes[bus]) return;
-    const limit = bus === 'music' ? 36 : kind === 'alert' ? 48 : 44;
+    if (!this.context || this.context.state !== 'running' || !this.enabled || this.background || this.state === 'paused' || !this.volumes[bus]
+      || layer && this.layers[layer] === 0) return;
+    const alert = kind === 'alert' || kind === 'horn';
+    const limit = bus === 'music' ? 36 : alert ? 48 : 44;
     if (this.voices.size + this.retiringVoices.size >= limit && this.retiringVoices.size) this.releaseVoice(this.retiringVoices.values().next().value);
     if (this.voices.size + this.retiringVoices.size >= limit) return;
     const start = this.context.currentTime + offset;
@@ -265,15 +271,17 @@ export class AudioEngine {
       oscillator.connect(gain);
     }
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(volume, start + (kind === 'pad' ? 0.18 : kind === 'hat' || kind === 'kick' ? 0.004 : 0.01));
+    const attack = kind === 'horn' ? .065 : kind === 'pad' ? .18 : kind === 'hat' || kind === 'kick' ? .004 : .01;
+    gain.gain.linearRampToValueAtTime(volume, start + Math.min(attack, duration * .5));
+    if (kind === 'horn') gain.gain.linearRampToValueAtTime(volume * .78, start + duration * .76);
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
     gain.connect(this.layerBuses[layer] ?? this[bus]);
     oscillator.start(start);
     oscillator.stop(start + duration + 0.02);
-    const voice = { oscillator, gain, filter, bus, start };
+    const voice = { oscillator, gain, filter, bus, layer, start };
     this.voices.add(voice);
-    if (kind === 'alert') {
-      this.alertUntil = Math.max(this.alertUntil, start + duration + .12);
+    if (alert) {
+      this.alerts.set(layer, Math.max(this.alerts.get(layer) ?? 0, start + duration + .12));
       this.mixMusic();
     }
     oscillator.onended = () => { oscillator.disconnect(); filter?.disconnect(); gain.disconnect(); this.voices.delete(voice); this.retiringVoices.delete(voice); };

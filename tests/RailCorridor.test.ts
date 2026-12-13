@@ -3,6 +3,7 @@ import { DEFAULT_RAIL_GEOMETRY, readRailGeometry } from '../src/metro/MetroConfi
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { RailRoadSpine } from '../src/metro/RailRoadSpine';
+import { roadProfile } from '../src/road/RoadProfile';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { Scene } from 'three';
 import { MetroWorld } from '../src/metro/MetroWorld';
@@ -13,7 +14,44 @@ test('rail configuration accepts radii strictly above 100 m and validates corrid
     .toMatchObject({ radius: 100.1, corridor: 'roadside', structure: 'viaduct', bridgeHeight: 12 });
   expect(readRailGeometry({ corridor: 'invalid' })).toBeUndefined();
   expect(readRailGeometry({ structure: 'invalid' })).toBeUndefined();
-  expect(readRailGeometry({ bridgeHeight: 33 })).toBeUndefined();
+  expect(readRailGeometry({ bridgeHeight: 80, sidingInterval: 0, sidingOffset: 20 }))
+    .toMatchObject({ bridgeHeight: 80, sidingInterval: 0, sidingOffset: 20 });
+  for (const settings of [{ bridgeHeight: 80.1 }, { sidingInterval: 2.5 }, { sidingOffset: 20.1 }]) {
+    expect(readRailGeometry(settings)).toBeUndefined();
+  }
+});
+
+test('an 80 m viaduct transitions below the airport within a 1% grade', () => {
+  const track = readRailGeometry({ structure: 'viaduct', bridgeHeight: 80, grade: 1, downhillGrade: 1 })!;
+  const line = new MetroLine({ firstGap: 700, secondGap: 700, track });
+  const { tunnelStart, tunnelEnd } = line.airport;
+  expect(line.bridgeLift(tunnelEnd + 18000)).toBeCloseTo(80);
+  for (let x = tunnelStart - 18000; x < tunnelEnd + 18000; x += 16) {
+    expect(Math.abs(line.grade(x))).toBeLessThanOrEqual(.01001);
+    if (x >= tunnelStart && x <= tunnelEnd) expect(line.railY(x) + 4.3).toBeLessThan(-.9);
+  }
+  expect(line.railY(line.turnout, 'yard')).toBeCloseTo(line.railY(line.turnout));
+});
+
+test('a configurable siding fits its gap and has a level formation across both outer tracks', () => {
+  const gaps = { firstGap: 2600, secondGap: 2600 };
+  const track = readRailGeometry({ sidingOffset: 20, sidingInterval: 3, tracks: 4, radius: 1600 })!;
+  const line = new MetroLine({ ...gaps, track });
+  expect(line.branchBetween(13)).toBeUndefined();
+  const branch = line.branchBetween(12)!;
+  const mid = (branch.start + branch.end) / 2;
+  for (const lane of [0, 3]) {
+    const z = line.centerZ(mid, 'siding', lane);
+    expect(z - line.centerZ(mid, 'main', lane)).toBeCloseTo(lane === 0 ? -20 : 20);
+    expect(line.terrainHeight(mid, z, 200, 270)).toBeLessThan(200 + line.railY(mid) - .36);
+    for (let x = branch.start; x < branch.end; x += 7) expect(Math.abs(line.curvature(x, 'siding', lane))).toBeLessThan(1 / 1600 + 1e-6);
+  }
+  const disabled = new MetroLine({ ...gaps, track: { ...track, tracks: 1, sidingInterval: 0 } });
+  expect(disabled.branchBetween(12)).toBeUndefined();
+  expect(disabled.passingSidingAt(12)).toBeDefined();
+  const train = new MetroPhysics(disabled);
+  train.selectSiding(true);
+  expect(train.sidingSelected).toBe(false);
 });
 
 test('viaducts preserve ground below the deck, accessible station entrances and airport runway clearance', () => {
@@ -116,6 +154,18 @@ test('the roadside route uses the drivable road sampling interface and retains a
       expect(road.segments[i].start.position).toEqual(road.segments[i - 1].end.position);
     }
   }
+});
+
+test('the roadside corridor leaves clearance beside the widest viaduct siding', () => {
+  const line = new MetroLine({ firstGap: 2600, secondGap: 2600, track: readRailGeometry({
+    corridor: 'roadside', structure: 'viaduct', sidingOffset: 20, bedWidth: 6.8,
+  }) });
+  const branch = line.branchBetween(0)!;
+  const x = (branch.start + branch.end) / 2;
+  const road = new RailRoadSpine('WIDE-SIDING', line, 0);
+  const roadEdge = line.centerZ(x) - road.offset + roadProfile(DEFAULT_OPTIONS).outerHalfWidth;
+  const deckEdge = line.centerZ(x, 'siding') - line.geometry.bedWidth / 2 - 1.2;
+  expect(deckEdge - roadEdge).toBeGreaterThanOrEqual(2.99);
 });
 
 test('viaduct tracks contain bridge decks, bearings, piers and foundations with bounded streamed geometry', () => {

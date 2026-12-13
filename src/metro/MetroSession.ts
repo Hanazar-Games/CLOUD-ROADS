@@ -71,7 +71,7 @@ export class MetroSession {
     this.root.setAttribute('aria-label', '铁路驾驶');
     this.root.innerHTML = `
       <div class="metro-look" aria-hidden="true"></div>
-      <header><strong>${train.freight ? '云海货运' : '云海地铁'}</strong><button data-metro-action="center" hidden>回中 · C</button><button data-metro-action="passengers"${train.freight ? ' hidden' : ''}>客室</button><button data-metro-action="view">驾驶室 · V</button><button data-metro-action="cycle">追随 · Z</button><button data-metro-action="free" aria-pressed="false">自由 · F</button><button data-metro-action="pause">暂停 · P</button></header>
+      <header><strong>${train.freight ? '云海货运' : '云海地铁'}</strong><div class="metro-view-tools"><button data-metro-action="center" hidden>回中 · C</button><button data-metro-action="passengers"${train.freight ? ' hidden' : ''}>客室</button><button data-metro-action="view">驾驶室 · V</button><button data-metro-action="cycle">追随 · Z</button><button data-metro-action="free" aria-pressed="false">自由 · F</button></div><button data-metro-action="pause">暂停 · P</button></header>
       <div class="metro-route" aria-label="铁路站序">
         <div class="metro-route-summary"><strong data-metro-value="next"></strong><span data-metro-value="distance"></span></div>
         <div class="metro-route-stops"><span data-metro-station></span><span data-metro-station></span><span data-metro-station></span></div>
@@ -157,7 +157,7 @@ export class MetroSession {
       if (!this.audioMix.hidden && event.code === 'Escape') {
         event.preventDefault(); this.toggleAudioMix(false); return;
       }
-      if (event.target instanceof HTMLInputElement) return;
+      if (!this.audioMix.hidden || event.target instanceof HTMLInputElement) return;
       const move = this.view === 'free' ? freeKeys[event.code] : undefined;
       const action = move ?? keyActions[event.code];
       if (!action || event.altKey || event.ctrlKey || event.metaKey || event.isComposing
@@ -169,9 +169,11 @@ export class MetroSession {
       else this.perform(action);
     }, options);
     window.addEventListener('keyup', event => this.setHeld(event.code), options);
-    window.addEventListener('blur', () => { this.releaseHeld(); this.releaseLook(); }, options);
+    window.addEventListener('blur', () => { this.sound.setBackground(true); this.releaseHeld(); this.releaseLook(); }, options);
+    window.addEventListener('focus', () => this.sound.setBackground(document.hidden), options);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { this.releaseHeld(); this.releaseLook(); this.paused = true; this.sync(); }
+      this.sound.setBackground(document.hidden || !document.hasFocus());
+      if (document.hidden) { this.setPaused(true); this.sync(); }
     }, options);
     this.root.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
@@ -218,6 +220,12 @@ export class MetroSession {
   }
 
   get running(): boolean { return !this.paused; }
+
+  private setPaused(paused: boolean): void {
+    this.releaseHeld(); this.releaseLook();
+    this.paused = paused;
+    this.sound.setPaused(paused);
+  }
 
   private lockLook(): void {
     if (!this.paused && (this.view === 'free' || this.view === 'cab' || this.view === 'passengers')
@@ -294,17 +302,18 @@ export class MetroSession {
       train.setControls(train.controls === 'simulation' ? 'simple' : 'simulation');
       this.saveControls(train.controls);
     }
-    else if (action === 'pause') { this.releaseHeld(); this.releaseLook(); this.paused = !this.paused; }
+    else if (action === 'pause') this.setPaused(!this.paused);
     else if (action === 'return') { this.exit(false); return; }
     else if (action === 'sound') this.sound.toggle();
     else if (action === 'music') this.sound.toggleMusic();
     else if (action === 'points') {
+      if (!train.canSelectSiding) return;
       train.selectSiding(!train.sidingSelected);
       this.notify(train.sidingSelected ? '下次道岔选择侧线，全列通过后切换。' : '下次道岔选择正线，全列通过后切换。');
     }
     else if (action === 'skip') this.autopilot.toggleSkip();
     else if (this.paused) return;
-    else if (action === 'horn') this.sound.horn(train.diesel);
+    else if (action === 'horn') this.sound.horn(train);
     else if (action === 'recover' && train.derailed) {
       this.autopilot.stop();
       this.releaseHeld();
@@ -420,7 +429,7 @@ export class MetroSession {
     setAttribute(this.buttons.auto, 'aria-pressed', this.autopilot.active);
     this.buttons.auto.disabled = this.paused || !train.hasSupply || train.derailed;
     this.buttons.recover.hidden = !train.derailed;
-    this.buttons.horn.disabled = this.paused;
+    for (const action of ['horn', 'doors', 'reverse', 'emergency', 'recover']) this.buttons[action].disabled = this.paused;
     setAttribute(this.buttons.sound, 'aria-pressed', this.sound.enabled);
     setAttribute(this.buttons.music, 'aria-pressed', this.sound.music);
     setText(this.buttons.mode, simple ? '简易 · Q' : '全真 · Q');
@@ -428,7 +437,7 @@ export class MetroSession {
     setText(this.buttons.view, this.view === 'cab' ? '跟随视角 · V' : '驾驶室 · V');
     setText(this.buttons.pause, this.paused ? '继续 · P' : '暂停 · P');
     setAttribute(this.buttons.points, 'aria-pressed', train.sidingSelected);
-    this.buttons.points.disabled = !train.stoppingLane;
+    this.buttons.points.disabled = !train.canSelectSiding;
     setText(this.buttons.points, train.sidingSelected ? '道岔：侧线 · T' : '道岔：正线 · T');
     setText(this.buttons.doors, train.doors ? '关门 · D' : '开门 · D');
     setAttribute(this.buttons.emergency, 'aria-pressed', train.emergency);

@@ -210,6 +210,10 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
       for (let slat = -4; slat <= 4; slat++) box(solid, steel, half * 1.442, 2.62 + slat * .083, z, .022, .027, 1.02);
       box(solid, frame, half * 1.414, 1.87, z, .028, .34, 1.05);
     }
+    const hatch = half * cabStart * .55;
+    box(solid, frame, half * 1.386, 2.19, hatch, .025, .24, .65);
+    box(solid, paint, half * 1.402, 2.19, hatch, .025, .205, .602);
+    box(solid, steel, half * 1.425, 2.19, hatch + .21, .024, .039, .12);
   }
   if (electric && supply === 'overhead') {
     addRailPantograph(solid, -3.55, 3.845);
@@ -260,6 +264,10 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
       box(solid, frame, x, 1.59, side * (end - .038), .49, .31, .133);
       box(white, headLight, x, 1.64, side * (end + .04), model === 'harbor' ? .22 : .31, .108, .025);
       box(red, tailLight, x, 1.48, side * (end + .04), .158, .062, .025);
+      const horn = across * (electric ? .56 : .45), elevation = electric ? 3.63 : 3.68;
+      const z = side * (end - shape.slope - .41);
+      tube(solid, steel, [horn, elevation, z], [horn, elevation, z + side * .20], .046);
+      tube(solid, grille, [horn, elevation, z + side * .18], [horn, elevation, z + side * .23], .067);
     }
     if (electric) box(white, headLight, 0, 3.18, side * (end - shape.slope + .041), .23, .096, .051);
     lamps.push({ side, white: batchMeshes(white), red: batchMeshes(red) });

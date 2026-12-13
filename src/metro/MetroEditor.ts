@@ -177,7 +177,12 @@ export class MetroEditor {
     const { carLength, cars, doors, firstGap, secondGap } = this.fields;
     const consist = readMetroConsist({ carLength: carLength.valueAsNumber, cars: cars.valueAsNumber, doors: doors.valueAsNumber });
     const current = this.host.settings();
-    const track = { ...Object.fromEntries(this.trackFields.map(([key, input]) => [key, input.valueAsNumber])),
+    const existingTrack = current.layout.track ?? DEFAULT_RAIL_GEOMETRY;
+    const track = { ...Object.fromEntries(this.trackFields.map(([key, input]) => {
+      const value = input.valueAsNumber, [min, max] = RAIL_GEOMETRY_RANGES[key];
+      return [key, input.disabled && !(value >= min && value <= max && Math.abs(value * 10 - Math.round(value * 10)) < 1e-7)
+        ? existingTrack[key] : value];
+    })),
       supply: this.supply.value, corridor: this.corridor.value, structure: this.structure.value, curveDirection: this.curveDirection.value,
       altitudeMode: this.altitudeMode.value, cityStyle: this.cityStyle.value, flyovers: this.flyovers.checked };
     const layout = this.host.layoutLocked() ? current.layout
@@ -239,6 +244,7 @@ export class MetroEditor {
     const random = this.spacing.value === 'random', fixed = this.spacing.value === 'fixed';
     this.fields.secondGap.disabled = this.host.layoutLocked() || fixed;
     element<HTMLInputElement>('rail-bridgeHeight').disabled = this.host.layoutLocked() || this.structure.value !== 'viaduct' && !this.flyovers.checked;
+    element<HTMLInputElement>('rail-sidingOffset').disabled = this.host.layoutLocked() || element<HTMLInputElement>('rail-sidingInterval').valueAsNumber === 0;
     this.spacingSeed.disabled = this.host.layoutLocked() || !random;
     element('metro-gap-first-label').textContent = random ? '最小站距' : fixed ? '固定站距' : '奇数站至偶数站';
     element('metro-gap-second-label').textContent = random ? '最大站距' : '偶数站至下一站';

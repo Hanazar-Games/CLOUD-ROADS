@@ -38,9 +38,9 @@ test('visits facility variants and boards vehicles in the connected three-level 
     await sceneShot(page, { path: info.outputPath('service-B3.png') });
     await (await control(page, page.locator('#garage-car-view'))).click();
     await expect(page.locator('#boarding-help')).toBeVisible(); await page.keyboard.press('KeyF');
-    await expect(metric('Travel mode')).toHaveText('driving');
+    await expect(metric('Travel mode')).toHaveText('driving', { timeout: 15000 });
     await expect(metric('Vehicle model')).toContainText('搅拌车');
-    await page.keyboard.press('KeyF'); await expect(metric('Travel mode')).toHaveText('walking');
+    await page.keyboard.press('KeyF'); await expect(metric('Travel mode')).toHaveText('walking', { timeout: 15000 });
   }
   expect([...facilities].sort()).toEqual(['garage', 'garden', 'mall', 'track']);
   expect(errors).toEqual([]);

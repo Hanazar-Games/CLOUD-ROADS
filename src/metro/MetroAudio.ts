@@ -5,6 +5,11 @@ import type { MetroPhysics } from './MetroPhysics';
 const passengerMusic = { music: { root: 53, bpm: 96, mode: 'major', voice: 'triangle', rhythm: true } };
 const electricFreightMusic = { music: { root: 50, bpm: 83, mode: 'minor', voice: 'sine', rhythm: true } };
 const dieselFreightMusic = { music: { root: 45, bpm: 75, mode: 'minor', voice: 'triangle', rhythm: true } };
+const hornChimes = {
+  standard: [355, 482], vintage: [296, 394], express: [407, 544], airport: [372, 493],
+  mountain: [312, 418], urban: [395, 519], rapid: [330, 463],
+  diesel: [165, 219, 275], electric: [238, 316, 407],
+};
 const storageKey = 'cloud-roads.rail-audio.v1';
 
 export const railAudioChannels = [
@@ -34,7 +39,9 @@ export class MetroAudio {
   private readonly sound = new AudioEngine(undefined, undefined, { railDoor: 1, railHorn: 1 });
   private readonly saved = readRailMix();
   private readonly levels: Record<RailAudioChannel, number>;
-  private joint?: number;
+  private railPosition?: number;
+  private nextHorn = 0;
+  private inside = false;
   private airNotch?: number;
   private doors = false;
   private derailed = false;
@@ -49,6 +56,8 @@ export class MetroAudio {
     };
     this.sound.setVolume('sfx', host.sfxVolume);
     for (const [channel] of railAudioChannels) this.applyVolume(channel);
+    this.setPaused(false);
+    this.setBackground(document.hidden || !document.hasFocus());
     this.unlock();
   }
 
@@ -75,27 +84,40 @@ export class MetroAudio {
 
   toggle(): void { this.sound.toggle(); this.unlock(); }
 
+  setPaused(paused: boolean): void { this.sound.setState(paused ? 'paused' : 'running'); }
+
+  setBackground(background: boolean): void { this.sound.setBackground(background); }
+
   toggleMusic(): void {
     this.music = !this.music;
     this.applyVolume('music');
     this.unlock();
   }
 
-  horn(diesel: boolean): void {
-    if (!this.enabled || !this.levels.railHorn) return;
-    this.sound.setState('running');
+  horn(train: MetroPhysics): void {
+    const now = performance.now();
+    if (!this.enabled || this.sound.background || this.sound.state !== 'running' || !this.levels.railHorn
+      || !this.sound.volumes.sfx || !this.sound.masterVolume || now < this.nextHorn) return;
+    const chimes = hornChimes[train.freight ? train.diesel ? 'diesel' : 'electric' : train.model];
+    const duration = train.freight ? 1.18 : train.model === 'vintage' ? .98 : .76;
+    this.nextHorn = now + duration * 1000;
     const play = () => {
       if (!this.levels.railHorn) return;
-      for (const frequency of diesel ? [220, 278, 330] : [352, 466]) {
-        this.sound.tone(frequency, .85, 0, 'triangle', 'sfx', .17, 'alert', 'railHorn');
-        this.sound.tone(frequency * 2, .67, 0, 'sine', 'sfx', .045, 'alert', 'railHorn');
+      const level = this.inside ? .68 : 1;
+      for (const [index, frequency] of chimes.entries()) {
+        const delay = index * .018;
+        this.sound.tone(frequency, duration, delay, 'triangle', 'sfx', .23 * level, 'horn', 'railHorn');
+        this.sound.tone(frequency * 2, duration * .89, delay + .012, 'sine', 'sfx', .063 * level ** 2, 'horn', 'railHorn');
       }
+      this.sound.tone(1270, .18, 0, 'sine', 'sfx', .12 * level, 'mechanical', 'railHorn');
+      this.sound.tone(690, .21, duration - .19, 'sine', 'sfx', .077 * level, 'mechanical', 'railHorn');
     };
     void this.sound.unlock().then(ok => { if (ok) play(); });
   }
 
   update(train: MetroPhysics, running: boolean, inside: boolean, covered: boolean): void {
     const { speed } = train;
+    this.inside = inside;
     const demand = Math.max(0, train.notch) / train.maxNotch;
     const traction = Math.min(1, .08 + Math.sqrt(Math.max(0, train.traction)) * .94);
     this.sound.setBackground(document.hidden || !document.hasFocus());
@@ -106,15 +128,23 @@ export class MetroAudio {
       engineOutput: train.hasSupply && train.powered && !train.derailed
         ? (train.diesel ? .12 : 0) + demand * traction : 0,
     });
-    const joint = Math.floor(train.x / 24);
-    if (running && !train.derailed && speed > 2 && this.levels.runway > 0 && this.joint !== undefined && Math.abs(this.joint - joint) === 1) {
-      const knock = Math.min(1, .38 + speed / 50) * (inside ? .77 : 1);
+    const railPosition = train.x + train.drivingCabOffset + train.direction * train.drivingCabLength * .31;
+    const last = this.railPosition;
+    if (running && !train.derailed && !this.derailed && speed > 2 && this.levels.runway > 0 && last !== undefined && Math.abs(last - railPosition) < 40) {
+      const lo = Math.min(last, railPosition), hi = Math.max(last, railPosition);
+      const turnout = [...train.line.branchesIn(lo - 2, hi + 2)].some(branch => train.line.branchTrackExtent(branch).some(x => x > lo && x <= hi));
+      const trackJoint = Math.floor(lo / 24) !== Math.floor(hi / 24);
       const delay = Math.max(.036, Math.min(.18, 1.55 / speed));
-      this.sound.tone(train.freight ? 153 : 205, .12, 0, 'sine', 'sfx', .19 * knock, 'mechanical', 'runway');
-      this.sound.tone(train.freight ? 234 : 290, .10, delay, 'sine', 'sfx', .12 * knock, 'mechanical', 'runway');
+      if (turnout || trackJoint) {
+        const knock = Math.min(1, .38 + speed / 50) * (turnout ? 1 : .52);
+        this.sound.tone(train.freight ? 109 : 169, .12, 0, 'triangle', 'sfx', .21 * knock, 'tone', 'runway');
+        this.sound.tone(turnout ? 1280 : 730, .08, .007, 'sine', 'sfx', .18 * knock, 'mechanical', 'runway');
+        this.sound.tone(train.freight ? 175 : 240, .10, delay, 'triangle', 'sfx', .15 * knock, 'tone', 'runway');
+      }
     }
     if (running && !train.derailed && this.levels.mechanical > 0 && this.airNotch !== undefined && train.airNotch < this.airNotch) {
       this.sound.tone(1720, .28 + (this.airNotch - train.airNotch) * .045, 0, 'sine', 'sfx', .14, 'mechanical', 'mechanical');
+      this.sound.tone(810, .32, .025, 'sine', 'sfx', .16, 'air', 'mechanical');
     }
     if (running && this.doors !== train.doors && this.levels.railDoor > 0) {
       this.sound.tone(train.doors ? 330 : 494, .36, 0, 'sine', 'sfx', .19, 'mechanical', 'railDoor');
@@ -122,9 +152,9 @@ export class MetroAudio {
     }
     if (running && train.derailed && !this.derailed) {
       this.sound.tone(280, .72, 0, 'sine', 'sfx', .28, 'mechanical', 'mechanical');
-      this.sound.tone(840, .46, .1, 'triangle', 'sfx', .12);
+      this.sound.tone(840, .46, .1, 'triangle', 'sfx', .12, 'tone', 'mechanical');
     }
-    this.joint = joint; this.airNotch = train.airNotch; this.doors = train.doors; this.derailed = train.derailed;
+    this.railPosition = railPosition; this.airNotch = train.airNotch; this.doors = train.doors; this.derailed = train.derailed;
   }
 
   dispose(): void { this.sound.dispose(); }

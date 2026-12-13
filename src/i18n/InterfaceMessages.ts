@@ -343,6 +343,9 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 机场支线限速	Airport branch speed limit	空港支線の制限速度	공항 지선 제한 속도	Límite del ramal al aeropuerto
 车辆段限速	Depot speed limit	車両基地の制限速度	차량기지 제한 속도	Límite del depósito
 道岔侧线限速	Siding speed limit	側線の制限速度	측선 제한 속도	Límite de la vía de apartado
+站间侧线生成间隔	Siding interval (station gaps)	側線の設置間隔（駅間）	측선 배치 간격(역간)	Intervalo de vías de apartado (tramos)
+侧线距正线	Siding offset from main track	本線から側線までの距離	본선에서 측선까지의 거리	Separación entre vía principal y de apartado
+侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。	The interval counts gaps between stations. Set it to 0 to disable sidings. Gaps with insufficient clearance or curve radius are skipped.	側線の間隔は駅間の数で指定し、0 で無効になります。建築限界や最小曲線半径を確保できない区間には設置されません。	측선 간격은 역간 구간 수로 지정하며 0으로 끌 수 있습니다. 여유 공간이나 최소 곡선 반경이 부족하면 해당 구간을 건너뜁니다.	El intervalo se mide en tramos entre estaciones. Usa 0 para desactivar las vías de apartado. Se omiten los tramos sin gálibo o radio de curva suficiente.
 每隔几站设大站	Stations per major station	大規模駅の設置間隔	대형역 배치 간격	Intervalo entre estaciones principales
 生成铁路立交	Generate rail flyovers	鉄道立体交差を生成	철도 입체 교차 생성	Generar cruces ferroviarios a distinto nivel
 站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。	Grades alternate toward high and low targets between stations. Available distance and maximum grades limit the actual altitude. Enter 0 to clear a speed limit or disable major stations.	駅間の勾配は高低の目標に交互に近づき、実際の標高は駅間距離と最大勾配で制限されます。制限速度に 0 を入力すると解除され、大規模駅の間隔に 0 を入力すると生成されません。	역 사이 경사는 높은 목표와 낮은 목표에 번갈아 접근하며 실제 고도는 역 간 거리와 최대 경사의 영향을 받습니다. 속도 제한이나 대형역 배치 간격에 0을 입력하면 해당 기능이 해제됩니다.	Las pendientes alternan entre objetivos altos y bajos. La distancia disponible y las pendientes máximas limitan la altitud real. Usa 0 para eliminar un límite de velocidad o desactivar las estaciones principales.

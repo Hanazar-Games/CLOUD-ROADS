@@ -9,7 +9,24 @@ async function openFlightSettings(page: Page) {
   await page.locator('[data-action="hangar"]').click();
 }
 
+async function supportsPointerLock(page: Page): Promise<boolean> {
+  await page.setContent('<button>Pointer lock probe</button>');
+  const probe = page.getByRole('button', { name: 'Pointer lock probe' });
+  await probe.evaluate(button => button.addEventListener('click', async () => {
+    try {
+      await button.requestPointerLock();
+      button.dataset.result = document.pointerLockElement === button ? 'locked' : 'unavailable';
+    } catch { button.dataset.result = 'unavailable'; }
+  }));
+  await probe.click();
+  await expect(probe).toHaveAttribute('data-result', /locked|unavailable/);
+  const supported = await probe.getAttribute('data-result') === 'locked';
+  if (supported) await page.evaluate(() => document.exitPointerLock());
+  return supported;
+}
+
 test('cockpit pointer lock looks around, uses the centered switch and releases for other views', async ({ page }, info) => {
+  const canLock = await supportsPointerLock(page);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-COCKPIT-LOOK');
@@ -17,9 +34,24 @@ test('cockpit pointer lock looks around, uses the centered switch and releases f
   await page.locator('#airport-board').click();
   const flight = page.locator('#aviation'), canvas = flight.locator('#world');
   await expect(flight).toHaveClass(/av-cockpit/);
+  await expect(flight.locator('.av-notice')).toContainText('机坪已登机');
   const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? null);
   const aim = flight.locator('.av-aim'), reticle = flight.locator('.av-look-reticle');
   await canvas.dblclick({ position: { x: 720, y: 389 } });
+  if (!canLock) {
+    info.annotations.push({ type: 'pointer-lock-unavailable', description: 'Verified the right-drag fallback.' });
+    await expect(flight.locator('.av-notice')).toContainText('右键拖动仍可观察');
+    await expect(reticle).toBeHidden();
+    await page.mouse.move(720, 389);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(850, 390, { steps: 4 });
+    await page.mouse.up({ button: 'right' });
+    await page.keyboard.press('KeyV');
+    await expect(flight).not.toHaveClass(/av-cockpit/);
+    await expect.poll(locked).toBeNull();
+    expect(errors).toEqual([]);
+    return;
+  }
   await expect.poll(locked).toBe('world');
   await expect(reticle).toBeVisible();
   await expect(aim).toBeHidden();
@@ -229,6 +261,7 @@ test('airborne cockpit controls, precision input and pause remain isolated from 
 });
 
 test('mouse aim steers the flight path, hides the cursor and releases it for settings', async ({ page }, info) => {
+  const canLock = await supportsPointerLock(page);
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-MOUSE-AIM');
   await openFlightSettings(page);
@@ -259,8 +292,14 @@ test('mouse aim steers the flight path, hides the cursor and releases it for set
   await expect.poll(async () => Math.abs(await rollDegrees()), { timeout: 10000 }).toBeLessThan(5);
 
   await page.mouse.click(870, 400);
-  await expect.poll(() => page.evaluate(() => document.pointerLockElement?.id)).toBe('world');
-  await expect(page.locator('[data-value="keyhint"]')).toContainText('Esc 释放鼠标');
+  if (canLock) {
+    await expect.poll(() => page.evaluate(() => document.pointerLockElement?.id)).toBe('world');
+    await expect(page.locator('[data-value="keyhint"]')).toContainText('Esc 释放鼠标');
+  } else {
+    info.annotations.push({ type: 'pointer-lock-unavailable', description: 'Verified unlocked mouse aiming.' });
+    await expect(page.locator('.av-notice')).toContainText('鼠标锁定不可用');
+    await expect(aim).toBeVisible();
+  }
   await page.keyboard.press('KeyP');
   await expect(page.locator('.av-panel')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.pointerLockElement)).toBeNull();

@@ -317,9 +317,25 @@ test('touch controls can start and stop the metro in a narrow viewport', async (
     await expect(emergency).toBeInViewport({ ratio: 1 });
     await emergency.tap();
     await expect(emergency).toHaveAttribute('aria-pressed', 'true');
+    await page.setViewportSize({ width: 320, height: 568 });
+    const header = (await hud.locator('header').boundingBox())!;
+    const route = (await hud.locator('.metro-route').boundingBox())!;
+    const telemetry = (await hud.locator('.metro-telemetry').boundingBox())!;
+    const console = (await hud.locator('.metro-console').boundingBox())!;
+    expect(header.y + header.height).toBeLessThanOrEqual(route.y);
+    expect(route.y + route.height).toBeLessThanOrEqual(telemetry.y);
+    expect(telemetry.y + telemetry.height).toBeLessThanOrEqual(console.y);
+    const pause = hud.locator('[data-metro-action="pause"]');
+    await expect(pause).toBeInViewport({ ratio: 1 });
+    await pause.tap();
+    await expect(emergency).toBeDisabled();
+    await hud.locator('[data-metro-action="mix"]').tap();
+    await hud.locator('#rail-audio-music').scrollIntoViewIfNeeded();
+    await expect(hud.locator('#rail-audio-music')).toBeInViewport({ ratio: 1 });
+    await hud.locator('[data-metro-action="close-mix"]').tap();
     await hud.locator('[data-metro-action="return"]').tap();
     await expect(page.locator('#metro-board')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally { await context.close(); }
 });
 
