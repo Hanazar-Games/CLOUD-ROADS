@@ -140,9 +140,10 @@ export class World {
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
     this.biomes = new BiomeSystem(seed, options.terrain);
     this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, metro.layout));
+    const road = new RoadSpine(seed, this.height, options);
     const railRoad = this.metro.line.geometry.corridor === 'roadside'
-      ? new RailRoadSpine(seed, this.metro.line, this.metro.elevation, options, this.height) : undefined;
-    this.network = new RoadNetwork(seed, this.height, options, new RoadSpine(seed, this.height, options), railRoad);
+      ? new RailRoadSpine(seed, this.metro.line, this.metro.elevation, options, this.height, road.generator.start) : undefined;
+    this.network = new RoadNetwork(seed, this.height, options, road, railRoad);
     for (const route of this.network.routes) route.road.openings.push({ start: 0, end: 24, side: 0 });
     this.roadDebug = new RoadDebug(this.groundScenery);
     this.roadMesh = new RoadMesh(this.groundScenery, options, undefined, this.pavementTextures);

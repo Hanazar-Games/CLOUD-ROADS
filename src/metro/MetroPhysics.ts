@@ -1,6 +1,6 @@
-import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_CARGO_TYPES, freightModel, railSpeed,
+import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, freightModel, railSpeed,
   type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailRoute, type RailTuning } from './MetroConfig';
-import { MetroLine } from './MetroLine';
+import { MetroLine, type RailDepot } from './MetroLine';
 
 const MAX_NOTCH = 4;
 const MAX_BRAKE = -3;
@@ -26,6 +26,7 @@ export class MetroPhysics {
   private readonly offsets: readonly number[];
   private readonly pathOffsets: readonly number[];
   private readonly path = new Map<number, ReturnType<MetroLine['track']>>();
+  private readonly carBodies = new Map<number, ReturnType<MetroLine['track']>>();
   private pathX = NaN;
   private pathRoute: RailRoute = 'main';
   private pathLane = 0;
@@ -41,6 +42,7 @@ export class MetroPhysics {
   private accumulator = 0;
   route: RailRoute = 'main';
   sidingSelected = false;
+  depot?: RailDepot;
   lane = 0;
   controls: RailControls = 'simulation';
   pipePressure = 500;
@@ -80,7 +82,7 @@ export class MetroPhysics {
       left += length + METRO_COUPLER_GAP;
       return center;
     });
-    this.pathOffsets = [...new Set([0, ...this.offsets, ...this.offsets.slice(0, -1).map((_, index) => this.couplerOffset(index))])].sort((a, b) => a - b);
+    this.pathOffsets = [...new Set([0, ...this.offsets])].sort((a, b) => a - b);
     this.massTonnes = freight && locomotive ? locomotive.mass * this.locomotives + this.cargos.length * (24 + freight.load)
       : 42 * consist.cars * consist.carLength / DEFAULT_METRO_CONSIST.carLength;
     this.driveMass = freight ? this.massTonnes : DEFAULT_METRO_CONSIST.carLength / consist.carLength;
@@ -109,6 +111,7 @@ export class MetroPhysics {
     if (this.pathX !== this.x || this.pathRoute !== this.route || this.pathLane !== this.lane) {
       this.pathX = this.x; this.pathRoute = this.route; this.pathLane = this.lane;
       this.path.clear(); this.path.set(0, this.line.track(this.x, this.route, this.lane));
+      this.carBodies.clear();
       const center = this.pathOffsets.indexOf(0);
       for (const side of [-1, 1]) {
         let x = this.x, previous = 0;
@@ -130,10 +133,24 @@ export class MetroPhysics {
 
   couplerOffset(index: number): number { return this.offsets[index] + this.vehicleLengths[index] / 2 + METRO_COUPLER_GAP / 2; }
 
-  get drivingCabOffset(): number {
-    if (this.freight) return this.offsets[this.offsets.length - 1];
-    return this.direction > 0 ? this.offsets.at(-1)! : this.offsets[0];
+  carTrack(index: number, distance = 0): ReturnType<MetroLine['track']> {
+    const offset = this.offsets[index], center = this.trackAtOffset(offset);
+    let body = this.carBodies.get(index);
+    if (!body) {
+      const half = this.vehicleLengths[index] * RAIL_BOGIE_FRACTION;
+      const point = (distance: number) => this.line.track(this.line.advance(center.x, distance, this.route, this.lane), this.route, this.lane);
+      const a = point(-half), b = point(half), dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      body = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
+        heading: Math.atan2(dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
+      this.carBodies.set(index, body);
+    }
+    if (distance === 0) return body;
+    const along = distance * Math.cos(body.pitch);
+    return { ...body, x: body.x + along * Math.sin(body.heading), y: body.y + distance * Math.sin(body.pitch), z: body.z - along * Math.cos(body.heading) };
   }
+
+  get drivingCabIndex(): number { return this.freight || this.direction > 0 ? this.offsets.length - 1 : 0; }
+  get drivingCabOffset(): number { return this.offsets[this.drivingCabIndex]; }
 
   get drivingCabLength(): number {
     return this.freight ? FREIGHT_LOCOMOTIVE_LENGTH : this.consist.carLength;
@@ -146,7 +163,7 @@ export class MetroPhysics {
     return this.line.trackCount === 1 || lane === 0 || lane === this.line.trackCount - 1;
   }
   get station() {
-    if (!this.stopped || !this.stoppingLane || this.route === 'airport' && this.x - this.length / 2 < this.line.airportJoin(this.lane)
+    if (!this.stopped || !this.stoppingLane || this.route === 'depot' || this.route === 'airport' && this.x - this.length / 2 < this.line.airportJoin(this.lane)
       || this.route === 'yard' && this.x < this.line.turnout) return;
     const id = this.line.nearestStationId(this.x);
     if (Math.abs(this.x - this.line.stationX(id)) <= 4) return this.line.stationAt(id);
@@ -170,6 +187,8 @@ export class MetroPhysics {
     if (this.route === 'airport' && this.x - half < this.line.airportJoin(this.lane)) return railSpeed(airportSpeed);
     let limit = railSpeed(speed);
     if (this.line.tunnelOverlaps(this.x - half, this.x + half)) limit = Math.min(limit, railSpeed(tunnelSpeed));
+    if (this.route === 'depot' && this.depot && this.x + half >= this.depot.start && this.x - half <= this.depot.end)
+      return Math.min(limit, railSpeed(yardSpeed));
     if (this.route === 'siding' && turnoutSpeed && !this.line.branchesIn(this.x - half, this.x + half).next().done)
       return Math.min(limit, railSpeed(turnoutSpeed));
     return limit;
@@ -184,7 +203,8 @@ export class MetroPhysics {
     const tunnelTarget = approach > 0 ? targetAt(tunnelSpeed, approach) : Infinity;
     const yardAhead = this.route === 'yard' && this.direction < 0
       ? Math.max(0, this.x - this.length / 2 - this.line.turnout) : Infinity;
-    const yardTarget = targetAt(yardSpeed, yardAhead);
+    const depotAhead = this.depot ? Math.max(0, this.depotEntryDistance(this.depot)) : Infinity;
+    const yardTarget = targetAt(yardSpeed, Math.min(yardAhead, depotAhead));
     const platformAhead = this.route === 'airport' && this.direction < 0
       ? Math.max(0, this.x - this.length / 2 - this.line.airportJoin(this.lane)) : Infinity;
     const platformTarget = targetAt(airportSpeed, platformAhead);
@@ -235,7 +255,8 @@ export class MetroPhysics {
   }
 
   resetAt(x: number, route: RailRoute = this.route): void {
-    this.route = route;
+    this.depot = route === 'depot' ? this.line.depotAt(x) : undefined;
+    this.route = route === 'depot' && !this.depot ? 'main' : route;
     this.derailed = false;
     this.derailSide = this.offRailTime = 0;
     this.curvatureCell = NaN;
@@ -285,6 +306,7 @@ export class MetroPhysics {
     if (!this.stopped || this.locked || this.notch !== 0 || this.emergency) return false;
     this.speed = 0;
     this.direction = this.direction > 0 ? -1 : 1;
+    if (this.route !== 'depot') this.depot = undefined;
     return true;
   }
 
@@ -303,22 +325,67 @@ export class MetroPhysics {
     this.traction = 0;
   }
 
-  get canSelectSiding(): boolean { return this.stoppingLane && this.line.geometry.sidingInterval > 0; }
+  get canSelectSiding(): boolean { return this.route !== 'depot' && this.stoppingLane && this.line.geometry.sidingInterval > 0; }
 
-  selectSiding(selected: boolean): void { if (this.canSelectSiding) this.sidingSelected = selected; }
+  selectSiding(selected: boolean): void {
+    if (!this.canSelectSiding) return;
+    this.sidingSelected = selected;
+    if (selected) this.depot = undefined;
+  }
+
+  get nextDepot(): RailDepot | undefined {
+    const half = this.length / 2 + 3;
+    let front = this.x + this.direction * half;
+    if (this.route === 'siding') {
+      for (const branch of this.line.branchesIn(this.x - half, this.x + half)) {
+        const clear = (this.direction > 0 ? branch.end : branch.start) + this.direction * (this.length + 50);
+        if ((clear - front) * this.direction > 0) front = clear;
+      }
+    }
+    return this.line.nextDepot(front, this.direction);
+  }
+
+  toggleDepot(): RailDepot | undefined {
+    if (this.route === 'depot') return this.depot;
+    this.depot = this.depot ? undefined : this.nextDepot;
+    if (this.depot) this.sidingSelected = false;
+    return this.depot;
+  }
+
+  depotEntryDistance(depot: RailDepot): number {
+    return (this.direction > 0 ? depot.start - this.x : this.x - depot.end) - this.length / 2;
+  }
+
+  private changeRoute(route: RailRoute): void {
+    this.route = route;
+    this.curvatureCell = this.previewCell = NaN;
+  }
 
   private updatePoints(): void {
-    if (!this.sidingSelected && (this.route === 'yard' || this.route === 'airport')) return;
+    if (this.route === 'depot' && this.depot) {
+      const half = this.length / 2;
+      if (this.direction > 0 ? this.x - half > this.depot.end + 3 : this.x + half < this.depot.start - 3) {
+        this.depot = undefined;
+        this.changeRoute('main');
+      }
+      return;
+    }
+    if (!this.sidingSelected && !this.depot && (this.route === 'yard' || this.route === 'airport')) return;
     if (this.route === 'yard') {
       if (this.x - this.length / 2 <= this.line.turnout) return;
-      this.route = 'main';
+      this.changeRoute('main');
     }
     if (this.route === 'airport' && this.x - this.length / 2 <= this.line.airportJoin(this.lane)) return;
-    if (this.route === 'airport') { this.lane = this.line.airportMainLane(this.lane); this.route = 'main'; }
+    if (this.route === 'airport') { this.lane = this.line.airportMainLane(this.lane); this.changeRoute('main'); }
+    if (this.depot) {
+      const distance = this.depotEntryDistance(this.depot);
+      if (distance < -1) this.depot = undefined;
+      else if (distance <= 40 && this.route === 'main') { this.changeRoute('depot'); return; }
+    }
     const desired = this.sidingSelected ? 'siding' : 'main';
     if (desired === this.route || this.lane !== 0 && this.lane !== this.line.trackCount - 1) return;
     if ([...this.line.branchesIn(this.x - this.length / 2 - 3, this.x + this.length / 2 + 3)].length) return;
-    this.route = desired; this.curvatureCell = this.previewCell = NaN;
+    this.changeRoute(desired);
   }
 
   step(dt: number): void {
@@ -371,7 +438,7 @@ export class MetroPhysics {
   }
 
   private checkDerailment(): void {
-    if (this.speed < 12) { this.offRailTime = 0; return; }
+    if (!this.tuning.derailment || this.speed < 12) { this.offRailTime = 0; return; }
     const cell = Math.floor(this.x / 2.5);
     if (cell !== this.curvatureCell) {
       this.curvatureCell = cell;

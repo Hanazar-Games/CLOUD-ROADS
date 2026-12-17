@@ -8,7 +8,12 @@ test('fixed station spacing accepts 700 m and supports 25 full-size metro cars',
   const layout = { firstGap: 700, secondGap: 700, spacing: 'fixed' as const };
   expect(readMetroLayout(layout)).toEqual(layout);
   const line = new MetroLine(layout);
-  for (let id = 0; id < 100; id++) expect(line.stationX(id + 1) - line.stationX(id)).toBe(700);
+  const depotGaps = new Set([...line.depotsIn(line.stationX(0), line.stationX(100))].map(depot => depot.id));
+  for (let id = 0; id < 100; id++) {
+    const gap = line.stationX(id + 1) - line.stationX(id);
+    if (depotGaps.has(id)) expect(gap).toBeGreaterThan(700);
+    else expect(gap).toBe(700);
+  }
   expect(readMetroLayout({ ...layout, firstGap: 699 })).toBeUndefined();
   const consist = { carLength: 24, cars: 25, doors: 5 };
   expect(readMetroConsist(consist)).toEqual(consist);
@@ -27,15 +32,19 @@ test('random spacing stays within its interval, survives reload and supports dis
   const layout = { firstGap: 700, secondGap: 1600, spacing: 'random' as const, spacingSeed: 37 };
   expect(readMetroLayout(layout)).toEqual(layout);
   const line = new MetroLine(layout), restored = new MetroLine(JSON.parse(JSON.stringify(layout)));
+  const depotGaps = new Set([...line.depotsIn(line.stationX(0), line.stationX(1000))].map(depot => depot.id));
   const gaps = new Set<number>();
   for (let id = 0; id < 1000; id++) {
     const x = line.stationX(id), gap = line.stationX(id + 1) - x;
-    expect(gap).toBeGreaterThanOrEqual(700); expect(gap).toBeLessThanOrEqual(1600);
+    expect(gap).toBeGreaterThanOrEqual(700);
+    if (!depotGaps.has(id)) {
+      expect(gap).toBeLessThanOrEqual(1600);
+      gaps.add(gap);
+    }
     expect(line.stationAt(id).x).toBe(restored.stationX(id));
     expect(line.nearestStationId(x)).toBe(id);
     expect(line.nextStation(x, 1)?.id).toBe(id + 1);
     if (id) expect(line.nextStation(x, -1)?.id).toBe(id - 1);
-    gaps.add(gap);
   }
   expect(gaps.size).toBeGreaterThan(100);
   expect(new MetroLine({ ...layout, spacingSeed: 38 }).stationX(1)).not.toBe(line.stationX(1));

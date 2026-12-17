@@ -13,3 +13,8 @@ export function createConcreteSleeper(): ExtrudeGeometry {
     [.12, .23], [-.12, .23], [-.22, .5], [-.38, .5], [-.47, .14]].map(([x, y]) => new Vector2(x, y)));
   return new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -.5);
 }
+
+export function createBallastProfile(): ExtrudeGeometry {
+  const outline = new Shape([[-.5, -.5], [.5, -.5], [.37, .5], [-.37, .5]].map(([x, y]) => new Vector2(x, y)));
+  return new ExtrudeGeometry(outline, { depth: 1, bevelEnabled: false }).translate(0, 0, -.5);
+}

@@ -4,20 +4,15 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
-import { DEFAULT_METRO_MODEL, type MetroModelId, type RailAppearance } from './MetroConfig';
-import { createMetroNose, hasMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
+import { DEFAULT_METRO_MODEL, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, type MetroModelId, type RailAppearance } from './MetroConfig';
+import { createMetroNose, hasMetroNose } from './MetroNose';
 
 const kitUrl = new URL('../../assets/metro/metro-car-kit.glb', import.meta.url).href;
-const fleetUrls = {
-  standard: undefined,
+const fleetUrls: Partial<Record<MetroModelId, string>> = {
   vintage: new URL('../../assets/metro/vintage-cab.glb', import.meta.url).href,
   express: new URL('../../assets/metro/express-cab.glb', import.meta.url).href,
-  airport: undefined,
-  mountain: undefined,
-  urban: undefined,
-  rapid: undefined,
-} as const;
-const profiles = {
+};
+export const metroCarProfiles = {
   standard: { depth: METRO_NOSE_DEPTH.standard, body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, interior: 0xabbdbb, seats: 0x297475,
     sill: 2, windowTop: 2.999, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.02, signInset: .56 },
   vintage: { depth: .78, body: 0xd9bf95, lower: 0xa9362e, band: 0xe6b663, interior: 0xc8af8e, seats: 0x693a38,
@@ -32,6 +27,10 @@ const profiles = {
     sill: 1.91, windowTop: 2.93, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1, signHeight: 3.07, signInset: .40 },
   rapid: { depth: METRO_NOSE_DEPTH.rapid, body: 0xaec6d4, lower: 0x334556, band: 0xe88534, interior: 0xc0d1db, seats: 0x3c596e,
     sill: 1.82, windowTop: 3.03, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .97, signHeight: 3.02, signInset: 1.01 },
+  coastal: { depth: METRO_NOSE_DEPTH.coastal, body: 0xe4e9e3, lower: 0x376467, band: 0xb67c46, interior: 0xd5e3dc, seats: 0x376e67,
+    sill: 1.79, windowTop: 3.04, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .96, signHeight: 3.03, signInset: .95 },
+  intercity: { depth: METRO_NOSE_DEPTH.intercity, body: 0xb5b4cd, lower: 0x33324d, band: 0x6868bc, interior: 0xcbd1db, seats: 0x4d4d7a,
+    sill: 1.87, windowTop: 3.02, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .96, signHeight: 3.03, signInset: 1.55 },
 } as const;
 const partNames = ['nose', 'roof', 'destination', 'headlamps', 'door-frame', 'windscreen', 'window', 'door-window', 'sill',
   'bogie', 'wheelset', 'floor', 'roof-equipment', 'seat-bay', 'grab-pole', 'gangway'] as const;
@@ -141,7 +140,7 @@ export class MetroCarKit {
     fittings.name = 'metro-passenger-fittings';
     opaque.name = 'metro-glb-body';
     glass.name = 'metro-glb-glazing';
-    const profile = profiles[this.model], standard = !fleetUrls[this.model];
+    const profile = metroCarProfiles[this.model], standard = !fleetUrls[this.model];
     const { color, bodyColor, roofColor, stripeStyle } = appearance;
     const paint = new MeshStandardMaterial({ color: bodyColor || profile.body, metalness: .24, roughness: .37, emissive: 0x223235, emissiveIntensity: .21 });
     const lower = profile.lower === profile.body ? paint : paint.clone();
@@ -166,12 +165,18 @@ export class MetroCarKit {
     const wheelsets: PartMesh[] = [], lamps: MetroCarDetails['lamps'] = [];
 
     const roof = this.place(opaque, standard ? 'roof' : 'roof-shell', midpoint, span);
-    const roofPaint = roofColor ? new MeshStandardMaterial({ color: roofColor, roughness: .48, metalness: .34 }) : undefined;
-    if (roofPaint) roof.material = roofPaint;
+    const roofTint = roofColor || METRO_ROOF_COLORS[this.model];
+    const roofPaint = roofTint ? new MeshStandardMaterial({ color: roofTint, roughness: .48, metalness: .34 }) : undefined;
+    if (roofPaint) {
+      roof.material = roofPaint;
+      roof.geometry.deleteAttribute('uv');
+    }
     for (const part of ['sill', 'floor']) this.place(opaque, part, midpoint, span);
-    if (this.model === 'express' || this.model === 'rapid') {
+    if (this.model === 'express' || this.model === 'rapid' || this.model === 'intercity') {
       for (const z of [-length * .19, length * .19]) {
-        const fairing = new Mesh(new CapsuleGeometry(.41, 2.05, 4, 16).rotateX(Math.PI / 2), roofPaint ?? paint);
+        const geometry = new CapsuleGeometry(.41, 2.05, 4, 16).rotateX(Math.PI / 2);
+        if (roofPaint) geometry.deleteAttribute('uv');
+        const fairing = new Mesh(geometry, roofPaint ?? paint);
         fairing.position.set(0, 3.57, z); fairing.scale.set(1.8, .34, 1);
         opaque.add(fairing);
       }
@@ -209,7 +214,7 @@ export class MetroCarKit {
       }
     }
     for (const side of [-1, 1]) {
-      const bogie = side * length * .31;
+      const bogie = side * length * RAIL_BOGIE_FRACTION;
       this.place(opaque, 'bogie', bogie);
       for (const across of [-1, 1]) {
         this.box(opaque, gasket, across * 1.123, .59, bogie, .068, .095, 2.28);
@@ -412,7 +417,7 @@ export class MetroCarKit {
       texture.colorSpace = SRGBColorSpace;
       this.headsign = new MeshBasicMaterial({ map: texture, toneMapped: false });
     }
-    const { signHeight, signInset } = profiles[this.model];
+    const { signHeight, signInset } = metroCarProfiles[this.model];
     const screen = new Mesh(new PlaneGeometry(this.model === 'standard' ? 1.85 : 1.14, .13), this.headsign);
     screen.position.set(0, signHeight, end - side * signInset);
     if (side < 0) screen.rotation.y = Math.PI;

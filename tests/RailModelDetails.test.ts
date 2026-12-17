@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { Box3, Mesh, Scene, type InstancedMesh } from 'three';
+import { Box3, Matrix4, Mesh, Scene, Vector3, type InstancedMesh } from 'three';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { MetroLine } from '../src/metro/MetroLine';
-import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT } from '../src/metro/MetroConfig';
+import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, readRailGeometry } from '../src/metro/MetroConfig';
 import { createLocomotiveModel, createStagedMetroCar, createWagonModel } from '../src/metro/RailVehicleModel';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 
@@ -22,7 +22,7 @@ test('freight brake plumbing and end fittings fit the coupling clearance and sta
   for (const object of [wagon, distant, locomotive.root]) disposeAircraftObject(object);
 });
 
-test.each(['standard', 'express'] as const)('parked %s trains share the drivable nose with opaque distant glazing', model => {
+test.each(['standard', 'express', 'coastal', 'intercity'] as const)('parked %s trains share the drivable nose with opaque distant glazing', model => {
   const car = createStagedMetroCar(model, DEFAULT_METRO_CONSIST, 1, true);
   expect(car.getObjectByName(`metro-nose-${model}`)).toBeDefined();
   const glass = car.getObjectByName('metro-nose-glazing');
@@ -30,6 +30,39 @@ test.each(['standard', 'express'] as const)('parked %s trains share the drivable
   expect((glass!.children[0] as Mesh).material).toMatchObject({ transparent: false, depthWrite: true });
   expect(new Box3().setFromObject(car).max.z).toBeCloseTo(DEFAULT_METRO_CONSIST.carLength / 2, 0);
   disposeAircraftObject(car);
+});
+
+test('long car trucks and coupling follow the rails through a tight curve', () => {
+  const line = new MetroLine({ firstGap: 1800, secondGap: 1800, track: readRailGeometry({ structure: 'surface', radius: 100.1, curve: 120, curveBends: 6, sidingInterval: 0 }) });
+  const scene = new Scene(), world = new MetroWorld(scene, 0, line, { carLength: 24, cars: 2, doors: 5 }, 'intercity');
+  const start = line.stationX(8) + 340, middle = start + (line.stationX(9) - 340 - start) / 12;
+  world.train.resetAt(middle);
+  world.update({ x: 0, z: 0 }, line.track(middle));
+  scene.updateMatrixWorld(true);
+  const car = scene.getObjectByName('metro-car-1')!;
+  const point = new Vector3(0, 0, 24 * .31).applyMatrix4(car.matrixWorld);
+  const rail = world.train.trackAtOffset(world.train.carOffset(0) - 24 * .31);
+  expect(Math.hypot(point.x - rail.x, point.z - rail.z)).toBeLessThan(.02);
+  const joint = scene.getObjectByName('metro-coupler')!;
+  expect(joint.position.distanceTo(new Vector3(0, 0, -12).applyMatrix4(car.matrixWorld))).toBeLessThan(.55);
+  world.dispose();
+});
+
+test('siding catenary masts stay clear of the neighboring main line', () => {
+  const line = new MetroLine({ firstGap: 2600, secondGap: 2600, track: readRailGeometry({ structure: 'surface', sidingOffset: 20 }) });
+  const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const branch = line.branchBetween(0)!;
+  world.update({ x: 0, z: 0 }, line.track((branch.start + branch.end) / 2));
+  const masts = scene.getObjectsByProperty('name', 'rail-catenary-poles').filter(mesh => mesh.parent?.name === 'rail-siding-branch') as InstancedMesh[];
+  expect(masts.length).toBeGreaterThan(0);
+  const matrix = new Matrix4(), point = new Vector3();
+  for (const mast of masts) for (let i = 0; i < mast.count; i += 4) {
+    mast.getMatrixAt(i, matrix);
+    point.setFromMatrixPosition(matrix);
+    const x = point.x + mast.parent!.position.x;
+    for (let lane = 0; lane < line.trackCount; lane++) expect(Math.abs(point.z - line.centerZ(x, 'main', lane))).toBeGreaterThan(2.14);
+  }
+  world.dispose();
 });
 
 test('airport fasteners render only near the observer and adjacent tracks', () => {

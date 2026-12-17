@@ -359,7 +359,7 @@ export class Game {
       this.stopTravel();
       const x = this.world.metro.train.x;
       route.road.update(x);
-      const point = route.road.nearest(x, this.world.metro.line.centerZ(x) - route.road.offset)!;
+      const point = route.road.atRailX(x);
       this.placeAtRailPoint({ ...point.position, heading: point.heading });
     }, { signal: this.events.signal });
     const metroDeparture = element<HTMLSelectElement>('metro-departure');

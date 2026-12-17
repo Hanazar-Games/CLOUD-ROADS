@@ -43,9 +43,18 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
     if (line.bridgeLift(x, route, lane) < 3) continue;
     const width = sectionWidth(x);
     const point = line.track(x, route, lane), length = step / Math.sin(point.heading) / Math.cos(point.pitch) + .1;
-    put(deck, concrete, x, 0, -.97, width, .82, length);
+    const deckDrop = route === 'depot' ? .035 + lane * .018 : 0;
+    put(deck, concrete, x, 0, -.97 - deckDrop, width, .82, length);
     for (const side of [-1, 1]) {
-      put(deck, steel, x, side * (width / 2 - .28), -1.85, .24, .9, length);
+      put(deck, steel, x, side * (width / 2 - .28), -1.85 - deckDrop, .24, .9, length);
+      if (route === 'depot' || route === 'main' && side > 0 && line.depotAt(x)) {
+        const across = centerOffset + side * (width / 2 - .19);
+        const clear = [x - step / 2, x, x + step / 2].every(px => {
+          const sample = line.track(px, route, lane);
+          return line.mastClearsTracks(px + across * Math.cos(sample.heading), sample.z + across * Math.sin(sample.heading));
+        });
+        if (!clear) continue;
+      }
       put(deck, steel, x, side * (width / 2 - .13), .72, .07, .09, length);
       put(deck, concrete, x, side * (width / 2 - .19), -.25, .25, .65, length);
       put(deck, steel, x, side * (width / 2 - .13), .31, .07, .84, .08);
@@ -142,13 +151,13 @@ export function createFlyoverTracks(line: MetroLine, x: number, y: number): Grou
   return batchMeshes(root);
 }
 
-export function createRailTurnout(line: MetroLine, x: number, lane: number, branch: { start: number; end: number }): Group {
+export function createRailTurnout(line: MetroLine, x: number, lane: number, branch: { id: number; start: number; end: number },
+  route: 'siding' | 'depot' = 'siding'): Group {
   const root = new Group(), body = new Group(), blades = new Group(), point = line.track(x, 'main', lane);
-  root.name = 'rail-turnout'; root.userData.railPoints = { ...branch, lane };
+  root.name = route === 'depot' ? 'rail-depot-turnout' : 'rail-turnout'; root.userData.railPoints = { ...branch, lane, route };
   root.position.set(point.x, point.y, point.z); root.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
   const steel = new MeshStandardMaterial({ color: 0x394d54, metalness: .5, roughness: .52 });
   const rail = new MeshStandardMaterial({ color: 0x77848a, metalness: .58, roughness: .42 });
-  const concrete = new MeshStandardMaterial({ color: 0x9a9f98, roughness: .9 });
   const direction = x < (branch.start + branch.end) / 2 ? -1 : 1;
   const detail = (target: Group, material: Material, across: number, y: number, along: number, width: number, height: number, length: number) => {
     const part = new Mesh(new BoxGeometry(width, height, length), material);
@@ -161,16 +170,21 @@ export function createRailTurnout(line: MetroLine, x: number, lane: number, bran
   }
   detail(blades, steel, 0, -.17, direction * 1.72, 1.58, .061, .094);
   blades.name = 'rail-points-blades';
-  for (const [material, across, y, z, w, h, length] of [
-    [concrete, 2.4, -.25, 0, 1.05, .24, 1.6], [steel, 2.4, .04, 0, .65, .34, .95],
-    [steel, 1.2, -.08, 0, 1.8, .08, .1], [steel, 3.1, .55, 1.4, .08, 1.3, .08],
-  ] as const) {
-    const mesh = new Mesh(new BoxGeometry(w, h, length), material); mesh.position.set(across, y, z); body.add(mesh);
+  const side = [lane === 0 ? -1 : 1, lane === 0 ? 1 : -1].find(sign =>
+    [2.4, 3.1].every(across => line.mastClearsTracks(x + sign * across * Math.cos(point.heading),
+      point.z + sign * across * Math.sin(point.heading))));
+  if (side !== undefined) {
+    const concrete = new MeshStandardMaterial({ color: 0x9a9f98, roughness: .9 });
+    detail(body, concrete, side * 2.4, -.25, 0, 1.05, .24, 1.6);
+    detail(body, steel, side * 2.4, .04, 0, .65, .34, .95);
+    detail(body, steel, side * 1.2, -.08, 0, 1.8, .08, .1);
+    detail(body, steel, side * 3.1, .55, -direction * 1.4, .08, 1.3, .08);
+    const lever = new Mesh(new BoxGeometry(.10, .75, .10), steel);
+    lever.name = 'rail-points-lever'; lever.position.set(side * 2.4, .53, 0);
+    const indicator = new Mesh(new BoxGeometry(.46, .30, .18), new MeshBasicMaterial({ color: 0x81ddc0 }));
+    indicator.name = 'rail-points-indicator'; indicator.position.set(side * 3.1, 1.24, -direction * 1.4);
+    root.add(lever, indicator);
   }
-  const lever = new Mesh(new BoxGeometry(.10, .75, .10), steel);
-  lever.name = 'rail-points-lever'; lever.position.set(2.4, .53, 0);
-  const indicator = new Mesh(new BoxGeometry(.46, .30, .18), new MeshBasicMaterial({ color: 0x81ddc0 }));
-  indicator.name = 'rail-points-indicator'; indicator.position.set(3.1, 1.24, 1.4);
-  root.add(batchMeshes(body), batchMeshes(blades), lever, indicator);
+  root.add(batchMeshes(body), batchMeshes(blades));
   return root;
 }

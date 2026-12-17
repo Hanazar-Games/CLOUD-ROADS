@@ -20,7 +20,7 @@ export class HeightFunction {
     const ascending = options.elevationDirection === 'random' ? hashSeed(`${seed}:altitude-start`) % 2 === 0 : options.elevationDirection === 'up';
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
     this.airports = createAirportPlacements(seed, (x, z) => this.naturalSample(x, z), z => this.ranges.sample(z).x, start);
-    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation);
+    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options);
   }
 
   route(z: number) {

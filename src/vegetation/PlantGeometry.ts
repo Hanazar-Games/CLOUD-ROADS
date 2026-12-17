@@ -90,16 +90,23 @@ function leaf(height: number, width: number, bend: number, color: string): Buffe
 
 function petal(length: number, width: number, color: string): BufferGeometry {
   const geometry = new BufferGeometry();
-  const positions = [0, 0.01, length * 0.5];
+  const positions = [0, 0.006, length * 0.51];
   const outline = [[0, 0], [-0.35, 0.25], [-0.5, 0.65], [-0.32, 0.93], [0, 1], [0.32, 0.93], [0.5, 0.65], [0.35, 0.25]];
   const indices: number[] = [];
-  for (const [x, t] of outline) positions.push(x * width, 0.045 * t * t, length * t);
+  for (const [x, t] of outline) positions.push(x * width, length * (0.27 * t * t + 0.21 * Math.abs(x) * t), length * t);
   for (let i = 0; i < outline.length; i++) { const a = i + 1, b = (i + 1) % outline.length + 1; indices.push(0, b, a, 0, a, b); }
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(positions.length / 3 * 2), 2));
   geometry.setIndex(indices);
   const faces = geometry.toNonIndexed(); geometry.dispose(); faces.computeVertexNormals();
-  return colored(faces, color);
+  const position = faces.getAttribute('position'), colors = new Float32Array(position.count * 3);
+  const base = new Color(color), throat = base.clone().multiplyScalar(0.58), tint = new Color();
+  for (let i = 0; i < position.count; i++) {
+    const t = position.getZ(i) / length, edge = Math.abs(position.getX(i)) / width;
+    tint.copy(throat).lerp(base, Math.min(1, t * 1.7)).multiplyScalar(1 + 0.18 * edge).toArray(colors, i * 3);
+  }
+  faces.setAttribute('color', new BufferAttribute(colors, 3));
+  return faces;
 }
 
 export function plantGeometry(kind: Plant, detail: 'near' | 'middle' | 'distant' = 'near'): BufferGeometry {
@@ -228,8 +235,12 @@ export function plantGeometry(kind: Plant, detail: 'near' | 'middle' | 'distant'
     for (let i = 0; i < 5; i++) {
       const angle = i * 2.4, x = Math.cos(angle) * 0.4, z = Math.sin(angle) * 0.4, h = 0.65 + i * 0.05;
       pieces.push(colored(new CylinderGeometry(0.013, 0.025, h, 3).translate(x, h / 2, z), '#668246'));
-      for (let j = 0; j < 4; j++) pieces.push(colored(new IcosahedronGeometry(0.085 - j * 0.012, 0).scale(1, 1.35, 1)
-        .translate(x, h - 0.18 + j * 0.07, z), i % 2 ? '#b8a3ce' : '#817bb1'));
+      for (let j = 0; j < 7; j++) {
+        const turn = angle + j * 2.4, spread = 0.06 * (1 - j / 7);
+        pieces.push(colored(new IcosahedronGeometry(0.066 - j * 0.006, 0).scale(1, 1.24, 0.82).rotateY(turn)
+          .translate(x + Math.cos(turn) * spread, h - 0.25 + j * 0.05, z + Math.sin(turn) * spread),
+        (i % 2 ? ['#987ab0', '#c6b6d9'] : ['#6f659d', '#a299ca'])[Number(j > 3)]));
+      }
       for (const side of [-1, 1]) pieces.push(leaf(0.3, 0.09, 0.06, '#829855').rotateZ(side * 0.8).rotateY(angle)
         .translate(x + side * 0.02, 0.18, z));
     }

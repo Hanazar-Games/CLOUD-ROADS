@@ -90,7 +90,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-hud [data-metro-action=return] { grid-column: span 2; background: transparent; }
 #metro-hud [data-metro-action=auto] { grid-column: 1 / -1; }
 #rail-road { grid-column: 1 / -1; }
-#metro-hud [data-metro-action=auto][aria-pressed=true] { color: #aff5e1; background: #294e49; border-color: #86dfcf; }
+#metro-hud :is([data-metro-action=auto], [data-metro-action=depot])[aria-pressed=true] { color: #aff5e1; background: #294e49; border-color: #86dfcf; }
 #metro-hud [data-metro-action=recover] { grid-column: 1 / -1; background: #793e38; border-color: #e3a38f; }
 .rail-sound { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
 #metro-hud .rail-sound button { min-height: 31px; padding: 4px; }

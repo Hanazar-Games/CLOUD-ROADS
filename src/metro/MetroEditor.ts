@@ -82,6 +82,7 @@ export class MetroEditor {
     return [type, input] as const;
   }));
   private readonly speedMode = element<HTMLSelectElement>('rail-speed-mode');
+  private readonly derailment = element<HTMLInputElement>('rail-derailment');
   private readonly speedCap = element<HTMLInputElement>('rail-speed-cap');
   private readonly freightSpeed = element<HTMLInputElement>('rail-freight-speed');
   private readonly metroSpeeds = new Map((Object.keys(METRO_MODELS) as (keyof typeof METRO_MODELS)[]).map(id => {
@@ -195,7 +196,7 @@ export class MetroEditor {
     const cap = this.speedCap.valueAsNumber;
     const tuning = readRailTuning({ speedMode: this.speedMode.value, maxSpeed: this.speedCap.disabled && !Number.isFinite(cap)
       ? current.tuning.maxSpeed : cap,
-      freightSpeed: this.freightSpeed.valueAsNumber,
+      freightSpeed: this.freightSpeed.valueAsNumber, derailment: this.derailment.checked,
       metroSpeeds: Object.fromEntries([...this.metroSpeeds].map(([id, input]) => [id, input.valueAsNumber])),
       color: this.customColor.checked ? this.color.value : '', bodyColor: this.customBody.checked ? this.bodyColor.value : '',
       roofColor: this.customRoof.checked ? this.roofColor.value : '', stripeStyle: this.stripe.value });
@@ -222,6 +223,7 @@ export class MetroEditor {
     this.mix.checked = !!settings.freight.mix;
     for (const [type, input] of this.cargoFields) input.value = String(settings.freight.mix?.[type] ?? (settings.freight.cargo === type ? settings.freight.wagons : 0));
     this.speedMode.value = settings.tuning.speedMode;
+    this.derailment.checked = settings.tuning.derailment;
     this.speedCap.value = String(settings.tuning.maxSpeed);
     this.freightSpeed.value = String(settings.tuning.freightSpeed ?? DEFAULT_METRO_SETTINGS.tuning.freightSpeed);
     for (const [id, input] of this.metroSpeeds) input.value = String(settings.tuning.metroSpeeds[id]);
@@ -245,6 +247,7 @@ export class MetroEditor {
     this.fields.secondGap.disabled = this.host.layoutLocked() || fixed;
     element<HTMLInputElement>('rail-bridgeHeight').disabled = this.host.layoutLocked() || this.structure.value !== 'viaduct' && !this.flyovers.checked;
     element<HTMLInputElement>('rail-sidingOffset').disabled = this.host.layoutLocked() || element<HTMLInputElement>('rail-sidingInterval').valueAsNumber === 0;
+    element<HTMLInputElement>('rail-roadOffset').disabled = this.host.layoutLocked() || this.corridor.value !== 'roadside';
     this.spacingSeed.disabled = this.host.layoutLocked() || !random;
     element('metro-gap-first-label').textContent = random ? '最小站距' : fixed ? '固定站距' : '奇数站至偶数站';
     element('metro-gap-second-label').textContent = random ? '最大站距' : '偶数站至下一站';

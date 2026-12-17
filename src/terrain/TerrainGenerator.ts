@@ -55,11 +55,12 @@ export class TerrainGenerator {
       this.biomes.sample(x, z, y, 4 / magnitude, biome);
       colors.set(biome.color, offset);
     }
-    const plants = plantsEnabled ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity) : new Float32Array(0);
+    const railway = this.height.metroLine;
+    const plants = plantsEnabled ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity, railway) : new Float32Array(0);
     let count = 0;
     for (let i = 0; i < plants.length; i += 7) {
       const x = cx * CHUNK_SIZE + plants[i], z = cz * CHUNK_SIZE + plants[i + 2];
-      if (airportClearance(this.height.airports, x, z) || this.height.metroLine.clearsVegetation(x, z)) continue;
+      if (airportClearance(this.height.airports, x, z) || railway.clearsVegetation(x, z)) continue;
       plants.copyWithin(count, i, i + 7); count += 7;
     }
     const vegetation = count === plants.length ? plants : plants.slice(0, count);

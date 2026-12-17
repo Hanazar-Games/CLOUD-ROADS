@@ -4,6 +4,8 @@ import { MetroLine } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { RailRoadSpine } from '../src/metro/RailRoadSpine';
 import { roadProfile } from '../src/road/RoadProfile';
+import { RoadNetwork } from '../src/road/RoadNetwork';
+import { RoadSpine } from '../src/road/RoadSpine';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { Scene } from 'three';
 import { MetroWorld } from '../src/metro/MetroWorld';
@@ -35,7 +37,7 @@ test('an 80 m viaduct transitions below the airport within a 1% grade', () => {
 
 test('a configurable siding fits its gap and has a level formation across both outer tracks', () => {
   const gaps = { firstGap: 2600, secondGap: 2600 };
-  const track = readRailGeometry({ sidingOffset: 20, sidingInterval: 3, tracks: 4, radius: 1600 })!;
+  const track = readRailGeometry({ sidingOffset: 20, sidingInterval: 3, tracks: 4, radius: 1600, depotInterval: 20 })!;
   const line = new MetroLine({ ...gaps, track });
   expect(line.branchBetween(13)).toBeUndefined();
   const branch = line.branchBetween(12)!;
@@ -145,8 +147,8 @@ test('the roadside route uses the drivable road sampling interface and retains a
     const p = road.nearest(x, line.centerZ(x) - road.offset)!;
     expect(p.routeId).toBe('rail-corridor');
     expect(p.position.x).toBeCloseTo(x, 3);
-    expect(p.position.z + road.offset).toBeCloseTo(line.centerZ(x), 5);
-    expect(p.position.y).toBeCloseTo(200 + line.railY(x) - .08, 5);
+    expect(p.position.z + road.offset).toBeCloseTo(line.centerZ(p.position.x), 5);
+    expect(p.position.y).toBeCloseTo(200 + line.roadsideY(p.position.x), 5);
     expect(p.width).toBe(DEFAULT_OPTIONS.roadWidth);
     expect(Math.abs(p.curvature)).toBeLessThanOrEqual(1 / line.geometry.radius);
     expect(road.segments.length).toBeLessThanOrEqual(128);
@@ -166,6 +168,67 @@ test('the roadside corridor leaves clearance beside the widest viaduct siding', 
   const roadEdge = line.centerZ(x) - road.offset + roadProfile(DEFAULT_OPTIONS).outerHalfWidth;
   const deckEdge = line.centerZ(x, 'siding') - line.geometry.bedWidth / 2 - 1.2;
   expect(deckEdge - roadEdge).toBeGreaterThanOrEqual(2.99);
+});
+
+test('the shared road meets the main road and keeps a custom offset after the connection', () => {
+  const seed = 'CONNECTED-RAIL', terrain = { sample: () => 200 };
+  const main = new RoadSpine(seed, terrain);
+  const line = new MetroLine({ firstGap: 2600, secondGap: 2600, track: readRailGeometry({ corridor: 'roadside', roadOffset: 94 }) });
+  const road = new RailRoadSpine(seed, line, 200, DEFAULT_OPTIONS, terrain, main.generator.start);
+  expect(road.offset).toBe(94);
+  road.update(main.generator.start.position.x);
+  const junction = road.segments[0].start.position;
+  expect(junction.x).toBe(main.generator.start.position.x);
+  expect(junction.z).toBe(main.generator.start.position.z);
+  expect(junction.y).toBeCloseTo(main.generator.start.position.y, 1);
+  expect(road.atRailX(junction.x - 100).position).toEqual(junction);
+  expect(road.atRailX(junction.x).grade).toBe(0);
+  for (let x = junction.x; x < junction.x + 2000; x += 8)
+    expect(Math.abs(road.atRailX(x).curvature)).toBeLessThanOrEqual(1 / line.geometry.radius + 1e-6);
+
+  const network = new RoadNetwork(seed, terrain, DEFAULT_OPTIONS, main, road);
+  const x = 2_000_000, z = line.centerZ(x) - road.offset;
+  network.update(x, z, 201, 4000);
+  expect(road.nearest(x, z)?.position.x).toBeCloseTo(x, 2);
+  expect(road.nearest(x, z)?.position.z).toBeCloseTo(z, 2);
+  expect(road.segments.length).toBeLessThan(128);
+  expect(road.fork().generator.start.position).toEqual(road.generator.start.position);
+  expect(readRailGeometry({ roadOffset: -1 })).toBeUndefined();
+});
+
+test('the shared alignment adopts the world road generation style and highway radius', () => {
+  const track = readRailGeometry({ corridor: 'roadside', curve: 120, radius: 100.1, sidingInterval: 0 })!;
+  const layout = { firstGap: 5000, secondGap: 5000, track };
+  const straight = new MetroLine(layout, 0, { ...DEFAULT_OPTIONS, routeStyle: 0 });
+  const highway = new MetroLine(layout, 0, { ...DEFAULT_OPTIONS, roadType: 'highway', highwayRadius: 1600 });
+  const start = highway.stationX(5), end = highway.stationX(6);
+  let turn = false;
+  for (let x = start; x <= end; x += 20) {
+    expect(straight.curvature(x, 'main', 0)).toBe(0);
+    const curvature = Math.abs(highway.curvature(x, 'main', 0));
+    expect(curvature).toBeLessThan(1 / 1600 + 1e-6);
+    turn ||= curvature > 1e-7;
+  }
+  expect(turn).toBe(true);
+});
+
+test('wide station frontage reaches the road while underground tracks stay beneath it', () => {
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400,
+    track: readRailGeometry({ corridor: 'roadside', structure: 'underground', roadOffset: 140 }) });
+  const station = line.stationAt(14);
+  const road = new RailRoadSpine('ACCESSIBLE-RAIL', line, 0);
+  const pavement = road.atRailX(station.x).position;
+  const curb = pavement.z + roadProfile(DEFAULT_OPTIONS).outerHalfWidth;
+  const world = new MetroWorld(new Scene(), 0, line);
+  expect(pavement.y).toBeGreaterThan(line.track(station.x).y + 5);
+  expect(road.atRailX(line.airport.tunnelStart + 10).position.y).toBeLessThan(-5);
+  expect(line.roadSurface(station.x, curb + 1)).toBeCloseTo(pavement.y, 1);
+  expect(world.surface(station.x, (station.roadEnd + curb) / 2)).toBeDefined();
+  expect(line.clearsVegetation(station.x, curb + 3)).toBe(true);
+  for (let z = curb + 1; z < line.platform(station).z; z += 4)
+    expect(line.terrainHeight(station.x + 30, z, 0, 240)).toBeLessThan(.3);
+  expect(line.terrainHeight(station.x + 30, curb - 450, 0, 240)).toBe(240);
+  world.dispose();
 });
 
 test('viaduct tracks contain bridge decks, bearings, piers and foundations with bounded streamed geometry', () => {

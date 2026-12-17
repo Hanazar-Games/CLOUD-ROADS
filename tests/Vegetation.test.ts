@@ -132,11 +132,11 @@ describe('streamed vegetation', () => {
     const ray = new Raycaster();
     expect(data.vegetation.length).toBeGreaterThan(0);
     for (let i = 0; i < data.vegetation.length; i += 7) {
-      const [x, y, z] = data.vegetation.slice(i, i + 3);
+      const [x, y, z, , , kind] = data.vegetation.slice(i, i + 6);
       ray.set(new Vector3(x - 256, y + 50, z), new Vector3(0, -1, 0));
       const hit = ray.intersectObject(chunk.mesh)[0];
       expect(hit).toBeDefined();
-      expect(hit.point.y - y).toBeCloseTo(0.15, 3);
+      expect(hit.point.y - y).toBeCloseTo(kind >= 7 && kind <= 9 ? 0.04 : 0.15, 3);
     }
     chunk.dispose(); material.dispose();
   });

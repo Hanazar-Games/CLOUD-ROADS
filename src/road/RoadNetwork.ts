@@ -12,7 +12,7 @@ import { highwayInterchange, type HighwayInterchange } from './HighwayInterchang
 import { crossroadSite } from './CrossroadSite';
 import { junctionProtection } from './JunctionProtection';
 import type { ServiceGround } from '../service/ServiceTerrain';
-import { RAIL_ROAD_ID } from '../metro/RailRoadSpine';
+import { RAIL_ROAD_ID, RailRoadSpine } from '../metro/RailRoadSpine';
 
 export interface JunctionRamp { id: string; sample: RoadSample; direction: 'left' | 'right' | 'return' }
 export interface Junction { id: string; route: string; distance: number; sample: RoadSample; kind: 'fork' | 'stack' | 'crossroads'; exits: string[]; ramps: JunctionRamp[]; interchange?: HighwayInterchange; protection?: ServiceGround }
@@ -66,9 +66,7 @@ export class RoadNetwork {
     let ready = true;
     for (const route of this.cache.values()) {
       const active = route === this.active;
-      const close = route.road.nearest(x, z);
-      const nearby = !close || Math.hypot(close.position.x - x, close.position.z - z) < halo;
-      if (!active && !nearby) continue;
+      if (!active && !this.nearby(route.road, x, z, halo)) continue;
       const preview = route.definition.parent && !active && route.id !== parent?.id;
       route.ready = preview ? route.road.advanceToDistance(route.road.generator.start.distance + 800)
         : route.road.update(route.road.coordinate(x, z), active ? 4 : 2, active ? halo : Math.min(1600, halo));
@@ -97,6 +95,12 @@ export class RoadNetwork {
       if (Math.hypot(junction.sample.position.x - x, junction.sample.position.z - z) > halo + 4000) this.junctions.splice(i, 1);
     }
     return ready;
+  }
+
+  private nearby(road: RoadSpine, x: number, z: number, halo: number): boolean {
+    if (road instanceof RailRoadSpine) return road.nearby(x, z, halo);
+    const close = road.nearest(x, z);
+    return !close || Math.hypot(close.position.x - x, close.position.z - z) < halo;
   }
 
   private add(definition: RouteDefinition, road?: RoadSpine): NetworkRoute {

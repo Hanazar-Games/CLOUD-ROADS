@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest';
 import { Scene } from 'three';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_TUNING, METRO_MODELS, readRailTuning, type MetroModelId } from '../src/metro/MetroConfig';
+
+test('rail preferences default to no derailments and save an explicit setting', () => {
+  const tuning = { ...DEFAULT_RAIL_TUNING, derailment: undefined };
+  expect(readRailTuning(tuning)?.derailment).toBe(false);
+  expect(readRailTuning({ ...tuning, derailment: true })?.derailment).toBe(true);
+  expect(readRailTuning({ ...tuning, derailment: 'true' })).toBeUndefined();
+});
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { MetroWorld } from '../src/metro/MetroWorld';

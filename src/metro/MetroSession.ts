@@ -1,7 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { setAttribute, setStyle, setText as writeText } from '../aviation/hud.js';
 import { sourceText } from '../i18n/DomLocalizer';
-import { DEFAULT_METRO_MODEL, METRO_CABS, METRO_MODELS, freightModel, type RailControls } from './MetroConfig';
+import { METRO_MODELS, freightModel, type RailControls } from './MetroConfig';
 import { TUNNEL_ROOF } from './MetroLine';
 import { MetroAutopilot } from './MetroAutopilot';
 import { MetroCameraControls } from './MetroCamera';
@@ -14,7 +14,7 @@ const keyActions: Readonly<Record<string, string>> = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyX: 'neutral', KeyD: 'doors',
   KeyR: 'reverse', KeyV: 'view', KeyC: 'center', Space: 'emergency', Escape: 'pause', KeyP: 'pause',
   KeyQ: 'mode', KeyZ: 'cycle', KeyF: 'free', KeyB: 'air-apply', KeyN: 'air-release', KeyE: 'power',
-  KeyA: 'auto', KeyT: 'points', KeyY: 'skip',
+  KeyA: 'auto', KeyT: 'points', KeyY: 'skip', KeyG: 'depot',
   KeyH: 'horn', KeyM: 'music',
 };
 const freeKeys: Readonly<Record<string, string>> = {
@@ -79,6 +79,7 @@ export class MetroSession {
         <p class="metro-stock-name">${train.freight ? freightModel(train.freight).name : METRO_MODELS[this.subway.model].name}</p>
         <p class="metro-speed-policy" data-metro-value="speed-policy"></p>
         <p class="metro-speed-policy" data-metro-value="skip" hidden></p>
+        <p class="metro-speed-policy" data-metro-value="depot" hidden></p>
         <p class="metro-consist">${train.freight
           ? `${train.cargos.length} 节货车 · ${train.locomotives} 台机车 · ${train.length.toFixed(1)} m · 总重 ${train.massTonnes} t`
           : `${train.consist.cars} 节 · ${train.length.toFixed(1)} m · 每节每侧 ${train.consist.doors} 组门`}</p>
@@ -104,6 +105,7 @@ export class MetroSession {
           <button data-metro-action="exit"${train.freight ? ' hidden' : ''}>下车</button><button data-metro-action="return">返回最近站</button><button data-metro-action="auto" aria-pressed="false">自动驾驶 · A</button>
           <button data-metro-action="recover" hidden>列车复位</button>
           <button data-metro-action="points" aria-pressed="false">道岔：正线 · T</button>
+          <button data-metro-action="depot" aria-pressed="false">驶入车场 · G</button>
           <button data-metro-action="skip" aria-pressed="false">跳过下一站 · Y</button>
         </div>
         <div class="rail-sound"><button data-metro-action="sound" aria-pressed="false">铁路声音</button><button data-metro-action="music" aria-pressed="true">行车音乐 · M</button><button data-metro-action="horn">鸣笛 · H</button><button data-metro-action="mix" aria-expanded="false" aria-controls="rail-audio-mix">混音</button></div>
@@ -313,6 +315,7 @@ export class MetroSession {
     }
     else if (action === 'skip') this.autopilot.toggleSkip();
     else if (this.paused) return;
+    else if (action === 'depot' && train.route !== 'depot' && !train.derailed) train.toggleDepot();
     else if (action === 'horn') this.sound.horn(train);
     else if (action === 'recover' && train.derailed) {
       this.autopilot.stop();
@@ -357,7 +360,8 @@ export class MetroSession {
     const simple = train.controls === 'simple';
     const inYard = train.route === 'yard' && train.x < line.turnout;
     const inAirport = train.route === 'airport' && train.x - train.length / 2 < line.airportJoin(train.lane);
-    const direction = train.direction > 0 ? '机场方向' : train.route === 'yard' ? '车辆段方向' : '山路方向';
+    const direction = train.direction > 0 ? inAirport || train.x >= line.airport.tunnelEnd ? '沿线方向' : '机场方向'
+      : inYard ? '车辆段方向' : inAirport || train.x >= line.airport.join ? '机场方向' : '山路方向';
     const speed = Math.round(train.speed * 3.6), limit = Math.round(train.speedLimit * 3.6), permitted = Math.round(train.permittedSpeed * 3.6);
     setText(this.values.speed, speed);
     setText(this.values.limit, Number.isFinite(limit) ? limit : '∞');
@@ -439,6 +443,15 @@ export class MetroSession {
     setAttribute(this.buttons.points, 'aria-pressed', train.sidingSelected);
     this.buttons.points.disabled = !train.canSelectSiding;
     setText(this.buttons.points, train.sidingSelected ? '道岔：侧线 · T' : '道岔：正线 · T');
+    const depot = train.depot, committed = train.route === 'depot';
+    setAttribute(this.buttons.depot, 'aria-pressed', !!depot);
+    this.buttons.depot.disabled = this.paused || train.derailed || committed || !depot && !train.nextDepot;
+    setText(this.buttons.depot, committed ? '车场道岔已锁定' : depot ? '取消进场 · G' : '驶入车场 · G');
+    this.values.depot.hidden = !depot;
+    if (depot) {
+      const distance = Math.round(train.depotEntryDistance(depot));
+      setText(this.values.depot, distance > 0 ? `距车场道岔 ${distance} m` : '车场进路 · 全列出场后恢复正线');
+    }
     setText(this.buttons.doors, train.doors ? '关门 · D' : '开门 · D');
     setAttribute(this.buttons.emergency, 'aria-pressed', train.emergency);
     this.buttons.exit.disabled = this.paused || (!station && !train.airportPlatform) || !train.doors || train.doorPosition <= .97;
@@ -483,14 +496,13 @@ export class MetroSession {
     if (this.hudTime >= .08) { this.hudTime = 0; this.sync(); }
     const center = line.track(train.x, train.route, train.lane), halfLength = train.length / 2;
     const cab = this.view === 'cab', inside = cab || this.view === 'passengers', free = this.view === 'free';
-    const cabFit = METRO_CABS[this.subway.hasDetailedModel ? this.subway.model : DEFAULT_METRO_MODEL];
-    const interiorOffset = this.view === 'passengers'
-      ? train.carOffset(Math.floor((train.consist.cars - 1) / 2)) - train.direction * train.consist.carLength * .27 : 0;
+    const cabFit = this.subway.cabProfile;
     const sideOffset = train.direction * Math.min(halfLength * .55, 23);
-    const offset = cab ? train.drivingCabOffset + train.direction * (train.drivingCabLength / 2 - cabFit.eyeDepth) : inside ? interiorOffset
-      : this.view === 'follow' ? -train.direction * (halfLength + 13)
+    const offset = this.view === 'follow' ? -train.direction * (halfLength + 13)
         : this.view === 'front' ? train.direction * (halfLength + 14) : this.view === 'top' ? -train.direction * 1.4 : sideOffset;
-    const eye = train.trackAtOffset(offset);
+    const eye = cab ? train.carTrack(train.drivingCabIndex, train.direction * (train.drivingCabLength / 2 - cabFit.eyeDepth))
+      : inside ? train.carTrack(Math.floor((train.consist.cars - 1) / 2), -train.direction * train.consist.carLength * .27)
+        : train.trackAtOffset(offset);
     const { x, z } = this.origin;
     const near = inside || free || this.view === 'top' ? .14 : .5;
     if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }

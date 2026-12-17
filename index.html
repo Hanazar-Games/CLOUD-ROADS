@@ -455,6 +455,7 @@
               <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
               <label for="rail-corridor">线路走廊</label><select id="rail-corridor"><option value="independent">独立铁路</option><option value="roadside">沿公路并行 · 共用走廊</option></select>
+              <label for="rail-roadOffset">伴行公路横向偏移 <span>m</span></label><input id="rail-roadOffset" type="number" required />
               <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="viaduct">高架站</option></select>
               <label for="rail-platformLength">站台目标长度 <span>m</span></label><input id="rail-platformLength" type="number" required />
               <label for="rail-bridgeHeight">桥面抬升 <span>m</span></label><input id="rail-bridgeHeight" type="number" required />
@@ -483,6 +484,7 @@
               <label for="rail-hubInterval">每隔几站设大站 <span></span></label><input id="rail-hubInterval" type="number" required />
               <label for="rail-cityDensity">沿线城市密度 <span>%</span></label><input id="rail-cityDensity" type="number" required />
               <label for="rail-city-style">沿线街区类型</label><select id="rail-city-style"><option value="mixed">按种子混合</option><option value="residential">住宅区</option><option value="commercial">商务区</option><option value="industrial">工业区</option></select>
+              <label for="rail-depotInterval">车场间隔 <span>站</span></label><input id="rail-depotInterval" type="number" min="5" max="20" step="1" required />
               <label for="rail-yardOffset">车场与正线间距 <span>m</span></label><input id="rail-yardOffset" type="number" required />
             </fieldset>
             <label class="rail-npc-choice"><input id="rail-flyovers" type="checkbox" /> 生成铁路立交</label>
@@ -490,6 +492,8 @@
             <p class="panel-help">车站布置应用于正线。站台长度填 0 随编组调整，停靠长列车时自动加长。机场保留既有接入与下穿净空。</p>
             <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
             <p class="panel-help">侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。</p>
+            <p class="panel-help">机场接轨后每隔 5–20 站设置一座通过式车场。站间空间不足时，车场所在区段自动加长。驾驶时按 G 选择前方车场。</p>
+            <p class="panel-help">伴行公路从主路起点接入，沿铁路走向延伸。共用走廊采用公路的弯道档位和高速最小半径。偏移填 0 会自动留出净空，偏移过小也会自动加宽。</p>
             <p class="panel-help">沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
           </details>
           <details class="rail-settings"><summary>货运编组</summary>
@@ -515,7 +519,8 @@
               <label for="rail-stripe-style">车身饰带样式</label><select id="rail-stripe-style"><option value="single">单饰带</option><option value="double">双饰带</option><option value="plain">无饰带</option></select>
             </fieldset>
             <fieldset id="metro-model-speeds"><legend>各车型速度上限</legend></fieldset>
-            <p class="rail-speed-help">车型与货运速度可独立设置，填 0 取消该项上限。无电子限速模式适用于手动和自动驾驶，仍保留终端缓冲保护与脱轨物理。</p>
+            <label class="rail-npc-choice"><input id="rail-derailment" type="checkbox" /> 允许弯道超速脱轨</label>
+            <p class="rail-speed-help">脱轨默认关闭。车型与货运速度可独立设置，填 0 取消该项上限。无电子限速适用于手动和自动驾驶，终端缓冲保护仍然生效。</p>
           </details>
           <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>
           <output id="metro-editor-preview"></output>

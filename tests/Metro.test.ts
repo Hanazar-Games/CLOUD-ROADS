@@ -329,7 +329,7 @@ test.each(['vintage', 'express'] as const)('the %s GLB fits both ends of a confi
     return Uint8Array.from(file).buffer;
   }));
   const kit = await MetroCarKit.parse(base, model, shell);
-  const config = { carLength: 14, cars: 1, doors: 5 }, { centers, width } = carDoors(config);
+  const config = { carLength: 14, cars: 1, doors: 5 }, { centers, width } = carDoors(config, model, [-1, 1]);
   const car = new Group(), details = kit.buildCar(car, config.carLength, centers, width, [-1, 1]);
   expect(details.lamps).toHaveLength(2);
   expect(details.lamps[0].head.emissive.getHex()).toBeGreaterThan(0);
@@ -431,7 +431,7 @@ test('mixed freight supports 102 total vehicles and multiple engines actually im
   expect(four.x - four.length / 2).toBeGreaterThan(line.airport.start);
 });
 
-test('electrification gates electric traction, and a disabled cap can derail a train on the airport curve', () => {
+test('electrification gates electric traction and derailments require an explicit opt-in', () => {
   const layout = { firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, supply: 'none' as const } };
   const line = new MetroLine(layout);
   const electric = new MetroPhysics(line);
@@ -448,10 +448,18 @@ test('electrification gates electric traction, and a disabled cap can derail a t
   advance(normal, 44);
   expect(normal.speed * 3.6).toBeGreaterThan(120);
   expect(normal.speed * 3.6).toBeLessThan(131);
-  const train = new MetroPhysics(liveLine, DEFAULT_METRO_CONSIST, undefined, { ...DEFAULT_RAIL_TUNING, speedMode: 'unrestricted', maxSpeed: 180 });
+  const tuning = { ...DEFAULT_RAIL_TUNING, speedMode: 'unrestricted' as const, maxSpeed: 180 };
+  const train = new MetroPhysics(liveLine, DEFAULT_METRO_CONSIST, undefined, tuning);
   train.lane = 9; train.resetAt(liveLine.airport.platformEnd + 70, 'airport');
   expect(train.signalSpeed).toBeLessThanOrEqual(35 / 3.6);
   expect(train.permittedSpeed).toBe(Infinity);
+  train.speed = 66;
+  advance(train, 1);
+  expect(train.derailed).toBe(false);
+  expect(train.speed).toBeGreaterThan(50);
+
+  train.tuning = { ...tuning, derailment: true };
+  train.resetAt(liveLine.airport.platformEnd + 70, 'airport');
   train.speed = 66;
   advance(train, 1);
   expect(train.derailed).toBe(true);

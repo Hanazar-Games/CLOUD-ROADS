@@ -73,3 +73,50 @@ test('metro speed editing and controls fit a phone', async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath('phone-driving.png') });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+test('both new streamlined models board, open five doors and run in their short formation', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const preset = document.querySelector<HTMLSelectElement>('#graphics-preset')!;
+    preset.value = 'minimal'; preset.dispatchEvent(new Event('change', { bubbles: true }));
+  }, { once: true }));
+  await page.goto('/?seed=CLOUD-RAIL-STREAMLINERS');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await page.locator('#metro-cars').fill('1');
+  await page.locator('#metro-car-length').fill('14');
+  await page.locator('#metro-doors').fill('5');
+  await page.getByText('轨道生成', { exact: true }).click();
+  await page.locator('#rail-structure').selectOption('surface');
+  await page.getByText('行车与外观', { exact: true }).click();
+  await page.locator('#rail-speed-mode').selectOption('model');
+  await page.locator('#metro-editor-apply').click();
+  await page.locator('#rail-departure').selectOption('station');
+  await page.locator('#rail-station-number').fill('12');
+  await page.locator('#rail-jump button').click();
+  const hud = page.locator('#metro-hud');
+  const action = (name: string) => hud.locator(`[data-metro-action="${name}"]`);
+  for (const [id, name, cap] of [['coastal', '海湾流线型', '140'], ['intercity', '曙光快线型', '175']]) {
+    await page.locator('#metro-model').selectOption(id);
+    await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'glb', { timeout: 20000 });
+    await page.locator('#metro-board').click();
+    await expect(hud.locator('.metro-stock-name')).toContainText(name);
+    await expect(hud.locator('.metro-consist')).toContainText('1 节 · 14.0 m · 每节每侧 5 组门');
+    await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText(cap);
+    await action('doors').click();
+    await expect(action('exit')).toBeEnabled();
+    await action('doors').click();
+    await expect(action('up')).toBeEnabled();
+    await action('up').click();
+    await expect.poll(async () => Number(await hud.locator('[data-metro-value="speed"]').textContent())).toBeGreaterThan(0);
+    await action('cycle').click();
+    await action('cycle').click();
+    await page.screenshot({ path: info.outputPath(`${id}-exterior.png`) });
+    await action('view').click();
+    await expect(hud).toHaveAttribute('data-rail-view', 'cab');
+    await page.screenshot({ path: info.outputPath(`${id}-cab.png`) });
+    await action('return').click();
+  }
+  expect(errors).toEqual([]);
+});

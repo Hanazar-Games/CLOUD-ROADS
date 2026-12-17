@@ -139,6 +139,7 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 已停靠	At the platform	停車中	정차 완료	En el andén
 线路终点	End of track	線路終端	선로 끝	Fin de vía
 机场方向	Toward airport	空港方面	공항 방면	Hacia el aeropuerto
+沿线方向	Along the main line	本線方面	본선 방면	Por la línea principal
 山路方向	Toward Mountain Road	山道方面	산길 방면	Hacia Camino de Montaña
 限速制动	Speed protection brake	速度制限制動	제한 속도 제동	Frenado por límite de velocidad
 再生＋摩擦	Regenerative + friction	回生＋摩擦	회생＋마찰	Regenerativo + fricción
@@ -179,6 +180,10 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 继续 · P	Resume · P	再開 · P	계속 · P	Reanudar · P
 2010 · 云海现代型	2010 · Yunhai Modern	2010 · 雲海現代形	2010 · 윈하이 현대형	2010 · Yunhai moderno
 1990 · 复古红白型	1990 · Vintage Red & Cream	1990 · レトロ赤白形	1990 · 복고형 레드·크림	1990 · Clásico rojo y crema
+2028 · 海湾流线型	2028 · Coastal Streamliner	2028 · 湾岸流線形	2028 · 해안 유선형	2028 · Costero aerodinámico
+2035 · 曙光快线型	2035 · Daybreak Express	2035 · 曙エクスプレス	2035 · 새벽 급행형	2035 · Expreso Amanecer
+珠白铜线 · 宽弧形风挡 · 分段式翼形灯组	Pearl white with copper trim · Wide curved windshield · Split wing-shaped lights	パールホワイトと銅色の帯 · 幅広い曲面窓 · 分割型の翼形ライト	펄 화이트와 구리색 띠 · 넓은 곡면 창 · 분할형 날개 조명	Blanco perla con franja cobriza · Parabrisas curvo ancho · Faros divididos en forma de ala
+暮紫银顶 · 低矮长车鼻 · 双段贯穿灯	Violet body and silver roof · Low, elongated nose · Two-piece light bar	紫の車体と銀の屋根 · 低く長い先頭部 · 二分割のライトバー	보라색 차체와 은색 지붕 · 길고 낮은 전두부 · 분할형 라이트 바	Carrocería violeta y techo plateado · Morro bajo y alargado · Barra luminosa de dos piezas
 2030 · 超流线型	2030 · Hyperstream	2030 · 超流線形	2030 · 초유선형	2030 · Ultraaerodinámico
 地铁模型来源与许可	Metro model source and license	地下鉄モデルの出典とライセンス	지하철 모델 출처 및 라이선스	Origen y licencia del modelo de metro
 正在载入车模…	Loading train model…	車両モデルを読み込み中…	열차 모델 불러오는 중…	Cargando el modelo del tren…
@@ -222,7 +227,8 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。	Q switches to simple mode: hold W to accelerate and S to brake; Space is emergency braking and A enables autopilot.	Q で簡易モード。W 長押しで加速、S で制動。Space は非常制動、A は自動運転。	Q로 간편 모드 전환: W를 누르면 가속, S는 제동입니다. Space는 비상 제동, A는 자동 운전입니다.	Q activa el modo sencillo: mantén W para acelerar y S para frenar; Space es el freno de emergencia y A activa el piloto automático.
 车型上限与无限速可在「行车与外观」中调整。	Model caps and uncapped driving are in Operation and appearance.	車種別の上限と速度制限なしは「運転と外観」で設定できます。	차종별 상한과 무제한 주행은 운전과 외관에서 조절합니다.	Los límites por modelo y la conducción sin límite se ajustan en Operación y aspecto.
 货运速度上限	Freight speed cap	貨物列車の速度上限	화물 열차 속도 상한	Velocidad máxima de mercancías
-车型与货运速度可独立设置，填 0 取消该项上限。无电子限速模式适用于手动和自动驾驶，仍保留终端缓冲保护与脱轨物理。	Set passenger and freight speed caps independently. Enter 0 to clear a cap. Uncapped mode applies to manual and automatic driving. Buffer-stop protection and derailment physics still apply.	車種と貨物列車の速度上限は個別に設定でき、0 で解除します。電子速度制限なしは手動と自動運転に適用され、車止めの保護と脱線の物理挙動は有効です。	차종과 화물의 속도 상한을 각각 설정하고 0을 입력해 해제할 수 있습니다. 전자 제한 없음은 수동과 자동 운전에 적용되며 종단 보호와 탈선 물리는 유지됩니다.	Ajusta por separado los límites de pasajeros y mercancías. Usa 0 para eliminar un límite. El modo sin límite se aplica a la conducción manual y automática. Se mantienen la protección de fin de vía y la física del descarrilamiento.
+允许弯道超速脱轨	Allow derailment on curves at excessive speed	曲線での速度超過による脱線を許可	곡선 구간 과속 탈선 허용	Permitir descarrilamientos por exceso de velocidad en curvas
+脱轨默认关闭。车型与货运速度可独立设置，填 0 取消该项上限。无电子限速适用于手动和自动驾驶，终端缓冲保护仍然生效。	Derailments are off by default. Set passenger and freight caps independently and enter 0 to clear a cap. Uncapped mode applies to manual and automatic driving with buffer-stop protection.	脱線は既定で無効です。車種と貨物列車の速度上限は個別に設定でき、0 で解除できます。電子速度制限なしは手動と自動運転に適用され、車止めの保護は有効です。	탈선은 기본적으로 꺼져 있습니다. 차종과 화물의 속도 상한을 개별로 설정하고 0을 입력하면 해제됩니다. 전자 제한 없음은 수동과 자동 운전에 적용되며 종단 보호는 유지됩니다.	Los descarrilamientos están desactivados de forma predeterminada. Ajusta por separado los límites de pasajeros y mercancías, con 0 para quitarlos. El modo sin límite se aplica a la conducción manual y automática y mantiene la protección de fin de vía.
 圆润短车头 · 不锈钢车身 · 电子驾驶台	Rounded short nose · Stainless body · Electronic cab	丸みのある短い先頭部 · ステンレス車体 · 電子運転台	둥근 짧은 전두부 · 스테인리스 차체 · 전자 운전대	Frente corto redondeado · Acero inoxidable · Cabina electrónica
 经典方头 · 铆接车身 · 机械仪表	Classic square nose · Riveted body · Mechanical gauges	角形の先頭部 · リベット車体 · 機械式計器	고전 사각 전두부 · 리벳 차체 · 기계식 계기	Frente clásico cuadrado · Carrocería remachada · Instrumentos mecánicos
 收束长车鼻 · 全景曲面风挡 · 贯穿灯带	Tapered long nose · Panoramic curved windscreen · Full-width lights	絞り込んだ長い先頭部 · 曲面パノラマ窓 · 一体型ライト	긴 유선형 전두부 · 파노라마 곡면 전면창 · 일체형 조명	Morro largo afilado · Parabrisas panorámico curvo · Luces continuas
@@ -350,6 +356,11 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 生成铁路立交	Generate rail flyovers	鉄道立体交差を生成	철도 입체 교차 생성	Generar cruces ferroviarios a distinto nivel
 站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。	Grades alternate toward high and low targets between stations. Available distance and maximum grades limit the actual altitude. Enter 0 to clear a speed limit or disable major stations.	駅間の勾配は高低の目標に交互に近づき、実際の標高は駅間距離と最大勾配で制限されます。制限速度に 0 を入力すると解除され、大規模駅の間隔に 0 を入力すると生成されません。	역 사이 경사는 높은 목표와 낮은 목표에 번갈아 접근하며 실제 고도는 역 간 거리와 최대 경사의 영향을 받습니다. 속도 제한이나 대형역 배치 간격에 0을 입력하면 해당 기능이 해제됩니다.	Las pendientes alternan entre objetivos altos y bajos. La distancia disponible y las pendientes máximas limitan la altitud real. Usa 0 para eliminar un límite de velocidad o desactivar las estaciones principales.
 车场与正线间距	Depot offset from main line	車両基地と本線の間隔	차량기지와 본선 간격	Separación entre depósito y vía principal
+车场间隔	Depot interval	車両基地の設置間隔	차량기지 배치 간격	Intervalo entre depósitos
+伴行公路横向偏移	Parallel road offset	並行道路の横方向オフセット	병행 도로 횡방향 오프셋	Separación lateral de la vía paralela
+伴行公路从主路起点接入，沿铁路走向延伸。共用走廊采用公路的弯道档位和高速最小半径。偏移填 0 会自动留出净空，偏移过小也会自动加宽。	The parallel road joins the main road at its start and follows the railway. The shared corridor uses the road curve setting and the highway minimum radius. Set the offset to 0 for automatic clearance. Small offsets are increased to provide clearance.	並行道路は幹線道路の起点に接続し、鉄道に沿って延びます。共用区間には道路のカーブ設定と高速道路の最小半径が適用されます。オフセットを 0 にすると自動設定になり、間隔が不足する場合は拡大されます。	병행 도로는 주도로의 시작점에 연결되며 철도를 따라 이어집니다. 공유 구간에는 도로의 곡선 단계와 고속도로 최소 반경이 적용됩니다. 오프셋을 0으로 설정하거나 간격이 부족하면 자동으로 여유 공간을 확보합니다.	La carretera paralela se conecta al inicio de la carretera principal y sigue el ferrocarril. El corredor compartido usa el ajuste de curvas de la carretera y el radio mínimo de autopista. Usa 0 para calcular la separación automáticamente. Los valores bajos se amplían para mantener el gálibo.
+站	stations	駅	역	estaciones
+机场接轨后每隔 5–20 站设置一座通过式车场。站间空间不足时，车场所在区段自动加长。驾驶时按 G 选择前方车场。	Beyond the airport junction, a through depot is placed every 5–20 stations. Its section is extended when more space is needed. Press G while driving to select the next depot.	空港の合流点を過ぎると5～20駅ごとに通り抜けできる車両基地が設置されます。空間が不足する場合は駅間が延長されます。運転中に G を押すと次の車両基地を選択できます。	공항 합류점 이후 5~20개 역마다 통과형 차량기지가 배치됩니다. 공간이 부족하면 차량기지가 위치한 구간이 연장됩니다. 운전 중 G를 눌러 다음 차량기지를 선택하세요.	Tras el enlace con el aeropuerto se instala un depósito de paso cada 5–20 estaciones. El tramo se amplía si hace falta espacio. Pulsa G durante la conducción para elegir el siguiente depósito.
 货运编组	Freight formation	貨物列車の編成	화물 열차 편성	Composición de mercancías
 货车节数	Wagon count	貨車数	화차 수	Número de vagones
 单节货车长度	Wagon length	貨車の長さ	화차 길이	Longitud del vagón
@@ -438,6 +449,11 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。	The parallel road is drivable and shares road, bridge, tunnel, traffic and terrain systems. Viaducts preserve airport underpass clearance. Turnouts depend on station spacing and curve radius; short gaps retain the main line. Freight without contact wires automatically uses diesel locomotives.	沿線道路は走行でき、道路・橋・トンネル・交通・地形生成を共有します。高架でも空港地下の建築限界を確保します。分岐は駅間隔と曲線半径に合わせて生成し、短い区間は本線を維持します。架線なしの貨物はディーゼル機関車を使用します。	병행 도로는 주행할 수 있으며 도로, 교량, 터널, 교통과 지형 시스템을 공유합니다. 고가교도 공항 지하 통과 여유를 확보합니다. 분기기는 역 간격과 곡선 반경에 맞춰 생성하며 간격이 짧으면 본선을 유지합니다. 가선 없는 화물은 디젤 기관차를 사용합니다.	La carretera paralela permite conducir y comparte los sistemas de carreteras, puentes, túneles, tráfico y terreno. Los viaductos conservan el gálibo bajo el aeropuerto. Los desvíos dependen de la separación entre estaciones y del radio; los tramos cortos conservan la vía principal. La carga sin catenaria usa locomotoras diésel.
 道岔：正线 · T	Points: main line · T	分岐：本線 · T	분기기: 본선 · T	Desvío: vía principal · T
 道岔：侧线 · T	Points: siding · T	分岐：側線 · T	분기기: 측선 · T	Desvío: vía secundaria · T
+驶入车场 · G	Enter next depot · G	車両基地に進入 · G	차량기지 진입 · G	Entrar al próximo depósito · G
+取消进场 · G	Cancel depot entry · G	車両基地への進入を取消 · G	차량기지 진입 취소 · G	Cancelar entrada al depósito · G
+车场道岔已锁定	Depot points locked	車両基地の分岐を固定	차량기지 분기기 잠김	Agujas del depósito bloqueadas
+距车场道岔 {distance} m	Depot turnout in {distance} m	車両基地の分岐まで {distance} m	차량기지 분기기까지 {distance} m	Desvío al depósito a {distance} m
+车场进路 · 全列出场后恢复正线	Depot route · Main line resumes once the train clears the exit	車両基地進路 · 全車両が出口を通過すると本線に復帰	차량기지 경로 · 열차가 모두 빠져나오면 본선 복귀	Trayecto por el depósito · Vuelta a la vía principal al salir el tren completo
 下次道岔选择侧线，全列通过后切换。	Siding selected for the next turnout. The route changes after the whole train clears the points.	次の分岐は側線です。編成全体が分岐を通過してから切り替えます。	다음 분기에서 측선을 선택합니다. 열차 전체가 분기기를 통과한 후 전환합니다.	Vía secundaria seleccionada para el próximo desvío. Cambia cuando todo el tren haya pasado.
 下次道岔选择正线，全列通过后切换。	Main line selected for the next turnout. The route changes after the whole train clears the points.	次の分岐は本線です。編成全体が分岐を通過してから切り替えます。	다음 분기에서 본선을 선택합니다. 열차 전체가 분기기를 통과한 후 전환합니다.	Vía principal seleccionada para el próximo desvío. Cambia cuando todo el tren haya pasado.
 内燃机车	Diesel locomotive	ディーゼル機関車	디젤 기관차	Locomotora diésel

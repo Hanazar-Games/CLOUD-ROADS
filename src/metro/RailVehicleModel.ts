@@ -4,8 +4,8 @@ import {
   type Material,
 } from 'three';
 import { batchMeshes } from '../aviation/model-utils.js';
-import { carDoors, FREIGHT_MODELS, type FreightModelId, type MetroConsist, type MetroModelId, type RailAppearance, type RailCargo, type RailSupply } from './MetroConfig';
-import { createMetroNose, hasMetroNose, METRO_NOSE_DEPTH } from './MetroNose';
+import { carDoors, FREIGHT_MODELS, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, type FreightModelId, type MetroConsist, type MetroModelId, type RailAppearance, type RailCargo, type RailSupply } from './MetroConfig';
+import { createMetroNose, hasMetroNose } from './MetroNose';
 
 const railOffset = .7175;
 const axleHeight = .40;
@@ -28,6 +28,8 @@ const passengerProfiles = {
   mountain: { body: 0xb8c9a6, lower: 0x4c6959, band: 0xb18c47, roof: 3.67, rake: .23, sill: 1.84, glassTop: 3.04 },
   urban: { body: 0xdedee8, lower: 0x483c59, band: 0x895bc2, roof: 3.60, rake: METRO_NOSE_DEPTH.urban, sill: 1.91, glassTop: 2.93 },
   rapid: { body: 0xaec6d4, lower: 0x334556, band: 0xe88534, roof: 3.60, rake: METRO_NOSE_DEPTH.rapid, sill: 1.82, glassTop: 3.03 },
+  coastal: { body: 0xe4e9e3, lower: 0x376467, band: 0xb67c46, roof: 3.60, rake: METRO_NOSE_DEPTH.coastal, sill: 1.79, glassTop: 3.04 },
+  intercity: { body: 0xb5b4cd, lower: 0x33324d, band: 0x6868bc, roof: 3.60, rake: METRO_NOSE_DEPTH.intercity, sill: 1.87, glassTop: 3.02 },
 } as const;
 
 function metal(color: number | string, roughness = .66, metalness = .18): MeshStandardMaterial {
@@ -81,7 +83,7 @@ function chassis(root: Group, length: number, frame: MeshStandardMaterial, wheel
     box(root, frame, 0, .63, side * (length / 2 - .04), .61, .20, .08);
   }
   const axlePoints = axles === 3 ? [-.98, 0, .98] : [-.78, .78];
-  for (const bogie of [-length * .31, length * .31]) {
+  for (const bogie of [-length * RAIL_BOGIE_FRACTION, length * RAIL_BOGIE_FRACTION]) {
     box(root, frame, 0, .55, bogie, 2.05, .18, axles === 3 ? 2.9 : 2.43);
     for (const z of axlePoints) {
       const axle = moving ? new Group() : root, y = moving ? 0 : axleHeight, center = moving ? 0 : bogie + z;
@@ -289,11 +291,14 @@ export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist,
   const paint = metal(profile.body, .37), lower = metal(profile.lower, .45), stripe = metal(profile.band, .43);
   const frame = metal(0x26363f), steel = metal(0x899395, .52, .41), window = metal(0x294456, .22, .37);
   chassis(root, length, frame, steel, false);
-  const { width, centers } = carDoors(consist);
+  const { width, centers } = carDoors(consist, model, [cabEnd]);
   const half = length / 2, start = -half + (cabEnd === -1 ? profile.rake : 0), end = half - (cabEnd === 1 ? profile.rake : 0);
   const height = profile.roof - .22;
   section(root, paint, [[-1.43, 1.10], [1.43, 1.10], [1.43, height], [1.10, profile.roof], [-1.10, profile.roof],
     [-1.43, height]], start, end, .027);
+  const roofTint = METRO_ROOF_COLORS[model];
+  if (roofTint) section(root, metal(roofTint, .48), [[-1.07, profile.roof], [1.07, profile.roof], [.97, profile.roof + .06],
+    [-.97, profile.roof + .06]], start + .1, end - .1, .014);
   for (const side of [-1, 1]) {
     const midpoint = (start + end) / 2;
     box(root, lower, side * 1.443, 1.48, midpoint, .039, .62, end - start - .10);

@@ -1,5 +1,6 @@
 export const ROAD_STEP = 96;
 export const ROAD_SAMPLES = 48;
+export const ROAD_START = { x: 128, z: 128 } as const;
 export interface RoadVector { x: number; y: number; z: number }
 export interface MountainPlan { stage: number; side: number }
 export interface ClimbPlan { cycle: number; base: number; target: number; ascending: boolean }

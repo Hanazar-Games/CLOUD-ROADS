@@ -1,7 +1,7 @@
 import { HeightFunction } from '../terrain/HeightFunction';
 import { Noise } from '../terrain/Noise';
 import { hashSeed } from '../world/WorldSeed';
-import { RoadSegment, type MountainPlan, type RoadControlPoint } from './RoadSegment';
+import { ROAD_START, RoadSegment, type MountainPlan, type RoadControlPoint } from './RoadSegment';
 import { absoluteElevation, DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 import type { MountainGuide } from '../terrain/MountainRanges';
 import { serviceTarget } from '../service/ServiceSchedule';
@@ -26,7 +26,8 @@ export class RoadGenerator {
     this.noise = new Noise(hashSeed(`${seed}:road`));
     this.structures = new StructurePlanner(this.terrain, options);
     this.halfWidth = roadProfile(options).outerHalfWidth;
-    this.start = origin ?? { position: { x: 128, y: this.terrain.sample(128, 128) + 1, z: 128 }, heading: 0, grade: 0, distance: 0, width: options.roadWidth, bank: 0, nextMountain: 600 };
+    this.start = origin ?? { position: { ...ROAD_START, y: this.terrain.sample(ROAD_START.x, ROAD_START.z) + 1 },
+      heading: 0, grade: 0, distance: 0, width: options.roadWidth, bank: 0, nextMountain: 600 };
     if (!origin && absoluteElevation(options)) this.start.position.y = this.initialAscent() ? options.altitudeMin : options.altitudeMax;
   }
 

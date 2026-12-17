@@ -7,7 +7,7 @@ const electricFreightMusic = { music: { root: 50, bpm: 83, mode: 'minor', voice:
 const dieselFreightMusic = { music: { root: 45, bpm: 75, mode: 'minor', voice: 'triangle', rhythm: true } };
 const hornChimes = {
   standard: [355, 482], vintage: [296, 394], express: [407, 544], airport: [372, 493],
-  mountain: [312, 418], urban: [395, 519], rapid: [330, 463],
+  mountain: [312, 418], urban: [395, 519], rapid: [330, 463], coastal: [365, 465], intercity: [318, 421],
   diesel: [165, 219, 275], electric: [238, 316, 407],
 };
 const storageKey = 'cloud-roads.rail-audio.v1';
@@ -132,7 +132,10 @@ export class MetroAudio {
     const last = this.railPosition;
     if (running && !train.derailed && !this.derailed && speed > 2 && this.levels.runway > 0 && last !== undefined && Math.abs(last - railPosition) < 40) {
       const lo = Math.min(last, railPosition), hi = Math.max(last, railPosition);
-      const turnout = [...train.line.branchesIn(lo - 2, hi + 2)].some(branch => train.line.branchTrackExtent(branch).some(x => x > lo && x <= hi));
+      const crossed = (x: number) => x > lo && x <= hi;
+      const depot = train.line.depotAt(lo) ?? train.line.depotAt(hi);
+      const turnout = depot && (crossed(depot.start) || crossed(depot.end))
+        || [...train.line.branchesIn(lo - 2, hi + 2)].some(branch => train.line.branchTrackExtent(branch).some(crossed));
       const trackJoint = Math.floor(lo / 24) !== Math.floor(hi / 24);
       const delay = Math.max(.036, Math.min(.18, 1.55 / speed));
       if (turnout || trackJoint) {

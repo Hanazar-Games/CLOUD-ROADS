@@ -12,21 +12,35 @@ test('configures a shared viaduct corridor, operates points and reaches its driv
   await page.locator('#metro-config').click();
   await page.getByText('轨道生成', { exact: true }).first().click();
   await page.locator('#rail-corridor').selectOption('roadside');
+  await page.locator('#rail-roadOffset').fill('94');
   await page.locator('#rail-structure').selectOption('viaduct');
   await page.locator('#rail-bridgeHeight').fill('64');
   await page.locator('#rail-sidingInterval').fill('3');
   await page.locator('#rail-sidingOffset').fill('14.5');
+  const depotInterval = page.locator('#rail-depotInterval');
+  await depotInterval.fill('4');
+  expect(await depotInterval.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
+  await depotInterval.fill('5');
   await page.locator('#rail-supply').selectOption('third');
   await page.locator('#rail-radius').fill('100');
   await page.locator('#metro-editor-apply').click();
   await expect(page.locator('#metro-editor')).toBeVisible();
   await page.locator('#rail-radius').fill('100.1');
   await expect(page.locator('#metro-editor-preview')).toContainText('高架 64 m');
+  await page.getByText('行车与外观', { exact: true }).click();
+  await expect(page.locator('#rail-derailment')).not.toBeChecked();
+  await page.locator('#rail-derailment').check();
   await page.locator('#metro-editor-apply').click();
   await page.locator('#rail-departure').selectOption('station');
   await page.locator('#rail-station-number').fill('1'); await page.locator('#rail-jump button').click();
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud'), points = hud.locator('[data-metro-action="points"]');
+  const depot = hud.locator('[data-metro-action="depot"]');
+  await page.keyboard.press('KeyG');
+  await expect(depot).toHaveAttribute('aria-pressed', 'true');
+  await expect(hud.locator('[data-metro-value="depot"]')).toContainText('距车场道岔');
+  await depot.click();
+  await expect(depot).toHaveAttribute('aria-pressed', 'false');
   await points.click(); await expect(points).toHaveAttribute('aria-pressed', 'true');
   await expect(hud).toHaveAttribute('data-rail-route', 'siding');
   await page.keyboard.press('KeyT'); await expect(points).toHaveAttribute('aria-pressed', 'false');
@@ -46,10 +60,11 @@ test('configures a shared viaduct corridor, operates points and reaches its driv
   await expect(page.locator('[data-metric="Active route"]')).toHaveText('rail-corridor');
   await page.screenshot({ path: info.outputPath('shared-road-corridor.png') });
   await page.reload(); await page.locator('#metro-toggle').click(); await page.locator('#metro-config').click();
-  for (const [id, value] of [['rail-corridor', 'roadside'], ['rail-structure', 'viaduct'], ['rail-bridgeHeight', '64'],
-    ['rail-sidingInterval', '3'], ['rail-sidingOffset', '14.5'], ['rail-radius', '100.1'], ['rail-supply', 'third']]) {
+  for (const [id, value] of [['rail-corridor', 'roadside'], ['rail-roadOffset', '94'], ['rail-structure', 'viaduct'], ['rail-bridgeHeight', '64'],
+    ['rail-sidingInterval', '3'], ['rail-sidingOffset', '14.5'], ['rail-depotInterval', '5'], ['rail-radius', '100.1'], ['rail-supply', 'third']]) {
     await expect(page.locator(`#${id}`)).toHaveValue(value);
   }
+  await expect(page.locator('#rail-derailment')).toBeChecked();
   expect(errors).toEqual([]);
 });
 

@@ -1,24 +1,26 @@
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, TubeGeometry, Vector3 } from 'three';
 import { batchMeshes } from '../aviation/model-utils.js';
+import { METRO_NOSE_DEPTH, type MetroModelId } from './MetroConfig';
 
 const outline = [[-.82, 0], [.82, 0], [1, .12], [1, .56], [.97, .77], [.80, .94], [.55, 1],
   [-.55, 1], [-.80, .94], [-.97, .77], [-1, .56], [-1, .12]];
 
-export const METRO_NOSE_DEPTH = { standard: .88, express: 2.4, urban: .63, rapid: 1.56 } as const;
 const noseShapes = {
-  standard: { tip: 1.20, roof: 3.60, lampWidth: 2.04, lampY: 1.91, slopedGlass: false },
-  express: { tip: .68, roof: 3.51, lampWidth: 1.18, lampY: 1.73, slopedGlass: true },
-  urban: { tip: 1.32, roof: 3.60, lampWidth: 1.78, lampY: 1.89, slopedGlass: false },
-  rapid: { tip: .92, roof: 3.60, lampWidth: 1.52, lampY: 1.83, slopedGlass: true },
+  standard: { tip: 1.20, roof: 3.60, taper: 1, lampWidth: 2.04, lampY: 1.91, slopedGlass: false, lampGap: 0, lampAngle: 0 },
+  express: { tip: .68, roof: 3.51, taper: 1, lampWidth: 1.18, lampY: 1.73, slopedGlass: true, lampGap: 0, lampAngle: 0 },
+  urban: { tip: 1.32, roof: 3.60, taper: 1, lampWidth: 1.78, lampY: 1.89, slopedGlass: false, lampGap: 0, lampAngle: 0 },
+  rapid: { tip: .92, roof: 3.60, taper: 1, lampWidth: 1.52, lampY: 1.83, slopedGlass: true, lampGap: 0, lampAngle: 0 },
+  coastal: { tip: 1.05, roof: 3.60, taper: .84, lampWidth: 1.62, lampY: 1.76, slopedGlass: false, lampGap: .30, lampAngle: .18 },
+  intercity: { tip: .74, roof: 3.60, taper: 1.55, lampWidth: 1.28, lampY: 1.75, slopedGlass: true, lampGap: .085, lampAngle: .04 },
 };
 
-export function hasMetroNose(model: string): model is keyof typeof METRO_NOSE_DEPTH {
-  return Object.hasOwn(METRO_NOSE_DEPTH, model);
+export function hasMetroNose(model: MetroModelId): model is keyof typeof noseShapes {
+  return Object.hasOwn(noseShapes, model);
 }
 
-export function createMetroNose(model: keyof typeof METRO_NOSE_DEPTH, end: number, side: number,
+export function createMetroNose(model: keyof typeof noseShapes, end: number, side: number,
   paint: MeshStandardMaterial, trim: MeshStandardMaterial, band: MeshStandardMaterial, interior = true) {
-  const { tip, roof, lampWidth, lampY, slopedGlass: future } = noseShapes[model], depth = METRO_NOSE_DEPTH[model];
+  const { tip, roof, taper, lampWidth, lampY, slopedGlass: future, lampGap, lampAngle } = noseShapes[model], depth = METRO_NOSE_DEPTH[model];
   const root = new Group(), glazing = new Group();
   root.name = `metro-nose-${model}`;
   glazing.name = 'metro-nose-glazing';
@@ -26,7 +28,7 @@ export function createMetroNose(model: keyof typeof METRO_NOSE_DEPTH, end: numbe
   const rings = 17, count = outline.length, bottom = 1.12;
   for (let ring = 0; ring < rings; ring++) {
     const t = ring / (rings - 1), eased = Math.sin(t * Math.PI / 2);
-    const width = tip + (1.43 - tip) * eased;
+    const width = tip + (1.43 - tip) * eased ** taper;
     const top = 1.96 + (roof - 1.96) * (t * t * (3 - 2 * t));
     for (const [x, y] of outline) {
       positions.push(x * width, bottom + y * (top - bottom), end - side * depth * t);
@@ -65,12 +67,17 @@ export function createMetroNose(model: keyof typeof METRO_NOSE_DEPTH, end: numbe
   for (let ring = last - 1; ring > first; ring--) perimeter.push(point(ring, left));
   root.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(perimeter, true, 'centripetal'), 72, .022, 6, true), trim));
   const lampMaterial = new MeshStandardMaterial({ color: 0xe4ffff, emissive: 0xb5fff8, emissiveIntensity: 1.4 });
-  const lamps = new Mesh(new BoxGeometry(lampWidth, future ? .047 : .072, .035), lampMaterial);
-  lamps.position.set(0, lampY, end + side * .022);
-  const recess = new Mesh(new BoxGeometry(lampWidth + .11, .16, .04), trim);
-  recess.position.copy(lamps.position); recess.position.z -= side * .026;
-  root.add(recess);
-  const lights = new Group(); lights.add(lamps);
+  const lights = new Group();
+  const lens = lampGap ? (lampWidth - lampGap) / 2 : lampWidth;
+  for (const sideOfLens of lampGap ? [-1, 1] : [0]) {
+    const lamps = new Mesh(new BoxGeometry(lens, future ? .047 : .072, .035), lampMaterial);
+    lamps.position.set(sideOfLens * (lens + lampGap) / 2, lampY, end + side * .025);
+    lamps.rotation.z = sideOfLens * lampAngle;
+    const recess = new Mesh(new BoxGeometry(lens + .085, .137, .045), trim);
+    recess.position.copy(lamps.position); recess.position.z -= side * .025;
+    recess.rotation.z = lamps.rotation.z;
+    root.add(recess); lights.add(lamps);
+  }
   for (const across of [-1, 1]) {
     const lower = new Mesh(new BoxGeometry(future ? .22 : .31, .08, .03), lampMaterial);
     lower.position.set(across * (future ? .43 : .92), 1.35, end + side * .024);

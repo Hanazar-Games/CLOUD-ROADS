@@ -9,6 +9,28 @@ import { HeightFunction } from '../src/terrain/HeightFunction';
 import { railDistrictBuildings } from '../src/world/RailDistricts';
 import { createRailBridge, updateRailBridgeClearance } from '../src/metro/RailInfrastructure';
 
+test('short underground sections join both station ramps with a level crest', () => {
+  const line = new MetroLine({ firstGap: 700, secondGap: 700, spacing: 'fixed',
+    track: readRailGeometry({ structure: 'underground', tunnelLength: 360, grade: 1, downhillGrade: 1 }) });
+  const id = line.nearestStationId(line.airport.tunnelEnd + 4000);
+  const from = line.stationX(id), end = line.stationX(id + 1), crest = (from + end) / 2;
+  expect(line.railY(crest)).toBeGreaterThan(line.railY(from));
+  expect(Math.abs(line.grade(crest - 1))).toBeLessThan(.0004);
+  expect(Math.abs(line.grade(crest + 1))).toBeLessThan(.0004);
+  for (let x = from; x <= end; x += 3) expect(Math.abs(line.grade(x))).toBeLessThanOrEqual(.01001);
+});
+
+test('short surface intervals use the free space between platforms for grades', () => {
+  const line = new MetroLine({ firstGap: 1000, secondGap: 1000, spacing: 'fixed',
+    track: readRailGeometry({ structure: 'surface', grade: 3, downhillGrade: 4, rise: 8, fall: 6 }) });
+  const from = line.stationX(20), to = line.stationX(21);
+  expect(line.railY((from + to) / 2)).toBeGreaterThan(line.railY(from) + 1);
+  for (let x = from; x <= to; x += 3) {
+    expect(line.grade(x)).toBeLessThanOrEqual(.03001);
+    expect(line.grade(x)).toBeGreaterThanOrEqual(-.04001);
+  }
+});
+
 test('keeps long platforms straight and fits varied curves and slopes into the available distance', () => {
   const line = new MetroLine({ firstGap: 2300, secondGap: 2500, track: {
     ...DEFAULT_RAIL_GEOMETRY, radius: 320, curve: 85, curveBends: 2, rise: 25, fall: 18, grade: 3, downhillGrade: 5,
