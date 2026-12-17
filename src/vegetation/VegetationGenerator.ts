@@ -29,10 +29,10 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
       const habitat = w.forest + w.valley;
       let kind: number, scale: number, radius: number;
       if (layer === 0) {
-        const density = (desert ? 0.11 * grove : (w.forest * 0.95 + w.valley * 0.65) * grove * biomes.treeDensity) * densityScale;
+        const density = (desert ? 0.11 * grove : (w.forest * 0.95 + w.valley * 0.65) * grove * biome.treeDensity) * densityScale;
         if (chance < density && normalY > 0.76 && w.snow < 0.2) {
           kind = desert ? 1 : height < 1700 && species > 0.5 ? 2 : 0;
-          if (biomes.autumn && species > 0.12) kind = 10;
+          if (species > 1 - .88 * biome.autumn) kind = 10;
           scale = desert ? 0.65 + size * 0.8 : 0.55 + size ** 0.7 * 0.95;
           radius = (kind === 1 ? 2 : 4.7) * scale;
         } else if (cells !== 8 && chance < (0.06 + w.rock * 0.4 + w.alpine * 0.18) * densityScale && w.snow < 0.6) {

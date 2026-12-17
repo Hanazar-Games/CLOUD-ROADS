@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRng, hashSeed } from '../src/world/WorldSeed';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
@@ -7,6 +7,13 @@ import { BiomeSystem } from '../src/biome/BiomeSystem';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 
 describe('seeded terrain', () => {
+  it('samples the midpoint shared by adjacent high-detail normals just once', () => {
+    const terrain = new TerrainGenerator('SHARED-NORMALS');
+    const sample = vi.spyOn(terrain.height, 'sample');
+    terrain.generate(-2, 3, 64, [], [], false);
+    expect(sample.mock.calls.length).toBeLessThanOrEqual(65 * 65 + 2 * 65 * 66);
+  });
+
   it('skips airborne vegetation generation without changing terrain or its collision surface', () => {
     const terrain = new TerrainGenerator('CLOUD-ROAD-001');
     const ground = terrain.generate(0, 0, 16), airborne = terrain.generate(0, 0, 16, [], [], false);

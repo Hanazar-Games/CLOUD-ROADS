@@ -13,6 +13,20 @@ it('round-trips settings without runtime position, speed, mileage or device cons
   expect(validatePreset({ ...data, settings: { ...data.settings, 'vehicle-trip': 250 } }, rules)).toBe(false);
 });
 
+it('keeps the original northbound route for published format 20 world presets', () => {
+  const old = preset();
+  const world = Object.fromEntries(Object.entries(old.world).filter(([key]) =>
+    !['eastbound', 'roadSwing', 'roadPeriod', 'regionSize', 'terrainRelief'].includes(key)));
+  const raw = JSON.stringify({ ...old, world });
+  const store = new PresetStore({ getItem: key => key === STARTUP_STORAGE_KEY ? raw : `[${raw}]`, setItem: () => {} }, rules);
+  const expected = { ...DEFAULT_OPTIONS, eastbound: false };
+  expect(parsePreset(raw, rules).world).toEqual(expected);
+  expect(store.startup()?.world).toEqual(expected);
+  expect(store.list()[0].world).toEqual(expected);
+  expect(() => parsePreset(JSON.stringify({ ...old, world: { ...world, roadSwing: 3000 } }), rules)).toThrow();
+  expect(() => parsePreset(JSON.stringify({ ...old, world: { ...world, roadWidth: undefined } }), rules)).toThrow();
+});
+
 it('restores an explicit startup snapshot independently of named presets and safely cancels it', () => {
   const data = new Map<string, string>();
   const store = new PresetStore({ getItem: key => data.get(key) ?? null, setItem: (key, value) => { data.set(key, value); } }, rules);

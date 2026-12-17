@@ -7,6 +7,7 @@ export interface ClimbPlan { cycle: number; base: number; target: number; ascend
 export interface StructurePlan { kind: 'bridge' | 'tunnel'; start: number; end: number; finish: number; grade: number; heading: number; landmark?: boolean; approach?: readonly number[] }
 export interface RoadControlPoint {
   routeId?: string;
+  eastbound?: boolean;
   opening?: number;
   elevated?: boolean;
   junction?: boolean;

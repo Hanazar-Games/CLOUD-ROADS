@@ -14,7 +14,8 @@ test('package, lockfile and release history use consistent application versions'
   expect(notes).not.toMatch(/\b0\.[123]\.\d+/);
   expect(changelog).not.toMatch(/\b0\.[123]\.\d+/);
   const versions = [...notes.matchAll(/version: '(\d+\.\d+\.\d+)'/g)].map(match => match[1]);
-  expect(versions).toEqual(expect.arrayContaining(['3.0.0', '1.32.5', '1.3.10', '1.3.8']));
+  expect(versions).toEqual(expect.arrayContaining(['3.1.0', '3.0.0', '1.32.5', '1.3.10', '1.3.8']));
+  expect(changelog.split('## 历史公告')[1]).toContain('### 3.1.0 — 铁路 · 站台、沿线车场与伴行公路');
   expect(changelog.split('## 历史公告')[1]).toContain('### 3.0.0 — 铁路 · 高架、侧线与行车声音');
   expect(new Set(versions).size).toBe(versions.length);
 });

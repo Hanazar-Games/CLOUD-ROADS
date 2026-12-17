@@ -12,7 +12,7 @@ test('invalidates old travel buttons synchronously when replacing the world', as
   expect(states.every(Boolean)).toBe(true);
   await expect(page.locator('#service-view')).toBeEnabled({ timeout: 30000 });
   await (await control(page, page.locator('#service-view'))).click();
-  await expect.poll(async () => Number((await page.locator('[data-metric="Coordinates"]').textContent())!.split(',')[2]), { timeout: 30000 }).toBeLessThan(-5000);
+  await expect.poll(async () => Number((await page.locator('[data-metric="Coordinates"]').textContent())!.split(',')[0]), { timeout: 30000 }).toBeGreaterThan(5000);
 });
 
 test('applies optional junctions and interchanges, preserves choices on new trips and fits mobile controls', async ({ page }) => {

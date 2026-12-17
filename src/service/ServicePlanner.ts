@@ -16,6 +16,8 @@ import { TunnelDetector, type TunnelSpan } from '../tunnel/TunnelDetector';
 import { accessQuads } from '../road/SurfaceRibbon';
 import { exposedBarriers, roadBarrierQuads } from '../road/RampBarrier';
 
+const SERVICE_HALF_LENGTH = 245;
+
 export interface ServiceArea { id: number; sample: RoadSample; start: number; end: number; ground: ServiceGround; facility?: ServiceFacility; garages?: Garage[]; mergeEnd?: number; accessSide?: number; accessWindows?: { start: number; end: number; side: number }[] }
 
 export class ServicePlanner {
@@ -60,7 +62,7 @@ export class ServicePlanner {
     for (const sample of samples) if (sample.structure?.landmark && !landmarks.has(sample.structure.start))
       landmarks.set(sample.structure.start, { start: sample.distance, end: sample.structure.finish });
     const reserved = [...landmarks.values()];
-    const approach = (this.options.roadType === 'highway' ? MERGE_END : 220) + 160;
+    const approach = (this.options.roadType === 'highway' ? MERGE_END : SERVICE_HALF_LENGTH) + 160;
     const buried = (distance: number) => tunnels.some(span => distance > span.start.distance - approach && distance < span.end.distance + approach);
     let roadIndex: RoadIndex | undefined;
     const edges: RoadEdge[] = [];
@@ -154,7 +156,8 @@ export class ServicePlanner {
           const merge = auxiliary!;
           barriers.push(...merge.barriers); access.push(...merge.access);
         }
-        site = { id, sample, facility, mergeEnd: merging ? MERGE_END : undefined, start: sample.distance - 245, end: sample.distance + 245, ground: { pads, access, elevated, barriers } };
+        site = { id, sample, facility, mergeEnd: merging ? MERGE_END : undefined,
+          start: sample.distance - SERVICE_HALF_LENGTH, end: sample.distance + SERVICE_HALF_LENGTH, ground: { pads, access, elevated, barriers } };
         if (this.profile.centers.length === 2) site.ground.crossover = serviceCrossover(this.seed, id, pads,
           samples.filter(p => Math.abs(p.distance - target) <= SERVICE_SEARCH_RADIUS), this.profile.outerHalfWidth, access);
         const cross = site.ground.crossover;

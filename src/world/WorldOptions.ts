@@ -1,4 +1,4 @@
-export type TerrainKind = 'alpine' | 'forest' | 'desert' | 'dunes' | 'meadow' | 'badlands' | 'karst' | 'volcanic' | 'tundra' | 'autumn' | 'moon' | 'mars';
+export type TerrainKind = 'mixed' | 'alpine' | 'forest' | 'desert' | 'dunes' | 'meadow' | 'badlands' | 'karst' | 'volcanic' | 'tundra' | 'autumn' | 'moon' | 'mars';
 export const ROUTE_LEVELS = [0, 1, 2, 3, 4, 5] as const;
 export type RouteStyle = typeof ROUTE_LEVELS[number];
 export interface WorldOptions {
@@ -9,6 +9,11 @@ export interface WorldOptions {
   oneWay: boolean;
   highwayRadius: number;
   routeStyle: RouteStyle;
+  eastbound: boolean;
+  roadSwing: number;
+  roadPeriod: number;
+  regionSize: number;
+  terrainRelief: number;
   maxGrade: number;
   elevationMode: 'natural' | 'cycles' | 'fixed' | 'random';
   climbMin: number;
@@ -35,13 +40,20 @@ export interface WorldOptions {
 }
 
 export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', roadType: 'mountain', roadWidth: 8, roadLanes: 2, oneWay: false, highwayRadius: 200, routeStyle: 1, maxGrade: 0.06,
+  eastbound: true, roadSwing: 1400, roadPeriod: 6000, regionSize: 5000, terrainRelief: 1,
   elevationMode: 'natural', climbMin: 300, climbMax: 900, altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up',
   mountainHeight: 'natural', mountainMin: 0, mountainMax: 3500, mountainDensity: 1, vegetationDensity: 1,
   terrainFollow: 0.8, bridgeHeight: 120, landmarkBridges: true, landmarkMin: 100000, landmarkMax: 200000, landmarkLength: 1200, landmarkClearance: 60,
   junctions: true, interchanges: true, crossroads: false, crossroadInterval: 3000 };
 export const absoluteElevation = (options: Readonly<WorldOptions>): boolean => options.elevationMode === 'fixed' || options.elevationMode === 'random';
+export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
+  ['CLOUD-MOSAIC', { terrain: 'mixed', regionSize: 3500, roadSwing: 1700, maxGrade: .1 }],
+  ['CLOUD-RIDGE', { terrain: 'alpine', routeStyle: 3, maxGrade: .15, mountainDensity: 1.25, terrainRelief: 1.2 }],
+  ['CLOUD-OASIS', { terrain: 'mixed', roadType: 'highway', highwayRadius: 900, roadPeriod: 9500, terrainRelief: .65 }],
+  ['CLOUD-AUTUMN', { terrain: 'autumn', roadType: 'avenue', maxGrade: .04, terrainRelief: .8, roadSwing: 900 }],
+]);
 export const routeNames: Record<RouteStyle, string> = { 0: '全直道 · 零弯道', 1: '1 档 · 舒缓山路', 2: '2 档 · 蜿蜒山路', 3: '3 档 · 盘山折返', 4: '4 档 · 密集发卡弯', 5: '5 档 · 连续发卡弯' };
-export const terrainNames: Record<TerrainKind, string> = { alpine: '高山雪岭', forest: '森林山谷', desert: '沙漠峡谷', dunes: '沙丘旷野',
+export const terrainNames: Record<TerrainKind, string> = { mixed: '混合地貌', alpine: '高山雪岭', forest: '森林山谷', desert: '沙漠峡谷', dunes: '沙丘旷野',
   meadow: '草甸丘陵', badlands: '红岩荒原', karst: '喀斯特峰林', volcanic: '火山高地', tundra: '冰蚀苔原', autumn: '阔叶丘陵', moon: '月球 · 环形山与月海', mars: '火星 · 赤色峡谷' };
 export const isAridTerrain = (terrain: TerrainKind): boolean => terrain === 'desert' || terrain === 'dunes' || terrain === 'badlands';
 export const isExtraterrestrial = (terrain: TerrainKind): boolean => terrain === 'moon' || terrain === 'mars';
@@ -54,16 +66,18 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
   const v = value as Record<string, unknown>;
   if (Object.keys(v).length !== Object.keys(DEFAULT_OPTIONS).length || Object.keys(DEFAULT_OPTIONS).some(key => !Object.hasOwn(v, key))) return false;
   const ranges = { roadWidth: [5, 12], roadLanes: [1, 4], highwayRadius: [50, 2000], maxGrade: [0, 0.4], climbMin: [50, 2000], climbMax: [50, 2000],
+    roadSwing: [0, 2000], roadPeriod: [3000, 12000], regionSize: [2000, 16000], terrainRelief: [.25, 1.75],
     altitudeMin: [0, 6000], altitudeMax: [0, 6000], mountainMin: [0, 6000], mountainMax: [0, 6000], mountainDensity: [0.25, 2], vegetationDensity: [0, 2],
     terrainFollow: [0, 1], bridgeHeight: [20, 1000], landmarkMin: [50000, 300000], landmarkMax: [50000, 300000], landmarkLength: [800, 2000], landmarkClearance: [20, 300], crossroadInterval: [1000, 30000] };
   for (const [key, [min, max]] of Object.entries(ranges)) if (typeof v[key] !== 'number' || !Number.isFinite(v[key]) || v[key] < min || v[key] > max) return false;
   const steps = { roadWidth: 0.5, roadLanes: 1, highwayRadius: 10, maxGrade: 0.01, climbMin: 50, climbMax: 50, altitudeMin: 1, altitudeMax: 1,
+    roadSwing: 100, roadPeriod: 500, regionSize: 500, terrainRelief: .05,
     mountainMin: 1, mountainMax: 1, mountainDensity: 0.05, vegetationDensity: 0.05,
     terrainFollow: 0.05, bridgeHeight: 10, landmarkMin: 10000, landmarkMax: 10000, landmarkLength: 100, landmarkClearance: 10, crossroadInterval: 500 };
   for (const [key, step] of Object.entries(steps)) if (Math.abs((v[key] as number) / step - Math.round((v[key] as number) / step)) > 1e-7) return false;
   const o = value as WorldOptions;
   return Object.hasOwn(terrainNames, o.terrain) && Object.hasOwn(roadNames, o.roadType)
-    && typeof o.oneWay === 'boolean' && (o.roadType === 'highway' ? o.roadLanes <= 3 : o.oneWay || o.roadLanes % 2 === 0)
+    && typeof o.eastbound === 'boolean' && typeof o.oneWay === 'boolean' && (o.roadType === 'highway' ? o.roadLanes <= 3 : o.oneWay || o.roadLanes % 2 === 0)
     && o.roadWidth >= minimumRoadWidth(o.roadType, o.roadLanes)
     && ROUTE_LEVELS.includes(o.routeStyle) && ['natural', 'cycles', 'fixed', 'random'].includes(o.elevationMode)
     && ['up', 'down', 'random'].includes(o.elevationDirection) && ['natural', 'range'].includes(o.mountainHeight)

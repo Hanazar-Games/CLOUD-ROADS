@@ -87,7 +87,7 @@ test('airport service reaches a depot beside a continuous road and a clear plant
   const road = new RailRoadSpine('rail-verge', line, 200);
   road.update(depot.center, 4, depot.end - depot.start);
   for (const x of [depot.start - 10, depot.start, depot.center, depot.end, depot.end + 10]) {
-    const z = line.centerZ(x) - road.offset, sample = road.nearest(x, z)!;
+    const z = road.atRailX(x).position.z, sample = road.nearest(x, z)!;
     expect(sample.position.x).toBeCloseTo(x, 3);
     expect(sample.position.z).toBeCloseTo(z, 3);
     expect(line.centerZ(x, 'depot') - z).toBeGreaterThanOrEqual(road.offset - .001);

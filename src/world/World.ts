@@ -110,7 +110,7 @@ export class World {
   private renderSamples: RoadSample[] = [];
   private scout: { road: RoadSpine; kind: 'service' | 'pass' | 'junction' | 'landmark'; id: number; progress: number; limit?: number } | undefined;
   junctionStatus = '';
-  landmarkStatus = '';
+  viewStatus = '';
   private readonly biomes: BiomeSystem;
   roadSample: RoadSample | undefined;
   roadReady = false;
@@ -138,9 +138,9 @@ export class World {
     this.garages = [this.garage];
     this.garageMesh = new GarageMesh(this.groundScenery, this.garage);
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
-    this.biomes = new BiomeSystem(seed, options.terrain);
+    this.biomes = new BiomeSystem(seed, options.terrain, options.regionSize);
     this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, metro.layout));
-    const road = new RoadSpine(seed, this.height, options);
+    const road = new RoadSpine(seed, this.height.roadTerrain, options);
     const railRoad = this.metro.line.geometry.corridor === 'roadside'
       ? new RailRoadSpine(seed, this.metro.line, this.metro.elevation, options, this.height, road.generator.start) : undefined;
     this.network = new RoadNetwork(seed, this.height, options, road, railRoad);
@@ -184,6 +184,7 @@ export class World {
     this.traffic.clear();
     this.network.reset();
     this.scout = undefined; this.serviceView = undefined;
+    this.viewStatus = this.junctionStatus = '';
     this.roadReady = false;
     this.origin.reset();
     this.chunks.setOrigin(0, 0);
@@ -216,7 +217,7 @@ export class World {
     this.roadReady = this.network.update(position.x, position.z, travelPosition?.y, Math.max(4000, (this.chunks.viewRadius + 2) * 256 + 1600));
     if (this.roadReady && !this.garageEntrance && this.garagePlacementVersion !== this.network.version) {
       this.garagePlacementVersion = this.network.version;
-      for (const route of [this.network.active, ...this.network.routes.filter(route => route !== this.network.active && route.ready)]) {
+      for (const route of this.network.routes.filter(route => (route.id === 'root' || route.id === 'back') && route.ready)) {
         const crossings = this.crossingPlanner.plan([route.road.samples], RoadCorridor.fromSamples(route.road.samples, route.bridges, this.options, route.tunnels));
         this.garageEntrance = placeRoadGarage(this.garage, route.road.samples, this.height, roadProfile(this.options).outerHalfWidth, route.services, crossings.flatMap(site => site.samples.map(p => p.position)));
         if (this.garageEntrance) break;
@@ -236,13 +237,13 @@ export class World {
       this.tunnels = this.network.active.tunnels;
       const passes: RoadSample[] = [], samples = this.road.samples;
       if (this.options.terrain === 'alpine' && this.network.active.id === 'root') {
-        const first = this.height.ranges.sample(samples[0].position.z).id, last = this.height.ranges.sample(samples.at(-1)!.position.z).id;
+        const axis = (sample: RoadSample) => this.road.coordinate(sample.position.x, sample.position.z);
+        const first = this.height.ranges.sample(axis(samples[0])).id, last = this.height.ranges.sample(axis(samples.at(-1)!)).id;
         for (let id = first; id <= last; id++) {
           const z = this.height.ranges.passZ(id);
-          if (samples[0].position.z < z + 600 || samples.at(-1)!.position.z > z - 600) continue;
-          const nearby = samples.filter(sample => Math.abs(sample.position.z - z) < 1000
-            && !this.tunnels.some(span => sample.distance >= span.start.distance - 12 && sample.distance <= span.end.distance + 12));
-          if (nearby.length) passes.push(nearby.reduce((best, sample) => sample.position.y > best.position.y ? sample : best));
+          if (axis(samples[0]) < z + 600 || axis(samples.at(-1)!) > z - 600) continue;
+          const pass = this.openPass(this.road, z, this.tunnels);
+          if (pass) passes.push(pass);
         }
       }
       this.passes = passes;
@@ -253,12 +254,16 @@ export class World {
     this.chunks.update(position.x, position.z, this.forward, travelPosition || this.roadReady ? this.corridor : null);
     this.railDistricts.update(x, z, this.origin, this.corridor, (px, pz) => this.terrainHeight(px, pz), this.roadReady && !this.season.extraterrestrial);
     this.roadSample = this.road.nearest(position.x, position.z);
-    const nearRoute = !!this.roadSample && Math.hypot(this.roadSample.position.x - x, this.roadSample.position.z - z) < this.chunks.viewRadius * CHUNK_SIZE + 1500;
+    const range = this.chunks.viewRadius * CHUNK_SIZE + 1500;
+    const nearActive = !!this.roadSample && Math.hypot(this.roadSample.position.x - x, this.roadSample.position.z - z) < range;
+    let nearRoute = nearActive;
     this.roadDebug.update({ version: this.corridorVersion, segments: this.road.segments, samples: this.road.samples }, this.origin.x, this.origin.z, nearRoute);
     for (const [i, route] of this.renderRoutes.entries()) {
       let mesh = i === 0 ? this.roadMesh : this.extraRoads.get(route.id);
       if (!mesh) { mesh = new RoadMesh(this.groundScenery, this.options, 64, this.pavementTextures); mesh.setSeason(this.season); this.extraRoads.set(route.id, mesh); }
-      mesh.update(route.source, this.origin.x, this.origin.z, nearRoute, route.services, route.tunnels);
+      const visible = nearActive || i > 0 && route.source.segments.some(({ start }) => Math.hypot(start.position.x - x, start.position.z - z) < range);
+      nearRoute ||= visible;
+      mesh.update(route.source, this.origin.x, this.origin.z, visible, route.services, route.tunnels);
       mesh.mesh.material.roughness = this.roadMesh.mesh.material.roughness;
     }
     this.bridgeMesh.update(this.renderBridges, this.corridor, this.height, this.corridorVersion, this.origin.x, this.origin.z, nearRoute, this.renderServices);
@@ -290,12 +295,12 @@ export class World {
 
   inspectJunction(camera: PerspectiveCamera): { heading: number; pitch: number } | undefined {
     if (!this.roadReady || this.scout || !junctionsEnabled(this.options)) return undefined;
-    this.junctionStatus = '';
+    this.viewStatus = this.junctionStatus = '';
     const junction = this.nextJunction;
     if (!junction) {
       const id = Math.max(1, Math.ceil(((this.roadSample?.distance ?? 0) + 200) / junctionInterval(this.options)));
       this.scout = { road: this.road.fork(), kind: 'junction', id, progress: 0,
-        limit: crossroadsEnabled(this.options) ? id + Math.max(3, Math.ceil(100000 / junctionInterval(this.options))) : undefined };
+        limit: id + (crossroadsEnabled(this.options) ? Math.max(3, Math.ceil(100000 / junctionInterval(this.options))) : 10) };
       return undefined;
     }
     if (junction.interchange) {
@@ -360,9 +365,9 @@ export class World {
   get landmarkSearchProgress(): number | null { return this.scout?.kind === 'landmark' ? this.scout.progress : null; }
 
   requestLandmarkView(): void {
-    if (this.scout?.kind === 'landmark') { this.scout = undefined; this.landmarkStatus = '已取消定位。'; return; }
+    if (this.scout?.kind === 'landmark') { this.scout = undefined; this.viewStatus = '已取消定位。'; return; }
     if (this.scout || !this.roadReady || !this.options.landmarkBridges) return;
-    this.landmarkStatus = '沿当前分支寻找可衔接的大桥，可再次点击取消。';
+    this.viewStatus = '沿当前分支寻找可衔接的大桥，可再次点击取消。';
     this.scout = { road: this.road.fork(), kind: 'landmark', id: (this.roadSample?.distance ?? 0) + 200, progress: 0 };
   }
 
@@ -378,27 +383,47 @@ export class World {
   get passSearchProgress(): number | null { return this.scout?.kind === 'pass' ? this.scout.progress : null; }
   get routeStage(): string {
     if (this.network.active.id !== 'root') return this.network.active.id === 'back' ? '反向路线' : '岔路探索';
-    const stage = this.height.route(this.roadSample?.position.z ?? 128)?.stage;
+    const stage = this.height.route(this.roadSample ? this.road.coordinate(this.roadSample.position.x, this.roadSample.position.z) : 128)?.stage;
     return stage ? { valley: '山谷', climb: '上山', pass: '垭口', descent: '下山' }[stage] : '自由路线';
+  }
+
+  private openPass(road: RoadSpine, z: number, tunnels: readonly TunnelSpan[]): RoadSample | undefined {
+    let best: RoadSample | undefined;
+    const radius = Math.min(1800, this.height.ranges.length * .049);
+    for (const sample of road.samples) {
+      if (Math.abs(road.coordinate(sample.position.x, sample.position.z) - z) >= radius
+        || tunnels.some(span => sample.distance >= span.start.distance - 12 && sample.distance <= span.end.distance + 12)) continue;
+      if (!best || sample.position.y > best.position.y) best = sample;
+    }
+    return best;
   }
 
   requestPassView(): void {
     if (this.scout || !this.roadReady || this.options.terrain !== 'alpine' || this.network.active.id !== 'root') return;
-    const z = this.roadSample?.position.z ?? 128;
+    const z = this.roadSample ? this.road.coordinate(this.roadSample.position.x, this.roadSample.position.z) : 128;
     let id = this.height.ranges.sample(z).id;
-    while (this.height.ranges.passZ(id) > z - 1000) id++;
-    this.scout = { road: this.road.fork(), kind: 'pass', id, progress: 0 };
+    while (this.height.ranges.passZ(id) > z - 2100) id++;
+    this.viewStatus = '';
+    this.scout = { road: this.road.fork(), kind: 'pass', id, progress: 0, limit: id + 6 };
   }
 
   requestServiceView(): void {
     if (this.scout || !this.roadReady) return;
     let id = Math.max(1, Math.floor((this.roadSample?.distance ?? 0) / 15000));
     while (serviceTarget(this.network.active.seed, id, this.options) < (this.roadSample?.distance ?? 0) + 1000) id++;
-    this.scout = { road: this.road.fork(), kind: 'service', id, progress: 0 };
+    this.viewStatus = '';
+    this.scout = { road: this.road.fork(), kind: 'service', id, progress: 0, limit: id + 12 };
   }
 
   private advanceServiceView(camera: PerspectiveCamera): void {
     const scout = this.scout!;
+    if (scout.limit !== undefined && scout.id >= scout.limit) {
+      this.scout = undefined;
+      if (scout.kind === 'junction' && crossroadsEnabled(this.options))
+        this.junctionStatus = '未找到适合的信号路口，请降低山体密度或选择较平缓地形。';
+      else this.viewStatus = '前方未找到合适的露天路段，请继续行驶或调整地形与海拔。';
+      return;
+    }
     if (scout.kind === 'landmark') {
       const limit = scout.id + this.options.landmarkMax * 2 + 12000;
       const distance = scout.road.segments.at(-1)?.end.distance ?? scout.id;
@@ -409,17 +434,14 @@ export class World {
       if (segment) {
         const sample = segment.sample(0); this.placeOnRoad(camera, sample, 6); this.roadReady = false;
         this.serviceView = { heading: sample.heading, pitch: -0.03 };
-        this.landmarkStatus = `已到达 ${(sample.distance / 1000).toFixed(1)} km · ${(sample.structure!.end - sample.structure!.start).toFixed(0)} m 双塔斜拉桥。`;
+        this.viewStatus = `已到达 ${(sample.distance / 1000).toFixed(1)} km · ${(sample.structure!.end - sample.structure!.start).toFixed(0)} m 双塔斜拉桥。`;
         this.scout = undefined;
       } else if (distance > limit) {
-        this.scout = undefined; this.landmarkStatus = '当前范围未找到可衔接桥位，请提高最大坡度或使用自然起伏。';
+        this.scout = undefined; this.viewStatus = '当前范围未找到可衔接桥位，请提高最大坡度或使用自然起伏。';
       }
       return;
     }
     if (scout.kind === 'junction') {
-      if (scout.limit !== undefined && scout.id >= scout.limit) {
-        this.scout = undefined; this.junctionStatus = '未找到适合的信号路口，请降低山体密度或选择较平缓地形。'; return;
-      }
       const target = scout.id * junctionInterval(this.options);
       const end = target + junctionTail(this.options) + 200;
       const ready = scout.road.advanceToDistance(end);
@@ -442,11 +464,14 @@ export class World {
       return;
     }
     if (scout.kind === 'pass') {
-      const z = this.height.ranges.passZ(scout.id), ready = scout.road.update(z, 4, 1000);
-      scout.progress = Math.min(1, (128 - (scout.road.segments.at(-1)?.end.position.z ?? 128)) / (1128 - z));
+      const z = this.height.ranges.passZ(scout.id), ready = scout.road.update(z, 4, 3200);
+      const end = scout.road.segments.at(-1)?.end.position;
+      scout.progress = end ? Math.min(1, (128 - scout.road.coordinate(end.x, end.z)) / (1128 - z)) : 0;
       if (!ready) return;
-      const sample = scout.road.samples.filter(point => Math.abs(point.position.z - z) < 500)
-        .reduce((best, point) => point.position.y > best.position.y ? point : best);
+      const bridges = new BridgeDetector(this.height, this.options).detect(scout.road.samples);
+      const tunnels = new TunnelDetector(this.height, this.options).detect(scout.road.samples, bridges);
+      const sample = this.openPass(scout.road, z, tunnels);
+      if (!sample) { scout.id++; return; }
       const x = sample.position.x + Math.cos(sample.heading) * 100 - Math.sin(sample.heading) * 140;
       const pz = sample.position.z + Math.sin(sample.heading) * 100 + Math.cos(sample.heading) * 140;
       const y = Math.max(sample.position.y + 85, this.height.sample(x, pz) + 35);

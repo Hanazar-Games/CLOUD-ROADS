@@ -1,4 +1,4 @@
-import { validWorldOptions, type WorldOptions } from '../world/WorldOptions';
+import { DEFAULT_OPTIONS, validWorldOptions, type WorldOptions } from '../world/WorldOptions';
 
 export type SettingRule = { boolean: true } | { choices: readonly string[] } | { min: number; max: number; step?: number; defaultIfMissing?: number };
 export type SettingRules = Record<string, SettingRule>;
@@ -17,7 +17,12 @@ function fillPresetDefaults(value: unknown, rules: SettingRules): unknown {
   for (const [key, rule] of Object.entries(rules)) {
     if ('defaultIfMissing' in rule && !Object.hasOwn(settings, key)) settings[key] = rule.defaultIfMissing;
   }
-  return { ...value, settings };
+  let world = value.world;
+  if (record(world) && !('eastbound' in world || 'roadSwing' in world || 'roadPeriod' in world || 'regionSize' in world || 'terrainRelief' in world)) {
+    const { roadSwing, roadPeriod, regionSize, terrainRelief } = DEFAULT_OPTIONS;
+    world = { ...world, eastbound: false, roadSwing, roadPeriod, regionSize, terrainRelief };
+  }
+  return { ...value, settings, world };
 }
 
 export function validatePreset(value: unknown, rules: SettingRules): value is SettingsPreset {

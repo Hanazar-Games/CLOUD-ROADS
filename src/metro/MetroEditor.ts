@@ -247,7 +247,11 @@ export class MetroEditor {
     this.fields.secondGap.disabled = this.host.layoutLocked() || fixed;
     element<HTMLInputElement>('rail-bridgeHeight').disabled = this.host.layoutLocked() || this.structure.value !== 'viaduct' && !this.flyovers.checked;
     element<HTMLInputElement>('rail-sidingOffset').disabled = this.host.layoutLocked() || element<HTMLInputElement>('rail-sidingInterval').valueAsNumber === 0;
-    element<HTMLInputElement>('rail-roadOffset').disabled = this.host.layoutLocked() || this.corridor.value !== 'roadside';
+    for (const key of ['roadOffset', 'roadVariation']) {
+      element<HTMLInputElement>(`rail-${key}`).disabled = this.host.layoutLocked() || this.corridor.value !== 'roadside';
+    }
+    element<HTMLInputElement>('rail-stationCurve').disabled = this.host.layoutLocked() || this.structure.value === 'underground'
+      || element<HTMLInputElement>('rail-curve').valueAsNumber === 0;
     this.spacingSeed.disabled = this.host.layoutLocked() || !random;
     element('metro-gap-first-label').textContent = random ? '最小站距' : fixed ? '固定站距' : '奇数站至偶数站';
     element('metro-gap-second-label').textContent = random ? '最大站距' : '偶数站至下一站';

@@ -13,7 +13,7 @@ import { AirportDock } from '../aviation/AirportDock';
 import { airportSpawn } from '../aviation/AirportGround';
 import { randomSeed, startingSeed } from '../world/WorldSeed';
 import { CHUNK_SIZE, VIEW_RADIUS } from '../world/ChunkPlanner';
-import { absoluteElevation, roadNames, routeNames, terrainNames, type WorldOptions } from '../world/WorldOptions';
+import { absoluteElevation, DEFAULT_OPTIONS, roadNames, routeNames, terrainNames, WORLD_TRIPS, type WorldOptions } from '../world/WorldOptions';
 import { roadLayout } from '../road/RoadProfile';
 import { DrivingSystem } from '../vehicle/DrivingSystem';
 import { VehicleAccess } from '../vehicle/VehicleAccess';
@@ -383,13 +383,12 @@ export class Game {
     }, { signal: this.events.signal });
     element<HTMLFormElement>('rail-jump').addEventListener('submit', event => {
       event.preventDefault();
-      const number = element<HTMLInputElement>('rail-station-number').valueAsNumber;
-      const line = this.world.metro.line;
-      if (!Number.isSafeInteger(number) || number < 1 || !Number.isSafeInteger(line.stationX(number + 5))
-        || this.metro || !this.input.enabled || this.world.searching) return;
+      if (this.metro || !this.input.enabled || this.world.searching) return;
+      const station = this.world.metro.line.stationByNumber(element<HTMLInputElement>('rail-station-number').valueAsNumber);
+      if (!station) return;
       this.stopTravel();
       this.railDeparture = 'station';
-      this.placeAtRailDeparture(line.stationAt(number - 1));
+      this.placeAtRailDeparture(station);
     }, { signal: this.events.signal });
     element('drive-toggle').addEventListener('click', () => {
       if (this.driving.active) this.stopDriving();
@@ -462,6 +461,10 @@ export class Game {
     }, { signal: this.events.signal });
     element('retry-world').addEventListener('click', () => this.loadSeed(this.world.seed), { signal: this.events.signal });
     element('random-world').addEventListener('click', () => this.loadSeed(randomSeed()), { signal: this.events.signal });
+    element('load-seed-preset').addEventListener('click', () => {
+      const seed = element<HTMLSelectElement>('world-seed-preset').value, preset = WORLD_TRIPS.get(seed);
+      if (preset) this.loadSeed(seed, { ...DEFAULT_OPTIONS, ...preset });
+    }, { signal: this.events.signal });
     element('world-options').addEventListener('submit', (event) => {
       event.preventDefault();
       try { this.loadSeed(this.world.seed, this.worldSettings.read()); }
@@ -1397,7 +1400,7 @@ export class Game {
       const landmarkSearch = this.world.landmarkSearchProgress;
       element<HTMLButtonElement>('landmark-view').disabled = !this.world.options.landmarkBridges || !this.world.roadReady || this.world.searching && landmarkSearch === null;
       element('landmark-view').textContent = landmarkSearch === null ? '下一座超级斜拉桥' : `取消大桥定位 · ${Math.round(landmarkSearch * 100)}%`;
-      element('landmark-status').textContent = this.world.landmarkStatus;
+      element('landmark-status').textContent = this.world.viewStatus;
       const passSearch = this.world.passSearchProgress;
       element<HTMLButtonElement>('pass-view').disabled = this.world.searching || !this.world.roadReady || this.world.options.terrain !== 'alpine' || this.world.network.active.id !== 'root';
       element('pass-view').textContent = passSearch === null ? '下一垭口' : `定位中 · ${Math.round(passSearch * 100)}%`;

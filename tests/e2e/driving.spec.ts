@@ -202,7 +202,7 @@ test('boards on a bridge and a distant highway service area after origin rebasin
   await start(page);
   await expect(metric(page, 'Pending / queued')).toHaveText('0 / 0', { timeout: 30_000 });
   const position = await metric(page, 'Vehicle position').textContent();
-  expect(Number(position!.split(',')[2])).toBeLessThan(-5000);
+  expect(Number(position!.split(',')[0])).toBeGreaterThan(5000);
   await page.keyboard.down('KeyW');
   await expect(metric(page, 'Vehicle position')).not.toHaveText(position!);
   await page.keyboard.up('KeyW');

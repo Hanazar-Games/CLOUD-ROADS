@@ -1,4 +1,19 @@
 export const interfaceMessages = `传送机场	Teleport to airport	空港へ移動	공항으로 이동	Ir al aeropuerto
+预设旅程	Featured journeys	おすすめの旅	추천 여행	Viajes destacados
+前方未找到合适的露天路段，请继续行驶或调整地形与海拔。	No suitable open stretch found ahead. Keep driving or adjust the terrain and elevation.	この先に適した地上区間が見つかりません。走行を続けるか、地形と標高を調整してください。	앞쪽에 적합한 지상 구간이 없습니다. 계속 주행하거나 지형과 고도를 조정하세요.	No hay un tramo adecuado al aire libre más adelante. Sigue conduciendo o ajusta el terreno y la altitud.
+万象山河 · 混合地貌	Wild landscapes · Mixed terrain	山河の旅 · 複合地形	다채로운 산하 · 혼합 지형	Paisajes variados · Terreno mixto
+云岭折返 · 盘山公路	Cloud Ridge · Switchbacks	雲の尾根 · つづら折り	구름 능선 · 산악 도로	Cresta de nubes · Curvas de montaña
+绿洲公路 · 混合地貌高速	Oasis · Mixed terrain highway	オアシス · 複合地形の高速道路	오아시스 · 혼합 지형 고속도로	Oasis · Autopista de terreno mixto
+枫林大道 · 缓坡	Maple Avenue · Gentle grades	紅葉並木 · 緩い坂	단풍 대로 · 완만한 경사	Avenida de los arces · Pendientes suaves
+载入种子与道路设置	Load seed and road settings	シードと道路設定を読み込む	시드 및 도로 설정 불러오기	Cargar semilla y ajustes de carretera
+混合地貌	Mixed terrain	複合地形	혼합 지형	Terreno mixto
+混合地貌区块大小	Terrain region size	地形のエリアサイズ	지형 구역 크기	Tamaño de las regiones
+地形起伏	Terrain relief	地形の起伏	지형 기복	Relieve del terreno
+混合地貌会在同一世界生成森林、草甸、沙丘、雪岭等十种地貌。区块越小，沿途变化越频繁。	Mixed worlds combine ten landscapes, including forests, meadows, dunes and snowy peaks. Smaller regions change more often.	複合地形では森林、草原、砂丘、雪山など10種類の地形が出現します。エリアが小さいほど景色が頻繁に変化します。	숲, 초원, 모래 언덕, 설산 등 열 가지 지형이 한 세계에 나타납니다. 구역이 작을수록 경치가 자주 바뀝니다.	Los mundos mixtos combinan diez paisajes, como bosques, praderas, dunas y cumbres nevadas. Las regiones pequeñas cambian con más frecuencia.
+停车场主路绕机场向东	Turn the garage road east around the airport	駐車場の幹線道路を空港の外から東へ	주차장 간선도로가 공항을 돌아 동쪽으로 향함	Rodear el aeropuerto hacia el este desde el aparcamiento
+主路横向摆幅	Main road lateral variation	幹線道路の横方向の振れ幅	간선도로 좌우 변동 폭	Variación lateral de la vía principal
+主路弯道变化间距	Main road bend spacing	幹線道路のカーブ間隔	간선도로 굽이 간격	Distancia entre curvas
+主路与铁路大致同向，各自选线。摆幅和间距影响东行段的整体走势。关闭东行或选择全直道时，主路继续向北。	The main road and railway head in the same general direction on independent routes. Variation and spacing shape the eastbound section. Disable the turn or select a straight road to continue north.	幹線道路と鉄道はほぼ同じ方向に別々の経路を進みます。振れ幅と間隔は東行き区間に適用されます。東行きを無効にするか、直線を選ぶと北に進みます。	간선도로와 철도는 비슷한 방향으로 각자 경로를 따라갑니다. 변동 폭과 간격은 동쪽 구간에 적용됩니다. 동쪽 회전을 끄거나 직선을 선택하면 북쪽으로 이어집니다.	La carretera y el tren siguen rutas independientes en la misma dirección general. La variación y el espaciado afectan al tramo hacia el este. Desactiva el giro o elige una recta para seguir al norte.
 高速参考转弯半径（100 km/h）	Reference turning radius at 100 km/h	100 km/h での基準旋回半径	100 km/h 기준 회전 반경	Radio de giro de referencia a 100 km/h
 高速转向辅助介入速度	High-speed steering assist onset	高速操舵補助の開始速度	고속 조향 보조 시작 속도	Velocidad de inicio de la asistencia de dirección
 数值越小，高速满舵转向越急。介入速度决定半径辅助何时开始平滑过渡。实际半径受车速、抓地力和车型影响。	A smaller radius tightens full-lock turns at speed. Assistance blends in from the selected onset speed. Actual radius depends on speed, grip and vehicle.	半径が小さいほど高速での最大舵角の旋回が鋭くなります。開始速度から徐々に補助が働きます。実際の半径は速度、グリップ、車種で変わります。	반경이 작을수록 고속에서 최대 조향 시 더 급하게 회전합니다. 시작 속도부터 보조가 점진적으로 적용됩니다. 실제 반경은 속도, 접지력, 차량에 따라 달라집니다.	Un radio menor cierra los giros a máxima dirección a alta velocidad. La asistencia entra gradualmente desde la velocidad elegida. El radio real depende de la velocidad, el agarre y el vehículo.
@@ -267,6 +282,24 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 机械设备	Machinery	機械設備	기계 장비	Maquinaria
 冷藏货物	Refrigerated goods	冷蔵貨物	냉장 화물	Mercancías refrigeradas
 站号	Station number	駅番号	역 번호	Número de estación
+目的站号	Station no.	目的駅番号	목적지 번호	N.º de estación
+选站与调速	Trip controls	駅と速度	역 및 속도	Destino y velocidad
+目的站	Destination	目的駅	목적지	Destino
+直达	Direct	直行	직행	Directo
+折返	Reverse	折り返し	회차	Inversión
+取消直达 · A	Cancel direct · A	直行を解除 · A	직행 취소 · A	Cancelar directo · A
+自动驾驶 · 直达	Autopilot · Direct	自動運転 · 直行	자동 운전 · 직행	Conducción automática · Directo
+到站停车，按 A 取消直达。	Stops at the destination. Press A to cancel.	目的駅で停車します。A で直行を解除。	목적지에 정차합니다. A로 직행을 취소하세요.	Se detendrá en destino. Pulsa A para cancelar.
+请输入有效站号。	Enter a valid station number.	有効な駅番号を入力してください。	올바른 역 번호를 입력하세요.	Introduce un número de estación válido.
+直通线没有站台。	Through tracks have no platforms.	通過線にはホームがありません。	통과선에는 승강장이 없습니다.	Las vías de paso no tienen andenes.
+已在目的站。	Already at the destination.	すでに目的駅にいます。	이미 목적지에 있습니다.	Ya estás en el destino.
+制动距离不足，请选择更远的车站。	Not enough braking distance. Select a farther station.	制動距離が足りません。より遠い駅を選んでください。	제동 거리가 부족합니다. 더 먼 역을 선택하세요.	No hay distancia para frenar. Elige una estación más lejana.
+本趟限速	Trip cap	今回の上限	이번 운행 제한	Límite de viaje
+调速	Set cap	設定	설정	Ajustar
+驾驶时输入目的站号并点击直达。列车会越过中间站，到站停车。按 A 可取消直达。本趟限速填 0 可解除电子限速，留空调速可恢复原设置。	Enter a station number and select Direct to skip intermediate stops and halt at the destination. Press A to cancel. Set the trip cap to 0 for no electronic limit or apply a blank value to restore your settings.	駅番号を入力し直行を選ぶと、途中駅を通過して目的駅で停車します。A で解除。今回の上限は 0 で電子制限を解除し、空欄で設定すると元の設定に戻ります。	역 번호를 입력하고 직행을 누르면 중간 역을 지나 목적지에 정차합니다. A로 취소합니다. 이번 운행 제한을 0으로 설정하면 전자 제한을 해제하고 빈칸을 적용하면 원래 설정으로 돌아갑니다.	Introduce el número y pulsa Directo para omitir paradas intermedias y detenerte en destino. Pulsa A para cancelar. Usa 0 para quitar el límite electrónico o aplica un valor en blanco para restaurar los ajustes.
+站台弯曲强度	Platform curvature	ホームの曲がり具合	승강장 곡률	Curvatura del andén
+公路额外偏移幅度	Extra road offset	道路の追加オフセット	도로 추가 이격 거리	Separación adicional de la carretera
+地面站和高架站可随轨道转弯。站台弯曲强度填 0 保持直线。公路在基础偏移之外逐渐远离或靠近铁路，额外偏移填 0 保持固定间距。	Surface and elevated platforms can follow track curves. Set curvature to 0 for straight platforms. The road moves away from and back toward the base offset. Set extra offset to 0 for constant spacing.	地上駅と高架駅は線路に沿って曲がります。ホームの曲がり具合を 0 にすると直線になります。道路は基本の間隔から離れたり戻ったりします。追加オフセットが 0 の場合は間隔が一定です。	지상역과 고가역은 선로를 따라 휘어집니다. 곡률이 0이면 승강장이 직선입니다. 도로는 기본 간격에서 멀어졌다가 가까워집니다. 추가 이격 거리가 0이면 간격이 일정합니다.	Los andenes de superficie y elevados siguen las curvas. Usa 0 para mantenerlos rectos. La carretera se aleja y vuelve a la separación base. Usa 0 en separación adicional para mantener la distancia fija.
 前往车站	Go to station	駅へ移動	역으로 이동	Ir a la estación
 奇数站至偶数站	Odd to even station	奇数駅から偶数駅	홀수 역에서 짝수 역	De estación impar a par
 偶数站至下一站	Even to next station	偶数駅から次の駅	짝수 역에서 다음 역	De estación par a la siguiente

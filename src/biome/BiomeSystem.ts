@@ -1,6 +1,7 @@
 import { Noise } from '../terrain/Noise';
 import { hashSeed } from '../world/WorldSeed';
-import { isAridTerrain, isExtraterrestrial, type TerrainKind } from '../world/WorldOptions';
+import { DEFAULT_OPTIONS, isAridTerrain, isExtraterrestrial, type TerrainKind } from '../world/WorldOptions';
+import { TerrainRegions } from '../terrain/TerrainRegions';
 
 export type Biome = 'valley' | 'forest' | 'rock' | 'alpine' | 'snow' | 'desert';
 
@@ -11,11 +12,13 @@ export interface BiomeSample {
   temperature: number;
   humidity: number;
   snowLine: number;
+  treeDensity: number;
+  autumn: number;
 }
 
 export const createBiomeSample = (): BiomeSample => ({
   kind: 'valley', weights: { valley: 1, forest: 0, rock: 0, alpine: 0, snow: 0, desert: 0 },
-  color: [0, 0, 0], temperature: 0, humidity: 0, snowLine: 3000,
+  color: [0, 0, 0], temperature: 0, humidity: 0, snowLine: 3000, treeDensity: 1, autumn: 0,
 });
 
 const clamp = (value: number): number => Math.max(0, Math.min(1, value));
@@ -33,12 +36,16 @@ const palette: Record<Biome, readonly [number, number, number]> = {
 const kinds: readonly Biome[] = ['valley', 'forest', 'rock', 'alpine', 'snow', 'desert'];
 
 export class BiomeSystem {
+  private readonly regions?: TerrainRegions;
+  private readonly samples = new Map<TerrainKind, BiomeSystem>();
+  private readonly scratch = createBiomeSample();
   private readonly noise: Noise;
   readonly treeDensity: number;
   readonly autumn: boolean;
   readonly barren: boolean;
 
-  constructor(seed: string, private readonly terrain: TerrainKind = 'alpine') {
+  constructor(private readonly seed: string, private readonly terrain: TerrainKind = 'alpine', regionSize = DEFAULT_OPTIONS.regionSize) {
+    if (terrain === 'mixed') this.regions = new TerrainRegions(seed, regionSize);
     this.noise = new Noise(hashSeed(`${seed}:biomes`));
     this.barren = isExtraterrestrial(terrain);
     this.treeDensity = this.barren ? 0 : terrain === 'meadow' ? 0.18 : terrain === 'volcanic' ? 0.08 : terrain === 'tundra' ? 0.04 : 1;
@@ -46,6 +53,27 @@ export class BiomeSystem {
   }
 
   sample(x: number, z: number, height: number, normalY: number, target = createBiomeSample()): BiomeSample {
+    if (this.regions) {
+      target.color.fill(0);
+      target.temperature = target.humidity = target.snowLine = target.treeDensity = target.autumn = 0;
+      for (const kind of kinds) target.weights[kind] = 0;
+      for (const [terrain, weight] of this.regions.at(x, z)) {
+        let system = this.samples.get(terrain);
+        if (!system) { system = new BiomeSystem(this.seed, terrain); this.samples.set(terrain, system); }
+        const part = system.sample(x, z, height, normalY, this.scratch);
+        for (const kind of kinds) target.weights[kind] += weight * part.weights[kind];
+        for (let i = 0; i < 3; i++) target.color[i] += weight * part.color[i];
+        target.temperature += weight * part.temperature;
+        target.humidity += weight * part.humidity;
+        target.snowLine += weight * part.snowLine;
+        target.treeDensity += weight * part.treeDensity;
+        target.autumn += weight * part.autumn;
+      }
+      target.kind = kinds.reduce((a, b) => target.weights[b] > target.weights[a] ? b : a);
+      return target;
+    }
+    target.treeDensity = this.treeDensity;
+    target.autumn = Number(this.autumn);
     if (this.barren) {
       const shade = 0.88 + this.noise.fractal(x / 420, z / 420, 2) * 0.15 + Math.sin(height / 24) * 0.035;
       for (const kind of kinds) target.weights[kind] = kind === 'rock' ? 1 : 0;

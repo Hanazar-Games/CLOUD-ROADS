@@ -1,5 +1,6 @@
 import { roadProfile } from '../road/RoadProfile';
-import type { RoadVector } from '../road/RoadSegment';
+import { ROAD_START, type RoadVector } from '../road/RoadSegment';
+import { createRng } from '../world/WorldSeed';
 import type { WorldOptions } from '../world/WorldOptions';
 import type { MetroLine } from './MetroLine';
 
@@ -20,8 +21,20 @@ export function railRoadAlignment(line: MetroLine, elevation: number, options: R
     const t = Math.max(0, (x - startX - 24) / approach);
     return t ** 3 * (10 + t * (-15 + 6 * t));
   };
+  const variation = options.routeStyle === 0 ? 0 : line.geometry.roadVariation;
+  // The road uses up to one quarter of the curvature budget to vary its separation.
+  const span = Math.max(740, Math.sqrt(24 * minRadius * variation));
+  const origin = ROAD_START.x + 1600;
+  const knot = (index: number) => index === 0 ? 0
+    : createRng(Math.imul(index, 0x6c8e9cf5) ^ (line.layout.spacingSeed ?? 1))() * variation;
+  const extra = (x: number) => {
+    if (!variation || x <= origin) return 0;
+    const u = (x - origin) / span, index = Math.floor(u), t = u - index;
+    const a = knot(index);
+    return a + (knot(index + 1) - a) * t ** 3 * (10 + t * (-15 + 6 * t));
+  };
   const lateralAt = (x: number, railZ = line.centerZ(x)) => {
-    const target = railZ - offset;
+    const target = railZ - offset - extra(x);
     return connection ? connection.z + (target - connection.z) * blendAt(x) : target;
   };
   const pointAt = (x: number): RoadVector => {

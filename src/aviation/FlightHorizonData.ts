@@ -5,7 +5,7 @@ import type { TerrainKind } from '../world/WorldOptions';
 export interface FlightHorizonData { positions: Float32Array; colors: Float32Array; normals: Float32Array; indices: Uint16Array | Uint32Array }
 
 export function buildFlightHorizon(height: HeightFunction, terrain: TerrainKind, x: number, z: number, inner: number, far: number): FlightHorizonData {
-  const biomes = new BiomeSystem(height.seed, terrain), biome = createBiomeSample();
+  const biomes = new BiomeSystem(height.seed, terrain, height.regionSize), biome = createBiomeSample();
   const radii = [inner], sides = 32, perimeter = sides * 4;
   for (let radius = inner; radius < far;) { radius = Math.min(far, radius * 1.2); radii.push(radius); }
   const vertexCount = radii.length * perimeter, indexCount = (radii.length - 1) * perimeter * 6;

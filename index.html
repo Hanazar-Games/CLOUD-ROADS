@@ -35,6 +35,7 @@
         <details class="rail-driving-guide"><summary>如何驾驶列车</summary>
           <ol><li>登车后关门，确认动力接通、制动已缓解。</li><li>全真模式按 W / S 调整挡位，X 滑行；货运按 B / N 施闸与缓解。</li><li>Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。</li></ol>
           <p>车型上限与无限速可在「行车与外观」中调整。</p>
+          <p>驾驶时输入目的站号并点击直达。列车会越过中间站，到站停车。按 A 可取消直达。本趟限速填 0 可解除电子限速，留空调速可恢复原设置。</p>
         </details>
         <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="explorer">编组与站距</button><button id="metro-board" type="button">登车驾驶</button><button id="rail-road" type="button" hidden>前往沿线公路</button></div>
       </section>
@@ -345,14 +346,27 @@
           <label for="seed">世界种子 <span>WORLD SEED</span></label>
           <div class="seed-entry"><input id="seed" maxlength="80" autocomplete="off" spellcheck="false" /><button type="submit" aria-label="加载种子">↗</button></div>
           <div class="actions"><button id="random-world" type="button">随机新旅程</button></div>
-          <p class="panel-help">每次打开随机生成新起点；记录种子可重现同一片世界。</p>
+          <label for="world-seed-preset">预设旅程</label>
+          <select id="world-seed-preset">
+            <option value="CLOUD-MOSAIC">万象山河 · 混合地貌</option>
+            <option value="CLOUD-RIDGE">云岭折返 · 盘山公路</option>
+            <option value="CLOUD-OASIS">绿洲公路 · 混合地貌高速</option>
+            <option value="CLOUD-AUTUMN">枫林大道 · 缓坡</option>
+          </select>
+          <div class="actions"><button id="load-seed-preset" type="button">载入种子与道路设置</button></div>
+          <p class="panel-help">单独更换种子会保留当前地形和道路设置。要重现同一条路线，请在「我的预设」保存种子和设置。</p>
         </form>
         <details class="world-options" open>
           <summary>地貌与道路</summary>
           <form id="world-options">
             <details class="world-options" open><summary>地形、山脉与植被</summary>
             <label for="terrain-kind">地貌</label>
-            <select id="terrain-kind"><option value="alpine">高山雪岭</option><option value="forest">森林山谷</option><option value="meadow">草甸丘陵</option><option value="moon">月球 · 环形山与月海</option><option value="mars">火星 · 赤色峡谷</option><option value="autumn">阔叶丘陵</option><option value="karst">喀斯特峰林</option><option value="volcanic">火山高地</option><option value="tundra">冰蚀苔原</option><option value="dunes">沙丘旷野</option><option value="desert">沙漠峡谷</option><option value="badlands">红岩荒原</option></select>
+            <select id="terrain-kind"><option value="mixed">混合地貌</option><option value="alpine">高山雪岭</option><option value="forest">森林山谷</option><option value="meadow">草甸丘陵</option><option value="moon">月球 · 环形山与月海</option><option value="mars">火星 · 赤色峡谷</option><option value="autumn">阔叶丘陵</option><option value="karst">喀斯特峰林</option><option value="volcanic">火山高地</option><option value="tundra">冰蚀苔原</option><option value="dunes">沙丘旷野</option><option value="desert">沙漠峡谷</option><option value="badlands">红岩荒原</option></select>
+            <label class="speed-label" for="region-size">混合地貌区块大小 <output id="region-size-value">5 km</output></label>
+            <input id="region-size" type="range" min="2" max="16" step=".5" value="5" />
+            <label class="speed-label" for="terrain-relief">地形起伏 <output id="terrain-relief-value">100%</output></label>
+            <input id="terrain-relief" type="range" min="25" max="175" step="5" value="100" />
+            <p class="panel-help">混合地貌会在同一世界生成森林、草甸、沙丘、雪岭等十种地貌。区块越小，沿途变化越频繁。</p>
             <label for="mountain-height">山脉海拔</label>
             <select id="mountain-height"><option value="natural">地貌原生高度</option><option value="range">自定义随机高低区间</option></select>
             <div class="climb-range">
@@ -377,6 +391,12 @@
             <label for="route-style">蜿蜒程度</label>
             <select id="route-style" aria-describedby="route-style-help"><option value="0">全直道 · 零弯道</option><option value="1" selected>1 档 · 舒缓山路</option><option value="2">2 档 · 蜿蜒山路</option><option value="3">3 档 · 盘山折返</option><option value="4">4 档 · 密集发卡弯</option><option value="5">5 档 · 连续发卡弯</option></select>
             <p id="route-style-help" class="panel-help">山路与高速均适用。档位越高，折返越密、弯道越紧；大桥、隧道和服务区附近保留缓路。超过 150 米的高桥在平缓桥段使用连续拱结构；急弯、陡坡保留实心墩。全直道方向固定，仍可上下起伏。</p>
+            <label for="road-eastbound"><input id="road-eastbound" type="checkbox" checked /> 停车场主路绕机场向东</label>
+            <label class="speed-label" for="road-swing">主路横向摆幅 <output id="road-swing-value">1400 m</output></label>
+            <input id="road-swing" type="range" min="0" max="2000" step="100" value="1400" />
+            <label class="speed-label" for="road-period">主路弯道变化间距 <output id="road-period-value">6 km</output></label>
+            <input id="road-period" type="range" min="3" max="12" step=".5" value="6" />
+            <p class="panel-help">主路与铁路大致同向，各自选线。摆幅和间距影响东行段的整体走势。关闭东行或选择全直道时，主路继续向北。</p>
             <label for="road-width">车行道宽度</label>
             <input id="road-width" type="number" min="5" max="12" step="0.5" value="8" required aria-describedby="road-width-help" />
             <p id="road-width-help">沥青宽度，不含路肩。高速按每个方向计算，中央分隔带 4 米。</p>
@@ -456,8 +476,10 @@
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
               <label for="rail-corridor">线路走廊</label><select id="rail-corridor"><option value="independent">独立铁路</option><option value="roadside">沿公路并行 · 共用走廊</option></select>
               <label for="rail-roadOffset">伴行公路横向偏移 <span>m</span></label><input id="rail-roadOffset" type="number" required />
+              <label for="rail-roadVariation">公路额外偏移幅度 <span>m</span></label><input id="rail-roadVariation" type="number" required />
               <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="viaduct">高架站</option></select>
               <label for="rail-platformLength">站台目标长度 <span>m</span></label><input id="rail-platformLength" type="number" required />
+              <label for="rail-stationCurve">站台弯曲强度 <span>%</span></label><input id="rail-stationCurve" type="number" required />
               <label for="rail-bridgeHeight">桥面抬升 <span>m</span></label><input id="rail-bridgeHeight" type="number" required />
               <label for="rail-supply">线路供电</label><select id="rail-supply"><option value="overhead">架空接触网</option><option value="third">地面第三轨</option><option value="none">无接触网 · 内燃货运</option></select>
               <label for="rail-radius">正线最小曲线半径 <span>m</span></label><div class="parameter-control rail-value"><input type="range" id="rail-radius-slider" aria-label="正线最小曲线半径" /><input id="rail-radius" type="number" required /></div>
@@ -490,6 +512,7 @@
             <label class="rail-npc-choice"><input id="rail-flyovers" type="checkbox" /> 生成铁路立交</label>
             <p class="panel-help">站间上下坡上限可在 1–40% 内分别设置。机场、车场和站台附近使用缓坡，优先保留净空与接轨距离。</p>
             <p class="panel-help">车站布置应用于正线。站台长度填 0 随编组调整，停靠长列车时自动加长。机场保留既有接入与下穿净空。</p>
+            <p class="panel-help">地面站和高架站可随轨道转弯。站台弯曲强度填 0 保持直线。公路在基础偏移之外逐渐远离或靠近铁路，额外偏移填 0 保持固定间距。</p>
             <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
             <p class="panel-help">侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。</p>
             <p class="panel-help">机场接轨后每隔 5–20 站设置一座通过式车场。站间空间不足时，车场所在区段自动加长。驾驶时按 G 选择前方车场。</p>

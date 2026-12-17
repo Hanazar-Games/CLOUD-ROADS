@@ -16,8 +16,7 @@ function sampleAlignment(line: MetroLine, elevation: number, options: Readonly<W
     const left = pointAt(x - .5), right = pointAt(x + .5);
     const dz = right.z - left.z, grade = (right.y - left.y) / Math.hypot(1, dz), speed = Math.hypot(1, grade);
     const heading = Math.atan2(1, -dz);
-    const curvature = (!connection || x >= settleX + 2.5) ? line.curvature(x, 'main', 0)
-      : (pointAt(x - 2.5).z + pointAt(x + 2.5).z - 2 * position.z) / (6.25 * Math.hypot(1, dz) ** 3);
+    const curvature = (alignment.lateralAt(x - 2.5) + alignment.lateralAt(x + 2.5) - 2 * position.z) / (6.25 * Math.hypot(1, dz) ** 3);
     return { routeId: RAIL_ROAD_ID, position, heading, grade, distance: x - startX, width: options.roadWidth, bank: 0, nextMountain: Infinity,
       tangent: { x: Math.sin(heading) / speed, y: grade / speed, z: -Math.cos(heading) / speed },
       curvature, elevated: !level && line.bridgeLift(x) > 3 && (!connection || x >= settleX) };

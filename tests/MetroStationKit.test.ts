@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, vi } from 'vitest';
-import { Box3, Matrix4, type InstancedMesh, type Mesh } from 'three';
+import { Box3, Matrix4, type InstancedMesh, type Mesh, type MeshStandardMaterial } from 'three';
 import { MetroStationKit } from '../src/metro/MetroStationKit';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 
@@ -40,4 +40,37 @@ test('unloading one station does not dispose resources used by another station o
   const third = kit.build(102, 4.8, true, 2);
   expect(new Box3().setFromObject(third).isEmpty()).toBe(false);
   disposeAircraftObject(second); disposeAircraftObject(third); kit.dispose();
+});
+
+test('the platform floor, edge, tactile strip, studs and seats follow the same bend', async () => {
+  const kit = await loadKit(), bend = (x: number) => -x * x / 1800;
+  const root = kit.build(260, 4.8, false, 4, bend);
+  for (const name of ['platform-floor', 'platform-edge', 'platform-tactile']) {
+    const mesh = root.getObjectByName('metro-' + name) as Mesh;
+    const bounds = new Box3().setFromObject(mesh);
+    expect(bounds.max.z - bounds.min.z).toBeGreaterThan(9);
+    expect(mesh.geometry.attributes.position.count).toBeGreaterThan(80);
+  }
+  const matrix = new Matrix4();
+  for (const [name, offset] of [['bench-seat', -1.72], ['tactile-studs', 1.94]] as const) {
+    const mesh = root.getObjectByName('metro-' + name) as InstancedMesh;
+    mesh.getMatrixAt(0, matrix);
+    expect(matrix.elements[14]).toBeCloseTo(offset + bend(matrix.elements[12]), 4);
+  }
+  disposeAircraftObject(root);
+  kit.dispose();
+});
+
+test('underground cladding, seating and flooring stay legible without changing outdoor materials', async () => {
+  const kit = await loadKit(), tunnel = kit.build(102, 4.8, true, 0), open = kit.build(102, 4.8, false, 0);
+  for (const name of ['wall-panel', 'bench-seat', 'platform-floor']) {
+    const indoor = (tunnel.getObjectByName('metro-' + name) as Mesh).material as MeshStandardMaterial;
+    expect(indoor.emissive.getHex()).not.toBe(0);
+    if (name === 'wall-panel') continue;
+    const outdoor = (open.getObjectByName('metro-' + name) as Mesh).material as MeshStandardMaterial;
+    expect(outdoor.emissive.getHex()).toBe(0);
+  }
+  disposeAircraftObject(tunnel);
+  disposeAircraftObject(open);
+  kit.dispose();
 });

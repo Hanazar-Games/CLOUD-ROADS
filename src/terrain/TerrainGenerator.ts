@@ -26,7 +26,7 @@ export class TerrainGenerator {
 
   constructor(private readonly seed: string, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metroLayout?: MetroLayout) {
     this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metroLayout);
-    this.biomes = new BiomeSystem(seed, options.terrain);
+    this.biomes = new BiomeSystem(seed, options.terrain, options.regionSize);
   }
 
   generate(cx: number, cz: number, cells: TerrainCells, road: readonly CorridorEdge[] = [], services: readonly ServiceGround[] = [], plantsEnabled = true): TerrainData {
@@ -38,12 +38,20 @@ export class TerrainGenerator {
     const corridor = new RoadCorridor(road, this.options, services);
     const biome = createBiomeSample();
     const height = (x: number, z: number) => corridor.height(x, z, this.height.sample(x, z), true);
+    // On the 4 m grid, adjacent normals share their 2 m midpoint samples.
+    const stride = cells + 1, south = cells === 64 ? new Float64Array(stride) : undefined;
+    let east = 0;
     for (let i = 0; i < coordinates.length / 2; i++) {
       const x = cx * CHUNK_SIZE + coordinates[i * 2];
       const z = cz * CHUNK_SIZE + coordinates[i * 2 + 1];
       const y = height(x, z);
-      const nx = height(x - 2, z) - height(x + 2, z);
-      const nz = height(x, z - 2) - height(x, z + 2);
+      const col = i % stride;
+      const west = south && col ? east : height(x - 2, z);
+      const north = south && i >= stride ? south[col] : height(x, z - 2);
+      east = height(x + 2, z);
+      const bottom = height(x, z + 2);
+      if (south) south[col] = bottom;
+      const nx = west - east, nz = north - bottom;
       const magnitude = Math.hypot(nx, 4, nz);
       const offset = i * 3;
       positions[offset] = coordinates[i * 2];

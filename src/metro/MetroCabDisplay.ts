@@ -82,13 +82,13 @@ export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void
     label(ctx, speed, speed < 10 ? 87 : 73, 121, 42, ink, true);
     label(ctx, 'km/h', 77, 145, 20, dim);
     label(ctx, '线路限速', 186, 80, 22, dim);
-    label(ctx, limit, 290, 87, 34, ink, true);
+    label(ctx, Number.isFinite(limit) ? limit : '∞', 290, 87, 34, ink, true);
     label(ctx, '允许速度', 186, 139, 22, dim);
     label(ctx, Number.isFinite(permitted) ? permitted : '∞', 290, 146, 34, amber, true);
   } else {
     const notch = train.notch < 0 ? `制动 B${-train.notch}` : train.notch > 0 ? `牵引 P${train.notch}` : '滑行 N';
     const status = train.emergency ? '紧急制动' : train.locked ? '车门联锁' : train.protectionBrake ? '限速制动' : '联锁正常';
-    const station = train.station ?? train.nextStation;
+    const station = train.station ?? train.destination ?? train.nextStation;
     const distance = train.station ? '已停靠' : `${Math.round(station ? Math.abs(station.x - train.x) : train.endDistance)} m`;
     const grade = `${(train.grade * 100).toFixed(1)}%`;
     const air = `${Math.round(train.pipePressure)} kPa`;

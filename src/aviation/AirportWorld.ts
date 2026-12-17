@@ -21,7 +21,7 @@ export class AirportWorld {
   private disposed = false;
 
   constructor(scene: Scene, height: HeightFunction, surface: (x: number, z: number) => number) {
-    const biomes = new BiomeSystem(height.seed, height.terrain);
+    const biomes = new BiomeSystem(height.seed, height.terrain, height.regionSize);
     this.sites = height.airports.map((placement, i) => {
       const site = { ...AIRPORTS[i], name: ['云海国际机场', '远山高原机场', '天际货运机场'][i],
         description: i === 0 ? 'Cloud Roads 双跑道枢纽 · 两条 5 km 跑道、中央航站区与公路接驳' : '当前 Cloud Roads 世界 · 地形整平与三档机场模型',

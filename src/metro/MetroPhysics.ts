@@ -1,6 +1,6 @@
 import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, freightModel, railSpeed,
   type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailRoute, type RailTuning } from './MetroConfig';
-import { MetroLine, type RailDepot } from './MetroLine';
+import { MetroLine, type MetroStation, type RailDepot } from './MetroLine';
 
 const MAX_NOTCH = 4;
 const MAX_BRAKE = -3;
@@ -43,6 +43,7 @@ export class MetroPhysics {
   route: RailRoute = 'main';
   sidingSelected = false;
   depot?: RailDepot;
+  destination?: MetroStation;
   lane = 0;
   controls: RailControls = 'simulation';
   pipePressure = 500;
@@ -168,9 +169,15 @@ export class MetroPhysics {
     const id = this.line.nearestStationId(this.x);
     if (Math.abs(this.x - this.line.stationX(id)) <= 4) return this.line.stationAt(id);
   }
+  get mainEntryX(): number {
+    if (this.route === 'airport') return this.line.airportJoin(this.lane) + this.length / 2;
+    if (this.route === 'yard') return this.line.turnout + this.length / 2;
+    return -Infinity;
+  }
   get nextStation() {
-    const x = this.route === 'airport' && this.direction > 0 ? Math.max(this.x, this.line.airportJoin(this.lane) + this.length / 2) : this.x;
-    return this.line.nextStation(x, this.direction);
+    const entry = this.mainEntryX;
+    const next = this.line.nextStation(this.direction > 0 ? Math.max(this.x, entry) : this.x, this.direction);
+    if (next && next.x >= entry) return next;
   }
 
   get grade(): number {
@@ -255,6 +262,7 @@ export class MetroPhysics {
   }
 
   resetAt(x: number, route: RailRoute = this.route): void {
+    this.destination = undefined;
     this.depot = route === 'depot' ? this.line.depotAt(x) : undefined;
     this.route = route === 'depot' && !this.depot ? 'main' : route;
     this.derailed = false;
@@ -370,7 +378,7 @@ export class MetroPhysics {
       }
       return;
     }
-    if (!this.sidingSelected && !this.depot && (this.route === 'yard' || this.route === 'airport')) return;
+    if (!this.sidingSelected && !this.depot && !this.destination && (this.route === 'yard' || this.route === 'airport')) return;
     if (this.route === 'yard') {
       if (this.x - this.length / 2 <= this.line.turnout) return;
       this.changeRoute('main');

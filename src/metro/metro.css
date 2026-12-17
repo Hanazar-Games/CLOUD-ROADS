@@ -22,6 +22,14 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 .metro-route-stops span::after { content: ''; display: block; width: 1px; height: 4px; margin: 2px auto 0; background: currentColor; }
 .metro-route-stops .metro-stop-skipped { text-decoration: line-through; opacity: .7; }
 .metro-route [aria-current] { color: #9df6e0; font-weight: 650; }
+.metro-trip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(84px, 1.1fr) minmax(60px, .8fr); gap: 6px; align-items: center; margin-top: 6px; pointer-events: auto; }
+.metro-trip label { color: #c7e4e5; overflow-wrap: anywhere; }
+.metro-trip input { width: 100%; min-width: 0; border-radius: 6px; background: #091e27; border: 1px solid #527883; color: #ecf9f7; padding: 5px; font: 12px system-ui, sans-serif; }
+.metro-trip input::placeholder { color: #9ebbc4; }
+#metro-hud .metro-trip :is(input,button) { min-height: 30px; }
+#metro-direct button { background: #22615b; border-color: #66bfb1; }
+.metro-trip-target { margin: 6px 0 0; color: #9df6e0; font-weight: 650; }
+[data-metro-action=trip] { display: none; }
 .metro-route progress { display: block; width: calc(100% - 32px); height: 5px; margin-inline: 16px; appearance: none; accent-color: #78dccb; border: 0; border-radius: 6px; background: #324f5c; }
 .metro-route progress::-webkit-progress-bar { border-radius: 6px; background: #324f5c; }
 .metro-route progress::-webkit-progress-value { border-radius: 6px; background: #78dccb; }
@@ -132,12 +140,16 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-dock #metro-board { background: #24665b; border-color: #83c9b6; font-weight: 650; }
 #metro-dock .metro-dock-actions button { min-height: 40px; }
 @media (max-height: 500px) { #metro-dock { padding: 10px 12px; } #metro-dock .dock-heading .eyebrow { display: none; } .metro-departure-fields { gap: 8px; } .metro-dock-actions { bottom: -10px; margin: 10px -12px -10px; padding: 8px 12px; } #metro-dock .metro-dock-actions button { min-height: 34px; } }
+@media (max-width: 600px), (max-height: 640px) {
+  #metro-hud [data-metro-action=trip] { display: block; min-height: 30px; padding: 4px 6px; font-size: 11px; }
+  .metro-route:has([data-metro-action=trip][aria-expanded=false]) :is(.metro-trip, .metro-stock-name, .metro-consist, [data-metro-value=speed-policy]) { display: none; }
+}
 @media (max-width: 600px) {
   #metro-hud { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 5px; padding: max(8px, env(safe-area-inset-top)) 8px max(5px, env(safe-area-inset-bottom)); }
   #metro-hud header { position: static; z-index: 2; min-width: 0; padding: 5px 7px; gap: 4px; pointer-events: auto; }
   #metro-hud header strong { font-size: 12px; gap: 4px; white-space: nowrap; }
   #metro-hud header button { min-height: 32px; font-size: 10px; padding-inline: 5px; }
-  .metro-route { position: static; min-width: 0; width: auto; padding: 8px 10px; }
+  .metro-route { position: static; z-index: 1; min-width: 0; width: auto; padding: 8px 10px; }
   .metro-route-summary { margin-bottom: 4px; }
   .metro-route .metro-consist { margin-top: 5px; }
   .metro-lower { position: static; z-index: 1; min-height: 0; max-height: 100%; align-self: end; flex-direction: column; align-items: stretch; gap: 5px; }
@@ -160,7 +172,7 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
   .metro-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   #metro-hud .metro-actions button { min-height: 42px; padding-inline: 3px; }
   #metro-hud [data-metro-action=return] { grid-column: auto; font-size: 11px; }
-  .rail-shortcuts { position: static; min-width: 0; gap: 2px 9px; font-size: 10px; }
+  .rail-shortcuts { position: static; min-width: 0; gap: 9px; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; pointer-events: auto; font-size: 10px; }
   .rail-free-controls { top: calc(max(8px, env(safe-area-inset-top)) + 148px); right: 8px; z-index: 2; }
   #metro-dock { right: 12px; }
 }
@@ -207,8 +219,8 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
   #metro-hud header { position: static; grid-column: 1 / -1; min-width: 0; padding: 3px 6px; gap: 4px; z-index: 2; pointer-events: auto; }
   #metro-hud header strong { font-size: 11px; }
   #metro-hud header button { min-height: 30px; padding: 4px 6px; font-size: 10px; }
-  .metro-route { position: static; grid-area: 2 / 1; min-width: 0; width: auto; max-height: 64px; margin: 0; padding: 6px; overflow-y: auto; pointer-events: auto; z-index: 1; }
-  .metro-route-summary { display: block; margin: 0; }
+  .metro-route { position: static; grid-area: 2 / 1; min-width: 0; width: auto; max-height: min(150px, 40vh); margin: 0; padding: 6px; overflow-y: auto; pointer-events: auto; z-index: 1; }
+  .metro-route-summary { flex-wrap: wrap; margin: 0; gap: 3px; }
   .metro-route-summary strong { font-size: 11px; }
   .metro-route-summary span { display: block; font-size: 9px; margin-top: 3px; }
   .metro-route :is(.metro-route-stops, progress, .metro-stock-name, .metro-consist, .metro-speed-policy, .rail-opposing) { display: none; }

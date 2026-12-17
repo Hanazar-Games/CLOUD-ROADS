@@ -121,7 +121,7 @@ test('walks at a distant highway service area after rebasing and resets cleanly 
   await expect.poll(async () => Number(await metric(page, 'Origin rebases').textContent())).toBeGreaterThan(0);
   await start(page);
   const position = (await metric(page, 'Walking position').textContent())!.split(',').map(Number);
-  expect(position[2]).toBeLessThan(-5000);
+  expect(position[0]).toBeGreaterThan(5000);
   const camera = (await metric(page, 'Coordinates').textContent())!.split(',').map(Number);
   expect(Math.abs(camera[0] - position[0])).toBeLessThan(0.1);
   expect(Math.abs(camera[1] - position[1] - 1.65)).toBeLessThan(0.1);

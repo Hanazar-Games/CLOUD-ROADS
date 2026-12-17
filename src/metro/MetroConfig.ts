@@ -65,7 +65,7 @@ export interface RailGeometry {
   readonly airportSpeed: number; readonly yardSpeed: number; readonly turnoutSpeed: number;
   readonly sidingInterval: number; readonly sidingOffset: number;
   readonly depotInterval: number;
-  readonly roadOffset: number;
+  readonly roadOffset: number; readonly roadVariation: number; readonly stationCurve: number;
   readonly hubInterval: number; readonly flyovers: boolean;
   readonly cityDensity: number; readonly cityStyle: RailCityStyle;
 }
@@ -75,12 +75,12 @@ export const RAIL_GEOMETRY_RANGES = {
   tunnelLength: [360, 620], depth: [6, 10], speed: [0, 320], tunnelSpeed: [0, 320], airportSpeed: [0, 320],
   yardSpeed: [0, 320], turnoutSpeed: [0, 320], yardOffset: [48, 85], tracks: [1, 4], hubInterval: [0, 20],
   separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 80], platformLength: [0, 650], cityDensity: [0, 100],
-  sidingInterval: [0, 20], sidingOffset: [5.4, 20], depotInterval: [5, 20], roadOffset: [0, 160],
+  sidingInterval: [0, 20], sidingOffset: [5.4, 20], depotInterval: [5, 20], roadOffset: [0, 160], roadVariation: [0, 100], stationCurve: [0, 100],
 } as const;
 export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   radius: 300, grade: 4, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 62,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
-  corridor: 'independent', structure: 'ground', bridgeHeight: 12, roadOffset: 0,
+  corridor: 'independent', structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, stationCurve: 100,
   platformLength: 0, curveDirection: 'alternating', curveCoverage: 100,
   curveBends: 1, downhillGrade: 4, rise: 0, fall: 0,
   altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500,

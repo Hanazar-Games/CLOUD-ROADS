@@ -11,6 +11,19 @@ const required = ['bench-seat', 'bench-frame', 'platform-floor', 'platform-edge'
 type Part = Mesh<BufferGeometry, MeshStandardMaterial>;
 const themes = [0x267e86, 0x9b7155, 0x3a658c];
 
+export function bendPlatformMeshes(group: Group, bend: (x: number) => number): void {
+  group.traverse(mesh => {
+    if (!(mesh instanceof Mesh) || mesh instanceof InstancedMesh) return;
+    const points = mesh.geometry.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      const x = mesh.position.x + points.getX(i) * mesh.scale.x;
+      points.setZ(i, points.getZ(i) + bend(x) / mesh.scale.z);
+    }
+    mesh.geometry.computeVertexNormals();
+    mesh.geometry.computeBoundingSphere();
+  });
+}
+
 export class MetroStationKit {
   private constructor(private readonly source: Group, private readonly parts: ReadonlyMap<string, Part>) {}
 
@@ -33,7 +46,7 @@ export class MetroStationKit {
     return new MetroStationKit(scene, parts);
   }
 
-  build(length: number, width: number, underground: boolean, station: number): Group {
+  build(length: number, width: number, underground: boolean, station: number, bend?: (x: number) => number): Group {
     const root = new Group(), fixtures = new Group();
     root.name = 'metro-station-details';
     fixtures.name = 'metro-station-fittings';
@@ -41,8 +54,21 @@ export class MetroStationKit {
     const part = (name: typeof required[number], count?: number) => {
       const source = this.parts.get(name)!;
       let material = materials.get(source.material);
-      if (!material) { material = source.material.clone(); materials.set(source.material, material); }
-      const geometry = source.geometry.clone();
+      if (!material) {
+        material = source.material.clone();
+        if (underground) {
+          material.emissive.copy(material.color);
+          material.emissiveIntensity = name === 'platform-floor' ? .18 : .28;
+        }
+        materials.set(source.material, material);
+      }
+      let geometry: BufferGeometry;
+      if (bend && name.startsWith('platform-')) {
+        source.geometry.computeBoundingBox();
+        const { min, max } = source.geometry.boundingBox!;
+        geometry = new BoxGeometry(max.x - min.x, max.y - min.y, max.z - min.z, Math.ceil(length / 4))
+          .translate((max.x + min.x) / 2, (max.y + min.y) / 2, (max.z + min.z) / 2);
+      } else geometry = source.geometry.clone();
       const mesh = count === undefined ? new Mesh(geometry, material) : new InstancedMesh(geometry, material, count);
       mesh.name = `metro-${name}`;
       mesh.castShadow = name.startsWith('bench'); mesh.receiveShadow = true;
@@ -61,7 +87,8 @@ export class MetroStationKit {
     for (const name of ['bench-seat', 'bench-frame'] as const) {
       const benches = part(name, offsets.length) as InstancedMesh;
       for (const [index, x] of offsets.entries()) {
-        transform.position.set(x, 0, -width / 2 + .68);
+        transform.position.set(x, 0, -width / 2 + .68 + (bend?.(x) ?? 0));
+        if (bend) transform.rotation.y = -Math.atan(bend(x + .5) - bend(x - .5));
         transform.updateMatrix(); benches.setMatrixAt(index, transform.matrix);
       }
       benches.computeBoundingSphere();
@@ -73,7 +100,7 @@ export class MetroStationKit {
     const light = new MeshBasicMaterial({ color: 0xd4f2ed });
     const boarding = new MeshBasicMaterial({ color: 0x81bcc1 });
     const add = (material: MeshStandardMaterial | MeshBasicMaterial, x: number, y: number, z: number, w: number, h: number, l: number) => {
-      const mesh = new Mesh(new BoxGeometry(w, h, l), material);
+      const mesh = new Mesh(new BoxGeometry(w, h, l, bend ? Math.ceil(w / 4) : 1), material);
       mesh.position.set(x, y, z); fixtures.add(mesh); return mesh;
     };
     for (const [from, to] of [[-length / 2, -6], [38, length / 2]]) {
@@ -84,6 +111,7 @@ export class MetroStationKit {
         wall.scale.set(to - from, 3.15, 1);
         wall.material.color.lerp(trim.color, .13);
         add(trim, (from + to) / 2, 1.98, -width / 2 + .02, to - from, .13, .028);
+        add(light, (from + to) / 2, 2.82, -width / 2 + .065, to - from, .055, .085);
       }
       add(steel, (from + to) / 2, .13, -width / 2 + .02, to - from, .14, .034);
     }
@@ -116,12 +144,15 @@ export class MetroStationKit {
     const count = Math.floor(length / .28), bumps = new InstancedMesh(new CylinderGeometry(.023, .023, .009, 6),
       new MeshStandardMaterial({ color: 0xd3b057, roughness: .72 }), count * 2);
     bumps.name = 'metro-tactile-studs';
+    transform.rotation.y = 0;
     for (let index = 0; index < count; index++) for (let row = 0; row < 2; row++) {
-      transform.position.set(-length / 2 + (index + .5) * length / count, .012, width / 2 - .46 - row * .25);
+      const x = -length / 2 + (index + .5) * length / count;
+      transform.position.set(x, .012, width / 2 - .46 - row * .25 + (bend?.(x) ?? 0));
       transform.updateMatrix(); bumps.setMatrixAt(index * 2 + row, transform.matrix);
     }
     bumps.receiveShadow = true; bumps.computeBoundingSphere(); root.add(bumps);
     root.add(batchMeshes(fixtures));
+    if (bend) bendPlatformMeshes(root, bend);
     return root;
   }
 

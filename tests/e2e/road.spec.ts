@@ -34,6 +34,8 @@ test('extends the road during 30 km of northbound flight and replays it on retur
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   const metric = (name: string) => page.locator(`[data-metric="${name}"]`);
   await page.goto('/?seed=CLOUD-ROAD-001');
+  await (await control(page, page.locator('#road-eastbound'))).uncheck();
+  await page.locator('#world-options button[type=submit]').click();
   await expect(metric('Road ready')).toHaveText('yes', { timeout: 20_000 });
   await expect(metric('Pending / queued')).toHaveText('0 / 0', { timeout: 20_000 });
   const initialBridges = await metric('Bridges').textContent();

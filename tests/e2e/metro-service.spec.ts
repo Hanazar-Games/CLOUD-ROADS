@@ -1,5 +1,63 @@
 import { expect, test } from '@playwright/test';
 
+test('configures a curved station, selects a destination and changes the speed cap while driving', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=CURVED-STATION');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await page.getByText('轨道生成', { exact: true }).first().click();
+  await expect(page.locator('#rail-roadVariation')).toBeDisabled();
+  await page.locator('#rail-corridor').selectOption('roadside');
+  await page.locator('#rail-roadVariation').fill('72');
+  await page.locator('#rail-structure').selectOption('surface');
+  await page.locator('#rail-stationCurve').fill('95');
+  await page.locator('#rail-platformLength').fill('340');
+  await page.locator('#metro-editor-apply').click();
+  await page.locator('#rail-station-number').fill('13');
+  await page.locator('#rail-jump button').click();
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  await page.locator('#metro-destination').fill('18');
+  await page.locator('#metro-destination').press('Enter');
+  await expect(hud.locator('[data-metro-value="destination"]')).toContainText('云海018');
+  await expect(hud.locator('[data-metro-action="skip"]')).toBeDisabled();
+  await page.locator('#metro-trip-speed').fill('155');
+  await page.locator('#metro-trip-speed').press('Enter');
+  await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText('155');
+  await page.locator('#metro-trip-speed').fill('0');
+  await page.locator('#metro-trip-speed').press('Enter');
+  await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText('∞');
+  await page.keyboard.press('KeyA');
+  await expect(hud.locator('[data-metro-value="destination"]')).toBeHidden();
+  await hud.locator('[data-metro-action="return"]').click();
+  await page.locator('#metro-board').click();
+  await expect(hud).toHaveAttribute('data-rail-speed-mode', 'line');
+  await page.reload();
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await expect(page.locator('#rail-roadVariation')).toHaveValue('72');
+  await expect(page.locator('#rail-stationCurve')).toHaveValue('95');
+  expect(errors).toEqual([]);
+});
+
+test('jumps to a numbered underground station and starts direct service from it', async ({ page }) => {
+  await page.goto('/?seed=UNDERGROUND-TRIP');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await page.getByText('轨道生成', { exact: true }).first().click();
+  await page.locator('#rail-structure').selectOption('underground');
+  await page.locator('#metro-editor-apply').click();
+  await page.locator('#rail-station-number').fill('12');
+  await page.locator('#rail-jump button').click();
+  await expect(page.locator('#rail-departure')).toHaveValue('station');
+  await page.locator('#metro-board').click();
+  await expect(page.locator('[data-metro-value="next"]')).toContainText('云海012');
+  await page.locator('#metro-destination').fill('15');
+  await page.locator('#metro-direct button').click();
+  await expect(page.locator('[data-metro-value="destination"]')).toContainText('云海015');
+});
+
 test('boards from the outer platform, changes metro model and queues a skipped stop', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

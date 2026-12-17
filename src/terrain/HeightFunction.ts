@@ -2,6 +2,9 @@ import { hashSeed } from '../world/WorldSeed';
 import { Noise } from './Noise';
 import { absoluteElevation, DEFAULT_OPTIONS, type TerrainKind, type WorldOptions } from '../world/WorldOptions';
 import { MountainRanges } from './MountainRanges';
+import { TerrainRegions } from './TerrainRegions';
+import { MainRoadCourse } from '../road/MainRoadCourse';
+import type { RoadTerrain } from '../road/RoadGenerator';
 import { planetHeight } from './PlanetTerrain';
 import { mountainIncision } from './MountainErosion';
 import { stratifiedHeight } from './RockStrata';
@@ -14,9 +17,19 @@ export class HeightFunction {
   readonly ranges: MountainRanges;
   readonly airports: readonly AirportPlacement[];
   readonly metroLine: MetroLine;
+  readonly roadTerrain: RoadTerrain;
+  readonly regionSize: number;
+  private readonly regions?: TerrainRegions;
 
   constructor(readonly seed: string, readonly terrain: TerrainKind = 'alpine', roadType: WorldOptions['roadType'] = 'mountain', private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metroLayout?: MetroLayout) {
     this.noise = new Noise(hashSeed(seed)); this.ranges = new MountainRanges(seed, (roadType === 'highway' ? 64000 : 32000) / options.mountainDensity);
+    this.regionSize = options.regionSize;
+    if (terrain === 'mixed') this.regions = new TerrainRegions(seed, this.regionSize);
+    this.roadTerrain = {
+      course: options.eastbound && options.routeStyle !== 0 ? new MainRoadCourse(seed, options) : undefined,
+      sample: (x, z) => airportTerrainHeight(this.airports, x, z, this.naturalSample(x, z)),
+      route: z => this.route(z),
+    };
     const ascending = options.elevationDirection === 'random' ? hashSeed(`${seed}:altitude-start`) % 2 === 0 : options.elevationDirection === 'up';
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
     this.airports = createAirportPlacements(seed, (x, z) => this.naturalSample(x, z), z => this.ranges.sample(z).x, start);
@@ -27,29 +40,35 @@ export class HeightFunction {
     if (this.terrain !== 'alpine') return;
     const guide = this.ranges.sample(z);
     if (this.options.mountainHeight === 'range') {
-      const derivative = (this.options.mountainMax - this.options.mountainMin) / (900 * Math.PI * (1 + ((guide.height - 1400) / 900) ** 2));
+      const derivative = this.options.terrainRelief * (this.options.mountainMax - this.options.mountainMin) / (900 * Math.PI * (1 + ((guide.height * this.options.terrainRelief - 1400) / 900) ** 2));
       return { ...guide, height: this.remapHeight(guide.height), grade: guide.grade * derivative };
     }
-    return guide;
+    return { ...guide, height: this.remapHeight(guide.height), grade: guide.grade * this.options.terrainRelief };
   }
 
   sample(x: number, z: number): number {
-    const ground = airportTerrainHeight(this.airports, x, z, this.naturalSample(x, z));
+    const ground = this.roadTerrain.sample(x, z);
     return this.metroLine.terrainHeight(x, z, this.airports[0].elevation, ground);
   }
 
   naturalSample(x: number, z: number): number {
-    return this.remapHeight(this.naturalHeight(x, z));
+    const density = this.options.mountainDensity, sx = 128 + (x - 128) * density, sz = 128 + (z - 128) * density;
+    if (this.terrain === 'moon' || this.terrain === 'mars')
+      return this.remapHeight(planetHeight(this.noise, sx, sz, this.terrain === 'mars'));
+    const fields = this.terrainFields(x, z, sx, sz);
+    if (!this.regions) return this.remapHeight(this.naturalHeight(this.terrain, fields));
+    let height = 0;
+    for (const [terrain, weight] of this.regions.at(x, z)) height += weight * this.naturalHeight(terrain, fields);
+    return this.remapHeight(height);
   }
 
   private remapHeight(height: number): number {
+    height *= this.options.terrainRelief;
     return this.options.mountainHeight === 'natural' ? height : this.options.mountainMin
       + (this.options.mountainMax - this.options.mountainMin) * (0.5 + Math.atan((height - 1400) / 900) / Math.PI);
   }
 
-  private naturalHeight(x: number, z: number): number {
-    const density = this.options.mountainDensity, sx = 128 + (x - 128) * density, sz = 128 + (z - 128) * density;
-    if (this.terrain === 'moon' || this.terrain === 'mars') return planetHeight(this.noise, sx, sz, this.terrain === 'mars');
+  private terrainFields(x: number, z: number, sx: number, sz: number) {
     const warpX = this.noise.fractal(sx / 4200, sz / 4200, 2) * 650;
     const warpZ = this.noise.fractal(sx / 4200 + 73, sz / 4200 - 29, 2) * 650;
     const wx = sx + warpX, wz = sz + warpZ;
@@ -59,23 +78,28 @@ export class HeightFunction {
     const detail = this.noise.fractal(x / 90, z / 90, 2) * 18;
     const region = this.noise.fractal(wx / 8700 + 19, wz / 7300 - 37, 2);
     const basin = Math.max(0, this.noise.sample(wx / 2100 + 53, wz / 1700 - 71));
-    if (this.terrain === 'autumn') return 210 + macro * 0.3 + ranges * 0.1
+    return { x, z, sz, wx, wz, macro, ranges, medium, detail, region, basin };
+  }
+
+  private naturalHeight(terrain: TerrainKind, fields: ReturnType<HeightFunction['terrainFields']>): number {
+    const { x, z, sz, wx, wz, macro, ranges, medium, detail, region, basin } = fields;
+    if (terrain === 'autumn') return 210 + macro * 0.3 + ranges * 0.1
       + this.noise.fractal(wx / 1300 + 17, wz / 1900, 3) * 190 + medium * 0.2 + detail * 0.3 - basin * 85;
-    if (this.terrain === 'volcanic') {
+    if (terrain === 'volcanic') {
       const t = Math.max(0, Math.min(1, (this.noise.sample(wx / 2100, wz / 2300) + 0.2) / 0.95));
       const rim = Math.max(0, (t - 0.7) / 0.3), crater = rim * rim * (3 - 2 * rim);
       const lavaRidges = this.noise.ridged(wx / 480, wz / 810, 2);
       return 380 + macro * 0.22 + t * t * (3 - 2 * t) * 1500 - crater * 580
         + lavaRidges * (50 + basin * 80) + medium * 0.18 + detail * 0.45;
     }
-    if (this.terrain === 'tundra') {
+    if (terrain === 'tundra') {
       const valley = Math.sin(wx / 2400 + this.noise.fractal(wz / 4800, 31, 2) * 1.8);
       const flank = 1 - Math.exp(-valley * valley * 5);
       return 280 + macro * 0.2 + flank * (650 + ranges * 0.38) + medium * 0.13 + detail * 0.25;
     }
-    if (this.terrain === 'meadow') return 230 + macro * 0.22 + ranges * 0.025
+    if (terrain === 'meadow') return 230 + macro * 0.22 + ranges * 0.025
       + this.noise.fractal(wx / 950, wz / 1350, 3) * 95 + medium * 0.14 + detail * 0.15;
-    if (this.terrain === 'badlands') {
+    if (terrain === 'badlands') {
       const ridge = this.noise.ridged(wx / 1400, wz / 1900, 1);
       const t = Math.max(0, Math.min(1, (ridge - 0.22) / 0.58));
       const towers = t * t * (3 - 2 * t);
@@ -84,15 +108,15 @@ export class HeightFunction {
       return stratifiedHeight(bedrock, 72 + (region + 1) * 20, towers * 0.72)
         - washes * basin * 55 + medium * 0.24 + detail * 0.2;
     }
-    if (this.terrain === 'karst') {
+    if (terrain === 'karst') {
       const t = Math.max(0, Math.min(1, (this.noise.sample(wx / 840, wz / 1100) + 0.25) / 0.85));
       const peaks = t * t * (3 - 2 * t);
       const shoulders = this.noise.ridged(wx / 1600 + 81, wz / 1250 - 47, 3);
       return 180 + macro * 0.2 + peaks * (700 + (region + 1) * 200) + shoulders * 95 + medium * 0.12 + detail * 0.25;
     }
-    if (this.terrain === 'forest') return 180 + macro * 0.34 + ranges * (0.2 + (region + 1) * 0.12) + medium * (0.3 + basin) + detail * 0.55
+    if (terrain === 'forest') return 180 + macro * 0.34 + ranges * (0.2 + (region + 1) * 0.12) + medium * (0.3 + basin) + detail * 0.55
       + (this.noise.ridged(wx / 180, wz / 280, 2) - 0.5) * 26 - basin * basin * 115;
-    if (this.terrain === 'dunes') {
+    if (terrain === 'dunes') {
       const u = wx * 0.94 + wz * 0.34, v = -wx * 0.42 + wz * 0.91;
       const dunes = Math.sin(u / 145 + this.noise.sample(wx / 620, wz / 720) * 3) * (0.7 + region * 0.3)
         + Math.sin(v / 230 + this.noise.sample(wx / 1200 + 73, wz / 900) * 2) * (0.3 - region * 0.3);
@@ -100,7 +124,7 @@ export class HeightFunction {
       return 150 + macro * 0.18 + ranges * 0.06 + (dunes + 1) ** 2 * (15 + (region + 1) * 12) * (1 - basin * 0.55)
         + crossed * 25 + medium * 0.12;
     }
-    if (this.terrain === 'desert') {
+    if (terrain === 'desert') {
       const mesa = this.noise.ridged(wx / 1900, wz / 2400, 2);
       const t = Math.max(0, Math.min(1, (mesa - 0.26 - region * 0.09) / (0.42 + basin * 0.16)));
       const dunes = Math.sin(wx / 115 + this.noise.sample(wx / 700, wz / 700) * 3 + wz / 330) * 22;
@@ -109,17 +133,31 @@ export class HeightFunction {
       return stratifiedHeight(bedrock, 80 + (region + 1) * 24, t * 0.78)
         + medium * 0.2 + dunes * (1 - t) + detail * 0.15 - gullies * basin * (1 - t) * 70;
     }
-    const guide = this.ranges.sample(z), lateral = Math.abs(x - guide.x);
-    const valleyWidth = (350 + this.noise.sample(sz / 5100, 149) * 180 - guide.level * 150) / density;
-    const flank = Math.max(0, Math.min(1, (lateral - valleyWidth) * density / (1250 + region * 350)));
-    const relief = flank * flank * (3 - 2 * flank);
-    const saddle = Math.min(1, Math.abs(z - this.ranges.passZ(guide.id)) * density / 1600);
-    const ribs = this.noise.ridged(wx / 180, wz / 290, 2);
-    const crests = this.noise.ridged(wx / 1250 + 31, wz / 1700 - 53, 2);
-    const drainage = Math.abs(this.noise.sample(wx / 3200 + 61, wz / 900 - 117));
-    const gorge = Math.max(0, 1 - drainage / 0.16) ** 2 * (90 + guide.level * 230) * (1 - relief * 0.65) * saddle;
-    return guide.height + relief * (180 + ranges * (0.12 + guide.level * (0.65 + region * 0.25)) + macro * 0.12
-      + crests ** 3 * (240 + guide.level * 650) + (ribs - 0.45) * (55 + guide.level * 135))
-      + medium * (0.1 + saddle * 0.3) + detail * 0.45 - gorge - mountainIncision(this.noise, wx, wz, relief, guide.level);
+    const density = this.options.mountainDensity;
+    const alpine = (axis: number, offset?: number) => {
+      const guide = this.ranges.sample(axis);
+      const lateral = offset ?? Math.abs(x - guide.x);
+      const valleyWidth = (350 + this.noise.sample(sz / 5100, 149) * 180 - guide.level * 150) / density;
+      const flank = Math.max(0, Math.min(1, (lateral - valleyWidth) * density / (1250 + region * 350)));
+      const relief = flank * flank * (3 - 2 * flank);
+      const saddle = Math.min(1, Math.abs(axis - this.ranges.passZ(guide.id)) * density / 1600);
+      const ribs = this.noise.ridged(wx / 180, wz / 290, 2);
+      const crests = this.noise.ridged(wx / 1250 + 31, wz / 1700 - 53, 2);
+      const drainage = Math.abs(this.noise.sample(wx / 3200 + 61, wz / 900 - 117));
+      const gorge = Math.max(0, 1 - drainage / 0.16) ** 2 * (90 + guide.level * 230) * (1 - relief * 0.65) * saddle;
+      return guide.height + relief * (180 + ranges * (0.12 + guide.level * (0.65 + region * 0.25)) + macro * 0.12
+        + crests ** 3 * (240 + guide.level * 650) + (ribs - 0.45) * (55 + guide.level * 135))
+        + medium * (0.1 + saddle * 0.3) + detail * 0.45 - gorge - mountainIncision(this.noise, wx, wz, relief, guide.level);
+    };
+    const course = this.roadTerrain.course;
+    if (!course || x <= 350 || z >= -500 || z <= -12500) return alpine(z);
+    const turn = Math.max(0, Math.min(1, (-z - 3200) / 1600, (z + 8600) / 1800));
+    const t = Math.min(1, (x - 2000 + 1650 * turn) / 1100, (-500 - z) / 1500, (z + 12500) / 3500);
+    if (t <= 0) return alpine(z);
+    const width = this.options.roadType === 'highway' ? 1100 : 550;
+    const east = alpine(course.eastCoordinate(x), Math.abs(z - course.center(x)) - width);
+    if (t >= 1) return east;
+    const north = alpine(z);
+    return north + (east - north) * t * t * (3 - 2 * t);
   }
 }

@@ -33,7 +33,7 @@ test('short surface intervals use the free space between platforms for grades', 
 
 test('keeps long platforms straight and fits varied curves and slopes into the available distance', () => {
   const line = new MetroLine({ firstGap: 2300, secondGap: 2500, track: {
-    ...DEFAULT_RAIL_GEOMETRY, radius: 320, curve: 85, curveBends: 2, rise: 25, fall: 18, grade: 3, downhillGrade: 5,
+    ...DEFAULT_RAIL_GEOMETRY, stationCurve: 0, radius: 320, curve: 85, curveBends: 2, rise: 25, fall: 18, grade: 3, downhillGrade: 5,
   } });
   for (let id = 2; id < 12; id++) {
     const center = line.stationX(id);
@@ -118,7 +118,7 @@ test('places regular platforms on the selected level and honors the requested le
     const track = readRailGeometry({ structure, platformLength: 415 })!;
     expect(track).toBeDefined();
     const line = new MetroLine({ ...layout, track });
-    const station = line.stationAt(1), deck = line.platform(station), end = station.x + 206;
+    const station = line.stationAt(1), end = station.x + 206, deck = line.platform(station, 0, end);
     expect(line.platformLength(station, 90)).toBe(415);
     expect(line.platformLength(station, 620)).toBe(644);
     expect(line.pedestrianSurface(end, deck.z, 90, deck.y + .1)).toBeCloseTo(deck.y, 5);
@@ -141,7 +141,7 @@ test('places regular platforms on the selected level and honors the requested le
 
 test('fits a directional curve into a chosen fraction of the station gap', () => {
   const layout = { firstGap: 4000, secondGap: 700 };
-  const track = readRailGeometry({ curveBends: 1, curve: 45, curveDirection: 'away', curveCoverage: 50 })!;
+  const track = readRailGeometry({ curveBends: 1, curve: 45, curveDirection: 'away', curveCoverage: 50, stationCurve: 0 })!;
   const line = new MetroLine({ ...layout, track });
   const start = line.stationX(6), base = line.centerZ(start);
   expect(line.centerZ(start + 650)).toBeCloseTo(base, 6);

@@ -1,7 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { setAttribute, setStyle, setText as writeText } from '../aviation/hud.js';
 import { sourceText } from '../i18n/DomLocalizer';
-import { METRO_MODELS, freightModel, type RailControls } from './MetroConfig';
+import { METRO_MODELS, freightModel, type RailControls, type RailTuning } from './MetroConfig';
 import { TUNNEL_ROOF } from './MetroLine';
 import { MetroAutopilot } from './MetroAutopilot';
 import { MetroCameraControls } from './MetroCamera';
@@ -41,6 +41,8 @@ export class MetroSession {
   private readonly stops: NodeListOf<HTMLElement>;
   private readonly look: HTMLElement;
   private readonly autopilot: MetroAutopilot;
+  private readonly initialTuning: RailTuning;
+  private readonly directButton: HTMLButtonElement;
   private readonly sound: MetroAudio;
   private readonly audioMix: HTMLElement;
   private readonly dial: HTMLElement;
@@ -64,6 +66,7 @@ export class MetroSession {
     const { line, train } = this.subway;
     const routeLength = line.firstSectionEnd - train.routeStart;
     this.autopilot = new MetroAutopilot(train);
+    this.initialTuning = train.tuning;
     this.sound = new MetroAudio(audio);
     if (train.route === 'airport') this.view = 'cab';
     this.root.id = 'metro-hud';
@@ -73,9 +76,22 @@ export class MetroSession {
       <div class="metro-look" aria-hidden="true"></div>
       <header><strong>${train.freight ? '云海货运' : '云海地铁'}</strong><div class="metro-view-tools"><button data-metro-action="center" hidden>回中 · C</button><button data-metro-action="passengers"${train.freight ? ' hidden' : ''}>客室</button><button data-metro-action="view">驾驶室 · V</button><button data-metro-action="cycle">追随 · Z</button><button data-metro-action="free" aria-pressed="false">自由 · F</button></div><button data-metro-action="pause">暂停 · P</button></header>
       <div class="metro-route" aria-label="铁路站序">
-        <div class="metro-route-summary"><strong data-metro-value="next"></strong><span data-metro-value="distance"></span></div>
+        <div class="metro-route-summary"><strong data-metro-value="next"></strong><span data-metro-value="distance"></span>
+          <button data-metro-action="trip" aria-expanded="false" aria-controls="metro-direct metro-speed-form">选站与调速</button>
+        </div>
         <div class="metro-route-stops"><span data-metro-station></span><span data-metro-station></span><span data-metro-station></span></div>
         <progress aria-label="线路位置" max="${routeLength}" value="0"></progress>
+        <form class="metro-trip" id="metro-direct">
+          <label for="metro-destination">目的站号</label>
+          <input id="metro-destination" type="number" min="1" step="1" inputmode="numeric" required>
+          <button type="submit">直达</button>
+        </form>
+        <p class="metro-trip-target" data-metro-value="destination" aria-live="polite" hidden></p>
+        <form class="metro-trip" id="metro-speed-form">
+          <label for="metro-trip-speed">本趟限速</label>
+          <input id="metro-trip-speed" type="number" min="0" max="320" step="1" inputmode="numeric" placeholder="km/h · 0 = ∞">
+          <button type="submit">调速</button>
+        </form>
         <p class="metro-stock-name">${train.freight ? freightModel(train.freight).name : METRO_MODELS[this.subway.model].name}</p>
         <p class="metro-speed-policy" data-metro-value="speed-policy"></p>
         <p class="metro-speed-policy" data-metro-value="skip" hidden></p>
@@ -137,6 +153,30 @@ export class MetroSession {
     this.tractionMeter = this.root.querySelector('.metro-traction')!;
     this.brakeMeter = this.root.querySelector('.metro-brake')!;
     const options = { signal: this.events.signal };
+    const direct = this.root.querySelector<HTMLFormElement>('#metro-direct')!;
+    const destination = direct.querySelector('input')!;
+    this.directButton = direct.querySelector('button')!;
+    destination.placeholder = '001';
+    direct.addEventListener('submit', event => {
+      event.preventDefault();
+      if (this.directButton.disabled) return;
+      const error = this.autopilot.directTo(destination.valueAsNumber);
+      if (error) this.notify(error);
+      else {
+        this.releaseHeld();
+        this.message = '';
+        this.root.focus({ preventScroll: true });
+      }
+      this.sync();
+    }, options);
+    const speedForm = this.root.querySelector<HTMLFormElement>('#metro-speed-form')!;
+    const cap = speedForm.querySelector('input')!;
+    speedForm.addEventListener('submit', event => {
+      event.preventDefault();
+      train.tuning = cap.value === '' ? this.initialTuning : { ...this.initialTuning, speedMode: 'custom', maxSpeed: cap.valueAsNumber };
+      this.root.focus({ preventScroll: true });
+      this.sync();
+    }, options);
     this.audioMix.addEventListener('input', event => {
       const input = event.target as HTMLInputElement;
       const channel = input.dataset.railAudio as RailAudioChannel;
@@ -159,7 +199,11 @@ export class MetroSession {
       if (!this.audioMix.hidden && event.code === 'Escape') {
         event.preventDefault(); this.toggleAudioMix(false); return;
       }
-      if (!this.audioMix.hidden || event.target instanceof HTMLInputElement) return;
+      if (!this.audioMix.hidden) return;
+      if (event.target instanceof HTMLInputElement) {
+        if (event.code === 'Escape') this.root.focus({ preventScroll: true });
+        return;
+      }
       const move = this.view === 'free' ? freeKeys[event.code] : undefined;
       const action = move ?? keyActions[event.code];
       if (!action || event.altKey || event.ctrlKey || event.metaKey || event.isComposing
@@ -305,6 +349,7 @@ export class MetroSession {
       this.saveControls(train.controls);
     }
     else if (action === 'pause') this.setPaused(!this.paused);
+    else if (action === 'trip') setAttribute(this.buttons.trip, 'aria-expanded', this.buttons.trip.getAttribute('aria-expanded') !== 'true');
     else if (action === 'return') { this.exit(false); return; }
     else if (action === 'sound') this.sound.toggle();
     else if (action === 'music') this.sound.toggleMusic();
@@ -389,7 +434,12 @@ export class MetroSession {
     setAttribute(this.buttons.skip, 'aria-pressed', !!skip);
     setText(this.buttons.skip, skip ? '取消跳站 · Y' : '跳过下一站 · Y');
     const upcoming = train.nextStation;
-    this.buttons.skip.disabled = !train.stoppingLane || !upcoming || !line.nextStation(upcoming.x, train.direction);
+    const destination = train.destination;
+    this.directButton.disabled = this.paused || !train.stoppingLane || train.derailed || !train.hasSupply;
+    this.values.destination.hidden = !destination;
+    if (destination) setText(this.values.destination, `目的站 · ${destination.name}${next && next.id !== destination.id ? ` · ${next.name} 折返` : ''}`);
+    setText(this.buttons.auto, destination ? '取消直达 · A' : '自动驾驶 · A');
+    this.buttons.skip.disabled = !!destination || !train.stoppingLane || !upcoming || !line.nextStation(upcoming.x, train.direction);
     const brakeKind = train.regenerative <= .08 ? (train.pipePressure < 497 && !simple ? '空气制动' : '制动')
       : train.brake - train.regenerative > .05 ? '再生＋摩擦' : '再生制动';
     setText(this.values['brake-kind'], train.emergency ? '紧急制动' : train.protectionBrake ? '限速制动' : brakeKind);
@@ -397,7 +447,7 @@ export class MetroSession {
     setText(this.values['drive-help'], simple ? '按住 W 加速 · 按住 S 制动' : train.freight ? 'W/S 牵引挡位 · X 归零' : 'W/S 牵引与制动挡位 · X 归零');
     if (this.tractionMeter.value !== train.traction) this.tractionMeter.value = train.traction;
     if (this.brakeMeter.value !== train.brake) this.brakeMeter.value = train.brake;
-    const status = train.derailed ? '弯道超速脱轨 · 列车可复位' : this.paused ? '列车已暂停' : this.message || (this.autopilot.active ? train.locked ? '自动驾驶 · 站台停靠' : '自动驾驶 · 按站运行' : train.emergency ? '紧急制动已锁定'
+    const status = train.derailed ? '弯道超速脱轨 · 列车可复位' : this.paused ? '列车已暂停' : this.message || (this.autopilot.active ? train.locked ? '自动驾驶 · 站台停靠' : destination ? '自动驾驶 · 直达' : '自动驾驶 · 按站运行' : train.emergency ? '紧急制动已锁定'
       : train.doors ? (train.doorPosition >= 1 ? '车门已打开 · 牵引锁定' : '车门正在打开') : train.locked ? '车门正在关闭'
         : train.protectionBrake ? '速度防护正在制动' : !train.hasSupply ? '线路无供电 · 可选内燃货运机车' : !train.powered ? '动力已切断'
           : station && !train.freight ? '站台停车 · D 开门' : train.stopped ? '已停车' : train.notch === 0 ? '滑行中' : '');
@@ -405,7 +455,7 @@ export class MetroSession {
     setText(this.values['drive-hint'], train.derailed ? '点击列车复位返回轨道。' : this.paused ? '按 P 继续驾驶。'
       : train.emergency ? '停车后按 Space 解除紧急制动。' : !train.hasSupply ? '返回车站，选择有供电线路或内燃机车。'
         : !train.powered ? '停车后按 E 接通动力。' : train.locked ? train.doors ? '按 D 关门，等待车门联锁解除。' : '等待车门关闭，联锁解除后按 W 发车。'
-          : train.airNotch > 0 ? '按 N 缓解空气制动，等待风压恢复。' : this.autopilot.active ? '自动按站运行；操作牵引或制动可接管。'
+          : train.airNotch > 0 ? '按 N 缓解空气制动，等待风压恢复。' : destination ? '到站停车，按 A 取消直达。' : this.autopilot.active ? '自动按站运行；操作牵引或制动可接管。'
             : train.stopped ? simple ? '按住 W 发车，松开滑行；按住 S 制动。' : '按 W 逐级加挡发车，按 X 滑行。'
               : train.freight ? simple ? '按住 S 制动，停车后按 R 换向。' : '按 X 收牵引，B 逐级施闸，N 缓解。'
                 : simple ? '按住 S 制动，停车后按 D 开门。' : '按 S 减挡至制动区，停车后按 D 开门。');
@@ -477,7 +527,8 @@ export class MetroSession {
     this.stops.forEach((node, i) => {
       const stop = stops[i];
       setText(node, stop.name);
-      node.classList.toggle('metro-stop-skipped', stop.id === skip?.id);
+      node.classList.toggle('metro-stop-skipped', stop.id === skip?.id || !!destination && !!next && stop.id >= 0
+        && (stop.x - train.x) * train.direction > 4 && (next.x - stop.x) * train.direction > 0);
       setStyle(node, 'left', `${100 * (stop.x - from) / (to - from)}%`);
       if (stop.id === (inAirport ? -1 : (station ?? next)?.id)) setAttribute(node, 'aria-current', 'step');
       else if (node.hasAttribute('aria-current')) node.removeAttribute('aria-current');
@@ -546,6 +597,8 @@ export class MetroSession {
   }
 
   dispose(): void {
+    this.autopilot.stop();
+    this.subway.train.tuning = this.initialTuning;
     this.sound.dispose();
     this.releaseLook();
     this.events.abort();

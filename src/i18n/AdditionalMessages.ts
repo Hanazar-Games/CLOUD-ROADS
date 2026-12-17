@@ -260,7 +260,7 @@ Generating garage	주차장 생성 중	Generando garaje
 World seed	월드 시드	Semilla del mundo
 Load seed	시드 불러오기	Cargar semilla
 New random journey	새 무작위 여정	Nuevo viaje aleatorio
-Each visit starts a new random world. Keep the seed to recreate it.	방문할 때마다 새 무작위 월드가 시작됩니다. 재현하려면 시드를 보관하세요.	Cada visita inicia un mundo aleatorio. Guarda la semilla para recrearlo.
+Changing only the seed keeps the current terrain and road settings. Save both in My presets to recreate the route.	시드만 바꾸면 지형과 도로 설정은 유지됩니다. 같은 경로를 재현하려면 내 프리셋에 시드와 설정을 저장하세요.	Si cambias solo la semilla, se conservan los ajustes de terreno y carretera. Guarda la semilla y los ajustes en Mis preajustes para repetir la ruta.
 Landscape & roads	풍경과 도로	Paisaje y carreteras
 Terrain, mountains & vegetation	지형, 산과 식생	Terreno, montañas y vegetación
 Landscape	풍경	Paisaje

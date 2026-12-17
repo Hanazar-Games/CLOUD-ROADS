@@ -307,6 +307,13 @@ test('touch controls can start and stop the metro in a narrow viewport', async (
     const hud = page.locator('#metro-hud');
     const up = hud.locator('[data-metro-action="up"]');
     const emergency = hud.locator('[data-metro-action="emergency"]');
+    const trip = hud.locator('[data-metro-action="trip"]');
+    await trip.tap();
+    await hud.locator('#metro-trip-speed').fill('92');
+    await hud.locator('#metro-speed-form button').tap();
+    await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText('92');
+    await trip.tap();
+    await expect(hud.locator('#metro-trip-speed')).toBeHidden();
     await hud.locator('[data-metro-action="mix"]').tap();
     await expect(hud.locator('#rail-audio-music')).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: info.outputPath('rail-audio-mix-mobile.png') });

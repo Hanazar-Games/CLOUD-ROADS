@@ -140,7 +140,7 @@ test('single-track passing loops obey the chosen radius and skip constrained sta
 });
 
 test('the roadside route uses the drivable road sampling interface and retains a bounded window after distant jumps', () => {
-  const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, corridor: 'roadside' } });
+  const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, corridor: 'roadside', roadVariation: 0 } });
   const road = new RailRoadSpine('SHARED-RAIL-ROAD', line, 200);
   for (const x of [956, 8500, 1000000, 956]) {
     expect(road.update(x)).toBe(true);
@@ -173,7 +173,7 @@ test('the roadside corridor leaves clearance beside the widest viaduct siding', 
 test('the shared road meets the main road and keeps a custom offset after the connection', () => {
   const seed = 'CONNECTED-RAIL', terrain = { sample: () => 200 };
   const main = new RoadSpine(seed, terrain);
-  const line = new MetroLine({ firstGap: 2600, secondGap: 2600, track: readRailGeometry({ corridor: 'roadside', roadOffset: 94 }) });
+  const line = new MetroLine({ firstGap: 2600, secondGap: 2600, track: readRailGeometry({ corridor: 'roadside', roadOffset: 94, roadVariation: 0 }) });
   const road = new RailRoadSpine(seed, line, 200, DEFAULT_OPTIONS, terrain, main.generator.start);
   expect(road.offset).toBe(94);
   road.update(main.generator.start.position.x);

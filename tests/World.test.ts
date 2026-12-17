@@ -5,6 +5,8 @@ import { World } from '../src/world/World';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
+import { DEFAULT_METRO_SETTINGS, readRailGeometry } from '../src/metro/MetroConfig';
+import { RAIL_ROAD_ID } from '../src/metro/RailRoadSpine';
 
 vi.mock('../src/terrain/TerrainWorkers', () => ({
   TerrainWorkers: class {
@@ -21,6 +23,21 @@ const load = (world: World, camera: PerspectiveCamera) => {
   }
   throw new Error('World did not finish its terrain and preloading corridor');
 };
+
+it('renders the adjacent road at a distant platform while the original main road remains active', () => {
+  const track = readRailGeometry({ corridor: 'roadside', structure: 'viaduct', roadOffset: 90, roadVariation: 70 });
+  const world = new World(new Scene(), 'DISTANT-PLATFORM', DEFAULT_OPTIONS, {
+    ...DEFAULT_METRO_SETTINGS, layout: { ...DEFAULT_METRO_SETTINGS.layout, track },
+  });
+  const camera = new PerspectiveCamera(), { line } = world.metro;
+  const station = line.stationAt(120), point = line.track(station.x);
+  camera.position.set(point.x, world.metro.elevation + point.y + 5, point.z);
+  load(world, camera);
+  expect(world.network.active.id).toBe('root');
+  expect(world['extraRoads'].get(RAIL_ROAD_ID)?.mesh.visible).toBe(true);
+  expect(world.roadMesh.mesh.visible).toBe(false);
+  world.dispose();
+});
 
 it('starts above the original road and shares airport pavement with ground vehicles', () => {
   const world = new World(new Scene(), 'STARTING-HUB'), camera = new PerspectiveCamera();
@@ -48,7 +65,7 @@ it.each(['alpine', 'forest', 'desert', 'mars'] as const)('gives the standalone g
 });
 
 it('streams a reproducible valley crossing and keeps its viewing control safe during loading', () => {
-  const scene = new Scene(), world = new World(scene, 'VALLEY-1', { ...DEFAULT_OPTIONS, terrain: 'forest', terrainFollow: 0.5, bridgeHeight: 1000 });
+  const scene = new Scene(), world = new World(scene, 'VALLEY-1', { ...DEFAULT_OPTIONS, eastbound: false, terrain: 'forest', terrainFollow: 0.5, bridgeHeight: 1000 });
   const camera = new PerspectiveCamera(); world.resetCamera(camera);
   expect(world.inspectCrossing(camera)).toBeUndefined();
   for (let z = 128; z > -30000 && !world.crossings.length; z -= 4000) {
@@ -280,6 +297,21 @@ it('finds a safe cloud approach above coupled valley terrain, including after a 
   world.dispose();
 });
 
+it('ends an unsuccessful pass search when fixed altitude keeps the road underground', () => {
+  const world = new World(new Scene(), 'BURIED', { ...DEFAULT_OPTIONS, elevationMode: 'fixed', altitudeMin: 0, altitudeMax: 0,
+    mountainHeight: 'range', mountainMin: 500, mountainMax: 500, mountainDensity: 2 });
+  const camera = new PerspectiveCamera();
+  world.resetCamera(camera); load(world, camera);
+  const home = camera.position.clone();
+  world.requestPassView();
+  expect(world.searching).toBe(true);
+  for (let i = 0; world.searching && i < 1500; i++) world['advanceServiceView'](camera);
+  expect(world.searching).toBe(false);
+  expect(camera.position).toEqual(home);
+  expect(world.serviceView).toBeUndefined();
+  world.dispose();
+});
+
 it('pauses pass searches, visits consecutive saddles and deterministically returns after cancellation', () => {
   const scene = new Scene(), world = new World(scene, 'CLOUD-ROAD-001'), camera = new PerspectiveCamera();
   world.resetCamera(camera);
@@ -315,7 +347,7 @@ it('pauses pass searches, visits consecutive saddles and deterministically retur
     return position;
   };
   const first = visit(), second = visit();
-  expect(first.z - second.z).toBeGreaterThan(25000);
+  expect(second.x - first.x).toBeGreaterThan(25000);
   world.resetCamera(camera); world.update(camera);
   expect(visit()).toEqual(first);
   world.dispose(); expect(scene.children).toHaveLength(0);

@@ -261,7 +261,7 @@ W 加速 · S 刹车 / 倒车 · A D 转向 · 按住 Space 手刹漂移。拖�
 世界种子	World seed	ワールドシード
 加载种子	Load seed	シードを読み込む
 随机新旅程	New random journey	ランダムな新しい旅
-每次打开随机生成新起点；记录种子可重现同一片世界。	Each visit starts a new random world. Keep the seed to recreate it.	起動ごとにランダムな出発点を生成。シードを記録すると同じ世界を再現できます。
+单独更换种子会保留当前地形和道路设置。要重现同一条路线，请在「我的预设」保存种子和设置。	Changing only the seed keeps the current terrain and road settings. Save both in My presets to recreate the route.	シードだけを変更すると地形と道路の設定は維持されます。同じルートを再現するには「マイプリセット」にシードと設定を保存してください。
 地貌与道路	Landscape & roads	地形と道路
 地形、山脉与植被	Terrain, mountains & vegetation	地形・山・植生
 地貌	Landscape	地形

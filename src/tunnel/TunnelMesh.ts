@@ -63,7 +63,7 @@ export class TunnelMesh {
   constructor(scene: Object3D, seed: string, options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
     this.profile = roadProfile(options);
     this.cabinetDetails = new NearbyDetails(scene, emergencyCabinetGeometry(), 'tunnel-emergency-cabinets', 32);
-    this.biomes = new BiomeSystem(seed, options.terrain);
+    this.biomes = new BiomeSystem(seed, options.terrain, options.regionSize);
     this.cover.material.side = DoubleSide;
     this.lining.material.onBeforeCompile = shader => {
       shader.vertexShader = `varying vec2 vTunnelUv;\n${shader.vertexShader}`.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTunnelUv = uv;');

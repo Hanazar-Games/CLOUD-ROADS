@@ -30,6 +30,7 @@ export class RoadSpine {
   }
 
   coordinate(x: number, z: number): number {
+    if (this.generator.course) return this.generator.course.coordinate(x, z);
     const start = this.generator.start;
     return start.position.z + (z - start.position.z) * Math.cos(start.heading) - (x - start.position.x) * Math.sin(start.heading);
   }
