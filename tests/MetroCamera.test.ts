@@ -1,6 +1,21 @@
 import { expect, test } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { MetroCameraControls } from '../src/metro/MetroCamera';
+import { MetroCameraControls, sideView } from '../src/metro/MetroCamera';
+
+test('side camera sees the leading end from under the airport canopy and pulls back on departure', () => {
+  for (const half of [7, 28, 749]) {
+    const platform = sideView(half, 1, false, -26);
+    expect(platform.eye).toBeGreaterThan(half);
+    expect(platform.focus).toBeLessThan(half);
+    expect(platform.lateral).toBeLessThan(6);
+    expect(platform.height).toBeLessThan(5);
+    const open = sideView(half, 1, false);
+    expect(sideView(half, 1, false, 160)).toEqual(open);
+    expect(sideView(half, 1, false, 45).lateral).toBeGreaterThan(platform.lateral);
+    expect(open.lateral).toBeGreaterThan(20);
+    expect(sideView(half, -1, false, -26).eye).toBe(-platform.eye);
+  }
+});
 
 test('looks through a full turn without the former cab yaw limit', () => {
   const controls = new MetroCameraControls();

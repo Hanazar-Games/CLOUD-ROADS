@@ -16,7 +16,7 @@ it('round-trips settings without runtime position, speed, mileage or device cons
 it('keeps the original northbound route for published format 20 world presets', () => {
   const old = preset();
   const world = Object.fromEntries(Object.entries(old.world).filter(([key]) =>
-    !['eastbound', 'roadSwing', 'roadPeriod', 'regionSize', 'terrainRelief'].includes(key)));
+    !['eastbound', 'roadSwing', 'roadPeriod', 'regionSize', 'terrainRelief', 'roadNorth', 'valleyWidth'].includes(key)));
   const raw = JSON.stringify({ ...old, world });
   const store = new PresetStore({ getItem: key => key === STARTUP_STORAGE_KEY ? raw : `[${raw}]`, setItem: () => {} }, rules);
   const expected = { ...DEFAULT_OPTIONS, eastbound: false };

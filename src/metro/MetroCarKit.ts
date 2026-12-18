@@ -214,21 +214,30 @@ export class MetroCarKit {
       }
     }
     for (const side of [-1, 1]) {
-      const bogie = side * length * RAIL_BOGIE_FRACTION;
-      this.place(opaque, 'bogie', bogie);
+      const bogie = new Group();
+      bogie.name = 'rail-bogie';
+      bogie.position.z = side * length * RAIL_BOGIE_FRACTION;
+      this.place(bogie, 'bogie', 0);
       for (const across of [-1, 1]) {
-        this.box(opaque, gasket, across * 1.123, .59, bogie, .068, .095, 2.28);
-        for (const axle of [-.74, .74]) {
-          this.box(opaque, serviceMetal, across * 1.16, .48, bogie + axle, .07, .17, .22);
-          this.rod(opaque, gasket, [across * 1.16, .57, bogie + axle], [across * 1.18, .72, bogie + axle + .17], .045);
+        this.box(bogie, gasket, across * 1.123, .59, 0, .068, .095, 2.28);
+        this.rod(bogie, serviceMetal, [across * 1.16, .5, -.43], [across * 1.16, .5, .43], .073);
+        for (const end of [-1, 1]) {
+          const axle = end * 1.1;
+          this.box(bogie, serviceMetal, across * 1.16, .43, axle, .09, .21, .25);
+          this.rod(bogie, gasket, [across * 1.19, .43, axle], [across * 1.23, .43, axle], .077);
+          this.rod(bogie, serviceMetal, [across * 1.16, .54, axle], [across * 1.18, .76, end * .80], .038);
+          for (const y of [.63, .69, .75]) {
+            this.rod(bogie, gasket, [across * 1.06, y, end * .64], [across * 1.06, y + .04, end * .64], .108);
+          }
         }
       }
+      root.add(batchMeshes(bogie));
       for (const offset of [-1.1, 1.1]) {
         const wheelset = this.mesh('wheelset', true);
-        wheelset.position.set(0, .42, bogie + offset);
+        wheelset.position.set(0, .42, offset);
         wheelset.castShadow = true;
         wheelsets.push(wheelset);
-        root.add(wheelset);
+        bogie.add(wheelset);
       }
       if (cabEnds.includes(side)) {
         const end = side * length / 2, reversed = side > 0;

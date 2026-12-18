@@ -4,7 +4,7 @@ import { sourceText } from '../i18n/DomLocalizer';
 import { METRO_MODELS, freightModel, type RailControls, type RailTuning } from './MetroConfig';
 import { TUNNEL_ROOF } from './MetroLine';
 import { MetroAutopilot } from './MetroAutopilot';
-import { MetroCameraControls } from './MetroCamera';
+import { MetroCameraControls, sideView } from './MetroCamera';
 import { MetroAudio, railAudioChannels, type RailAudioChannel } from './MetroAudio';
 import type { AudioSystem } from '../audio/AudioSystem';
 import type { MetroWorld } from './MetroWorld';
@@ -41,7 +41,7 @@ export class MetroSession {
   private readonly stops: NodeListOf<HTMLElement>;
   private readonly look: HTMLElement;
   private readonly autopilot: MetroAutopilot;
-  private readonly initialTuning: RailTuning;
+  private savedTuning: RailTuning;
   private readonly directButton: HTMLButtonElement;
   private readonly sound: MetroAudio;
   private readonly audioMix: HTMLElement;
@@ -62,11 +62,11 @@ export class MetroSession {
 
   constructor(private readonly subway: MetroWorld, private readonly camera: PerspectiveCamera,
     private readonly origin: { x: number; z: number }, private readonly exit: (onPlatform: boolean) => void,
-    private readonly saveControls: (controls: RailControls) => void, audio: AudioSystem) {
+    private readonly savePreferences: (controls: RailControls, tuning: RailTuning) => boolean, audio: AudioSystem) {
     const { line, train } = this.subway;
     const routeLength = line.firstSectionEnd - train.routeStart;
     this.autopilot = new MetroAutopilot(train);
-    this.initialTuning = train.tuning;
+    this.savedTuning = train.tuning;
     this.sound = new MetroAudio(audio);
     if (train.route === 'airport') this.view = 'cab';
     this.root.id = 'metro-hud';
@@ -91,6 +91,7 @@ export class MetroSession {
           <label for="metro-trip-speed">本趟限速</label>
           <input id="metro-trip-speed" type="number" min="0" max="320" step="1" inputmode="numeric" placeholder="km/h · 0 = ∞">
           <button type="submit">调速</button>
+          ${train.tuning.derailment ? '<button type="button" data-metro-action="disable-derailment">关闭弯道超速脱轨</button>' : ''}
         </form>
         <p class="metro-stock-name">${train.freight ? freightModel(train.freight).name : METRO_MODELS[this.subway.model].name}</p>
         <p class="metro-speed-policy" data-metro-value="speed-policy"></p>
@@ -173,7 +174,7 @@ export class MetroSession {
     const cap = speedForm.querySelector('input')!;
     speedForm.addEventListener('submit', event => {
       event.preventDefault();
-      train.tuning = cap.value === '' ? this.initialTuning : { ...this.initialTuning, speedMode: 'custom', maxSpeed: cap.valueAsNumber };
+      train.tuning = cap.value === '' ? this.savedTuning : { ...this.savedTuning, speedMode: 'custom', maxSpeed: cap.valueAsNumber };
       this.root.focus({ preventScroll: true });
       this.sync();
     }, options);
@@ -346,7 +347,14 @@ export class MetroSession {
     else if (action === 'mode') {
       this.releaseHeld();
       train.setControls(train.controls === 'simulation' ? 'simple' : 'simulation');
-      this.saveControls(train.controls);
+      this.savePreferences(train.controls, this.savedTuning);
+    }
+    else if (action === 'disable-derailment' && train.tuning.derailment) {
+      if (train.derailed) { this.autopilot.stop(); this.releaseHeld(); }
+      this.savedTuning = { ...this.savedTuning, derailment: false };
+      train.tuning = { ...train.tuning, derailment: false };
+      this.buttons[action].remove();
+      if (!this.savePreferences(train.controls, this.savedTuning)) this.notify('本次配置已应用，浏览器当前无法保存。');
     }
     else if (action === 'pause') this.setPaused(!this.paused);
     else if (action === 'trip') setAttribute(this.buttons.trip, 'aria-expanded', this.buttons.trip.getAttribute('aria-expanded') !== 'true');
@@ -548,9 +556,10 @@ export class MetroSession {
     const center = line.track(train.x, train.route, train.lane), halfLength = train.length / 2;
     const cab = this.view === 'cab', inside = cab || this.view === 'passengers', free = this.view === 'free';
     const cabFit = this.subway.cabProfile;
-    const sideOffset = train.direction * Math.min(halfLength * .55, 23);
+    const side = this.view === 'side' ? sideView(halfLength, train.direction, line.roofSurface(center.x, center.z) !== undefined,
+      train.route === 'airport' ? train.x + train.direction * halfLength - line.airport.platformEnd : Infinity) : undefined;
     const offset = this.view === 'follow' ? -train.direction * (halfLength + 13)
-        : this.view === 'front' ? train.direction * (halfLength + 14) : this.view === 'top' ? -train.direction * 1.4 : sideOffset;
+        : this.view === 'front' ? train.direction * (halfLength + 14) : this.view === 'top' ? -train.direction * 1.4 : side?.eye ?? 0;
     const eye = cab ? train.carTrack(train.drivingCabIndex, train.direction * (train.drivingCabLength / 2 - cabFit.eyeDepth))
       : inside ? train.carTrack(Math.floor((train.consist.cars - 1) / 2), -train.direction * train.consist.carLength * .27)
         : train.trackAtOffset(offset);
@@ -560,16 +569,17 @@ export class MetroSession {
     if (free) this.moveFreeCamera(dt);
     else {
       const tunnel = line.roofSurface(eye.x, eye.z) !== undefined;
-      const lateral = cab ? -.22 * train.direction : inside ? .43 : this.view === 'side' ? (tunnel ? 9.3 : 22 + Math.min(17, halfLength * .23))
+      const lateral = cab ? -.22 * train.direction : inside ? .43 : side ? side.lateral
         : this.view === 'top' ? .15 : this.view === 'front' ? 4.3 : 6.4;
-      const height = cab ? cabFit.eyeHeight : inside ? 2.40 : this.view === 'top' ? 23 : this.view === 'side' ? 9 : 6.1;
+      const height = cab ? cabFit.eyeHeight : inside ? 2.40 : this.view === 'top' ? 23 : side?.height ?? 6.1;
       const cameraY = tunnel ? Math.min(eye.y + height, TUNNEL_ROOF - 1.43) : eye.y + height;
       this.camera.position.set(eye.x - x, elevation + cameraY, eye.z - z + lateral);
       if (inside) this.camera.rotation.set(eye.pitch * train.direction - (cab ? .17 : .06) + this.viewControls.pitch - train.acceleration * .009,
         -eye.heading + (train.direction < 0 ? Math.PI : 0) + this.viewControls.yaw, 0, 'YXZ');
       else {
-        const focus = this.view === 'follow' || this.view === 'front' ? line.track(eye.x - offset * .43, train.route, train.lane) : center;
-        this.target.set(focus.x - x + (this.view === 'side' ? sideOffset : 0), elevation + focus.y + 1.55, focus.z - z);
+        const focus = side ? train.trackAtOffset(side.focus)
+          : this.view === 'follow' || this.view === 'front' ? line.track(eye.x - offset * .43, train.route, train.lane) : center;
+        this.target.set(focus.x - x, elevation + focus.y + 1.55, focus.z - z);
         this.viewControls.orbit(this.camera, this.target);
         const cameraX = this.camera.position.x + x, cameraZ = this.camera.position.z + z;
         const ceiling = line.roofSurface(cameraX, cameraZ);
@@ -598,7 +608,7 @@ export class MetroSession {
 
   dispose(): void {
     this.autopilot.stop();
-    this.subway.train.tuning = this.initialTuning;
+    this.subway.train.tuning = this.savedTuning;
     this.sound.dispose();
     this.releaseLook();
     this.events.abort();

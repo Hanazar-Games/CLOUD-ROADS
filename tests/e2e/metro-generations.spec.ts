@@ -24,6 +24,8 @@ test('drives three generations with distinct caps and saves independent speed se
     await expect(hud.locator('.metro-stock-name')).toContainText(year);
     await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText(cap);
     await expect(hud.locator('[data-metro-value="drive-hint"]')).toContainText('W');
+    await expect(hud.locator('[data-metro-action="recover"]')).toBeHidden();
+    await expect(hud).not.toContainText('脱轨');
     await page.keyboard.press('KeyW');
     await expect.poll(async () => Number(await hud.locator('[data-metro-value="speed"]').textContent())).toBeGreaterThan(0);
     await page.keyboard.press('KeyP');

@@ -83,8 +83,10 @@ function chassis(root: Group, length: number, frame: MeshStandardMaterial, wheel
     box(root, frame, 0, .63, side * (length / 2 - .04), .61, .20, .08);
   }
   const axlePoints = axles === 3 ? [-.98, 0, .98] : [-.78, .78];
-  for (const bogie of [-length * RAIL_BOGIE_FRACTION, length * RAIL_BOGIE_FRACTION]) {
-    box(root, frame, 0, .55, bogie, 2.05, .18, axles === 3 ? 2.9 : 2.43);
+  for (const pivot of [-length * RAIL_BOGIE_FRACTION, length * RAIL_BOGIE_FRACTION]) {
+    const truck = moving ? new Group() : root, bogie = moving ? 0 : pivot;
+    const wheels: Group[] = [];
+    box(truck, frame, 0, .55, bogie, 2.05, .18, axles === 3 ? 2.9 : 2.43);
     for (const z of axlePoints) {
       const axle = moving ? new Group() : root, y = moving ? 0 : axleHeight, center = moving ? 0 : bogie + z;
       if (moving) { axle.name = 'rail-wheelset'; axle.position.set(0, axleHeight, bogie + z); }
@@ -101,29 +103,35 @@ function chassis(root: Group, length: number, frame: MeshStandardMaterial, wheel
           tube(axle, wheel, [side * .95, y + Math.cos(angle) * .085, center + Math.sin(angle) * .085],
             [side * .965, y + Math.cos(angle) * .085, center + Math.sin(angle) * .085], .018, 6);
         }
-        box(root, frame, side * .99, .44, bogie + z, .26, .26, .31);
-        tube(root, wheel, [side * 1.09, .43, bogie + z], [side * 1.15, .43, bogie + z], .117);
+        box(truck, frame, side * .99, .44, bogie + z, .26, .26, .31);
+        tube(truck, wheel, [side * 1.09, .43, bogie + z], [side * 1.15, .43, bogie + z], .117);
         for (const spacer of [-.136, .136]) {
-          tube(root, wheel, [side * 1.039, .53, bogie + z + spacer], [side * 1.039, .67, bogie + z + spacer], .041);
+          tube(truck, wheel, [side * 1.039, .53, bogie + z + spacer], [side * 1.039, .67, bogie + z + spacer], .041);
         }
         for (const ridge of [0, .065, .13]) {
-          tube(root, frame, [side * .98, .65 + ridge, bogie + z - .11], [side * .98, .65 + ridge, bogie + z + .11], .044);
+          tube(truck, frame, [side * .98, .65 + ridge, bogie + z - .11], [side * .98, .65 + ridge, bogie + z + .11], .044);
         }
       }
-      if (moving) moving.add(batchMeshes(axle));
+      if (moving) wheels.push(batchMeshes(axle));
     }
     if (detail) {
-      tube(root, frame, [-.73, .58, bogie], [.73, .58, bogie], .13, 12);
+      tube(truck, frame, [-.73, .58, bogie], [.73, .58, bogie], .13, 12);
       for (const side of [-1, 1]) {
-        box(root, frame, side * .99, .54, bogie, .24, .24, 1.37);
-        tube(root, wheel, [side * .82, .49, bogie - .5], [side * .82, .49, bogie + .5], .024);
-        tube(root, frame, [side * .99, .57, bogie - .21], [side * .99, .57, bogie + .21], .112, 10);
-        tube(root, wheel, [side * .99, .57, bogie + .21], [side * 1.11, .51, bogie + .56], .037, 8);
+        box(truck, frame, side * .99, .54, bogie, .24, .24, 1.37);
+        tube(truck, wheel, [side * .82, .49, bogie - .5], [side * .82, .49, bogie + .5], .024);
+        tube(truck, frame, [side * .99, .57, bogie - .21], [side * .99, .57, bogie + .21], .112, 10);
+        tube(truck, wheel, [side * .99, .57, bogie + .21], [side * 1.11, .51, bogie + .56], .037, 8);
         for (const offset of [-.34, .34]) {
-          box(root, wheel, side * 1.035, .724, bogie + offset, .255, .045, .265);
-          tube(root, frame, [side * 1.035, .64, bogie + offset], [side * 1.035, .72, bogie + offset], .073, 8);
+          box(truck, wheel, side * 1.035, .724, bogie + offset, .255, .045, .265);
+          tube(truck, frame, [side * 1.035, .64, bogie + offset], [side * 1.035, .72, bogie + offset], .073, 8);
         }
       }
+    }
+    if (moving) {
+      truck.name = 'rail-bogie';
+      truck.position.z = pivot;
+      batchMeshes(truck).add(...wheels);
+      moving.add(truck);
     }
   }
 }
@@ -252,10 +260,18 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
       box(solid, steel, half * 1.427, 2.20, side * (end - shape.length + .30), .048, .052, .16);
       for (const height of [.39, .59, .78]) box(solid, frame, half * 1.275, height, side * (end - .69), .37, .074, .48);
       tube(solid, steel, [half * 1.43, .79, side * (end - .54)], [half * 1.43, 1.91, side * (end - .54)], .033);
-      tube(solid, frame, [half * .31, 2.22, side * (end - .045)], [half * .89, 2.52, side * (end - shape.slope * .32)], .015, 6);
+      const glassZ = (y: number) => side * (end + .014 - (shape.slope - .032) * (y - 2.178) / .952);
+      tube(solid, frame, [half * .31, 2.18, glassZ(2.18)], [half * .73, 2.43, glassZ(2.43)], .015, 6);
+      tube(solid, grille, [half * .36, 2.39, glassZ(2.39)], [half * 1.10, 2.47, glassZ(2.47)], .022, 6);
+      tube(solid, steel, [half * .26, 2.18, glassZ(2.18)], [half * .26, 2.18, glassZ(2.18) + side * .04], .04);
+      tube(solid, steel, [half * .47, 1.90, side * (end - .086)], [half * .47, 1.90, side * (end + .014)], .023);
+      tube(solid, steel, [half * .47, 1.90, side * (end + .014)], [half * .98, 1.90, side * (end + .014)], .023);
+      tube(solid, steel, [half * .98, 1.90, side * (end - .086)], [half * .98, 1.90, side * (end + .014)], .023);
       tube(solid, frame, [half * .59, .71, side * (end - .012)], [half * .48, .46, side * (end + .05)], .027);
     }
     const face = side * (end - .012);
+    box(solid, grille, 0, 1.30, side * (end - .084), 1.08, .216, .054);
+    for (const y of [1.235, 1.30, 1.365]) box(solid, steel, 0, y, side * (end - .048), .97, .027, .041);
     box(solid, frame, 0, 2.175, face, 2.52, .093, .058);
     tube(solid, frame, [0, 2.18, face], [0, 3.15, side * (end - shape.slope + .024)], model === 'summit' ? .037 : .055);
     windscreen(windows, glass, side, end, -1.20, -.044, shape.slope);
@@ -282,7 +298,7 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
     root.add(white, red);
   }
   if (moving) root.add(moving);
-  return { root, lamps, wheelsets: moving?.children as Group[] ?? [] };
+  return { root, lamps, wheelsets: moving?.getObjectsByProperty('name', 'rail-wheelset') as Group[] ?? [] };
 }
 
 export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist, cabEnd: -1 | 0 | 1, powered: boolean): Group {

@@ -886,9 +886,9 @@ export class Game {
     this.world.metro.load();
     this.world.metro.resetTraffic();
     this.metroSceneryAnchor.x = -Infinity;
-    this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, onPlatform => this.stopMetro(true, onPlatform), controls => {
-      this.metroPreference = { ...this.metroPreference, controls };
-      saveMetroSettings(this.metroPreference);
+    this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, onPlatform => this.stopMetro(true, onPlatform), (controls, tuning) => {
+      this.metroPreference = { ...this.metroPreference, controls, tuning };
+      return saveMetroSettings(this.metroPreference);
     }, this.audio);
   }
 

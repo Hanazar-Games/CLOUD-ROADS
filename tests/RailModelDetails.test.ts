@@ -19,6 +19,8 @@ test('freight brake plumbing and end fittings fit the coupling clearance and sta
   const locomotive = createLocomotiveModel('summit', 18, 'overhead', undefined, true, true);
   expect(locomotive.root.getObjectByName('rail-freight-fittings')).toBeDefined();
   expect(locomotive.wheelsets).toHaveLength(6);
+  expect(locomotive.root.getObjectsByProperty('name', 'rail-bogie')).toHaveLength(2);
+  expect(locomotive.wheelsets.every(axle => axle.parent?.name === 'rail-bogie')).toBe(true);
   for (const object of [wagon, distant, locomotive.root]) disposeAircraftObject(object);
 });
 
@@ -43,8 +45,39 @@ test('long car trucks and coupling follow the rails through a tight curve', () =
   const point = new Vector3(0, 0, 24 * .31).applyMatrix4(car.matrixWorld);
   const rail = world.train.trackAtOffset(world.train.carOffset(0) - 24 * .31);
   expect(Math.hypot(point.x - rail.x, point.z - rail.z)).toBeLessThan(.02);
+  const trucks = car.getObjectsByProperty('name', 'rail-bogie');
+  expect(trucks).toHaveLength(2);
+  for (const truck of trucks) {
+    for (const distance of [-.8, .8]) {
+      const axle = new Vector3(0, 0, distance).applyMatrix4(truck.matrixWorld);
+      const track = line.track(axle.x);
+      expect(Math.hypot(track.z - axle.z, track.y - axle.y)).toBeLessThan(.009);
+    }
+  }
+  const mesh = (scene.getObjectsByProperty('name', 'metro-tracks').find(chunk =>
+    chunk.position.x <= middle && chunk.userData.railEnd >= middle)!).getObjectByName('rail-detailed-profile') as InstancedMesh;
+  let error = 0;
+  const left = new Matrix4(), right = new Matrix4();
+  for (let i = 0; i < mesh.count; i += 2) {
+    mesh.getMatrixAt(i, left); mesh.getMatrixAt(i + 1, right);
+    const p = new Vector3().setFromMatrixPosition(left).lerp(new Vector3().setFromMatrixPosition(right), .5);
+    const actual = line.track(mesh.parent!.position.x + p.x);
+    error = Math.max(error, Math.hypot(p.y - actual.y, p.z - actual.z));
+  }
+  expect(error).toBeLessThan(.008);
   const joint = scene.getObjectByName('metro-coupler')!;
   expect(joint.position.distanceTo(new Vector3(0, 0, -12).applyMatrix4(car.matrixWorld))).toBeLessThan(.55);
+  world.dispose();
+});
+
+test('the 2010 cab desk and sun visor stay inside the sloped windshield', () => {
+  const line = new MetroLine(), scene = new Scene();
+  const world = new MetroWorld(scene, 0, line, { carLength: 18, cars: 1, doors: 3 }, 'standard');
+  world.update({ x: 0, z: 0 }, line.track(world.train.x));
+  const car = scene.getObjectByName('metro-car-1')!;
+  const desks = car.getObjectsByProperty('name', 'metro-cab-interior').map(node => new Box3().setFromObject(node.clone()));
+  expect(desks).toHaveLength(2);
+  for (const bounds of desks) expect(Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z))).toBeLessThan(8.6);
   world.dispose();
 });
 
@@ -121,6 +154,8 @@ test('freight wheelsets animate independently on cloned wagons', () => {
   expect(first).toHaveLength(4);
   expect(second).toHaveLength(4);
   expect(first[0]).not.toBe(second[0]);
+  expect(first[0].parent?.name).toBe('rail-bogie');
+  expect(first[0].parent).not.toBe(second[0].parent);
   const rotation = first[0].rotation.x;
   world.train.setNotch(8);
   for (let frame = 0; frame < 120; frame++) world.train.step(1 / 60);

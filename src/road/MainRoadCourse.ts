@@ -2,9 +2,12 @@ import { Noise } from '../terrain/Noise';
 import type { WorldOptions } from '../world/WorldOptions';
 import { hashSeed } from '../world/WorldSeed';
 import { HUB_LAYOUT } from '../aviation/airport-layout.js';
+import { ROAD_START } from './RoadSegment';
 
 export const TURN_Z = -HUB_LAYOUT.halfLength - 500;
 const TURN_X = 1800;
+const BYPASS_Z = TURN_Z - 1000;
+const BYPASS_END = 8400;
 
 export class MainRoadCourse {
   private readonly noise: Noise;
@@ -24,9 +27,21 @@ export class MainRoadCourse {
   }
 
   center(x: number): number {
-    const t = Math.max(0, Math.min(1, (x - 8400) / 16500));
-    if (!t) return TURN_Z - 1000;
-    const wave = this.noise.fractal(x / this.options.roadPeriod, 7, 2);
-    return TURN_Z - 1000 + t * t * (3 - 2 * t) * (2400 + this.options.roadSwing * wave);
+    const t = Math.max(0, Math.min(1, (x - BYPASS_END) / 16500));
+    if (!t) return BYPASS_Z;
+    const { roadNorth, roadSwing, roadPeriod } = this.options;
+    const wave = this.noise.fractal(x / roadPeriod, 7, 2);
+    const target = Math.min(-1800, -roadNorth + roadSwing * wave);
+    return BYPASS_Z + t * t * (3 - 2 * t) * (target - BYPASS_Z);
+  }
+
+  aim(x: number, ahead: number): number {
+    return this.center(x + Math.min(ahead, Math.max(0, x - BYPASS_END)));
+  }
+
+  valleyDistance(x: number, z: number): number {
+    const dx = x - ROAD_START.x;
+    const approach = Math.hypot(dx, Math.max(0, BYPASS_Z - z, z - ROAD_START.z));
+    return Math.min(approach, Math.hypot(Math.min(0, dx), z - this.center(x)));
   }
 }

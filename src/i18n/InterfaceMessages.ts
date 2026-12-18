@@ -8,6 +8,9 @@ export const interfaceMessages = `传送机场	Teleport to airport	空港へ移�
 载入种子与道路设置	Load seed and road settings	シードと道路設定を読み込む	시드 및 도로 설정 불러오기	Cargar semilla y ajustes de carretera
 混合地貌	Mixed terrain	複合地形	혼합 지형	Terreno mixto
 混合地貌区块大小	Terrain region size	地形のエリアサイズ	지형 구역 크기	Tamaño de las regiones
+主路谷地半宽	Main road valley half-width	幹線道路の谷の片幅	간선도로 계곡 반폭	Semiancho del valle de la vía principal
+混合地貌中，谷地越宽，沿途地势越平缓。设为 0 保留原始起伏。	In mixed terrain, wider valleys soften the slopes along the road. Set to 0 to retain the original relief.	複合地形では谷を広げると沿道の傾斜が緩くなります。0 で元の起伏を保ちます。	혼합 지형에서 계곡이 넓을수록 도로 주변 경사가 완만해집니다. 0으로 설정하면 원래 지형이 유지됩니다.	En terreno mixto, los valles anchos suavizan las pendientes junto a la carretera. Usa 0 para conservar el relieve original.
+东行主路向北偏移	Northward offset of eastbound road	東行き幹線道路の北へのずれ	동쪽 간선도로의 북쪽 이동 거리	Desplazamiento al norte del tramo hacia el este
 地形起伏	Terrain relief	地形の起伏	지형 기복	Relieve del terreno
 混合地貌会在同一世界生成森林、草甸、沙丘、雪岭等十种地貌。区块越小，沿途变化越频繁。	Mixed worlds combine ten landscapes, including forests, meadows, dunes and snowy peaks. Smaller regions change more often.	複合地形では森林、草原、砂丘、雪山など10種類の地形が出現します。エリアが小さいほど景色が頻繁に変化します。	숲, 초원, 모래 언덕, 설산 등 열 가지 지형이 한 세계에 나타납니다. 구역이 작을수록 경치가 자주 바뀝니다.	Los mundos mixtos combinan diez paisajes, como bosques, praderas, dunas y cumbres nevadas. Las regiones pequeñas cambian con más frecuencia.
 停车场主路绕机场向东	Turn the garage road east around the airport	駐車場の幹線道路を空港の外から東へ	주차장 간선도로가 공항을 돌아 동쪽으로 향함	Rodear el aeropuerto hacia el este desde el aparcamiento
@@ -243,6 +246,7 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 车型上限与无限速可在「行车与外观」中调整。	Model caps and uncapped driving are in Operation and appearance.	車種別の上限と速度制限なしは「運転と外観」で設定できます。	차종별 상한과 무제한 주행은 운전과 외관에서 조절합니다.	Los límites por modelo y la conducción sin límite se ajustan en Operación y aspecto.
 货运速度上限	Freight speed cap	貨物列車の速度上限	화물 열차 속도 상한	Velocidad máxima de mercancías
 允许弯道超速脱轨	Allow derailment on curves at excessive speed	曲線での速度超過による脱線を許可	곡선 구간 과속 탈선 허용	Permitir descarrilamientos por exceso de velocidad en curvas
+关闭弯道超速脱轨	Disable curve derailments	カーブでの脱線を無効にする	곡선 구간 과속 탈선 끄기	Desactivar descarrilamientos en curvas
 脱轨默认关闭。车型与货运速度可独立设置，填 0 取消该项上限。无电子限速适用于手动和自动驾驶，终端缓冲保护仍然生效。	Derailments are off by default. Set passenger and freight caps independently and enter 0 to clear a cap. Uncapped mode applies to manual and automatic driving with buffer-stop protection.	脱線は既定で無効です。車種と貨物列車の速度上限は個別に設定でき、0 で解除できます。電子速度制限なしは手動と自動運転に適用され、車止めの保護は有効です。	탈선은 기본적으로 꺼져 있습니다. 차종과 화물의 속도 상한을 개별로 설정하고 0을 입력하면 해제됩니다. 전자 제한 없음은 수동과 자동 운전에 적용되며 종단 보호는 유지됩니다.	Los descarrilamientos están desactivados de forma predeterminada. Ajusta por separado los límites de pasajeros y mercancías, con 0 para quitarlos. El modo sin límite se aplica a la conducción manual y automática y mantiene la protección de fin de vía.
 圆润短车头 · 不锈钢车身 · 电子驾驶台	Rounded short nose · Stainless body · Electronic cab	丸みのある短い先頭部 · ステンレス車体 · 電子運転台	둥근 짧은 전두부 · 스테인리스 차체 · 전자 운전대	Frente corto redondeado · Acero inoxidable · Cabina electrónica
 经典方头 · 铆接车身 · 机械仪表	Classic square nose · Riveted body · Mechanical gauges	角形の先頭部 · リベット車体 · 機械式計器	고전 사각 전두부 · 리벳 차체 · 기계식 계기	Frente clásico cuadrado · Carrocería remachada · Instrumentos mecánicos

@@ -138,10 +138,83 @@ test('overlapping regions share the same base mountain range sample', () => {
   expect(ridged.mock.calls.filter(([, , octaves]) => octaves === 4)).toHaveLength(20);
 });
 
+test('switchbacks return to the valley before running along high ridges', () => {
+  const seed = 'CLOUD-RIDGE', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const terrain = new HeightFunction(seed, options.terrain, options.roadType, options);
+  const road = new RoadSpine(seed, terrain.roadTerrain, options);
+  let p = road.generator.start, peak = 0, bends = 0;
+  while (p.distance < 90000) {
+    const { x, y, z } = p.position;
+    peak = Math.max(peak, terrain.sample(x, z) - y);
+    const segment = road.generator.next(p);
+    if (segment.kind === 'hairpin') bends++;
+    p = segment.end;
+  }
+  expect(peak).toBeLessThan(550);
+  expect(bends).toBeGreaterThan(30);
+});
+
+test('garage road offset changes the eastbound route after clearing the airport', () => {
+  const run = (roadNorth: number) => {
+    const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, roadNorth, roadSwing: 0 };
+    const terrain = new HeightFunction('OFFSET', options.terrain, options.roadType, options);
+    const road = new RoadSpine(terrain.seed, terrain.roadTerrain, options);
+    let p = road.generator.start;
+    const approach = [];
+    while (p.distance < 52000) {
+      if (p.position.x < 8000) approach.push(p.position);
+      p = road.generator.next(p).end;
+    }
+    expect(p.position.x).toBeGreaterThan(42000);
+    expect(Math.abs(p.position.z + roadNorth)).toBeLessThan(300);
+    return approach;
+  };
+  expect(run(6000)).toEqual(run(2400));
+});
+
+test('closely spaced cross streets allow the main road to steer between level sites', () => {
+  const options = { ...DEFAULT_OPTIONS, terrain: 'mixed' as const, roadNorth: 2400, roadSwing: 0, crossroads: true, crossroadInterval: 1000 };
+  const terrain = new HeightFunction('CROSS33', options.terrain, options.roadType, options);
+  const road = new RoadSpine(terrain.seed, terrain.roadTerrain, options);
+  let p = road.generator.start, level = 0;
+  while (p.distance < 50000) {
+    const s = road.generator.next(p);
+    if (p.distance > 12000 && p.distance % 1000 < 96 && s.start.junction) {
+      expect(s.sample(.5).curvature).toBe(0);
+      expect(p.grade).toBeCloseTo(0);
+      level++;
+    }
+    p = s.end;
+  }
+  expect(level).toBeGreaterThan(30);
+  expect(Math.abs(p.position.z + options.roadNorth)).toBeLessThan(250);
+});
+
+test.each(['CLOUD-MOSAIC', 'CLOUD-OASIS'])('%s crosses mixed terrain without sustained deep cuts', seed => {
+  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const terrain = new HeightFunction(seed, options.terrain, options.roadType, options);
+  const raw = new HeightFunction(seed, options.terrain, options.roadType, { ...options, valleyWidth: 0 });
+  const road = new RoadSpine(seed, terrain.roadTerrain, options);
+  let p = road.generator.start, deep = 0, total = 0, peak = 0;
+  while (p.distance < 60000) {
+    const { x, y, z } = p.position;
+    const depth = terrain.sample(x, z) - y;
+    if (depth > 11) deep++;
+    peak = Math.max(peak, depth);
+    total++;
+    p = road.generator.next(p).end;
+  }
+  expect(deep / total).toBeLessThan(.32);
+  expect(peak).toBeLessThan(250);
+  expect(terrain.naturalSample(22000, -22000)).toBe(raw.naturalSample(22000, -22000));
+  expect(terrain.naturalSample(5200, -5800)).not.toBe(raw.naturalSample(5200, -5800));
+});
+
 test('terrain relief and road controls honor their bounds', () => {
   const base = new HeightFunction('RELIEF', 'forest');
   const soft = new HeightFunction('RELIEF', 'forest', 'mountain', { ...DEFAULT_OPTIONS, terrainRelief: .5 });
   expect(soft.naturalSample(40000, 30000)).toBeCloseTo(base.naturalSample(40000, 30000) * .5);
-  for (const patch of [{ terrainRelief: 0 }, { regionSize: 0 }, { roadSwing: -100 }, { roadPeriod: 0 }, { eastbound: 1 }])
+  for (const patch of [{ terrainRelief: 0 }, { regionSize: 0 }, { roadSwing: -100 }, { roadPeriod: 0 }, { eastbound: 1 },
+    { roadNorth: 2200 }, { roadNorth: 6001 }, { valleyWidth: -100 }, { valleyWidth: 3050 }])
     expect(validWorldOptions({ ...DEFAULT_OPTIONS, ...patch })).toBe(false);
 });

@@ -12,6 +12,7 @@ const approachDeceleration = .82;
 const curvePreviewDistances = [0, 20, 45, 80, 135, 220, 350, 540, 800];
 
 const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value));
+type TrackPoint = ReturnType<MetroLine['track']>;
 
 export class MetroPhysics {
   x: number;
@@ -25,8 +26,8 @@ export class MetroPhysics {
   private readonly driveMass: number;
   private readonly offsets: readonly number[];
   private readonly pathOffsets: readonly number[];
-  private readonly path = new Map<number, ReturnType<MetroLine['track']>>();
-  private readonly carBodies = new Map<number, ReturnType<MetroLine['track']>>();
+  private readonly path = new Map<number, TrackPoint>();
+  private readonly carBodies = new Map<number, { body: TrackPoint; front: TrackPoint; rear: TrackPoint }>();
   private pathX = NaN;
   private pathRoute: RailRoute = 'main';
   private pathLane = 0;
@@ -65,7 +66,7 @@ export class MetroPhysics {
   derailSide = 0;
 
   constructor(readonly line = new MetroLine(), readonly consist: MetroConsist = DEFAULT_METRO_CONSIST, readonly freight?: RailFreight,
-    public tuning: RailTuning = DEFAULT_RAIL_TUNING, public model: MetroModelId = DEFAULT_METRO_MODEL) {
+    private settings: RailTuning = DEFAULT_RAIL_TUNING, public model: MetroModelId = DEFAULT_METRO_MODEL) {
     this.x = line.stations[0].x;
     const locomotive = freight && freightModel(freight);
     this.locomotives = freight ? freight.locomotives ?? 1 : 0;
@@ -91,6 +92,16 @@ export class MetroPhysics {
     this.tractionPower = locomotive ? locomotive.power * this.locomotives : 0;
     this.serviceDecel = freight ? .96 - .20 * freight.load / 75 : SERVICE_BRAKES[3];
     this.maxNotch = freight ? 8 : MAX_NOTCH;
+  }
+
+  get tuning(): RailTuning { return this.settings; }
+  set tuning(value: RailTuning) {
+    this.settings = value;
+    if (!value.derailment) {
+      this.offRailTime = 0;
+      this.curvatureCell = NaN;
+      if (this.derailed) this.resetAt(this.x);
+    }
   }
 
   get minX(): number {
@@ -134,17 +145,23 @@ export class MetroPhysics {
 
   couplerOffset(index: number): number { return this.offsets[index] + this.vehicleLengths[index] / 2 + METRO_COUPLER_GAP / 2; }
 
-  carTrack(index: number, distance = 0): ReturnType<MetroLine['track']> {
-    const offset = this.offsets[index], center = this.trackAtOffset(offset);
-    let body = this.carBodies.get(index);
-    if (!body) {
+  carFrame(index: number) {
+    const center = this.trackAtOffset(this.offsets[index]);
+    let frame = this.carBodies.get(index);
+    if (!frame) {
       const half = this.vehicleLengths[index] * RAIL_BOGIE_FRACTION;
       const point = (distance: number) => this.line.track(this.line.advance(center.x, distance, this.route, this.lane), this.route, this.lane);
       const a = point(-half), b = point(half), dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-      body = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
+      const body = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
         heading: Math.atan2(dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
-      this.carBodies.set(index, body);
+      frame = { body, front: b, rear: a };
+      this.carBodies.set(index, frame);
     }
+    return frame;
+  }
+
+  carTrack(index: number, distance = 0): TrackPoint {
+    const { body } = this.carFrame(index);
     if (distance === 0) return body;
     const along = distance * Math.cos(body.pitch);
     return { ...body, x: body.x + along * Math.sin(body.heading), y: body.y + distance * Math.sin(body.pitch), z: body.z - along * Math.cos(body.heading) };

@@ -10,6 +10,13 @@ test.each([14, 24])('fits detailed passenger fittings into a %i m car and batche
   const kit = await MetroCarKit.parse(Uint8Array.from(file).buffer);
   const root = new Group(), { centers, width } = carDoors({ carLength: length, cars: 1, doors: 5 });
   const details = kit.buildCar(root, length, centers, width, [-1, 1]);
+  const trucks = root.getObjectsByProperty('name', 'rail-bogie');
+  expect(trucks).toHaveLength(2);
+  for (const truck of trucks) {
+    expect(details.wheelsets.filter(wheel => wheel.parent === truck)).toHaveLength(2);
+    expect(truck.children.length).toBeLessThanOrEqual(5);
+    expect(new Box3().setFromObject(truck).max.x).toBeLessThan(1.39);
+  }
   const fittings = root.getObjectByName('metro-passenger-fittings');
   expect(fittings).toBeDefined();
   expect(fittings!.children.length).toBeLessThanOrEqual(6);

@@ -4,8 +4,8 @@ import { DEFAULT_OPTIONS, minimumRoadWidth, validWorldOptions, type WorldOptions
 const fields: Record<keyof WorldOptions, [string, number?]> = {
   terrain: ['terrain-kind'], roadType: ['road-type'], roadWidth: ['road-width'], highwayRadius: ['highway-radius'], routeStyle: ['route-style'],
   roadLanes: ['road-lanes'], oneWay: ['road-one-way'],
-  eastbound: ['road-eastbound'], roadSwing: ['road-swing'], roadPeriod: ['road-period', .001],
-  terrainRelief: ['terrain-relief', 100], regionSize: ['region-size', .001],
+  eastbound: ['road-eastbound'], roadNorth: ['road-north', .001], roadSwing: ['road-swing'], roadPeriod: ['road-period', .001],
+  terrainRelief: ['terrain-relief', 100], regionSize: ['region-size', .001], valleyWidth: ['valley-width'],
   crossroads: ['crossroads'], crossroadInterval: ['crossroad-interval', 0.001],
   maxGrade: ['max-grade', 100], elevationMode: ['elevation-mode'], climbMin: ['climb-min'], climbMax: ['climb-max'],
   altitudeMin: ['altitude-min'], altitudeMax: ['altitude-max'], elevationDirection: ['elevation-direction'],
@@ -69,12 +69,12 @@ export class WorldSettings {
     const east = element<HTMLInputElement>('road-eastbound');
     east.disabled = element<HTMLSelectElement>('route-style').value === '0';
     const swing = element<HTMLInputElement>('road-swing');
-    swing.disabled = east.disabled || !east.checked;
+    element<HTMLInputElement>('road-north').disabled = swing.disabled = east.disabled || !east.checked;
     element<HTMLInputElement>('road-period').disabled = swing.disabled || swing.valueAsNumber === 0;
-    element<HTMLInputElement>('region-size').disabled = element<HTMLSelectElement>('terrain-kind').value !== 'mixed';
+    for (const id of ['region-size', 'valley-width']) element<HTMLInputElement>(id).disabled = element<HTMLSelectElement>('terrain-kind').value !== 'mixed';
     for (const id of ['max-grade', 'mountain-density', 'vegetation-density', 'terrain-follow', 'terrain-relief']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value}%`;
-    for (const id of ['bridge-height', 'landmark-length', 'landmark-clearance', 'road-swing']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} m`;
-    for (const id of ['road-period', 'region-size']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} km`;
+    for (const id of ['bridge-height', 'landmark-length', 'landmark-clearance', 'road-swing', 'valley-width']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} m`;
+    for (const id of ['road-period', 'road-north', 'region-size']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} km`;
     const landmarks = element<HTMLInputElement>('landmark-bridges').checked;
     for (const id of ['landmark-min', 'landmark-max', 'landmark-length', 'landmark-clearance']) element<HTMLInputElement>(id).disabled = !landmarks;
     element<HTMLInputElement>('landmark-max').setCustomValidity(landmarks && Number(element<HTMLInputElement>('landmark-min').value) > Number(element<HTMLInputElement>('landmark-max').value) ? '上限不能低于下限。' : '');

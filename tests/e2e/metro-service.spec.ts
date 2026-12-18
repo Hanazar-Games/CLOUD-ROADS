@@ -1,5 +1,31 @@
 import { expect, test } from '@playwright/test';
 
+test('disables derailment from the cab without saving the temporary speed cap', async ({ page }) => {
+  await page.goto('/?seed=RAIL-SAFETY');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await page.getByText('行车与外观', { exact: true }).click();
+  await page.locator('#rail-derailment').check();
+  await page.locator('#metro-editor-apply').click();
+  await page.locator('#metro-board').click();
+  const cap = page.locator('#metro-trip-speed');
+  await cap.fill('185');
+  await cap.press('Enter');
+  const disable = page.locator('[data-metro-action="disable-derailment"]');
+  await expect(disable).toBeVisible();
+  await disable.click();
+  await expect(disable).toHaveCount(0);
+  await expect(page.locator('[data-metro-value="permitted"]')).toHaveText('185');
+  await cap.fill('');
+  await cap.press('Enter');
+  await expect(page.locator('#metro-hud')).toHaveAttribute('data-rail-speed-mode', 'line');
+  await page.reload();
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await expect(page.locator('#rail-derailment')).not.toBeChecked();
+  await expect(page.locator('#rail-speed-mode')).toHaveValue('line');
+});
+
 test('configures a curved station, selects a destination and changes the speed cap while driving', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

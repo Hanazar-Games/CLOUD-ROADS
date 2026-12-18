@@ -26,9 +26,9 @@ export function createMetroNose(model: keyof typeof noseShapes, end: number, sid
   glazing.name = 'metro-nose-glazing';
   const positions: number[] = [], uv: number[] = [], hull: number[] = [], windscreen: number[] = [], accents: number[] = [];
   const rings = 17, count = outline.length, bottom = 1.12;
+  const radius = (t: number) => tip + (1.43 - tip) * Math.sin(Math.min(1, t) * Math.PI / 2) ** taper;
   for (let ring = 0; ring < rings; ring++) {
-    const t = ring / (rings - 1), eased = Math.sin(t * Math.PI / 2);
-    const width = tip + (1.43 - tip) * eased ** taper;
+    const t = ring / (rings - 1), width = radius(t);
     const top = 1.96 + (roof - 1.96) * (t * t * (3 - 2 * t));
     for (const [x, y] of outline) {
       positions.push(x * width, bottom + y * (top - bottom), end - side * depth * t);
@@ -58,6 +58,21 @@ export function createMetroNose(model: keyof typeof noseShapes, end: number, sid
     parent.add(new Mesh(surface, material));
   }
   geometry.dispose();
+  const skirt = new BoxGeometry(2, 1, 1, 1, 3, 8);
+  const vertices = skirt.getAttribute('position');
+  for (let i = 0; i < vertices.count; i++) {
+    const down = .5 - vertices.getY(i), back = .5 - side * vertices.getZ(i);
+    const inset = .025 + .14 * down ** 2 + back * (1.04 - .14 * down ** 2);
+    const width = radius(inset / depth) * (.81 - .14 * down ** 2);
+    vertices.setXYZ(i, vertices.getX(i) * width, bottom - down * .62, end - side * inset);
+  }
+  skirt.computeVertexNormals();
+  root.add(new Mesh(skirt, trim));
+  const hatch = new Mesh(new BoxGeometry(.55, .25, .08), paint);
+  hatch.position.set(0, .87, end - side * .047);
+  const latch = new Mesh(new BoxGeometry(.21, .055, .032), trim);
+  latch.position.set(0, .89, end - side * .002);
+  root.add(hatch, latch);
   const first = future ? 5 : 3, last = future ? 14 : 15, left = future ? 4 : 3, right = future ? 9 : 10;
   const point = (ring: number, edge: number) => new Vector3().fromArray(positions, (ring * count + edge) * 3);
   const perimeter: Vector3[] = [];
@@ -82,6 +97,39 @@ export function createMetroNose(model: keyof typeof noseShapes, end: number, sid
     const lower = new Mesh(new BoxGeometry(future ? .22 : .31, .08, .03), lampMaterial);
     lower.position.set(across * (future ? .43 : .92), 1.35, end + side * .024);
     lights.add(lower);
+    const bezel = new Mesh(new BoxGeometry(future ? .27 : .37, .128, .032), trim);
+    bezel.position.copy(lower.position); bezel.position.z -= side * .018;
+    root.add(bezel);
   }
-  return { root: batchMeshes(root), glazing, lamps: batchMeshes(lights).children[0] as Mesh<BufferGeometry, MeshStandardMaterial> };
+  const grilleWidth = future ? .51 : 1.21;
+  const recess = new Mesh(new BoxGeometry(grilleWidth, .23, .024), trim);
+  recess.position.set(0, 1.40, end + side * .009);
+  root.add(recess);
+  for (const y of [1.335, 1.4, 1.465]) {
+    const slat = new Mesh(new BoxGeometry(grilleWidth - .06, .018, .019), paint);
+    slat.position.set(0, y, end + side * .026);
+    root.add(slat);
+  }
+  batchMeshes(root);
+  if (interior) {
+    const wipers = new Group();
+    wipers.name = 'metro-windscreen-wipers';
+    const onGlass = (ring: number, x: number) => {
+      const p = point(ring, 6);
+      if (Math.abs(x) > 1) p.lerp(point(ring, 5), (Math.abs(x) - 1) * .55 / .25);
+      else p.x *= Math.abs(x);
+      return p.set(Math.sign(x) * p.x, p.y + .013, p.z + side * .014);
+    };
+    for (const across of [-1, 1]) {
+      const ring = first + (future ? 1 : 2);
+      const pivot = onGlass(first, across * 1.32), joint = onGlass(ring, across);
+      const arm = [pivot, pivot.clone().lerp(joint, .54), joint];
+      const blade = [onGlass(ring, across * .61), joint, onGlass(ring, across * 1.38)];
+      for (const [curve, radius] of [[arm, .009], [blade, .012]] as const) {
+        wipers.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(curve), 8, radius, 6), trim));
+      }
+    }
+    root.add(batchMeshes(wipers));
+  }
+  return { root, glazing, lamps: batchMeshes(lights).children[0] as Mesh<BufferGeometry, MeshStandardMaterial> };
 }

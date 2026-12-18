@@ -19,8 +19,8 @@ function fillPresetDefaults(value: unknown, rules: SettingRules): unknown {
   }
   let world = value.world;
   if (record(world) && !('eastbound' in world || 'roadSwing' in world || 'roadPeriod' in world || 'regionSize' in world || 'terrainRelief' in world)) {
-    const { roadSwing, roadPeriod, regionSize, terrainRelief } = DEFAULT_OPTIONS;
-    world = { ...world, eastbound: false, roadSwing, roadPeriod, regionSize, terrainRelief };
+    const { roadNorth, roadSwing, roadPeriod, regionSize, valleyWidth, terrainRelief } = DEFAULT_OPTIONS;
+    world = { ...world, eastbound: false, roadNorth, roadSwing, roadPeriod, regionSize, valleyWidth, terrainRelief };
   }
   return { ...value, settings, world };
 }

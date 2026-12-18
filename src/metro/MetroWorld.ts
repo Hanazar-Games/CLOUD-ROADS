@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CanvasTexture, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, type Material, type Scene,
+  MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, SRGBColorSpace, type Material, type Scene,
 } from 'three';
 import { disposeAircraftObject } from '../aviation/aircraft-models.js';
 import { batchMeshes } from '../aviation/model-utils.js';
@@ -48,12 +48,13 @@ export class MetroWorld {
   private lastSiding = -1;
   private formation?: Group;
   private cars: {
-    root: Group; controls: CabControls[]; doors: MetroDoors; details?: MetroCarDetails;
+    root: Group; bogies: Object3D[]; controls: CabControls[]; doors: MetroDoors; details?: MetroCarDetails;
     locomotiveLamps?: LocomotiveAppearance['lamps']; wheelsets?: Group[]; wagonLod?: true;
   }[] = [];
   private couplers: Group[] = [];
   private instruments: CabDisplay[] = [];
   private readonly panelMatrix = new Matrix4();
+  private readonly inverseBody = new Quaternion();
   private kit?: MetroCarKit;
   private stationKit?: MetroStationKit;
   private stationRequest?: AbortController;
@@ -228,7 +229,7 @@ export class MetroWorld {
     this.instruments = typeof document === 'undefined' ? [] : ([createCabDisplay('speed', this.model), createCabDisplay('controls', this.model)]
       .filter((display): display is CabDisplay => display !== undefined));
     const count = this.train.vehicleLengths.length;
-    const wagonTemplates = new Map<RailCargo, typeof this.cars[number]>();
+    const wagonTemplates = new Map<RailCargo, ReturnType<MetroWorld['createFreightCar']>>();
     this.cars = Array.from({ length: count }, (_, i) => {
       const cargo = this.train.cargos[i];
       if (!cargo) return this.createCar(i, i === 0, i === count - 1);
@@ -238,10 +239,10 @@ export class MetroWorld {
         root.name = `rail-freight-wagon-${i + 1}`;
         return { ...template, root, wheelsets: root.getObjectsByProperty('name', 'rail-wheelset') as Group[] };
       }
-      const wagon = this.createCar(i, false, false);
+      const wagon = this.createFreightCar(i, cargo, false, this.train.freight!);
       wagonTemplates.set(cargo, wagon);
       return wagon;
-    });
+    }).map(car => ({ ...car, bogies: car.root.getObjectsByProperty('name', 'rail-bogie') }));
     this.couplers = this.createCouplers(count - 1);
     this.formation.add(...this.cars.map(car => car.root), ...this.couplers);
     root.add(this.formation);
@@ -273,15 +274,25 @@ export class MetroWorld {
       const offset = this.train.carOffset(i);
       car.root.visible = Math.abs(viewer.x - this.train.x - offset) < 1700;
       if (!car.root.visible) continue;
-      this.placeVehicle(car.root, this.train, this.train.carTrack(i));
+      const frame = this.train.carFrame(i);
+      this.placeVehicle(car.root, this.train, frame.body);
       if (car.wagonLod) {
         const { x, y, z } = car.root.position, [near, far] = car.root.children;
         const distanceSquared = (viewer.x - x) ** 2 + (viewer.y - this.elevation - y) ** 2 + (viewer.z - z) ** 2;
         near.visible = distanceSquared < (near.visible ? 120 : 105) ** 2;
         far.visible = !near.visible;
       }
-      if (car.wheelsets && (!car.wagonLod || car.root.children[0].visible)) {
-        for (const wheelset of car.wheelsets) wheelset.rotation.x = -this.train.x / .40;
+      if (!car.wagonLod || car.root.children[0].visible) {
+        if (!this.train.derailed) {
+          this.inverseBody.copy(car.root.quaternion).invert();
+          for (const truck of car.bogies) {
+            const point = truck.position.z < 0 ? frame.front : frame.rear;
+            truck.position.set(point.x, point.y, point.z).sub(car.root.position).applyQuaternion(this.inverseBody);
+            truck.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
+            truck.quaternion.premultiply(this.inverseBody);
+          }
+        }
+        if (car.wheelsets) for (const wheelset of car.wheelsets) wheelset.rotation.x = -this.train.x / .40;
       }
       if (car.locomotiveLamps) for (const { side, white, red } of car.locomotiveLamps) {
         const outerEnd = side < 0 ? i === this.cars.length - 1 : i === 0;
@@ -569,7 +580,24 @@ export class MetroWorld {
     const timber = new MeshStandardMaterial({ color: route === 'yard' ? 0x615b51 : route === 'depot' ? 0x928a78 : 0x82908e, roughness: .94 });
     const ballast = new MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
     const ballastColor = new Color();
-    const spans = Math.ceil((end - start) / 5);
+    const steps = Math.ceil((end - start) / 5);
+    const path = [this.line.track(start, route, lane)];
+    const append = (b: ReturnType<MetroLine['track']>) => {
+      const a = path[path.length - 1];
+      if (b.x - a.x > 1) {
+        const x = (a.x + b.x) / 2;
+        const dy = this.line.railY(x, route, lane) - (a.y + b.y) / 2;
+        const dz = this.line.centerZ(x, route, lane) - (a.z + b.z) / 2;
+        if (dy * dy + dz * dz > .007 ** 2) {
+          append(this.line.track(x, route, lane));
+          append(b);
+          return;
+        }
+      }
+      path.push(b);
+    };
+    for (let i = 1; i <= steps; i++) append(this.line.track(i === steps ? end : start + (end - start) * i / steps, route, lane));
+    const spans = path.length - 1;
     const sleepers = Math.ceil((end - start) / (route === 'airport' ? 1 : .76));
     const rails = new InstancedMesh(createRailProfile(), steel, spans * 2);
     rails.name = 'rail-detailed-profile';
@@ -622,13 +650,10 @@ export class MetroWorld {
       matrix.updateMatrix();
       mesh.setMatrixAt(slot, matrix.matrix);
     };
-    const interval = (end - start) / spans;
-    let left = pointAt(start);
     for (let i = 0; i < spans; i++) {
-      const x = start + (i + .5) * interval, track = pointAt(x);
-      const right = this.line.track(i === spans - 1 ? end : start + (i + 1) * interval, route, lane);
-      const length = interval / (Math.sin(track.heading) * Math.cos(track.pitch));
-      const bend = length * Math.abs(this.line.curvature(x, route, lane));
+      const left = path[i], right = path[i + 1], x = (left.x + right.x) / 2;
+      const length = Math.hypot(right.x - left.x, right.y - left.y, right.z - left.z);
+      const bend = Math.abs(right.heading - left.heading);
       put(bed, i, x, 0, -.37 - lane * .002 - (route === 'siding' || route === 'depot' ? .012 : 0),
         bedWidth, .36, length + bend * bedWidth / 2 + .13);
       bed.setColorAt(i, ballastColor.setHex(shades[Math.abs(Math.floor(x / 5)) % shades.length]));
@@ -641,7 +666,6 @@ export class MetroWorld {
         if (supply === 'third') span(conductor, i, left, right, thirdRailSide, .16, .06, .07);
         else span(conductor, i, left, right, 0, 4.32, .035, .042);
       }
-      left = right;
     }
     for (let i = 0; i < sleepers; i++) {
       const x = start + (i + .5) * (end - start) / sleepers;
@@ -1183,6 +1207,7 @@ export class MetroWorld {
       const details = this.kit.buildCar(root, length, centers, width, cabEnds, this.train.tuning);
       const controls = cabEnds.map(side => this.createCab(root, body, side * length / 2, side));
       if (controls.length) {
+        body.name = 'metro-cab-interior';
         body.scale.x = METRO_CABS[this.model].width;
         root.add(batchMeshes(body));
       }
@@ -1239,7 +1264,7 @@ export class MetroWorld {
       const cab = cabSide < 0 ? eastCab : westCab;
       if (cab && shaped) {
         const nose = createMetroNose(model, z, cabSide, white, dark, teal);
-        const desk = new Group(); desk.scale.x = this.cabProfile.width;
+        const desk = new Group(); desk.name = 'metro-cab-interior'; desk.scale.x = this.cabProfile.width;
         controls.push(this.createCab(root, desk, z, cabSide));
         root.add(batchMeshes(desk), nose.root, nose.glazing, nose.lamps);
         continue;
@@ -1274,7 +1299,6 @@ export class MetroWorld {
       const center = z + direction * halfWidth / 2;
       for (const part of doorParts) this.box(body, part.material, part.x, part.y, center, part.width, part.height, part.depth);
     }
-    const bogie = length * RAIL_BOGIE_FRACTION;
     for (const side of [-1, 1]) {
       for (let i = 0; i <= centers.length; i++) {
         const start = i === 0 ? first : centers[i - 1] + halfWidth;
@@ -1288,10 +1312,15 @@ export class MetroWorld {
         if (stripeStyle !== 'plain') this.box(body, teal, side * 1.438, 1.82, center, .035, .12, span);
         if (stripeStyle === 'double') this.box(body, teal, side * 1.438, 1.64, center, .029, .055, span);
       }
-      for (const z of [-bogie - .8, -bogie + .8, bogie - .8, bogie + .8]) {
+      const truck = new Group();
+      truck.name = 'rail-bogie';
+      truck.position.z = side * length * RAIL_BOGIE_FRACTION;
+      this.box(truck, dark, 0, .58, 0, 2.05, .22, 2.15);
+      for (const x of [-railOffset, railOffset]) for (const z of [-.8, .8]) {
         const wheel = new Mesh(new CylinderGeometry(.37, .37, .165, 12).rotateZ(Math.PI / 2), dark);
-        wheel.position.set(side * railOffset, .37, z); body.add(wheel);
+        wheel.position.set(x, .37, z); truck.add(wheel);
       }
+      root.add(batchMeshes(truck));
     }
     root.add(batchMeshes(body));
     return { root, controls, doors };
@@ -1326,11 +1355,11 @@ export class MetroWorld {
     });
     if (profile === METRO_CABS.standard) {
       for (const across of [-1, 1]) {
-        this.box(body, desk, across * 1.345, 2.13, front - side * .52, .11, .66, 1.18);
-        this.box(body, ribs, across * 1.29, 2.5, front - side * .4, .055, .045, .82);
+        this.box(body, desk, across * 1.26, 2.07, deskZ, .11, .54, .88);
+        this.box(body, ribs, across * 1.21, 2.35, deskZ, .055, .045, .82);
       }
-      this.box(body, bezel, 0, 3.24, front - side * .065, 1.92, .12, .11);
-      this.box(body, ribs, side * .7, 1.87, front - side * .043, .96, .035, .032);
+      this.box(body, bezel, 0, 3.24, deskZ, 1.92, .12, .11);
+      this.box(body, ribs, side * .7, 1.87, deskZ - side * .39, .96, .035, .032);
     }
     const leverSide = side * .96;
     this.box(body, bezel, leverSide, 2.08, deskZ, .43, .075, .48);

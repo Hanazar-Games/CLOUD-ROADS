@@ -364,6 +364,9 @@
             <select id="terrain-kind"><option value="mixed">混合地貌</option><option value="alpine">高山雪岭</option><option value="forest">森林山谷</option><option value="meadow">草甸丘陵</option><option value="moon">月球 · 环形山与月海</option><option value="mars">火星 · 赤色峡谷</option><option value="autumn">阔叶丘陵</option><option value="karst">喀斯特峰林</option><option value="volcanic">火山高地</option><option value="tundra">冰蚀苔原</option><option value="dunes">沙丘旷野</option><option value="desert">沙漠峡谷</option><option value="badlands">红岩荒原</option></select>
             <label class="speed-label" for="region-size">混合地貌区块大小 <output id="region-size-value">5 km</output></label>
             <input id="region-size" type="range" min="2" max="16" step=".5" value="5" />
+            <label class="speed-label" for="valley-width">主路谷地半宽 <output id="valley-width-value">1200 m</output></label>
+            <input id="valley-width" type="range" min="0" max="3000" step="100" value="1200" />
+            <p class="panel-help">混合地貌中，谷地越宽，沿途地势越平缓。设为 0 保留原始起伏。</p>
             <label class="speed-label" for="terrain-relief">地形起伏 <output id="terrain-relief-value">100%</output></label>
             <input id="terrain-relief" type="range" min="25" max="175" step="5" value="100" />
             <p class="panel-help">混合地貌会在同一世界生成森林、草甸、沙丘、雪岭等十种地貌。区块越小，沿途变化越频繁。</p>
@@ -392,6 +395,8 @@
             <select id="route-style" aria-describedby="route-style-help"><option value="0">全直道 · 零弯道</option><option value="1" selected>1 档 · 舒缓山路</option><option value="2">2 档 · 蜿蜒山路</option><option value="3">3 档 · 盘山折返</option><option value="4">4 档 · 密集发卡弯</option><option value="5">5 档 · 连续发卡弯</option></select>
             <p id="route-style-help" class="panel-help">山路与高速均适用。档位越高，折返越密、弯道越紧；大桥、隧道和服务区附近保留缓路。超过 150 米的高桥在平缓桥段使用连续拱结构；急弯、陡坡保留实心墩。全直道方向固定，仍可上下起伏。</p>
             <label for="road-eastbound"><input id="road-eastbound" type="checkbox" checked /> 停车场主路绕机场向东</label>
+            <label class="speed-label" for="road-north">东行主路向北偏移 <output id="road-north-value">3.4 km</output></label>
+            <input id="road-north" type="range" min="2.4" max="6" step=".2" value="3.4" />
             <label class="speed-label" for="road-swing">主路横向摆幅 <output id="road-swing-value">1400 m</output></label>
             <input id="road-swing" type="range" min="0" max="2000" step="100" value="1400" />
             <label class="speed-label" for="road-period">主路弯道变化间距 <output id="road-period-value">6 km</output></label>

@@ -10,9 +10,11 @@ export interface WorldOptions {
   highwayRadius: number;
   routeStyle: RouteStyle;
   eastbound: boolean;
+  roadNorth: number;
   roadSwing: number;
   roadPeriod: number;
   regionSize: number;
+  valleyWidth: number;
   terrainRelief: number;
   maxGrade: number;
   elevationMode: 'natural' | 'cycles' | 'fixed' | 'random';
@@ -40,7 +42,7 @@ export interface WorldOptions {
 }
 
 export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', roadType: 'mountain', roadWidth: 8, roadLanes: 2, oneWay: false, highwayRadius: 200, routeStyle: 1, maxGrade: 0.06,
-  eastbound: true, roadSwing: 1400, roadPeriod: 6000, regionSize: 5000, terrainRelief: 1,
+  eastbound: true, roadNorth: 3400, roadSwing: 1400, roadPeriod: 6000, regionSize: 5000, valleyWidth: 1200, terrainRelief: 1,
   elevationMode: 'natural', climbMin: 300, climbMax: 900, altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up',
   mountainHeight: 'natural', mountainMin: 0, mountainMax: 3500, mountainDensity: 1, vegetationDensity: 1,
   terrainFollow: 0.8, bridgeHeight: 120, landmarkBridges: true, landmarkMin: 100000, landmarkMax: 200000, landmarkLength: 1200, landmarkClearance: 60,
@@ -66,12 +68,12 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
   const v = value as Record<string, unknown>;
   if (Object.keys(v).length !== Object.keys(DEFAULT_OPTIONS).length || Object.keys(DEFAULT_OPTIONS).some(key => !Object.hasOwn(v, key))) return false;
   const ranges = { roadWidth: [5, 12], roadLanes: [1, 4], highwayRadius: [50, 2000], maxGrade: [0, 0.4], climbMin: [50, 2000], climbMax: [50, 2000],
-    roadSwing: [0, 2000], roadPeriod: [3000, 12000], regionSize: [2000, 16000], terrainRelief: [.25, 1.75],
+    roadNorth: [2400, 6000], roadSwing: [0, 2000], roadPeriod: [3000, 12000], regionSize: [2000, 16000], valleyWidth: [0, 3000], terrainRelief: [.25, 1.75],
     altitudeMin: [0, 6000], altitudeMax: [0, 6000], mountainMin: [0, 6000], mountainMax: [0, 6000], mountainDensity: [0.25, 2], vegetationDensity: [0, 2],
     terrainFollow: [0, 1], bridgeHeight: [20, 1000], landmarkMin: [50000, 300000], landmarkMax: [50000, 300000], landmarkLength: [800, 2000], landmarkClearance: [20, 300], crossroadInterval: [1000, 30000] };
   for (const [key, [min, max]] of Object.entries(ranges)) if (typeof v[key] !== 'number' || !Number.isFinite(v[key]) || v[key] < min || v[key] > max) return false;
   const steps = { roadWidth: 0.5, roadLanes: 1, highwayRadius: 10, maxGrade: 0.01, climbMin: 50, climbMax: 50, altitudeMin: 1, altitudeMax: 1,
-    roadSwing: 100, roadPeriod: 500, regionSize: 500, terrainRelief: .05,
+    roadNorth: 200, roadSwing: 100, roadPeriod: 500, regionSize: 500, valleyWidth: 100, terrainRelief: .05,
     mountainMin: 1, mountainMax: 1, mountainDensity: 0.05, vegetationDensity: 0.05,
     terrainFollow: 0.05, bridgeHeight: 10, landmarkMin: 10000, landmarkMax: 10000, landmarkLength: 100, landmarkClearance: 10, crossroadInterval: 500 };
   for (const [key, step] of Object.entries(steps)) if (Math.abs((v[key] as number) / step - Math.round((v[key] as number) / step)) > 1e-7) return false;

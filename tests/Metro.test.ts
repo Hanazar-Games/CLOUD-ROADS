@@ -464,6 +464,16 @@ test('electrification gates electric traction and derailments require an explici
   advance(train, 1);
   expect(train.derailed).toBe(true);
   expect(train.speed).toBe(0);
+  const stoppedAt = train.x;
+  train.tuning = tuning;
+  expect(train.derailed).toBe(false);
+  expect(train.derailSide).toBe(0);
+  expect(train.emergency).toBe(false);
+  expect(train.x).toBe(stoppedAt);
+  expect(train.route).toBe('airport');
+  train.setNotch(4);
+  advance(train, 2);
+  expect(train.speed).toBeGreaterThan(0);
   train.resetAt(liveLine.airport.platformEnd - 100, 'airport');
   expect(train.derailed).toBe(false);
 });

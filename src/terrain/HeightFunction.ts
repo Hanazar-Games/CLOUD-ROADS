@@ -59,6 +59,18 @@ export class HeightFunction {
     if (!this.regions) return this.remapHeight(this.naturalHeight(this.terrain, fields));
     let height = 0;
     for (const [terrain, weight] of this.regions.at(x, z)) height += weight * this.naturalHeight(terrain, fields);
+    const width = this.options.valleyWidth;
+    if (width) {
+      const course = this.roadTerrain.course;
+      const lateral = course ? course.valleyDistance(x, z) : Math.abs(x - this.ranges.sample(z).x);
+      const t = Math.max(0, Math.min(1, (lateral - width) / (width * .65 + 650)));
+      if (t < 1) {
+        // Keep the distant silhouettes while sharing a rolling valley floor across biome boundaries.
+        const base = 410 + this.noise.sample(sx / 10500, sz / 10500) * 135;
+        const floor = base + Math.tanh((height - base) / 540) * 38 + fields.medium * .085 + fields.detail * .22;
+        height = floor + (height - floor) * t * t * (3 - 2 * t);
+      }
+    }
     return this.remapHeight(height);
   }
 
