@@ -17,7 +17,7 @@ export class InterchangeMesh {
   decks = new InstancedMesh(new BoxGeometry(), createConcreteMaterial(this.concreteOrigin), 12000);
   readonly slabs = new Mesh(new BufferGeometry(), this.decks.material);
   rails = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xa6b2b8, metalness: 0.6, roughness: 0.48 }), 40000);
-  markings = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xeee9d6, roughness: 0.85 }), 20000);
+  markings = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xeee9d6, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 20000);
   private readonly matrix = new Matrix4();
   private plans: readonly HighwayInterchange[] = [];
   private signature = '';
@@ -76,10 +76,17 @@ export class InterchangeMesh {
           for (const [sign, edgeA, edgeB] of [[-1, leftA, leftB], [1, rightA, rightB]] as const)
             if (sign === 1 || i > ramp.entryEnd && i <= ramp.exitStart || i % 3 === 0)
               this.edge(this.markings, inset(edgeA, a), inset(edgeB, b), 0.12, 0.02, 0.04);
-          if (i % 24 === 12) {
-            const along = (d: number, offset = 0) => ({ x: a.x + (b.x - a.x) / length * d + nx * offset, y: a.y + (b.y - a.y) / length * d, z: a.z + (b.z - a.z) / length * d + nz * offset });
-            this.edge(this.markings, along(-2), along(2), 0.18, 0.02, 0.045);
-            for (const s of [-1, 1]) this.edge(this.markings, along(0.7, s * 0.7), along(2), 0.18, 0.02, 0.045);
+          const entry = i <= ramp.entryEnd, exit = i >= ramp.exitStart;
+          if (entry || exit ? i % 10 === 5 : i % 24 === 12) {
+            const shift = entry ? 1 : exit ? -1 : ramp.turn === 'left' ? -.5 : .5;
+            const along = (d: number, offset = 0) => ({ x: a.x + nz * d + nx * offset,
+              y: a.y + (b.y - a.y) / length * d + (a.slopeX * nx + a.slopeZ * nz) * offset, z: a.z - nx * d + nz * offset });
+            const paint = (from: ServicePoint, to: ServicePoint) => this.edge(this.markings, from, to, .24, .02, .047);
+            paint(along(-3.2), along(-.8));
+            paint(along(-.8), along(1.2, shift));
+            const tip = along(3.2, shift);
+            paint(along(1.2, shift), tip);
+            for (const s of [-1, 1]) paint(along(1.5, shift + s * .83), tip);
           }
           if (i % 8 === 0 && !this.blocked[support++]) {
             const ground = terrain.sample(a.x, a.z), height = a.y - 1.45 - ground;
@@ -138,8 +145,8 @@ export class InterchangeMesh {
     const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
     if (length < 1e-8) return;
     if (mesh.count >= mesh.instanceMatrix.count) throw new Error('Interchange geometry capacity exceeded');
-    this.matrix.set(-dz / length * width, 0, dx, (a.x + b.x) / 2 - this.x,
-      0, height, b.y - a.y, (a.y + b.y) / 2 + lift, dx / length * width, 0, dz, (a.z + b.z) / 2 - this.z, 0, 0, 0, 1);
+    this.matrix.set(-dz / length * width, 0, -dx, (a.x + b.x) / 2 - this.x,
+      0, height, a.y - b.y, (a.y + b.y) / 2 + lift, dx / length * width, 0, -dz, (a.z + b.z) / 2 - this.z, 0, 0, 0, 1);
     mesh.setMatrixAt(mesh.count++, this.matrix);
   }
 

@@ -30,7 +30,10 @@ describe('RoadMesh', () => {
     const scene = new Scene(), mesh = new RoadMesh(scene, options);
     mesh.update(spine, 0, 0, true);
     expect(mesh.barriers.count).toBe((spine.samples.length - 1) * 2);
-    expect(mesh.barriers.visible).toBe(true); mesh.dispose();
+    expect(mesh.barriers.visible).toBe(true);
+    expect(mesh.mesh.geometry.drawRange.count).toBe((spine.samples.length - 1) * 18);
+    expect(Array.from(mesh.mesh.geometry.index!.array.slice(6, 12))).toEqual([1, 2, 5, 2, 6, 5]);
+    mesh.dispose();
   });
 
   it('gives highway barriers a wider foot and a narrow crown within the reserved median', () => {

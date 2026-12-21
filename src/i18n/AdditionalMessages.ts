@@ -307,9 +307,7 @@ Carriageway width	차도 폭	Ancho de calzada
 Asphalt width, excluding shoulders. Highway width is per direction, with a 4 m median.	갓길을 제외한 아스팔트 폭입니다. 고속도로는 방향별 폭이며 중앙분리대는 4 m입니다.	Ancho asfaltado sin arcenes. En autopista es por sentido, con mediana de 4 m.
 Junctions & interchanges	교차로와 입체교차로	Cruces y enlaces
 Mountain junctions · enter side roads	산길 교차로 · 지선 진입	Cruces de montaña · entrar en ramales
-Four-level interchanges / mountain ramps	4층 입체교차로 / 산길 램프	Enlaces de cuatro niveles / rampas de montaña
-Two-way highways get crossing mainlines every 20 km, connecting straight, left and right movements in all directions. Ramps stay within 6% grade; mainlines use your grade setting. The upper road rises 14 m for clearance, so local interchange height may exceed the elevation range.	양방향 고속도로는 20 km마다 교차 본선이 생겨 모든 방향의 직진·좌회전·우회전을 연결합니다. 램프 경사는 6% 이내이며 본선은 설정 경사를 따릅니다. 상부 도로는 여유 높이를 위해 14 m 올라가므로 설정 고도 범위를 넘을 수 있습니다.	Autopistas de doble sentido cruzan otra vía cada 20 km y conectan todos los giros. Rampas hasta 6%; las vías principales usan tu ajuste. La superior sube 14 m para el gálibo, por lo que puede superar el rango de altitud local.
-Mountain roads and one-way highways use branch ramps. Mountain grades below 2.5% or insufficient clearance use at-grade exits. Two-way highways use full four-way interchanges. Apply to regenerate.	산길과 일방통행 고속도로는 분기 램프를 사용합니다. 산길 경사가 2.5% 미만이거나 높이가 부족하면 평면 출구입니다. 양방향 고속도로는 완전한 4방향 입체교차로입니다. 적용하면 재생성됩니다.	Montaña y autopistas de un sentido usan ramales. Pendientes menores del 2,5% o poco gálibo usan salidas a nivel. Las autopistas dobles usan enlaces completos de cuatro direcciones. Aplica para regenerar.
+Highway interchanges / mountain ramps	고속도로 분기점 / 산길 램프	Enlaces de autopista / rampas de montaña
 Grade & elevation	경사와 고도	Pendiente y altitud
 Maximum grade	최대 경사	Pendiente máxima
 Limits uphill and downhill grades. 0% is level; 40% allows 40 m rise or fall per 100 m horizontally. Apply to regenerate. Large drops still favor bridges.	상하 경사를 제한합니다. 0%는 수평, 40%는 수평 100 m당 40 m 상승·하강입니다. 적용하면 재생성되며 큰 낙차에서는 교량을 선호합니다.	Limita subida y bajada. 0% es plano; 40% permite 40 m por cada 100 m horizontales. Aplica para regenerar. Grandes desniveles favorecen puentes.
@@ -513,7 +511,6 @@ Streetlights	가로등	Farolas
 Next interchange	다음 입체교차로	Próximo enlace
 Traffic scenery below bridges	교량 아래 교통 풍경	Tráfico escénico bajo puentes
 Deep-valley bridges may cross scenic roads or rail viaducts connected to mountain tunnels. Explore the main road and branches for drivable routes.	깊은 계곡 교량 아래에는 산 터널로 이어지는 경관 도로나 철도 고가교가 있을 수 있습니다. 주행 경로는 본선과 지선을 탐험하세요.	Los puentes de valles profundos pueden cruzar carreteras escénicas o viaductos ferroviarios con túneles. Explora vías principales y ramales para conducir.
-Roads extend both ways from the start. Interchanges are sought every 20 km, deferred in tunnels. Two-way highways cross at two levels with eight ramps connecting all directions and continue generating beyond. Mountain roads and one-way highways use branches. Next interchange locates it; click again for an overhead view on two-way highways. Slow down for curves.	도로는 시작점 양쪽으로 뻗습니다. 20 km마다 입체교차로를 찾으며 터널에서는 미룹니다. 양방향 고속도로는 2층 본선과 8개 램프로 모든 방향을 잇고 계속 생성됩니다. 산길과 일방통행은 분기를 사용합니다. 다음 입체교차로로 이동하고 양방향 고속도로에서 다시 누르면 상공 보기입니다. 커브에서는 감속하세요.	Las vías crecen en ambos sentidos. Se buscan enlaces cada 20 km, aplazados en túneles. Las autopistas dobles cruzan a dos niveles con ocho rampas y siguen generándose. Montaña y sentido único usan ramales. Próximo enlace lo localiza; otra pulsación da vista aérea en autopistas dobles. Reduce en curvas.
 Next service area	다음 휴게소	Próxima área de servicio
 Next landmark bridge	다음 랜드마크 교량	Próximo puente singular
 Next mountain pass	다음 고개	Próximo puerto de montaña
@@ -1149,10 +1146,8 @@ Pointer lock unavailable · drag to look	포인터 잠금 불가 · 드래그로
 Drag to look · double-click locks the pointer · Esc releases	드래그로 둘러보기 · 더블클릭 잠금 · Esc 해제	Arrastra para mirar · doble clic bloquea puntero · Esc libera
 Locating	탐색 중	Localizando
 Cancel bridge search	교량 탐색 취소	Cancelar búsqueda de puente
-Four-level highway · all directions · 8 ramps	4층 고속도로 · 전 방향 · 8개 램프	Autopista de cuatro niveles · todas direcciones · 8 rampas
 Multi-way interchange · left / right / U-turn	다방향 입체교차로 · 좌 / 우 / 유턴	Enlace multidireccional · izquierda / derecha / cambio de sentido
 At-grade junction	평면 교차로	Cruce a nivel
-Interchanges every 20 km · deferred inside tunnels	20 km마다 입체교차로 · 터널에서는 연기	Enlaces cada 20 km · aplazados en túneles
 Exits disabled · mainline extends both ways	출구 꺼짐 · 본선 양방향 연장	Salidas desactivadas · vía crece en ambos sentidos
 Road generating; structure views will be available shortly.	도로 생성 중이며 곧 구조물 보기를 사용할 수 있습니다.	Generando vía; las vistas de estructuras estarán disponibles pronto.
 Tunnel entrance: press W to travel along the road.	터널 입구: W로 도로를 따라가세요.	Entrada de túnel: pulsa W para seguir la vía.

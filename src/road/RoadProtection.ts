@@ -22,6 +22,7 @@ export function hasRoadBarrier(context: ProtectionContext, sample: RoadSample, s
   if (sample.opening === 0 || sample.opening === side) return false;
   const distance = sample.distance;
   if (isServiceAccess(context.options, context.services, distance, side)) return false;
+  if (context.options.roadType === 'highway') return true;
   if ([context.bridges, context.tunnels].some(spans => spans.some(span => span.start.routeId === sample.routeId && distance >= span.start.distance && distance <= span.end.distance))) return true;
   if (sample.junction) return true;
   if (Math.abs(sample.curvature) > 0.002 || Math.abs(sample.grade) > 0.035) return true;

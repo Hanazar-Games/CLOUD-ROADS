@@ -225,6 +225,11 @@ test('wide station frontage reaches the road while underground tracks stay benea
   expect(line.roadSurface(station.x, curb + 1)).toBeCloseTo(pavement.y, 1);
   expect(world.surface(station.x, (station.roadEnd + curb) / 2)).toBeDefined();
   expect(line.clearsVegetation(station.x, curb + 3)).toBe(true);
+  road.update(station.x);
+  expect(road.nearest(station.x, curb)?.opening).toBe(1);
+  expect(road.nearest(station.x + 20, curb)?.opening).toBeUndefined();
+  road.update(line.stationX(70));
+  expect(road.openings.length).toBeLessThan(12);
   for (let z = curb + 1; z < line.platform(station).z; z += 4)
     expect(line.terrainHeight(station.x + 30, z, 0, 240)).toBeLessThan(.3);
   expect(line.terrainHeight(station.x + 30, curb - 450, 0, 240)).toBe(240);

@@ -13,6 +13,15 @@ it('round-trips settings without runtime position, speed, mileage or device cons
   expect(validatePreset({ ...data, settings: { ...data.settings, 'vehicle-trip': 250 } }, rules)).toBe(false);
 });
 
+it('loads published format 20 roads with the original interchange defaults and round-trips custom ramps', () => {
+  const data = preset();
+  const world = Object.fromEntries(Object.entries(data.world).filter(([key]) =>
+    !['interchangeLayout', 'interchangeInterval', 'rampCount', 'rampRadius'].includes(key)));
+  expect(parsePreset(JSON.stringify({ ...data, world }), rules).world).toEqual(DEFAULT_OPTIONS);
+  const custom = { ...data, world: { ...data.world, interchangeLayout: 'mixed', interchangeInterval: 16000, rampCount: 6, rampRadius: 300 } };
+  expect(parsePreset(JSON.stringify(custom), rules)).toEqual(custom);
+});
+
 it('keeps the original northbound route for published format 20 world presets', () => {
   const old = preset();
   const world = Object.fromEntries(Object.entries(old.world).filter(([key]) =>

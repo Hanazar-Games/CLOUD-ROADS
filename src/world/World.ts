@@ -294,7 +294,7 @@ export class World {
   }
 
   inspectJunction(camera: PerspectiveCamera): { heading: number; pitch: number } | undefined {
-    if (!this.roadReady || this.scout || !junctionsEnabled(this.options)) return undefined;
+    if (!this.roadReady || this.scout || this.road instanceof RailRoadSpine || !junctionsEnabled(this.options)) return undefined;
     this.viewStatus = this.junctionStatus = '';
     const junction = this.nextJunction;
     if (!junction) {
@@ -305,9 +305,11 @@ export class World {
     }
     if (junction.interchange) {
       const p = junction.sample.position, heading = junction.sample.heading + Math.PI / 4;
-      const x = p.x - Math.sin(heading) * 1400, z = p.z + Math.cos(heading) * 1400, y = Math.max(p.y + 1000, this.height.sample(x, z) + 120);
+      const range = 1400 * this.options.rampRadius / 420;
+      const x = p.x - Math.sin(heading) * range, z = p.z + Math.cos(heading) * range;
+      const y = Math.max(p.y + range / 1.4, this.height.sample(x, z) + 120);
       camera.position.set(x - this.origin.x, y, z - this.origin.z);
-      return { heading, pitch: -Math.atan2(y - p.y, 1400) };
+      return { heading, pitch: -Math.atan2(y - p.y, range) };
     }
     const segment = this.road.segments.find(s => s.start.distance <= junction.distance - 100 && s.end.distance >= junction.distance - 100);
     if (!segment) return undefined;
@@ -408,7 +410,7 @@ export class World {
   }
 
   requestServiceView(): void {
-    if (this.scout || !this.roadReady) return;
+    if (this.scout || !this.roadReady || this.road instanceof RailRoadSpine) return;
     let id = Math.max(1, Math.floor((this.roadSample?.distance ?? 0) / 15000));
     while (serviceTarget(this.network.active.seed, id, this.options) < (this.roadSample?.distance ?? 0) + 1000) id++;
     this.viewStatus = '';
@@ -421,6 +423,7 @@ export class World {
       this.scout = undefined;
       if (scout.kind === 'junction' && crossroadsEnabled(this.options))
         this.junctionStatus = '未找到适合的信号路口，请降低山体密度或选择较平缓地形。';
+      else if (scout.kind === 'junction') this.junctionStatus = '前方未找到合适的露天路段，请继续行驶或调整地形与海拔。';
       else this.viewStatus = '前方未找到合适的露天路段，请继续行驶或调整地形与海拔。';
       return;
     }

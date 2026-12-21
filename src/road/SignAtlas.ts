@@ -3,7 +3,15 @@ import { drawSignLetter } from './SignFont';
 
 export const signLabels = ['SERVICE\n500 M', 'SERVICE\nEXIT', 'P', 'FUEL', 'WC', 'TUNNEL', '40', '80', 'KM', '<', '>', 'EXIT >', ...'0123456789', 'PASS', 'REST', 'STEEP', 'SLOW', '20', '< ROUTE', 'ROUTE >', 'LOOP >', 'MAIN', 'EXIT >\n500 M', 'EXIT >\n200 M', 'CARS', 'BUS', 'TRUCK', 'SEMI', 'BIKE', 'MALL', 'CAFE', 'MARKET', 'WC\nMEN', 'WC\nWOMEN', 'WC\nACCESS', 'LEFT\nLOOP >', 'RIGHT >', 'RETURN >', 'JUNCTION\n500 M', 'EV', 'INFO', 'LEFT LOOP >\n200 M', 'RIGHT >\n200 M', 'RETURN >\n200 M'];
 signLabels.push('KEEP\nDISTANCE', 'KEEP\nRIGHT', 'CROSSWIND', 'RETURN\nOVERPASS', 'RETURN\nUNDERPASS', 'TWO WAY\n20');
-signLabels.push('.', '≥', '↓', 'X');
+signLabels.push('.', '≥', '测速监控', '↓', 'X');
+const highwaySigns: Record<string, [string, string]> = {
+  '测速监控': ['测速监控', 'SPEED CHECK'],
+  'KEEP\nDISTANCE': ['保持车距', 'KEEP DISTANCE'], 'KEEP\nRIGHT': ['靠右行驶', 'KEEP RIGHT'],
+  CROSSWIND: ['注意横风', 'CROSSWIND'], 'SERVICE\n500 M': ['服务区', 'SERVICE AREA  500 m'],
+  'SERVICE\nEXIT': ['服务区 ↗', 'SERVICE AREA'], 'RIGHT >': ['出口 ↗', 'EXIT'],
+  'LEFT\nLOOP >': ['左转环道 ↗', 'LOOP EXIT'], 'JUNCTION\n500 M': ['前方互通', 'INTERCHANGE  500 m'],
+  MAIN: ['主线 ↑', 'THROUGH'], 'EXIT >': ['出口 ↗', 'EXIT'],
+};
 export const SIGN_ROWS = Math.ceil(signLabels.length / 4);
 export const SIGN_TILE_WIDTH = 512, SIGN_TILE_HEIGHT = 256, SIGN_GUTTER = 16;
 let pixels: Uint8Array | undefined;
@@ -12,6 +20,9 @@ export function createSignAtlas(): DataTexture {
   const width = SIGN_TILE_WIDTH * 4, height = SIGN_ROWS * SIGN_TILE_HEIGHT;
   if (!pixels) {
     const data = pixels = new Uint8Array(width * height * 4);
+    const canvas = typeof document === 'undefined' ? undefined : document.createElement('canvas');
+    if (canvas) { canvas.width = SIGN_TILE_WIDTH; canvas.height = SIGN_TILE_HEIGHT; }
+    const ctx = canvas?.getContext('2d', { willReadFrequently: true });
     signLabels.forEach((label, tile) => {
       const tx = tile % 4 * SIGN_TILE_WIDTH, ty = Math.floor(tile / 4) * SIGN_TILE_HEIGHT;
       const speed = tile === 6 || tile === 7 || tile === 26, warning = tile === 9 || tile === 10 || tile === 24 || tile === 25;
@@ -28,8 +39,24 @@ export function createSignAtlas(): DataTexture {
         const edge = Math.min(x, SIGN_TILE_WIDTH - 1 - x, y, SIGN_TILE_HEIGHT - 1 - y);
         pixel(x, y, edge >= SIGN_GUTTER + 3 && edge < SIGN_GUTTER + 8 ? border : background);
       }
+      const bilingual = highwaySigns[label];
+      if (bilingual && ctx) {
+        ctx.fillStyle = '#006747'; ctx.fillRect(0, 0, SIGN_TILE_WIDTH, SIGN_TILE_HEIGHT);
+        ctx.strokeStyle = ctx.fillStyle = '#f7fff8'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.roundRect(24, 24, 464, 208, 16); ctx.stroke();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = 'bold 76px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText(bilingual[0], 256, 100, 416);
+        ctx.font = 'bold 35px sans-serif'; ctx.fillText(bilingual[1], 256, 181, 418);
+        const rgba = ctx.getImageData(0, 0, SIGN_TILE_WIDTH, SIGN_TILE_HEIGHT).data;
+        for (let y = 0; y < SIGN_TILE_HEIGHT; y++) {
+          const from = y * SIGN_TILE_WIDTH * 4;
+          data.set(rgba.subarray(from, from + SIGN_TILE_WIDTH * 4), ((ty + SIGN_TILE_HEIGHT - 1 - y) * width + tx) * 4);
+        }
+        return;
+      }
       const aspect = signal ? 1 : label === '.' || label === '≥' ? 0.43 / 0.52 : tile >= 44 ? 2.5 : tile >= 38 ? 3.2 / 0.9 : tile >= 33 ? 3.8 / 1.1 : tile === 26 ? 1.2 / 1.1 : tile >= 24 ? 2.4 / 1.1 : tile === 22 ? 2.5 / 1.1 : tile === 23 ? 5 / 0.65 : [4 / 2.2, 2, 1, 7, 2 / 0.6, 6 / 0.55, 1.2 / 1.1, 1.2 / 1.1, 1.35 / 0.6, 1.6 / 0.85, 1.6 / 0.85, 3][tile] ?? 0.43 / 0.52;
-      const lines = label.split('\n'), sy = Math.min(174 / (lines.length * 10), 440 * aspect / (Math.max(...lines.map(line => line.length)) * 13));
+      const lines = (label === '测速监控' ? 'SPEED\nCHECK' : label).split('\n'), sy = Math.min(174 / (lines.length * 10), 440 * aspect / (Math.max(...lines.map(line => line.length)) * 13));
       const sx = sy * 2 / aspect;
       lines.forEach((line, row) => {
         const x = (SIGN_TILE_WIDTH - (line.length * 6.7 - 1.7) * sx) / 2;

@@ -335,7 +335,7 @@ describe('DrivingSurface', () => {
   it('contacts the banked road plane above a valley, including both highway decks', () => {
     const scene = world(true), surface = new DrivingSurface(scene);
     const sample = scene.road.samples[120], { right } = roadFrame(sample);
-    for (const offset of [-9, 9]) {
+    for (const offset of [-9, 0, 9]) {
       const x = sample.position.x + right.x * offset, z = sample.position.z + right.z * offset;
       expect(surface.sample(x, z).height).toBeCloseTo(sample.position.y + right.y * offset, 2);
       expect(surface.sample(x, z).grip).toBe(1);

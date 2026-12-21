@@ -22,6 +22,20 @@ it('holds a full acceleration lane before smoothly tapering back to two lanes', 
   }
 });
 
+it.each([6, 8, 12])('closes exposed rail joints between the %i m highway auxiliary lanes and service ramps', roadWidth => {
+  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, roadWidth }, terrain = { sample: () => 50 };
+  const start = new RoadGenerator('geo', terrain, options).start;
+  const segment = new RoadSegment(start, 0, 0, 22000), samples = Array.from({ length: 11001 }, (_, i) => segment.sample(i / 11000));
+  const site = new ServicePlanner('geo', terrain, options).detect(samples)[0];
+  const ends = site.ground.barriers.flatMap(({ a, b }) => [a, b]);
+  for (const p of ends) {
+    const d = Math.abs(p.z - site.sample.position.z);
+    if (d < 170 || d > 230 || Math.abs(p.x - site.sample.position.x) > 26) continue;
+    expect(ends.some(q => p !== q && Math.hypot(p.x - q.x, p.z - q.z, p.y - q.y) < .1)
+      || ends.indexOf(p) !== ends.lastIndexOf(p)).toBe(true);
+  }
+});
+
 it.each([20, 200])('keeps long-vehicle ramp mouths clear above %s m terrain and guards the outer edge', height => {
   const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const }, terrain = { sample: () => height };
   const start = new RoadGenerator('merge-mouths', terrain, options).start;

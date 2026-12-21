@@ -49,7 +49,7 @@ describe('landscape and road choices', () => {
     }
   });
 
-  it.each([6, 8, 10])('builds separate highway carriageways and a matching roadbed at %i m per direction', (roadWidth) => {
+  it.each([6, 8, 10])('builds two carriageways joined by a separate median at %i m per direction', (roadWidth) => {
     const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, roadWidth, maxGrade: 0.04 };
     const profile = roadProfile(options);
     const spine = new RoadSpine('choices', new HeightFunction('choices'), options);
@@ -65,7 +65,8 @@ describe('landscape and road choices', () => {
     expect(point(1).distanceTo(point(2))).toBeCloseTo(4, 3);
     for (let i = 0; i < geometry.drawRange.count; i += 3) {
       const vertices = [indices.getX(i), indices.getX(i + 1), indices.getX(i + 2)];
-      expect(new Set(vertices.map(vertex => Math.floor(vertex % 4 / 2))).size).toBe(1);
+      const band = Math.floor(i / 6) % 3;
+      expect(new Set(vertices.map(vertex => vertex % 4))).toEqual(new Set([band, band + 1]));
       const [a, b, c] = vertices.map(point);
       expect(b.sub(a).cross(c.sub(a)).y).toBeGreaterThan(0);
     }

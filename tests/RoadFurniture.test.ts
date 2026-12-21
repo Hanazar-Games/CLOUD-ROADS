@@ -22,6 +22,19 @@ import { RoadGenerator } from '../src/road/RoadGenerator';
 import { RoadSegment } from '../src/road/RoadSegment';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 
+it('carries highway railings through the last section before a bridge and up to tunnel portals', () => {
+  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const };
+  const segment = new RoadSegment(new RoadGenerator('ends', { sample: () => 0 }, options).start, 0, 0, 100);
+  const samples = Array.from({ length: 51 }, (_, i) => segment.sample(i / 50));
+  const furniture = new RoadFurniture(new Scene(), 'ends', options);
+  const span = { start: samples[10], end: samples[20], samples: samples.slice(10, 21) };
+  furniture.update(samples, [span], [], 1, 0, 0, true);
+  expect(furniture.rails.count).toBe(80);
+  furniture.update(samples, [], [{ ...span, depth: 2, openStart: false, openEnd: false }], 2, 0, 0, true);
+  expect(furniture.rails.count).toBe(80);
+  furniture.dispose();
+});
+
 it('places reproducible lamp sections with dark gaps and keeps lights out of tunnels', () => {
   const start = new RoadGenerator('lamps', { sample: () => 200 }).start;
   const segment = new RoadSegment(start, 0, 0, 6000);

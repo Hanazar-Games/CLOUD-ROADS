@@ -10,7 +10,7 @@ import type { RoadSample } from './RoadSegment';
 import { MAX_ROAD_SEGMENTS } from './RoadSpine';
 import { ROAD_SAMPLES } from './RoadSegment';
 import type { ServiceArea } from '../service/ServicePlanner';
-import { guardrailGeometry } from './RoadHardwareGeometry';
+import { barrierMatrix, guardrailGeometry } from './RoadHardwareGeometry';
 import { hasRoadBarrier } from './RoadProtection';
 import { LampGlow } from './LampGlow';
 import { reflectiveMaterial } from '../render/ReflectiveMaterial';
@@ -62,11 +62,14 @@ export class RoadFurniture {
       for (let i = 1; i < samples.length; i++) {
         const sample = samples[i], previous = samples[i - 1], distance = sample.distance;
         if (sample.routeId !== previous.routeId) continue;
-        if (tunnels.some(span => span.start.routeId === sample.routeId && distance >= span.start.distance - 8 && distance <= span.end.distance + 8)) continue;
+        const highway = this.options.roadType === 'highway';
+        if (tunnels.some(span => span.start.routeId === sample.routeId && (highway
+          ? previous.distance >= span.start.distance && distance <= span.end.distance
+          : distance >= span.start.distance - 8 && distance <= span.end.distance + 8))) continue;
         const sides = [-this.profile.outerHalfWidth - 0.3, this.profile.outerHalfWidth + 0.3];
         const routeServices = services.filter(site => site.sample.routeId === sample.routeId);
         const serviceAccess = routeServices.some(site => distance >= Math.min(site.start, site.sample.distance - (site.mergeEnd ?? 0)) && distance <= Math.max(site.end, site.sample.distance + (site.mergeEnd ?? 0)));
-        const onBridge = bridges.some(span => span.start.routeId === sample.routeId && distance >= span.start.distance && distance <= span.end.distance);
+        const onBridge = bridges.some(span => span.start.routeId === sample.routeId && previous.distance >= span.start.distance && distance <= span.end.distance);
         if (Math.floor(distance / 12) !== Math.floor(previous.distance / 12)) {
           for (const center of this.profile.centers) for (const side of [-1, 1]) {
             this.box(this.reflectors, sample, center + side * (this.profile.halfWidth - 0.18), 0.055, 0.12, 0.025, 0.19);
@@ -80,11 +83,9 @@ export class RoadFurniture {
           }
         }
         if (!onBridge) {
-          const mid = { ...sample, position: { x: (sample.position.x + previous.position.x) / 2,
-            y: (sample.position.y + previous.position.y) / 2, z: (sample.position.z + previous.position.z) / 2 } };
           for (const offset of sides) {
             if (!hasRoadBarrier({ seed: this.seed, options: this.options, bridges, tunnels, services: routeServices }, sample, Math.sign(offset))) continue;
-            this.box(this.rails, mid, offset, 0.85, 0.16, 0.28, distance - previous.distance + 0.08);
+            this.rails.setMatrixAt(this.rails.count++, barrierMatrix(this.matrix, previous, sample, offset, .85, .16, .28, this.anchorX, this.anchorZ));
             if (Math.floor(distance / 8) !== Math.floor(previous.distance / 8)) this.box(this.posts, sample, offset, 0.48, 0.16, 0.95, 0.16);
           }
         }

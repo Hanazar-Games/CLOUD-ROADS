@@ -181,6 +181,9 @@ test('seeds city buildings consistently and excludes road, airport and unstable 
   expect(remaining.every(({ x, z, width, length }) => !road.overlapsFootprint({ minX: x - width / 2, maxX: x + width / 2,
     minZ: z - length / 2, maxZ: z + length / 2 }, 12))).toBe(true);
   expect(railDistrictBuildings('city-a', line, [], open, px => px * .45, center)).toEqual([]);
+  const plot = original[0], ridge = (x: number, z: number) =>
+    Math.hypot(x - plot.x, z - plot.z + plot.length / 2) < 1 ? 25 : 0;
+  expect(railDistrictBuildings('city-a', line, [], open, ridge, center).some(b => b.x === plot.x && b.z === plot.z && b.length === plot.length)).toBe(false);
   const airport = { id: 'test', x, z: z + 400, elevation: 200, halfWidth: 50, halfLength: 50, length: 100, width: 100, terrainOffsetX: 0 };
   expect(railDistrictBuildings('city-a', line, [airport], open, flat, center)).not.toContainEqual(original[0]);
   const terrain = new HeightFunction('city-a', 'alpine', 'mountain', undefined, line.layout);

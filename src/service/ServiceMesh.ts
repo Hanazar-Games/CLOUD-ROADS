@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector2, type Object3D } from 'three';
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector2, type Object3D } from 'three';
 import { RoadIndex } from '../road/RoadIndex';
 import type { ServiceArea } from './ServicePlanner';
 import { padPoint, type ServicePad, type ServicePoint, type ServiceCrossover } from './ServiceTerrain';
@@ -78,6 +78,14 @@ export class ServiceMesh {
       this.pavementOrigin.set(this.anchorX % 40, this.anchorZ % 40);
       this.lampPositions.length = 0;
       for (const mesh of this.batches) mesh.count = 0;
+      let capacity = 0;
+      for (const site of sites) for (const rails of [site.ground.barriers, site.ground.crossover?.barriers ?? []])
+        for (const { a, b } of rails) capacity += 4 + Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4);
+      if (capacity > this.railings.instanceMatrix.count) {
+        this.railings.dispose();
+        this.railings.instanceMatrix = new InstancedBufferAttribute(new Float32Array(capacity * 16), 16);
+        this.railings.instanceColor = null;
+      }
       const data: number[] = [], decks: number[] = [];
       const anchor = { x: this.anchorX, z: this.anchorZ };
       const vertex = (point: ServicePoint, height = 0): Point => [point.x - this.anchorX, point.y + height, point.z - this.anchorZ];
@@ -123,7 +131,7 @@ export class ServiceMesh {
             }
           }
         }
-        if (site.mergeEnd) for (const side of this.options.oneWay ? [1] : [-1, 1]) for (const distance of [300, 475, 555]) {
+        if (site.mergeEnd) for (const side of this.options.oneWay ? [1] : [-1, 1]) for (const distance of [-490, -340, -265, 300, 455, 530]) {
           const direction = this.options.oneWay ? site.sample.routeId === 'back' ? -1 : 1 : side;
           const edge = site.ground.access.find(({ a }) => a.merge && a.side === side
             && Math.abs((a.x - site.sample.position.x) * Math.sin(site.sample.heading) - (a.z - site.sample.position.z) * Math.cos(site.sample.heading) - direction * distance) < 3);
@@ -134,14 +142,17 @@ export class ServiceMesh {
             const x = a.x + dx * along + nx * lateral, z = a.z + dz * along + nz * lateral;
             return { x, z, y: a.y + a.slopeX * (x - a.x) + a.slopeZ * (z - a.z) };
           };
-          const end = point(3, distance > 400 ? -0.8 : 0);
-          this.edge(this.markings, point(-3, 0), end, 0.2, 0.025, 0.045);
-          for (const wing of [-1, 1]) this.edge(this.markings, point(1.3, (distance > 400 ? -0.8 : 0) + wing * 0.65), end, 0.18, 0.025, 0.045);
+          const shift = distance < 0 ? .82 : -.82, tip = point(3, shift);
+          this.edge(this.markings, point(-3, 0), point(-.8, 0), .22, .025, .045);
+          this.edge(this.markings, point(-.8, 0), point(1, shift), .22, .025, .045);
+          this.edge(this.markings, point(1, shift), tip, .22, .025, .045);
+          for (const wing of [-1, 1]) this.edge(this.markings, point(1.3, shift + wing * .68), tip, .22, .025, .045);
         }
         if (site.ground.crossover) this.crossover(site.ground.crossover, site.ground.pads[0], data, decks, vertex);
         const rails = [...site.ground.barriers, ...site.ground.crossover?.barriers ?? []], joins = new Map<string, number>();
         const key = (p: ServicePoint) => `${Math.round(p.x * 10)},${Math.round(p.y * 10)},${Math.round(p.z * 10)}`;
         for (const rail of rails) for (const p of [rail.a, rail.b]) joins.set(key(p), (joins.get(key(p)) ?? 0) + 1);
+        const posts = new Set<string>();
         for (const { a, b } of rails) {
           for (const [end, other] of [[a, b], [b, a]]) if (joins.get(key(end)) === 1) {
             const length = Math.hypot(other.x - end.x, other.z - end.z), t = Math.min(0.45, 1.2 / length);
@@ -155,6 +166,11 @@ export class ServiceMesh {
           }
           const count = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4));
           for (let i = 0; i <= count; i++) {
+            if (i === 0 || i === count) {
+              const end = key(i ? b : a);
+              if (posts.has(end)) continue;
+              posts.add(end);
+            }
             const t = i / count;
             this.box(this.railings, { ...site.ground.pads[0], x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
               z: a.z + (b.z - a.z) * t, heading: 0, grade: 0 }, 0, 0, 0.75, 0.17, 1.5, 0.17, 0xffffff);

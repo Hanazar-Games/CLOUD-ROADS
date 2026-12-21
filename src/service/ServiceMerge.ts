@@ -15,9 +15,10 @@ export function serviceMerge(samples: readonly RoadSample[], distance: number, o
   const profile = roadProfile(options), access: ServiceGround['access'] = [], barriers: ServiceBarrier[] = [];
   for (const side of options.oneWay ? [1] : [-1, 1]) for (const direction of [-1, 1]) {
     const points: ServiceAccessPoint[] = [], rails: ServiceAccessPoint[] = [];
-    for (const sample of samples) {
+    for (const [i, sample] of samples.entries()) {
       const along = sample.distance - distance;
-      if (along * direction < 155 || along * direction > MERGE_END) continue;
+      if (along * direction < 155 && ((samples[i + direction]?.distance ?? sample.distance) - distance) * direction < 155
+        || along * direction > MERGE_END && ((samples[i - direction]?.distance ?? sample.distance) - distance) * direction > MERGE_END) continue;
       const width = mergeWidth(along, profile.laneWidth), halfWidth = (width + 1.6) / 2;
       const { right, normal } = roadFrame(sample);
       const point = (lateral: number): ServiceAccessPoint => ({

@@ -1,4 +1,15 @@
 export const interfaceMessages = `传送机场	Teleport to airport	空港へ移動	공항으로 이동	Ir al aeropuerto
+高速互通目标间隔 · km	Target interchange spacing · km	高速道路の接続間隔 · km	고속도로 나들목 목표 간격 · km	Intervalo entre enlaces · km
+双向高速互通形式	Two-way highway layout	双方向高速の接続形式	양방향 고속도로 분기 형식	Enlace de autopista de doble sentido
+四向互通	Four-way interchange	四方向接続	4방향 분기점	Enlace de cuatro vías
+三向互通	Three-way interchange	三方向接続	3방향 분기점	Enlace de tres vías
+三向与四向交替	Alternate three and four ways	三方向と四方向を交互に配置	3방향과 4방향 교대	Alternar tres y cuatro vías
+四向互通匝道数	Ramps per four-way interchange	四方向のランプ数	4방향 분기점 램프 수	Ramales por enlace de cuatro vías
+环道半径 · m	Loop radius · m	ループ半径 · m	루프 반경 · m	Radio del lazo · m
+条匝道	ramps	本のランプ	개 램프	ramales
+每 {n} km 寻找互通 · 隧道内顺延	Interchanges every {n} km · tunnels skipped	{n} km ごとに接続 · トンネルは除外	{n} km마다 분기점 · 터널 제외	Enlaces cada {n} km · se omiten los túneles
+双向高速的三向互通固定 4 条匝道。四向互通先建 4 条右转匝道，选 6 条增加主线左转，选 8 条可全向通行。匝道坡度不超过 6%，立交高度可超出海拔范围。	Three-way junctions have 4 ramps. Four-way junctions start with 4 right turns. Choose 6 for mainline left turns or 8 for all turns. Ramp grades stay below 6%. Decks may exceed the elevation range.	三方向はランプ4本。四方向は右折4本、6本で本線左折、8本で全方向に接続。勾配は6%以下で、高度範囲を超える場合があります。	3방향은 램프 4개입니다. 4방향은 우회전 4개에 6개면 본선 좌회전, 8개면 모든 회전이 가능합니다. 경사는 6% 이하이며 고도 범위를 넘을 수 있습니다.	Tres vías usan 4 ramales. En cuatro vías, 4 permiten giros a la derecha, 6 añaden giros a la izquierda desde la vía principal y 8 permiten todos los giros. Pendiente máxima del 6%. Los tableros pueden exceder la altitud.
+高速按设定间隔寻找互通，隧道等不合适的路段会跳过。山路和单向高速使用分支匝道。点击「下一匝道」定位，再次点击可俯瞰双向高速互通。	Highways use the chosen spacing and skip unsuitable sites such as tunnels. Mountain and one-way roads use branches. Select Next ramp to locate it and again for an overhead view on two-way highways.	高速では設定間隔でトンネルなどを避けて接続します。山道と一方通行は支道を使用。「次のランプ」で移動し、双方向高速では再度押すと俯瞰できます。	설정한 간격을 따르며 터널은 건너뜁니다. 산길과 일방통행은 분기를 사용합니다. 다음 램프를 눌러 이동하고 양방향 고속도로에서는 다시 눌러 내려다보세요.	Las autopistas usan el intervalo elegido y omiten túneles y lugares inadecuados. Las vías de montaña y de sentido único usan desvíos. Pulsa Siguiente ramal para localizarlo y de nuevo para verlo desde arriba en autopistas de doble sentido.
 预设旅程	Featured journeys	おすすめの旅	추천 여행	Viajes destacados
 前方未找到合适的露天路段，请继续行驶或调整地形与海拔。	No suitable open stretch found ahead. Keep driving or adjust the terrain and elevation.	この先に適した地上区間が見つかりません。走行を続けるか、地形と標高を調整してください。	앞쪽에 적합한 지상 구간이 없습니다. 계속 주행하거나 지형과 고도를 조정하세요.	No hay un tramo adecuado al aire libre más adelante. Sigue conduciendo o ajusta el terreno y la altitud.
 万象山河 · 混合地貌	Wild landscapes · Mixed terrain	山河の旅 · 複合地形	다채로운 산하 · 혼합 지형	Paisajes variados · Terreno mixto

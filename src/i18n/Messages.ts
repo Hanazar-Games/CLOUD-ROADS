@@ -308,9 +308,7 @@ W 加速 · S 刹车 / 倒车 · A D 转向 · 按住 Space 手刹漂移。拖�
 沥青宽度，不含路肩。高速按每个方向计算，中央分隔带 4 米。	Asphalt width, excluding shoulders. Highway width is per direction, with a 4 m median.	路肩を除く舗装幅。高速では片側ごとの幅で、中央分離帯は 4 m です。
 岔路与立交	Junctions & interchanges	分岐と立体交差
 山路岔路 · 可转入支路	Mountain junctions · enter side roads	山道の分岐 · 支道へ進入可能
-四层高速互通 / 山路匝道	Four-level interchanges / mountain ramps	四層インターチェンジ / 山道ランプ
-双向高速每 20 公里生成上下交叉主线，四个方向均可直行、左转、右转。连接匝道独立采用不超过 6% 的坡度，主线仍使用坡度设置。上层主线抬高 14 米以保留净空，立交局部高度可超出海拔区间。	Two-way highways get crossing mainlines every 20 km, connecting straight, left and right movements in all directions. Ramps stay within 6% grade; mainlines use your grade setting. The upper road rises 14 m for clearance, so local interchange height may exceed the elevation range.	双方向高速は 20 km ごとに本線を上下交差させ、全方向の直進・左折・右折を接続。ランプは 6% 以下、本線は設定勾配を使用。上層本線を 14 m 上げるため、局所的に標高範囲を超える場合があります。
-山路与单向高速沿用分支匝道；山路坡度低于 2.5% 或净空不足时使用平面出口。双向高速采用四向全互通；应用后重新生成。	Mountain roads and one-way highways use branch ramps. Mountain grades below 2.5% or insufficient clearance use at-grade exits. Two-way highways use full four-way interchanges. Apply to regenerate.	山道と一方通行高速は分岐ランプを使い、山道勾配が 2.5% 未満または高さ不足の場合は平面出口を使用。双方向高速は四方向完全接続。適用時に再生成します。
+高速互通 / 山路匝道	Highway interchanges / mountain ramps	高速インターチェンジ / 山道ランプ
 坡度与海拔	Grade & elevation	勾配と標高
 最大坡度	Maximum grade	最大勾配
 同时限制上下坡；0% 为水平道路，40% 表示每水平前进 100 米最多升降 40 米。点击应用后重新生成，高落差仍优先架桥。	Limits uphill and downhill grades. 0% is level; 40% allows 40 m rise or fall per 100 m horizontally. Apply to regenerate. Large drops still favor bridges.	上り下り両方を制限。0% は水平、40% は水平 100 m あたり最大 40 m の昇降です。適用して再生成し、大きな落差では橋を優先します。
@@ -515,7 +513,6 @@ NPC 与停车车辆共用加载预算，附近基础模型优先，精模分步�
 下一匝道	Next interchange	次のインターチェンジ
 桥下交通景观	Traffic scenery below bridges	橋下の交通風景
 深谷大桥下可遇到山谷公路或铁路高架，两端连接山体隧道。它们是沿途景观，驾驶路线请沿主路和岔路探索。	Deep-valley bridges may cross scenic roads or rail viaducts connected to mountain tunnels. Explore the main road and branches for drivable routes.	深い谷の橋下には、山のトンネルにつながる景観用道路や鉄道高架があります。走行経路は本線と分岐に沿って探索してください。
-起点前后都有道路；主线每 20 km 寻找一处互通，隧道内顺延。双向高速为上下两条交叉高速，四条右转匝道与四条左转环道连接全部方向，驶出后继续无限生成。山路和单向高速使用分支匝道。「下一匝道」定位附近，双向高速再次点击可俯瞰互通；入弯请减速。	Roads extend both ways from the start. Interchanges are sought every 20 km, deferred in tunnels. Two-way highways cross at two levels with eight ramps connecting all directions and continue generating beyond. Mountain roads and one-way highways use branches. Next interchange locates it; click again for an overhead view on two-way highways. Slow down for curves.	出発点の前後に道路が伸びます。20 km ごとに接続地点を探し、トンネル内では延期。双方向高速は上下交差と 8 本のランプで全方向を結び、先も無限生成。山道と一方通行高速は支道を使用。次のインターチェンジで移動し、双方向高速では再クリックで俯瞰できます。カーブでは減速してください。
 下一服务区	Next service area	次のサービスエリア
 下一座超级斜拉桥	Next landmark bridge	次の大斜張橋
 下一垭口	Next mountain pass	次の峠
@@ -1172,10 +1169,8 @@ EV 已断电	EV powered off	EV 電源オフ
 双击画面或按「锁定视角」后，可直接移动鼠标转头，Esc 释放。右键或触屏拖动也可观察。Shift 加鼠标移动可平移视点。R 回正，V 返回外部机位。	Double-click the scene or choose Lock pointer to look. Move the mouse to look and use Esc to release. You can also right-drag or drag on a touch screen. Hold Shift while moving the mouse to shift the viewpoint. R recenters and V returns to an exterior view.	画面をダブルクリックするか「マウス固定で見回す」を押し、マウスで見回します。Esc で解除します。右ドラッグやタッチ操作でも見回せます。Shift を押しながらマウスを動かすと視点を移動します。R で正面、V で外部視点に戻ります。	화면을 더블클릭하거나 마우스 잠금을 누른 뒤 마우스로 둘러보고 Esc로 해제합니다. 우클릭 드래그나 터치 드래그로도 둘러볼 수 있습니다. Shift를 누른 채 마우스를 움직여 시점을 이동하고 R로 정면, V로 외부 시점으로 돌아갑니다.	Haz doble clic en la escena o elige Bloquear el ratón para mirar. Mueve el ratón para mirar y pulsa Esc para liberarlo. También puedes arrastrar con clic derecho o en la pantalla táctil. Mantén Shift al mover el ratón para desplazar el punto de vista. R recentra y V vuelve a una vista exterior.
 定位中	Locating	検索中
 取消大桥定位	Cancel bridge search	大橋の検索を取消
-四层高速 · 四向互通 · 8 条匝道	Four-level highway · all directions · 8 ramps	4 層高速 · 全方向接続 · ランプ 8 本
 多向立交 · 左转 / 右转 / 回转	Multi-way interchange · left / right / U-turn	多方向立体交差 · 左折 / 右折 / U ターン
 平面分流	At-grade junction	平面分岐
-每 20 km 寻找互通 · 隧道内顺延	Interchanges every 20 km · deferred inside tunnels	20 km ごとに接続地点を検索 · トンネル内は延期
 出口关闭 · 主线双向延伸	Exits disabled · mainline extends both ways	出口無効 · 本線は両方向へ延伸
 路线生成中，结构视角稍后开放。	Road generating; structure views will be available shortly.	道路生成中。構造物の視点は準備完了後に利用できます。
 隧道入口：沿道路按 W 前进穿行。	Tunnel entrance: press W to travel along the road.	トンネル入口：W で道路に沿って進んでください。

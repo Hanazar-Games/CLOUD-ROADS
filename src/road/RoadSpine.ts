@@ -19,7 +19,7 @@ export class RoadSpine {
   private resume: RoadControlPoint;
   private readonly terrain;
   openStart = false;
-  readonly openings: { start: number; end: number; side: number }[] = [];
+  readonly openings: { start: number; end: number; side: number; interchange?: string }[] = [];
 
   constructor(private readonly seed: string, terrain: RoadTerrain | undefined = undefined, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS,
     private readonly origin?: RoadControlPoint, private readonly prefix: readonly RoadSegment[] = []) {

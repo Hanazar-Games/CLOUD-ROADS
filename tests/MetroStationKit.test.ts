@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, vi } from 'vitest';
 import { Box3, Matrix4, type InstancedMesh, type Mesh, type MeshStandardMaterial } from 'three';
-import { MetroStationKit } from '../src/metro/MetroStationKit';
+import { MetroStationKit, platformSupports } from '../src/metro/MetroStationKit';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 
 async function loadKit(): Promise<MetroStationKit> {
@@ -10,7 +10,7 @@ async function loadKit(): Promise<MetroStationKit> {
   return MetroStationKit.parse(Uint8Array.from(file).buffer);
 }
 
-test.each([102, 220, 420])('fits sourced platform details to a %i m station while keeping its exit clear', async length => {
+test.each([102, 134, 220, 420])('fits sourced platform details to a %i m station while keeping its exit clear', async length => {
   const kit = await loadKit(), root = kit.build(length, 4.8, true, 0);
   const floor = root.getObjectByName('metro-platform-floor')!;
   const bounds = new Box3().setFromObject(floor);
@@ -26,6 +26,10 @@ test.each([102, 220, 420])('fits sourced platform details to a %i m station whil
     benches.getMatrixAt(index, matrix);
     expect(matrix.elements[12] < -6 || matrix.elements[12] > 38).toBe(true);
     expect(Math.abs(matrix.elements[12]) + 1).toBeLessThan(length / 2);
+    for (const post of platformSupports(length)) {
+      expect(Math.abs(post)).toBeGreaterThan(3.5);
+      expect(Math.abs(post - matrix.elements[12])).toBeGreaterThan(3);
+    }
   }
   disposeAircraftObject(root);
   kit.dispose();

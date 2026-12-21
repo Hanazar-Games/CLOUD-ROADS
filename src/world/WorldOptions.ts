@@ -37,6 +37,10 @@ export interface WorldOptions {
   landmarkClearance: number;
   junctions: boolean;
   interchanges: boolean;
+  interchangeLayout: 'three' | 'four' | 'mixed';
+  interchangeInterval: number;
+  rampCount: number;
+  rampRadius: number;
   crossroads: boolean;
   crossroadInterval: number;
 }
@@ -46,7 +50,8 @@ export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', road
   elevationMode: 'natural', climbMin: 300, climbMax: 900, altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up',
   mountainHeight: 'natural', mountainMin: 0, mountainMax: 3500, mountainDensity: 1, vegetationDensity: 1,
   terrainFollow: 0.8, bridgeHeight: 120, landmarkBridges: true, landmarkMin: 100000, landmarkMax: 200000, landmarkLength: 1200, landmarkClearance: 60,
-  junctions: true, interchanges: true, crossroads: false, crossroadInterval: 3000 };
+  junctions: true, interchanges: true, interchangeLayout: 'four', interchangeInterval: 20000, rampCount: 8, rampRadius: 420,
+  crossroads: false, crossroadInterval: 3000 };
 export const absoluteElevation = (options: Readonly<WorldOptions>): boolean => options.elevationMode === 'fixed' || options.elevationMode === 'random';
 export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
   ['CLOUD-MOSAIC', { terrain: 'mixed', regionSize: 3500, roadSwing: 1700, maxGrade: .1 }],
@@ -71,12 +76,14 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   if (Object.keys(v).length !== Object.keys(DEFAULT_OPTIONS).length || Object.keys(DEFAULT_OPTIONS).some(key => !Object.hasOwn(v, key))) return false;
-  const ranges = { roadWidth: [5, 12], roadLanes: [1, 4], highwayRadius: [50, 2000], maxGrade: [0, 0.4], climbMin: [50, 2000], climbMax: [50, 2000],
+  const ranges = { interchangeInterval: [12000, 100000], rampRadius: [260, 420],
+    roadWidth: [5, 12], roadLanes: [1, 4], highwayRadius: [50, 2000], maxGrade: [0, 0.4], climbMin: [50, 2000], climbMax: [50, 2000],
     roadNorth: [2400, 6000], roadSwing: [0, 2000], roadPeriod: [3000, 12000], regionSize: [2000, 16000], valleyWidth: [0, 3000], terrainRelief: [.25, 1.75],
     altitudeMin: [0, 6000], altitudeMax: [0, 6000], mountainMin: [0, 6000], mountainMax: [0, 6000], mountainDensity: [0.25, 2], vegetationDensity: [0, 2],
     terrainFollow: [0, 1], bridgeHeight: [20, 1000], landmarkMin: [50000, 300000], landmarkMax: [50000, 300000], landmarkLength: [800, 2000], landmarkClearance: [20, 300], crossroadInterval: [1000, 30000] };
   for (const [key, [min, max]] of Object.entries(ranges)) if (typeof v[key] !== 'number' || !Number.isFinite(v[key]) || v[key] < min || v[key] > max) return false;
-  const steps = { roadWidth: 0.5, roadLanes: 1, highwayRadius: 10, maxGrade: 0.01, climbMin: 50, climbMax: 50, altitudeMin: 1, altitudeMax: 1,
+  const steps = { interchangeInterval: 1000, rampRadius: 10,
+    roadWidth: 0.5, roadLanes: 1, highwayRadius: 10, maxGrade: 0.01, climbMin: 50, climbMax: 50, altitudeMin: 1, altitudeMax: 1,
     roadNorth: 200, roadSwing: 100, roadPeriod: 500, regionSize: 500, valleyWidth: 100, terrainRelief: .05,
     mountainMin: 1, mountainMax: 1, mountainDensity: 0.05, vegetationDensity: 0.05,
     terrainFollow: 0.05, bridgeHeight: 10, landmarkMin: 10000, landmarkMax: 10000, landmarkLength: 100, landmarkClearance: 10, crossroadInterval: 500 };
@@ -88,6 +95,7 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
     && ROUTE_LEVELS.includes(o.routeStyle) && ['natural', 'cycles', 'fixed', 'random'].includes(o.elevationMode)
     && ['up', 'down', 'random'].includes(o.elevationDirection) && ['natural', 'range'].includes(o.mountainHeight)
     && o.climbMin <= o.climbMax && o.altitudeMin <= o.altitudeMax && o.mountainMin <= o.mountainMax
+    && ['three', 'four', 'mixed'].includes(o.interchangeLayout) && [4, 6, 8].includes(o.rampCount)
     && typeof o.junctions === 'boolean' && typeof o.interchanges === 'boolean' && typeof o.crossroads === 'boolean'
     && typeof o.landmarkBridges === 'boolean' && o.landmarkMin <= o.landmarkMax;
 }

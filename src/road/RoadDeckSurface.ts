@@ -13,13 +13,13 @@ export class RoadDeckSurface {
     const rims = samples.map(sample => {
       const right = roadFrame(sample).right;
       const bridge = bridges.some(span => sample.distance >= span.start.distance && sample.distance <= span.end.distance);
-      return profile.centers.map(center => [-1, 1].map(side => {
-        const offset = center + side * (profile.halfWidth + (bridge ? 0.35 : 0));
+      return profile.centers.flatMap(center => [-1, 1].map(side => {
+        const offset = center + side * (profile.halfWidth + (bridge && center * side >= 0 ? 0.35 : 0));
         return { x: sample.position.x + right.x * offset, y: sample.position.y + right.y * offset, z: sample.position.z + right.z * offset };
       }));
     });
-    for (let i = 1; i < samples.length; i++) for (let strip = 0; strip < profile.centers.length; strip++) this.quads.push({
-      leftA: rims[i - 1][strip][0], rightA: rims[i - 1][strip][1], leftB: rims[i][strip][0], rightB: rims[i][strip][1], sample: samples[i - 1],
+    for (let i = 1; i < samples.length; i++) for (let strip = 0; strip < rims[i].length - 1; strip++) this.quads.push({
+      leftA: rims[i - 1][strip], rightA: rims[i - 1][strip + 1], leftB: rims[i][strip], rightB: rims[i][strip + 1], sample: samples[i - 1],
     });
     this.index = new RoadIndex(this.quads.map(q => {
       const points = [q.leftA, q.rightA, q.leftB, q.rightB];

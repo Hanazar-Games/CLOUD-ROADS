@@ -78,6 +78,13 @@ export class RailRoadSpine extends RoadSpine {
       if (!previous.has(start)) this.generated++;
       this.segments.push(segment);
     }
+    this.openings.splice(0, this.openings.length, ...this.openings.filter(o => o.side === 0));
+    for (const station of this.line.stationsIn(startX + first * STEP - 12, startX + (last + 1) * STEP + 12)) {
+      const court = this.line.stationForecourt(station), p = this.alignment.pointAt(station.x);
+      if (Math.abs(court.startZ - p.z - this.alignment.halfWidth) > 1 || Math.abs(court.startY + this.elevation - p.y) > .3) continue;
+      const distance = station.x - startX;
+      this.openings.push({ start: distance - 7, end: distance + 7, side: 1 });
+    }
     this.window = key; this.version++;
     return true;
   }

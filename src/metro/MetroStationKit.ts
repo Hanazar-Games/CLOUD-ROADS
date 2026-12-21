@@ -11,6 +11,12 @@ const required = ['bench-seat', 'bench-frame', 'platform-floor', 'platform-edge'
 type Part = Mesh<BufferGeometry, MeshStandardMaterial>;
 const themes = [0x267e86, 0x9b7155, 0x3a658c];
 
+export function platformSupports(length: number): number[] {
+  const posts: number[] = [];
+  for (let x = -length / 2 + 19; x < length / 2 - 17; x += 16) if (Math.abs(x) > 3.5) posts.push(x);
+  return posts;
+}
+
 export function bendPlatformMeshes(group: Group, bend: (x: number) => number): void {
   group.traverse(mesh => {
     if (!(mesh instanceof Mesh) || mesh instanceof InstancedMesh) return;
@@ -46,7 +52,7 @@ export class MetroStationKit {
     return new MetroStationKit(scene, parts);
   }
 
-  build(length: number, width: number, underground: boolean, station: number, bend?: (x: number) => number): Group {
+  build(length: number, width: number, underground: boolean, station: number, bend?: (x: number) => number, partialPosts?: readonly number[]): Group {
     const root = new Group(), fixtures = new Group();
     root.name = 'metro-station-details';
     fixtures.name = 'metro-station-fittings';
@@ -81,8 +87,9 @@ export class MetroStationKit {
       const strip = part(name);
       strip.scale.x = length; strip.position.z = width / 2;
     }
-    const offsets: number[] = [];
-    for (let x = -length / 2 + 12; x < length / 2 - 4; x += 14) if (x < -6 || x > 38) offsets.push(x);
+    const offsets: number[] = [], posts = partialPosts ?? platformSupports(length);
+    for (let x = -length / 2 + 11; x < length / 2 - 6; x += 16)
+      if ((x < -9 || x > 40) && posts.every(post => Math.abs(post - x) > 3.5)) offsets.push(x);
     const transform = new Object3D();
     for (const name of ['bench-seat', 'bench-frame'] as const) {
       const benches = part(name, offsets.length) as InstancedMesh;
@@ -103,6 +110,12 @@ export class MetroStationKit {
       const mesh = new Mesh(new BoxGeometry(w, h, l, bend ? Math.ceil(w / 4) : 1), material);
       mesh.position.set(x, y, z); fixtures.add(mesh); return mesh;
     };
+    if (!partialPosts) for (const side of [-1, 1]) {
+      const x = side * (length / 2 - .28);
+      for (const z of [-width / 2 + .24, -.35, width / 2 - .94]) add(steel, x, .58, z, .085, 1.16, .085);
+      for (const y of [.52, 1.13]) add(steel, x, y, -.35, .085, .08, width - 1.1);
+      add(trim, x, .83, -.35, .09, .16, width - 1.1);
+    }
     for (const [from, to] of [[-length / 2, -6], [38, length / 2]]) {
       if (to <= from) continue;
       if (underground) {

@@ -1,6 +1,39 @@
 import { expect, test } from '@playwright/test';
 import { control, closeSettings, sceneShot } from './settings';
 
+test('applies compact mixed interchanges and visits a three-way junction', async ({ page }, info) => {
+  test.setTimeout(100000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=COMPACT-EXIT');
+  await (await control(page, page.locator('#road-type'))).selectOption('highway');
+  const layout = page.locator('#interchange-layout'), ramps = page.locator('#ramp-count');
+  await layout.selectOption('three');
+  await expect(ramps).toBeDisabled();
+  await layout.selectOption('mixed');
+  await ramps.selectOption('6');
+  await page.locator('#interchange-interval').fill('12');
+  await page.locator('#ramp-radius').fill('260');
+  await page.locator('#terrain-kind').selectOption('meadow');
+  await page.locator('#route-style').selectOption('0');
+  await page.locator('#max-grade').fill('0');
+  await page.locator('#elevation-mode').selectOption('fixed');
+  await page.locator('#mountain-height').selectOption('range');
+  await page.locator('#mountain-min').fill('100'); await page.locator('#mountain-max').fill('150');
+  await page.locator('#altitude-min').fill('180'); await page.locator('#altitude-max').fill('180');
+  await page.locator('#world-options button[type="submit"]').click();
+  await expect(page.locator('#junction-status')).toContainText('每 12 km');
+  await (await control(page, page.locator('#junction-view'))).click();
+  await expect(page.locator('#junction-status')).toContainText('三向互通 · 4 条匝道', { timeout: 45000 });
+  await (await control(page, page.locator('#junction-view'))).click();
+  await expect(page.locator('[data-metric="Pending / queued"]')).toHaveText('0 / 0', { timeout: 45000 });
+  await (await control(page, page.locator('#time-preset'))).selectOption('0');
+  await page.locator('#fog-density').fill('50');
+  await (await control(page, page.locator('#cloud-toggle'))).click();
+  await sceneShot(page, { path: info.outputPath('compact-interchange.png') });
+  expect(errors).toEqual([]);
+});
+
 test('renders a full four-way highway interchange and exposes traffic and distance-detail settings', async ({ page }, info) => {
   test.setTimeout(120000);
   const errors: string[] = [];

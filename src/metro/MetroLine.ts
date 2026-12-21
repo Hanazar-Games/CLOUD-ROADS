@@ -678,7 +678,7 @@ export class MetroLine {
     if (delta >= 16) return ground;
     const station = this.stationAt(id), court = this.stationForecourt(station);
     const reach = Math.max(delta - 7, court.startZ - z, z - station.roadEnd);
-    const deck = court.startY + (court.endY - court.startY) * smooth((z - court.startZ) / (court.endZ - court.startZ));
+    const deck = court.startY + (court.endY - court.startY) * Math.max(0, Math.min(1, (z - court.startZ) / (court.endZ - court.startZ)));
     let height = ground + (elevation + Math.min(0, deck - .3) - ground) * (1 - smooth(reach / 9));
     if (delta < 5 && z > station.roadEnd) {
       const access = this.stationAccess(station);

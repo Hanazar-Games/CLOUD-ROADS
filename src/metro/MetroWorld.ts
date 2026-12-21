@@ -9,7 +9,7 @@ import { AIRPORT_METRO_MODELS, DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAU
   METRO_CABS, METRO_COUPLER_GAP, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, carDoors, freightForSupply,
   type FreightModelId, type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailKind, type RailRoute, type RailTuning } from './MetroConfig';
 import { MetroPhysics } from './MetroPhysics';
-import { bendPlatformMeshes, MetroStationKit } from './MetroStationKit';
+import { bendPlatformMeshes, MetroStationKit, platformSupports } from './MetroStationKit';
 import { createBallastProfile, createConcreteSleeper, createRailProfile } from './RailTrackGeometry';
 import { MetroAutopilot } from './MetroAutopilot';
 import { createCabDisplay, updateCabDisplay, type CabDisplay } from './MetroCabDisplay';
@@ -795,16 +795,18 @@ export class MetroWorld {
       this.box(structures, yellow, 0, .363, platform + 2.18, length, .025, .18);
       this.box(structures, beams, length / 2 - 33, .375, platform, 3.2, .015, 3.1);
       for (const direction of [-1, 1]) this.box(structures, deckLight, length / 2 - 8, .375, platform + direction * .6, 7.5, .02, .06);
+      const posts: number[] = [];
+      for (let x = -length / 2 + 12; x < length / 2 - 25; x += 25) posts.push(x);
       if (this.stationKit) {
-        const fixtures = this.stationKit.build(140, 4.75, false, lane);
+        const fixtures = this.stationKit.build(140, 4.75, false, lane, undefined, posts.map(x => x - length / 2 + 100));
         fixtures.userData.detailLane = lane;
         fixtures.position.set(length / 2 - 100, .365, platform); root.add(fixtures);
       }
       this.box(structures, glass, -14, 5.78, platform, length - 31, .26, 5.16);
-      for (let x = -length / 2 + 12; x < length / 2 - 25; x += 25) {
+      for (const x of posts) {
         this.box(structures, beams, x, 3.04, platform - 1.67, .24, 5.45, .24);
         this.box(structures, deckLight, x, 5.61, platform, 2.4, .06, .24);
-        this.box(structures, beams, x + 2.1, .82, platform - 1.1, 2.2, .13, .66);
+        if (!this.stationKit || Math.abs(x + 2.1 - length / 2 + 100) > 72) this.box(structures, beams, x + 2.1, .82, platform - 1.1, 2.2, .13, .66);
       }
       const parked = new Group();
       parked.userData.parkedLane = lane;
@@ -1035,13 +1037,13 @@ export class MetroWorld {
         strip(group, side === trackSide ? trim : canopy, center + side * panel, canopyLength, .14, .24, 4.99);
       }
       strip(group, canopy, center, canopyLength, .19, .12, 5.41);
-      for (let along = -canopyLength / 2 + 7; along < canopyLength / 2 - 5; along += 16) {
+      for (const along of platformSupports(platformLength)) {
         const trackY = this.line.railY(station.x + along);
         this.box(group, canopy, along, trackY + 2.99, outer, .26, 3.92, .31);
         this.box(group, platform, along, trackY + 1.11, outer, .48, .14, .51);
         this.box(group, canopy, along, trackY + 4.91, center, .21, .20, platformWidth + .35);
         this.box(group, trim, along, trackY + 4.46, outer + trackSide * .5, .16, 1.38, .16).rotation.x = -trackSide * .78;
-        this.box(group, glazing, along - 2.3, this.line.railY(station.x + along - 2.3) + 3.28, outer, 4.28, 1.22, .075);
+        if (Math.abs(along - 2.3) > 5.3) this.box(group, glazing, along - 2.3, this.line.railY(station.x + along - 2.3) + 3.28, outer, 4.28, 1.22, .075);
         this.box(group, streetLight, along, trackY + 4.89, center, 3.25, .04, .14);
       }
     };
@@ -1089,7 +1091,7 @@ export class MetroWorld {
       }
       if (this.stationKit) {
         const details = this.stationKit.build(sloped ? Math.min(platformLength, 96) : platformLength, platformWidth,
-          underground, station.id, bend && (along => side * bend(along)));
+          underground, station.id, bend && (along => side * bend(along)), sloped ? platformSupports(platformLength) : undefined);
         details.position.set(0, y + 1.041, center);
         details.scale.z = side;
         parent.add(details);

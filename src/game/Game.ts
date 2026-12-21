@@ -36,7 +36,7 @@ import { InteriorVolume } from '../render/InteriorVolume';
 import type { CabinLayout } from '../vehicle/CabinLayout';
 import { ShortcutDock } from '../ui/ShortcutDock';
 import { TrafficControlPanel } from '../settings/TrafficControlPanel';
-import { crossroadsEnabled } from '../road/JunctionSchedule';
+import { crossroadsEnabled, junctionInterval } from '../road/JunctionSchedule';
 import { sourceText } from '../i18n/DomLocalizer';
 import { Multiplayer } from '../multiplayer/Multiplayer';
 import { sameRoomWorld, wrapAngle, type PlayerPose } from '../multiplayer/protocol';
@@ -1395,7 +1395,8 @@ export class Game {
       element<HTMLButtonElement>('tunnel-view').disabled = !this.world.roadReady || !this.world.tunnels.length;
       element<HTMLButtonElement>('lights-view').disabled = !this.world.roadReady || !this.world.furniture.lampPositions.length;
       const searching = this.world.serviceSearchProgress;
-      element<HTMLButtonElement>('service-view').disabled = this.world.searching || !this.world.roadReady;
+      const railRoad = this.world.road instanceof RailRoadSpine;
+      element<HTMLButtonElement>('service-view').disabled = railRoad || this.world.searching || !this.world.roadReady;
       element('service-view').textContent = searching === null ? '下一服务区' : `定位中 · ${Math.round(searching * 100)}%`;
       const landmarkSearch = this.world.landmarkSearchProgress;
       element<HTMLButtonElement>('landmark-view').disabled = !this.world.options.landmarkBridges || !this.world.roadReady || this.world.searching && landmarkSearch === null;
@@ -1406,13 +1407,22 @@ export class Game {
       element('pass-view').textContent = passSearch === null ? '下一垭口' : `定位中 · ${Math.round(passSearch * 100)}%`;
       element('route-stage').textContent = this.world.routeStage;
       const junction = this.world.nextJunction;
-      const signalRoad = crossroadsEnabled(this.world.options);
-      const junctions = signalRoad || (this.world.options.roadType === 'highway' ? this.world.options.interchanges : this.world.options.junctions);
+      const signalRoad = !railRoad && crossroadsEnabled(this.world.options);
+      const junctions = !railRoad && (signalRoad || (this.world.options.roadType === 'highway' ? this.world.options.interchanges : this.world.options.junctions));
       const junctionSearch = this.world.junctionSearchProgress;
       element<HTMLButtonElement>('junction-view').disabled = !this.world.roadReady || this.world.searching || !junctions;
       element('junction-view').textContent = junctionSearch === null ? signalRoad ? '下一信号路口' : '下一匝道' : `定位中 · ${Math.round(junctionSearch * 100)}%`;
-      element('junction-status').textContent = junction ? `${junction.kind === 'crossroads' ? '信号十字路口 · 四向连接' : junction.interchange ? '四层高速 · 四向互通 · 8 条匝道' : junction.kind === 'stack' ? '多向立交 · 左转 / 右转 / 回转' : '平面分流'} · ${Math.max(0, Math.round(((junction.ramps.find(r => r.sample.distance > (this.world.roadSample?.distance ?? 0) - 30)?.sample.distance ?? junction.distance) - (this.world.roadSample?.distance ?? 0)) / 10) * 10)} m`
-        : this.world.junctionStatus || (signalRoad ? `信号路口目标间隔 ${this.world.options.crossroadInterval / 1000} km · 不适合处跳过` : junctions ? '每 20 km 寻找互通 · 隧道内顺延' : '出口关闭 · 主线双向延伸');
+      const distance = this.world.roadSample?.distance ?? 0;
+      const nextExit = junction?.interchange
+        ? junction.interchange.ramps.find(r => r.from === 0 && junction.distance + r.entry.v > distance - 30)?.entry.v
+        : undefined;
+      const target = junction?.interchange ? junction.distance + (nextExit ?? 0)
+        : junction?.ramps.find(r => r.sample.distance > distance - 30)?.sample.distance ?? junction?.distance ?? 0;
+      const layout = junction?.kind === 'crossroads' ? '信号十字路口 · 四向连接'
+        : junction?.interchange ? `${junction.exits.length === 1 ? '三向互通' : '四向互通'} · ${junction.ramps.length} 条匝道`
+        : junction?.kind === 'stack' ? '多向立交 · 左转 / 右转 / 回转' : '平面分流';
+      element('junction-status').textContent = junction ? `${layout} · ${Math.max(0, Math.round((target - distance) / 10) * 10)} m`
+        : this.world.junctionStatus || (signalRoad ? `信号路口目标间隔 ${this.world.options.crossroadInterval / 1000} km · 不适合处跳过` : junctions ? `每 ${junctionInterval(this.world.options) / 1000} km 寻找互通 · 隧道内顺延` : '出口关闭 · 主线双向延伸');
       element('structure-help').textContent = !this.world.roadReady ? '路线生成中，结构视角稍后开放。'
         : `${this.world.tunnels.length ? '隧道入口：沿道路按 W 前进穿行。' : '当前路段没有隧道，可继续沿道路探索。'}路灯分段出现，入夜点亮。`;
       element<HTMLButtonElement>('cloud-view').disabled = !this.world.roadReady;

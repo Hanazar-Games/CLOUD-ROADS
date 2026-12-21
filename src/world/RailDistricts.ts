@@ -52,11 +52,17 @@ export function railDistrictBuildings(seed: string, line: MetroLine, airports: r
         || airportClearance(airports, x, z, width / 2 + 14, length / 2 + 14)) continue;
       if ([west - 4, x, east + 4].some(px => north <= line.outerTrackZ(px) + 46
         || px <= line.turnout + 28 && north <= line.centerZ(px, 'yard') + 28)) continue;
-      const nw = ground(west, north), sw = ground(west, south), ne = ground(east, north), se = ground(east, south);
-      const mid = ground(x, z), low = Math.min(nw, sw, ne, se, mid), high = Math.max(nw, sw, ne, se, mid);
-      const slope = Math.max(Math.abs(ne - nw) / width, Math.abs(se - sw) / width, Math.abs(sw - nw) / length, Math.abs(se - ne) / length);
-      if (!Number.isFinite(high) || slope > .42 || high - low > 13.5) continue;
-      buildings.push({ x, z, base: low - .75, ground: high + .08, width, length, height, color, style });
+      for (const scale of [1, .72]) {
+        const w = width * scale, l = length * scale;
+        const left = x - w / 2, right = x + w / 2, top = z - l / 2, bottom = z + l / 2;
+        const nw = ground(left, top), sw = ground(left, bottom), ne = ground(right, top), se = ground(right, bottom);
+        const levels = [nw, sw, ne, se, ground(x, z), ground(left, z), ground(right, z), ground(x, top), ground(x, bottom)];
+        const low = Math.min(...levels), high = Math.max(...levels);
+        const slope = Math.max(Math.abs(ne - nw) / w, Math.abs(se - sw) / w, Math.abs(sw - nw) / l, Math.abs(se - ne) / l);
+        if (!Number.isFinite(high) || slope > .42 || high - low > 13.5) continue;
+        buildings.push({ x, z, base: low - .75, ground: high + .08, width: w, length: l, height, color, style });
+        break;
+      }
     }
   }
   return buildings;

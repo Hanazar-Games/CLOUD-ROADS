@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector4, type Object3D } from 'three';
-import { barrierGeometry } from './RoadHardwareGeometry';
+import { barrierGeometry, barrierMatrix } from './RoadHardwareGeometry';
 import { createRoadMaterial } from './RoadMaterial';
 import { MAX_ROAD_SEGMENTS, type RoadSpine } from './RoadSpine';
 import { roadFrame } from './RoadFrame';
@@ -34,10 +34,10 @@ export class RoadMesh {
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['seasonExposure', 1], ['roadAccess', 2]] as const) {
       this.mesh.geometry.setAttribute(name, new BufferAttribute(new Float32Array(rows * stride * size), size).setUsage(DynamicDrawUsage));
     }
-    const indices = new Uint16Array((rows - 1) * strips * 6);
-    for (let i = 0; i < rows - 1; i++) for (let strip = 0; strip < strips; strip++) {
-      const a = i * stride + strip * 2, b = a + stride;
-      indices.set([a, a + 1, b, a + 1, b + 1, b], (i * strips + strip) * 6);
+    const bands = stride - 1, indices = new Uint16Array((rows - 1) * bands * 6);
+    for (let i = 0; i < rows - 1; i++) for (let strip = 0; strip < bands; strip++) {
+      const a = i * stride + strip, b = a + stride;
+      indices.set([a, a + 1, b, a + 1, b + 1, b], (i * bands + strip) * 6);
     }
     this.mesh.geometry.setIndex(new BufferAttribute(indices, 1));
     this.mesh.geometry.setDrawRange(0, 0);
@@ -67,7 +67,7 @@ export class RoadMesh {
       const uv = this.mesh.geometry.getAttribute('uv') as BufferAttribute;
       const exposure = this.mesh.geometry.getAttribute('seasonExposure') as BufferAttribute;
       const roadAccess = this.mesh.geometry.getAttribute('roadAccess') as BufferAttribute;
-      const cycleStart = Math.floor(first.distance / 78000) * 78000; // Shared period of 12 m dashes, 2 km arrows and 1.3 m grooves.
+      const cycleStart = Math.floor(first.distance / 78000) * 78000; // Shared period of lane markings, arrows and grooves.
       const facilities = services.filter(site => !site.accessWindows);
       const parking = services.flatMap(site => site.accessWindows ?? []);
       this.parkingAccess.forEach((range, i) => {
@@ -98,18 +98,8 @@ export class RoadMesh {
         }
         if (centers.length === 2 && i > 0) {
           const previous = spine.samples[i - 1];
-          const length = sample.distance - previous.distance + 0.08;
-          const scale = Math.hypot(1, sample.grade);
-          for (const side of [-1.8, 1.8]) {
-            this.matrix.set(right.x * 0.35, normal.x * 0.85, -Math.sin(sample.heading) / scale * length,
-              (sample.position.x + previous.position.x) / 2 - this.anchorX + right.x * side + normal.x * 0.425,
-              right.y * 0.35, normal.y * 0.85, -sample.grade / scale * length,
-              (sample.position.y + previous.position.y) / 2 + right.y * side + normal.y * 0.425,
-              right.z * 0.35, normal.z * 0.85, Math.cos(sample.heading) / scale * length,
-              (sample.position.z + previous.position.z) / 2 - this.anchorZ + right.z * side + normal.z * 0.425,
-              0, 0, 0, 1);
-            this.barriers.setMatrixAt(this.barriers.count++, this.matrix);
-          }
+          for (const side of [-1.8, 1.8]) this.barriers.setMatrixAt(this.barriers.count++,
+            barrierMatrix(this.matrix, previous, sample, side, .425, .35, .85, this.anchorX, this.anchorZ));
         }
       }
       for (const name of ['position', 'normal', 'uv', 'seasonExposure', 'roadAccess']) {
@@ -117,7 +107,7 @@ export class RoadMesh {
         attribute.clearUpdateRanges(); attribute.addUpdateRange(0, spine.samples.length * stride * attribute.itemSize);
         attribute.needsUpdate = true;
       }
-      this.mesh.geometry.setDrawRange(0, (spine.samples.length - 1) * centers.length * 6);
+      this.mesh.geometry.setDrawRange(0, (spine.samples.length - 1) * (stride - 1) * 6);
       this.mesh.geometry.computeBoundingSphere();
       this.barriers.instanceMatrix.clearUpdateRanges();
       this.barriers.instanceMatrix.addUpdateRange(0, this.barriers.count * 16);

@@ -91,7 +91,7 @@ export class DrivingSurface {
       const dx = x - sample.position.x, dz = z - sample.position.z;
       const lateral = dx * Math.cos(sample.heading) + dz * Math.sin(sample.heading);
       const along = dx * Math.sin(sample.heading) - dz * Math.cos(sample.heading);
-      if (Math.abs(along) < 1 && this.profile.centers.some(center => Math.abs(lateral - center) <= this.profile.halfWidth)) {
+      if (Math.abs(along) < 1 && Math.abs(lateral) <= this.profile.outerHalfWidth) {
         const { normal } = roadFrame(sample);
         const height = sample.position.y - (normal.x * dx + normal.z * dz) / normal.y;
         add(height, route.tunnels.some(span => sample.distance >= span.start.distance && sample.distance <= span.end.distance));
@@ -330,7 +330,7 @@ export class DrivingSurface {
     if (!sample) continue;
     const dx = x - sample.position.x, dz = z - sample.position.z;
     const lateral = dx * Math.cos(sample.heading) + dz * Math.sin(sample.heading);
-    if (!this.profile.centers.some(center => Math.abs(lateral - center) < this.profile.halfWidth + 0.4)) continue;
+    if (Math.abs(lateral) >= this.profile.outerHalfWidth + .4) continue;
     const { normal } = roadFrame(sample), road = sample.position.y - (normal.x * dx + normal.z * dz) / normal.y;
     if (feet < road - 0.15 && route.bridges.some(span => sample.distance >= span.start.distance && sample.distance <= span.end.distance)) ceiling = Math.min(ceiling, road - 3);
     if (feet >= road - 0.15 && feet < road + 7.6 && route.tunnels.some(span => sample.distance >= span.start.distance && sample.distance <= span.end.distance)) ceiling = Math.min(ceiling, road + 4.5);

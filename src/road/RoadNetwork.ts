@@ -75,7 +75,7 @@ export class RoadNetwork {
     }
     if (this.active.ready) this.planJunctions(x, z);
     const parentRoute = parent && this.cache.get(parent.id);
-    if (this.active.definition.opposite && parentRoute?.ready
+    if ((this.active.definition.opposite || this.options.roadType === 'highway' && !this.options.oneWay) && parentRoute?.ready
       && Math.hypot(x - this.active.road.generator.start.position.x, z - this.active.road.generator.start.position.z) < halo)
       this.planJunctions(x, z, parentRoute);
     const candidates = this.routes.sort((a, b) => {
@@ -88,13 +88,25 @@ export class RoadNetwork {
       if (this.junctions.some(j => (j.route === this.active.id || j.route === parent?.id) && j.exits.includes(route.id)
         && Math.hypot(j.sample.position.x - x, j.sample.position.z - z) < 4000)) continue;
       this.cache.delete(route.id); this.version++;
-      for (let i = this.junctions.length - 1; i >= 0; i--) if (this.junctions[i].route === route.id) this.junctions.splice(i, 1);
+      for (let i = this.junctions.length - 1; i >= 0; i--) if (this.junctions[i].route === route.id) this.removeJunction(i);
     }
     for (let i = this.junctions.length - 1; i >= 0; i--) {
       const junction = this.junctions[i];
-      if (Math.hypot(junction.sample.position.x - x, junction.sample.position.z - z) > halo + 4000) this.junctions.splice(i, 1);
+      if (Math.hypot(junction.sample.position.x - x, junction.sample.position.z - z) > halo + 4000) this.removeJunction(i);
     }
     return ready;
+  }
+
+  private removeJunction(index: number): void {
+    const [junction] = this.junctions.splice(index, 1);
+    this.version++;
+    if (!junction.interchange) return;
+    for (const id of [junction.route, ...junction.exits]) {
+      const road = this.cache.get(id)?.road;
+      if (!road) continue;
+      road.openings.splice(0, road.openings.length, ...road.openings.filter(o => o.interchange !== junction.id));
+      road.version++;
+    }
   }
 
   private nearby(road: RoadSpine, x: number, z: number, halo: number): boolean {
@@ -117,12 +129,12 @@ export class RoadNetwork {
   private refresh(route: NetworkRoute): void {
     route.bridges = route.bridgeDetector.detect(route.road.samples);
     route.tunnels = route.tunnelDetector.detect(route.road.samples, route.bridges);
-    route.services = route.servicePlanner.detect(route.road.samples, route.tunnels);
+    route.services = route.id === RAIL_ROAD_ID ? [] : route.servicePlanner.detect(route.road.samples, route.tunnels);
     route.version = route.road.version; this.version++;
   }
 
   private planJunctions(x: number, z: number, route = this.active): void {
-    if (!junctionsEnabled(this.options)) return;
+    if (route.id === RAIL_ROAD_ID || !junctionsEnabled(this.options)) return;
     const current = route.road.nearest(x, z)!;
     const interval = junctionInterval(this.options);
     const first = Math.max(1, Math.floor((current.distance - junctionTail(this.options) - 200) / interval));
@@ -161,23 +173,28 @@ export class RoadNetwork {
       }
       if (this.options.roadType === 'highway' && !this.options.oneWay && this.options.interchanges) {
         if (Math.abs(sample.grade) > 0.001) continue;
-        const interchange = highwayInterchange(id, sample, this.options), exits = [childId, `${childId}-opposite`];
-        for (const [i, direction] of [1, -1].entries()) {
-          let start: RoadControlPoint = { ...sample, routeId: exits[i], position: { ...sample.position, y: interchange.upperHeight },
+        const interchange = highwayInterchange(id, sample, this.options), { stub } = interchange;
+        const exits = stub ? [childId] : [childId, `${childId}-opposite`];
+        for (const [i, direction] of (stub ? [1] : [1, -1]).entries()) {
+          let start: RoadControlPoint = { ...sample, routeId: exits[i], position: {
+            x: sample.position.x - Math.cos(sample.heading) * stub, z: sample.position.z - Math.sin(sample.heading) * stub, y: interchange.upperHeight },
             heading: sample.heading + direction * Math.PI / 2, grade: 0, distance: 0, bank: 0, junction: true, elevated: true,
             mountain: undefined, structure: undefined, structureStep: undefined, nextStructure: undefined, nextLandmark: undefined, climb: undefined };
           const prefix: RoadSegment[] = [];
-          while (start.distance < INTERCHANGE_EXTENT) { const segment = new RoadSegment(start, start.heading, 0); prefix.push(segment); start = segment.end; }
+          while (start.distance < INTERCHANGE_EXTENT + stub) { const segment = new RoadSegment(start, start.heading, 0); prefix.push(segment); start = segment.end; }
           const child = this.add({ id: exits[i], seed: exits[i], origin: { ...start, junction: undefined, elevated: undefined, nextMountain: start.distance + 600 },
             prefix, parent: route.definition, opposite: exits[1 - i] });
-          child.road.openings.length = 0;
-          for (const ramp of interchange.ramps) for (const port of [ramp.entry, ramp.exit]) if (port.direction % 2 && port.u * direction > 0)
-            child.road.openings.push({ start: Math.min(port.start * direction, port.end * direction), end: Math.max(port.start * direction, port.end * direction), side: -Math.sign(port.v) * direction });
+          const openings = child.road.openings;
+          openings.splice(0, openings.length, ...openings.filter(o => o.interchange !== id));
+          for (const ramp of interchange.ramps) for (const port of [ramp.entry, ramp.exit]) if (port.direction % 2) {
+            const start = Math.max(0, stub + (direction > 0 ? port.start : -port.end));
+            const end = stub + (direction > 0 ? port.end : -port.start);
+            if (end > start) openings.push({ start, end, side: -Math.sign(port.v) * direction, interchange: id });
+          }
           child.road.version++; child.ready = true; this.refresh(child);
         }
-        route.road.openings.splice(0, route.road.openings.length, ...route.road.openings.filter(range => range.end >= current.distance - 8000));
         for (const ramp of interchange.ramps) for (const port of [ramp.entry, ramp.exit]) if (!(port.direction % 2)) {
-          const opening = { start: distance + port.start, end: distance + port.end, side: Math.sign(port.u) };
+          const opening = { start: distance + port.start, end: distance + port.end, side: Math.sign(port.u), interchange: id };
           if (!route.road.openings.some(o => o.start === opening.start && o.side === opening.side)) route.road.openings.push(opening);
         }
         if (existing) this.junctions.splice(this.junctions.indexOf(existing), 1);

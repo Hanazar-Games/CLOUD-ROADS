@@ -412,9 +412,16 @@
             <label for="crossroad-interval">十字路口目标间隔 · km</label><input id="crossroad-interval" type="range" min="1" max="30" step="0.5" value="3" disabled data-help="仅双向山路与景观大道生效，替代原分支匝道。桥梁、隧道、服务区和过陡地形会跳过，因此实际间距可能更大。应用后重新生成。" />
             <p class="panel-help">开启后使用四向平面路口，转入支路后继续无限生成。高速与单向道路保留原匝道；信号配时与违规提醒在 NPC 交通分类调整。</p>
             <label for="junctions"><input id="junctions" type="checkbox" checked /> 山路岔路 · 可转入支路</label>
-            <label for="interchanges"><input id="interchanges" type="checkbox" checked /> 四层高速互通 / 山路匝道</label>
-            <p class="panel-help">双向高速每 20 公里生成上下交叉主线，四个方向均可直行、左转、右转。连接匝道独立采用不超过 6% 的坡度，主线仍使用坡度设置。上层主线抬高 14 米以保留净空，立交局部高度可超出海拔区间。</p>
-            <p class="panel-help">山路与单向高速沿用分支匝道；山路坡度低于 2.5% 或净空不足时使用平面出口。双向高速采用四向全互通；应用后重新生成。</p>
+            <label for="interchanges"><input id="interchanges" type="checkbox" checked /> 高速互通 / 山路匝道</label>
+            <label for="interchange-interval">高速互通目标间隔 · km</label>
+            <input id="interchange-interval" type="range" min="12" max="100" step="1" value="20" />
+            <label for="interchange-layout">双向高速互通形式</label>
+            <select id="interchange-layout"><option value="four">四向互通</option><option value="three">三向互通</option><option value="mixed">三向与四向交替</option></select>
+            <label for="ramp-count">四向互通匝道数</label>
+            <select id="ramp-count"><option>4</option><option>6</option><option selected>8</option></select>
+            <label for="ramp-radius">环道半径 · m</label>
+            <input id="ramp-radius" type="range" min="260" max="420" step="10" value="420" />
+            <p class="panel-help">双向高速的三向互通固定 4 条匝道。四向互通先建 4 条右转匝道，选 6 条增加主线左转，选 8 条可全向通行。匝道坡度不超过 6%，立交高度可超出海拔范围。</p>
             </details><details class="world-options"><summary>坡度与海拔</summary>
             <label class="speed-label" for="max-grade">最大坡度 <output id="max-grade-value">6%</output></label>
             <input id="max-grade" type="range" min="0" max="40" step="1" value="6" aria-describedby="max-grade-help" />
@@ -761,7 +768,7 @@
         <div class="actions road-actions"><button id="junction-view" type="button" disabled>下一匝道</button></div>
         <div class="actions road-actions"><button id="crossing-view" type="button" disabled>桥下交通景观</button></div>
         <p class="panel-help">深谷大桥下可遇到山谷公路或铁路高架，两端连接山体隧道。它们是沿途景观，驾驶路线请沿主路和岔路探索。</p>
-        <p class="panel-help">起点前后都有道路；主线每 20 km 寻找一处互通，隧道内顺延。双向高速为上下两条交叉高速，四条右转匝道与四条左转环道连接全部方向，驶出后继续无限生成。山路和单向高速使用分支匝道。「下一匝道」定位附近，双向高速再次点击可俯瞰互通；入弯请减速。</p>
+        <p class="panel-help">高速按设定间隔寻找互通，隧道等不合适的路段会跳过。山路和单向高速使用分支匝道。点击「下一匝道」定位，再次点击可俯瞰双向高速互通。</p>
         <div class="actions road-actions"><button id="service-view" type="button" disabled>下一服务区</button></div>
         <div class="actions road-actions"><button id="landmark-view" type="button" disabled>下一座超级斜拉桥</button></div>
         <p id="landmark-status" class="panel-help" role="status"></p>

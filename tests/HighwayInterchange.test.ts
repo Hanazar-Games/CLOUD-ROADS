@@ -7,7 +7,7 @@ import { RoadSpine } from '../src/road/RoadSpine';
 import { RoadNetwork } from '../src/road/RoadNetwork';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
 import { VehiclePhysics } from '../src/vehicle/VehiclePhysics';
-import { Raycaster, Scene, Vector3 } from 'three';
+import { Matrix4, Raycaster, Scene, Vector3 } from 'three';
 import { InterchangeMesh } from '../src/road/InterchangeMesh';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { roadProfile } from '../src/road/RoadProfile';
@@ -127,6 +127,8 @@ it('builds both cross-highway directions and supports every ramp without guardra
   const distant = replay.segments.find(s => s.start.distance <= 12000 && s.end.distance >= 12000)!.atDistance(12000);
   for (let i = 0; i < 200; i++) network.update(distant.position.x, distant.position.z, distant.position.y + 1, 4000);
   expect(network.junctions.some(j => j.id === junction.id)).toBe(false);
+  expect(road.openings).toHaveLength(0);
+  expect(upper.road.openings.filter(range => range.start < 3100)).toHaveLength(0);
   for (let i = 0; i < 200; i++) network.update(point.position.x, point.position.z, point.position.y + 1, 4000);
   expect(network.active.id).toBe(upper.id);
   expect(network.junctions.find(j => j.id === junction.id)?.interchange).toEqual(plan);
@@ -163,6 +165,13 @@ it('connects all four approaches to both crossing directions with continuous one
     const ray = new Raycaster(new Vector3((a.x + b.x) / 2 - origin.x, 200, (a.z + b.z) / 2 - origin.z), new Vector3(0, -1, 0));
     const hit = ray.intersectObject(model.pavement)[0];
     expect(hit?.point.y).toBeCloseTo((a.y + b.y) / 2 + 0.015, 2);
+  }
+  expect(model.markings.material.polygonOffset).toBe(true);
+  expect(model.markings.material.polygonOffsetFactor).toBeLessThan(model.pavement.material.polygonOffsetFactor);
+  const matrix = new Matrix4();
+  for (const mesh of [model.markings, model.rails, model.decks]) {
+    mesh.getMatrixAt(0, matrix);
+    expect(matrix.determinant()).toBeGreaterThan(0);
   }
   expect(scene.children).toHaveLength(5);
   const detailedRails = model.rails.count, pavementCount = model.pavement.geometry.getAttribute('position').count;

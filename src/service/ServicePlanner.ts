@@ -131,7 +131,7 @@ export class ServicePlanner {
           const p = padPoint(pad, x, along); return p.y - this.terrain.sample(p.x, p.z) > 5;
         }))) || [...access, ...auxiliary?.access ?? []].some(({ a, b }) => [a, b].some(p => p.y - this.terrain.sample(p.x, p.z) > 5));
         const barriers: ServiceGround['barriers'] = [];
-        if (elevated) {
+        if (elevated || merging && facility !== 'garage') {
           for (const pad of pads) {
             for (const side of [-1, 1]) for (let along = -pad.halfLength; along < pad.halfLength; along += 4) {
               const a = padPoint(pad, side * pad.halfWidth, along), b = padPoint(pad, side * pad.halfWidth, Math.min(pad.halfLength, along + 4));
@@ -140,28 +140,25 @@ export class ServicePlanner {
             for (const along of [-pad.halfLength, pad.halfLength]) barriers.push({ a: padPoint(pad, -pad.halfWidth, along), b: padPoint(pad, pad.halfWidth, along) });
           }
         }
-        if (elevated || merging) {
-          const rims = accessQuads(access, 0.2);
-          for (const [index, { a }] of access.entries()) {
-            const insidePad = pads.some(pad => Math.abs((a.x - pad.x) * Math.cos(pad.heading) + (a.z - pad.z) * Math.sin(pad.heading)) < pad.halfWidth
-              && Math.abs((a.x - pad.x) * Math.sin(pad.heading) - (a.z - pad.z) * Math.cos(pad.heading)) < pad.halfLength + 2);
-            if (insidePad) continue;
-            const q = rims[index];
-            for (const [from, to] of [[q.leftA, q.leftB], [q.rightA, q.rightB]]) {
-              if ((roadIndex.nearest(from.x, from.z)?.distanceSquared ?? Infinity) > (this.profile.outerHalfWidth + 0.3) ** 2) barriers.push({ a: from, b: to });
-            }
-          }
+        const rims = accessQuads(access, .2);
+        if (elevated || merging) for (const [i, q] of rims.entries()) {
+          barriers.push({ a: q.leftA, b: q.leftB }, { a: q.rightA, b: q.rightB });
+          if (merging && access[i - 1]?.b !== access[i].a) barriers.push({ a: q.leftA, b: q.rightA });
+          if (merging && access[i + 1]?.a !== access[i].b) barriers.push({ a: q.leftB, b: q.rightB });
         }
-        if (merging) {
-          const merge = auxiliary!;
-          barriers.push(...merge.barriers); access.push(...merge.access);
+        if (auxiliary) {
+          for (const [i, q] of accessQuads(auxiliary.access, .2).entries()) {
+            const { a, b } = auxiliary.barriers[i];
+            rims.push(auxiliary.access[i].a.side === 1 ? { ...q, rightA: a, rightB: b } : { ...q, leftA: a, leftB: b });
+          }
+          barriers.push(...auxiliary.barriers); access.push(...auxiliary.access);
         }
         site = { id, sample, facility, mergeEnd: merging ? MERGE_END : undefined,
           start: sample.distance - SERVICE_HALF_LENGTH, end: sample.distance + SERVICE_HALF_LENGTH, ground: { pads, access, elevated, barriers } };
         if (this.profile.centers.length === 2) site.ground.crossover = serviceCrossover(this.seed, id, pads,
           samples.filter(p => Math.abs(p.distance - target) <= SERVICE_SEARCH_RADIUS), this.profile.outerHalfWidth, access);
         const cross = site.ground.crossover;
-        const surfaces = [...pads.map(padQuad), ...accessQuads(access, 0.2), ...accessQuads(cross?.access ?? [], 0.3),
+        const surfaces = [...pads.map(padQuad), ...rims, ...accessQuads(cross?.access ?? [], 0.3),
           ...roadBarrierQuads(samples.filter(p => Math.abs(p.distance - sample.distance) < MERGE_END + 32), this.profile.outerHalfWidth + 0.3)];
         site.ground.barriers = exposedBarriers(barriers, surfaces);
         if (cross) cross.barriers = exposedBarriers(cross.barriers, surfaces);

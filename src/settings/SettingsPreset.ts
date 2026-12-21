@@ -22,6 +22,10 @@ function fillPresetDefaults(value: unknown, rules: SettingRules): unknown {
     const { roadNorth, roadSwing, roadPeriod, regionSize, valleyWidth, terrainRelief } = DEFAULT_OPTIONS;
     world = { ...world, eastbound: false, roadNorth, roadSwing, roadPeriod, regionSize, valleyWidth, terrainRelief };
   }
+  if (record(world) && !('interchangeInterval' in world || 'interchangeLayout' in world || 'rampCount' in world || 'rampRadius' in world)) {
+    const { interchangeInterval, interchangeLayout, rampCount, rampRadius } = DEFAULT_OPTIONS;
+    world = { ...world, interchangeInterval, interchangeLayout, rampCount, rampRadius };
+  }
   return { ...value, settings, world };
 }
 
