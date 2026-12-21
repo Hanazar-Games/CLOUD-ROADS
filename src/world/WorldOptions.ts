@@ -53,12 +53,16 @@ export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
   ['CLOUD-RIDGE', { terrain: 'alpine', routeStyle: 3, maxGrade: .15, mountainDensity: 1.25, terrainRelief: 1.2 }],
   ['CLOUD-OASIS', { terrain: 'mixed', roadType: 'highway', highwayRadius: 900, roadPeriod: 9500, terrainRelief: .65 }],
   ['CLOUD-AUTUMN', { terrain: 'autumn', roadType: 'avenue', maxGrade: .04, terrainRelief: .8, roadSwing: 900 }],
+  ['CLOUD-KARST', { terrain: 'karst', roadType: 'mountain', routeStyle: 2, roadPeriod: 7500, roadSwing: 1300, valleyWidth: 1700, maxGrade: .09 }],
+  ['CLOUD-MESA', { terrain: 'badlands', roadType: 'highway', highwayRadius: 800, roadSwing: 1800, roadPeriod: 9000, terrainRelief: 1.15, valleyWidth: 1400 }],
 ]);
 export const routeNames: Record<RouteStyle, string> = { 0: '全直道 · 零弯道', 1: '1 档 · 舒缓山路', 2: '2 档 · 蜿蜒山路', 3: '3 档 · 盘山折返', 4: '4 档 · 密集发卡弯', 5: '5 档 · 连续发卡弯' };
 export const terrainNames: Record<TerrainKind, string> = { mixed: '混合地貌', alpine: '高山雪岭', forest: '森林山谷', desert: '沙漠峡谷', dunes: '沙丘旷野',
   meadow: '草甸丘陵', badlands: '红岩荒原', karst: '喀斯特峰林', volcanic: '火山高地', tundra: '冰蚀苔原', autumn: '阔叶丘陵', moon: '月球 · 环形山与月海', mars: '火星 · 赤色峡谷' };
 export const isAridTerrain = (terrain: TerrainKind): boolean => terrain === 'desert' || terrain === 'dunes' || terrain === 'badlands';
 export const isExtraterrestrial = (terrain: TerrainKind): boolean => terrain === 'moon' || terrain === 'mars';
+export const supportsRoadValley = (terrain: TerrainKind, eastbound: boolean): boolean =>
+  terrain === 'mixed' || eastbound && terrain !== 'alpine' && !isExtraterrestrial(terrain);
 export const surfaceGravity = (terrain: TerrainKind): number => terrain === 'moon' ? 1.62 : terrain === 'mars' ? 3.71 : 9.81;
 export const roadNames = { mountain: '山路', avenue: '景观大道', highway: '高速' };
 export const minimumRoadWidth = (type: WorldOptions['roadType'], lanes: number): number => Math.max(5, lanes * (type === 'highway' ? 3 : 2.5));

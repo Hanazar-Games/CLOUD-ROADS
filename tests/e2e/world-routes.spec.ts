@@ -1,6 +1,30 @@
 import { expect, test } from '@playwright/test';
 import { control } from './settings';
 
+test('loads karst and red rock trips with adjustable eastbound valley widths', async ({ page }) => {
+  await page.goto('/?seed=SCENIC-TRIPS');
+  const metric = (name: string) => page.locator(`[data-metric="${name}"]`);
+  const preset = page.locator('#world-seed-preset'), valley = page.locator('#valley-width');
+  for (const [seed, landscape, width, type] of [['CLOUD-KARST', '喀斯特峰林', '1700', 'mountain'], ['CLOUD-MESA', '红岩荒原', '1400', 'highway']]) {
+    await (await control(page, preset)).selectOption(seed, { timeout: 5000 });
+    await page.locator('#load-seed-preset').click();
+    await expect(metric('Seed')).toHaveText(seed);
+    await expect(metric('Landscape')).toHaveText(landscape);
+    await expect(metric('Road ready')).toHaveText('yes', { timeout: 20000 });
+    await expect(page.locator('#road-type')).toHaveValue(type);
+    await expect(page.locator('#region-size')).toBeDisabled();
+    await expect(valley).toHaveValue(width);
+    await expect(valley).toBeEnabled();
+    const turn = await control(page, page.locator('#road-eastbound'));
+    await turn.uncheck();
+    await expect(valley).toBeDisabled();
+    await turn.check();
+    await expect(valley).toBeEnabled();
+    await page.locator('#route-style').selectOption('0');
+    await expect(valley).toBeDisabled();
+  }
+});
+
 test('loads a mixed world preset and edits the garage road independently', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

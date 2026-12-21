@@ -190,24 +190,81 @@ test('closely spaced cross streets allow the main road to steer between level si
   expect(Math.abs(p.position.z + options.roadNorth)).toBeLessThan(250);
 });
 
-test.each(['CLOUD-MOSAIC', 'CLOUD-OASIS'])('%s crosses mixed terrain without sustained deep cuts', seed => {
+test.each(['CLOUD-MOSAIC', 'CLOUD-OASIS', 'CLOUD-AUTUMN', 'CLOUD-KARST', 'CLOUD-MESA'])('%s crosses a rolling valley without sustained deep cuts', seed => {
+  expect(WORLD_TRIPS.has(seed)).toBe(true);
   const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
   const terrain = new HeightFunction(seed, options.terrain, options.roadType, options);
   const raw = new HeightFunction(seed, options.terrain, options.roadType, { ...options, valleyWidth: 0 });
   const road = new RoadSpine(seed, terrain.roadTerrain, options);
-  let p = road.generator.start, deep = 0, total = 0, peak = 0;
-  while (p.distance < 60000) {
+  const course = terrain.roadTerrain.course!;
+  let p = road.generator.start, total = 0, deep = 0, run = 0, longest = 0, peak = 0, approachDepth = 0;
+  while (p.distance < 90000) {
     const { x, y, z } = p.position;
     const depth = terrain.sample(x, z) - y;
-    if (depth > 11) deep++;
+    const segment = road.generator.next(p);
+    if (x < 8600) approachDepth = Math.max(approachDepth, depth);
+    if (depth > 11) { deep++; run += segment.length; longest = Math.max(longest, run); }
+    else run = 0;
     peak = Math.max(peak, depth);
     total++;
-    p = road.generator.next(p).end;
+    p = segment.end;
   }
-  expect(deep / total).toBeLessThan(.32);
+  expect(approachDepth).toBeLessThan(100);
+  expect(deep / total).toBeLessThan(.25);
+  expect(longest).toBeLessThan(3000);
   expect(peak).toBeLessThan(250);
   expect(terrain.naturalSample(22000, -22000)).toBe(raw.naturalSample(22000, -22000));
   expect(terrain.naturalSample(5200, -5800)).not.toBe(raw.naturalSample(5200, -5800));
+  const floor = [], heights = [];
+  for (let x = 18000; x < 60000; x += 350) {
+    const z = course.center(x);
+    floor.push(terrain.naturalSample(x, z));
+    heights.push(terrain.naturalSample(x, z - 7000));
+    expect(heights.at(-1)).toBe(raw.naturalSample(x, z - 7000));
+    expect(terrain.naturalSample(x, z)).not.toBe(raw.naturalSample(x, z));
+  }
+  expect(Math.max(...floor) - Math.min(...floor)).toBeGreaterThan(45);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(180);
+});
+
+test.each(['CLOUD-KARST', 'CLOUD-MESA'])('%s keeps rock formations within the default viewing distance', seed => {
+  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const terrain = new HeightFunction(seed, options.terrain, options.roadType, options);
+  let ridges = 0, sections = 0, faces = 0, samples = 0, sharpest = 0;
+  for (let x = 19000; x < 75000; x += 250) {
+    const z = terrain.roadTerrain.course!.center(x), floor = terrain.naturalSample(x, z);
+    let peak = floor;
+    for (let d = 750; d <= 1500; d += 25) for (const side of [-1, 1]) {
+      const at = z + side * d, y = terrain.naturalSample(x, at);
+      const a = terrain.naturalSample(x, at - 4), b = terrain.naturalSample(x, at + 4);
+      if (Math.abs(b - a) / 8 > .8) faces++;
+      sharpest = Math.max(sharpest, Math.abs(a + b - 2 * y));
+      peak = Math.max(peak, y);
+      samples++;
+    }
+    if (peak - floor > 100) ridges++;
+    sections++;
+  }
+  expect(ridges / sections).toBeGreaterThan(.4);
+  expect(faces / samples).toBeGreaterThan(.025);
+  expect(sharpest).toBeLessThan(12);
+});
+
+test('single-landscape valleys follow the airport turn without changing northbound routes or other worlds', () => {
+  for (const terrain of ['autumn', 'forest', 'desert', 'dunes', 'meadow', 'badlands', 'karst', 'volcanic', 'tundra', 'alpine', 'moon', 'mars'] as const) {
+    const sample = (eastbound: boolean, valleyWidth: number) =>
+      new HeightFunction('VALLEY', terrain, 'mountain', { ...DEFAULT_OPTIONS, terrain, eastbound, valleyWidth });
+    const shaped = sample(true, 1800), raw = sample(true, 0);
+    const z = shaped.roadTerrain.course!.center(26000);
+    expect(shaped.naturalSample(128, -18000)).toBe(raw.naturalSample(128, -18000));
+    expect(sample(false, 1800).naturalSample(26000, z)).toBe(sample(false, 0).naturalSample(26000, z));
+    const changed = shaped.naturalSample(26000, z) !== raw.naturalSample(26000, z);
+    expect(changed).toBe(!['alpine', 'moon', 'mars'].includes(terrain));
+    for (const x of [1800, 8400, 26000]) {
+      const center = shaped.roadTerrain.course!.center(x);
+      expect(Math.abs(shaped.naturalSample(x - .001, center) - shaped.naturalSample(x + .001, center))).toBeLessThan(.1);
+    }
+  }
 });
 
 test('terrain relief and road controls honor their bounds', () => {

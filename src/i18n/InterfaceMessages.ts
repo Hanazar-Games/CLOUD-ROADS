@@ -5,11 +5,13 @@ export const interfaceMessages = `传送机场	Teleport to airport	空港へ移�
 云岭折返 · 盘山公路	Cloud Ridge · Switchbacks	雲の尾根 · つづら折り	구름 능선 · 산악 도로	Cresta de nubes · Curvas de montaña
 绿洲公路 · 混合地貌高速	Oasis · Mixed terrain highway	オアシス · 複合地形の高速道路	오아시스 · 혼합 지형 고속도로	Oasis · Autopista de terreno mixto
 枫林大道 · 缓坡	Maple Avenue · Gentle grades	紅葉並木 · 緩い坂	단풍 대로 · 완만한 경사	Avenida de los arces · Pendientes suaves
+峰林山路 · 喀斯特	Karst Peaks · Mountain road	カルスト峰林 · 山道	카르스트 봉우리 · 산길	Picos kársticos · Carretera de montaña
+红岩台地 · 高速	Red Rock Mesa · Highway	赤岩の台地 · 高速道路	붉은 바위 대지 · 고속도로	Meseta roja · Autopista
 载入种子与道路设置	Load seed and road settings	シードと道路設定を読み込む	시드 및 도로 설정 불러오기	Cargar semilla y ajustes de carretera
 混合地貌	Mixed terrain	複合地形	혼합 지형	Terreno mixto
 混合地貌区块大小	Terrain region size	地形のエリアサイズ	지형 구역 크기	Tamaño de las regiones
 主路谷地半宽	Main road valley half-width	幹線道路の谷の片幅	간선도로 계곡 반폭	Semiancho del valle de la vía principal
-混合地貌中，谷地越宽，沿途地势越平缓。设为 0 保留原始起伏。	In mixed terrain, wider valleys soften the slopes along the road. Set to 0 to retain the original relief.	複合地形では谷を広げると沿道の傾斜が緩くなります。0 で元の起伏を保ちます。	혼합 지형에서 계곡이 넓을수록 도로 주변 경사가 완만해집니다. 0으로 설정하면 원래 지형이 유지됩니다.	En terreno mixto, los valles anchos suavizan las pendientes junto a la carretera. Usa 0 para conservar el relieve original.
+谷地越宽，路旁的缓坡越宽。设为 0 保留原始起伏。混合地貌始终可调，其余地貌需开启主路东行。高山雪岭、月球和火星除外。	Wider valleys extend gentle slopes beside the road. Set to 0 for the original relief. Available in mixed terrain and on eastbound routes except in alpine, lunar and Martian terrain.	谷を広げると沿道の緩斜面が広がります。0 で元の起伏を保ちます。複合地形では常に、他の地形では幹線道路が東に向かう場合に調整できます。雪山・月・火星は対象外です。	계곡이 넓을수록 길가의 완만한 경사가 넓어집니다. 0은 원래 지형을 유지합니다. 혼합 지형에서는 항상, 그 외에는 간선도로가 동쪽으로 향할 때 조정할 수 있습니다. 설산, 달, 화성은 제외됩니다.	Los valles más anchos extienden las pendientes suaves junto a la carretera. Usa 0 para conservar el relieve original. Disponible en terreno mixto y en rutas hacia el este, excepto en alta montaña, la Luna y Marte.
 东行主路向北偏移	Northward offset of eastbound road	東行き幹線道路の北へのずれ	동쪽 간선도로의 북쪽 이동 거리	Desplazamiento al norte del tramo hacia el este
 地形起伏	Terrain relief	地形の起伏	지형 기복	Relieve del terreno
 混合地貌会在同一世界生成森林、草甸、沙丘、雪岭等十种地貌。区块越小，沿途变化越频繁。	Mixed worlds combine ten landscapes, including forests, meadows, dunes and snowy peaks. Smaller regions change more often.	複合地形では森林、草原、砂丘、雪山など10種類の地形が出現します。エリアが小さいほど景色が頻繁に変化します。	숲, 초원, 모래 언덕, 설산 등 열 가지 지형이 한 세계에 나타납니다. 구역이 작을수록 경치가 자주 바뀝니다.	Los mundos mixtos combinan diez paisajes, como bosques, praderas, dunas y cumbres nevadas. Las regiones pequeñas cambian con más frecuencia.

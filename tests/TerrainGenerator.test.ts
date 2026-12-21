@@ -7,6 +7,37 @@ import { BiomeSystem } from '../src/biome/BiomeSystem';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 
 describe('seeded terrain', () => {
+  it.each([8, 16] as const)('shares perimeter vertices and normal samples on %i-cell chunks', cells => {
+    const terrain = new TerrainGenerator('DISTANT-GROUND');
+    const sample = vi.spyOn(terrain.height, 'sample');
+    const data = terrain.generate(-13, 8, cells, [], [], false);
+    expect(sample.mock.calls.length).toBeLessThanOrEqual((cells - 1) ** 2 * 5 + 256 * 4 + 4);
+    const grid = (cells + 1) ** 2, step = 256 / cells;
+    for (let i = grid * 3; i < data.positions.length; i += 3) {
+      const x = data.positions[i], z = data.positions[i + 2];
+      if (x % step || z % step) continue;
+      const j = (z / step * (cells + 1) + x / step) * 3;
+      for (const key of ['positions', 'normals', 'colors'] as const)
+        expect(data[key].slice(j, j + 3)).toEqual(data[key].slice(i, i + 3));
+    }
+  });
+
+  it('skips terrain noise under the flat airport and keeps the approach continuous', () => {
+    const height = new HeightFunction('AIRFIELD', 'mixed');
+    const natural = vi.spyOn(height, 'naturalSample');
+    for (const site of height.airports) {
+      const x = site.x + site.terrainOffsetX, z = site.z - 400;
+      expect(height.roadTerrain.sample(x, z)).toBe(site.elevation);
+      expect(height.roadTerrain.sample(x + site.halfWidth, z)).toBe(site.elevation);
+    }
+    expect(natural).not.toHaveBeenCalled();
+    const site = height.airports[0], edge = site.x + site.terrainOffsetX + site.halfWidth;
+    for (const x of [edge, edge + 1200]) {
+      expect(Math.abs(height.roadTerrain.sample(x - .001, 200) - height.roadTerrain.sample(x + .001, 200))).toBeLessThan(.1);
+    }
+    expect(natural).toHaveBeenCalled();
+  });
+
   it('samples the midpoint shared by adjacent high-detail normals just once', () => {
     const terrain = new TerrainGenerator('SHARED-NORMALS');
     const sample = vi.spyOn(terrain.height, 'sample');

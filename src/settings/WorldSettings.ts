@@ -1,5 +1,5 @@
 import { element } from '../debug/DebugUI';
-import { DEFAULT_OPTIONS, minimumRoadWidth, validWorldOptions, type WorldOptions } from '../world/WorldOptions';
+import { DEFAULT_OPTIONS, minimumRoadWidth, supportsRoadValley, validWorldOptions, type WorldOptions } from '../world/WorldOptions';
 
 const fields: Record<keyof WorldOptions, [string, number?]> = {
   terrain: ['terrain-kind'], roadType: ['road-type'], roadWidth: ['road-width'], highwayRadius: ['highway-radius'], routeStyle: ['route-style'],
@@ -71,7 +71,9 @@ export class WorldSettings {
     const swing = element<HTMLInputElement>('road-swing');
     element<HTMLInputElement>('road-north').disabled = swing.disabled = east.disabled || !east.checked;
     element<HTMLInputElement>('road-period').disabled = swing.disabled || swing.valueAsNumber === 0;
-    for (const id of ['region-size', 'valley-width']) element<HTMLInputElement>(id).disabled = element<HTMLSelectElement>('terrain-kind').value !== 'mixed';
+    const terrain = element<HTMLSelectElement>('terrain-kind').value as WorldOptions['terrain'];
+    element<HTMLInputElement>('region-size').disabled = terrain !== 'mixed';
+    element<HTMLInputElement>('valley-width').disabled = !supportsRoadValley(terrain, !swing.disabled);
     for (const id of ['max-grade', 'mountain-density', 'vegetation-density', 'terrain-follow', 'terrain-relief']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value}%`;
     for (const id of ['bridge-height', 'landmark-length', 'landmark-clearance', 'road-swing', 'valley-width']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} m`;
     for (const id of ['road-period', 'road-north', 'region-size']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} km`;

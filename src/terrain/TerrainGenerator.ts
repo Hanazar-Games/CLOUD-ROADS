@@ -38,30 +38,42 @@ export class TerrainGenerator {
     const corridor = new RoadCorridor(road, this.options, services);
     const biome = createBiomeSample();
     const height = (x: number, z: number) => corridor.height(x, z, this.height.sample(x, z), true);
-    // On the 4 m grid, adjacent normals share their 2 m midpoint samples.
-    const stride = cells + 1, south = cells === 64 ? new Float64Array(stride) : undefined;
-    let east = 0;
+    const stride = cells + 1, gridCount = stride * stride, step = CHUNK_SIZE / cells;
+    const south = cells === 64 ? new Float64Array(stride) : undefined;
+    let midpoint = 0;
     for (let i = 0; i < coordinates.length / 2; i++) {
-      const x = cx * CHUNK_SIZE + coordinates[i * 2];
-      const z = cz * CHUNK_SIZE + coordinates[i * 2 + 1];
+      const localX = coordinates[i * 2], localZ = coordinates[i * 2 + 1];
+      const ring = i - gridCount;
+      // The clockwise 4 m ring also supplies the coarse grid's perimeter.
+      if (!south && ring < 0 && (!localX || !localZ || localX === CHUNK_SIZE || localZ === CHUNK_SIZE)) continue;
+      const x = cx * CHUNK_SIZE + localX, z = cz * CHUNK_SIZE + localZ;
       const y = height(x, z);
-      const col = i % stride;
-      const west = south && col ? east : height(x - 2, z);
-      const north = south && i >= stride ? south[col] : height(x, z - 2);
-      east = height(x + 2, z);
-      const bottom = height(x, z + 2);
+      const col = i % stride, side = ring < 0 ? -1 : Math.floor(ring / 64);
+      // Adjacent normals on a 4 m row or ring side share a midpoint.
+      const shared = ring >= 0 && ring % 64 !== 0;
+      const west = south && col || shared && side === 0 ? midpoint : height(x - 2, z);
+      const north = south && i >= stride ? south[col] : shared && side === 1 ? midpoint : height(x, z - 2);
+      const east = shared && side === 2 ? midpoint : height(x + 2, z);
+      const bottom = shared && side === 3 ? midpoint : height(x, z + 2);
+      midpoint = side === 1 ? bottom : side === 2 ? west : side === 3 ? north : east;
       if (south) south[col] = bottom;
       const nx = west - east, nz = north - bottom;
       const magnitude = Math.hypot(nx, 4, nz);
       const offset = i * 3;
-      positions[offset] = coordinates[i * 2];
+      positions[offset] = localX;
       positions[offset + 1] = y;
-      positions[offset + 2] = coordinates[i * 2 + 1];
+      positions[offset + 2] = localZ;
       normals[offset] = nx / magnitude;
       normals[offset + 1] = 4 / magnitude;
       normals[offset + 2] = nz / magnitude;
       this.biomes.sample(x, z, y, 4 / magnitude, biome);
       colors.set(biome.color, offset);
+      if (ring >= 0 && ring % (64 / cells) === 0) {
+        const gridOffset = (localZ / step * stride + localX / step) * 3;
+        positions.copyWithin(gridOffset, offset, offset + 3);
+        normals.copyWithin(gridOffset, offset, offset + 3);
+        colors.copyWithin(gridOffset, offset, offset + 3);
+      }
     }
     const railway = this.height.metroLine;
     const plants = plantsEnabled ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity, railway) : new Float32Array(0);

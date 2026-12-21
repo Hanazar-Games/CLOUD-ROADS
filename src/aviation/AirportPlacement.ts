@@ -20,29 +20,36 @@ export function createAirportPlacements(seed: string, height: (x: number, z: num
     const remoteZ = -4200 - i * 19000 + Math.round(rng() * 512), remoteX = center(remoteZ) + (i === 2 ? -1 : 1) * (5800 + Math.round(rng() * 512));
     const z = i === 0 ? 228 : remoteZ, x = i === 0 ? HUB_LAYOUT.worldX : remoteX;
     const length = [HUB_LAYOUT.length, 3600, 4600][i], width = [60, 45, 60][i];
-    let total = 0;
-    for (const dx of [-1800, 0, 1800]) for (const dz of [-length / 2, 0, length / 2]) total += height(x + dx, z - 400 + dz);
-    return { id, x, z, elevation: i === 0 ? startingElevation : Math.round(total / 9), length, width,
+    let elevation = startingElevation;
+    if (i !== 0) {
+      let total = 0;
+      for (const dx of [-1800, 0, 1800]) for (const dz of [-length / 2, 0, length / 2]) total += height(x + dx, z - 400 + dz);
+      elevation = Math.round(total / 9);
+    }
+    return { id, x, z, elevation, length, width,
       halfWidth: i === 0 ? HUB_LAYOUT.halfWidth : 2700, halfLength: i === 0 ? HUB_LAYOUT.halfLength : length / 2 + 1600,
       terrainOffsetX: i === 0 ? HUB_LAYOUT.terrainOffsetX : 0 };
   });
 }
 
-export function airportTerrainHeight(airports: readonly AirportPlacement[], x: number, z: number, natural: number): number {
+export function airportTerrainHeight(airports: readonly AirportPlacement[], x: number, z: number, natural: (x: number, z: number) => number): number {
+  let height: number | undefined;
   for (const site of airports) {
+    const distance = Math.max(Math.abs(x - site.x - site.terrainOffsetX) - site.halfWidth, Math.abs(z - site.z + 400) - site.halfLength);
+    if (distance <= 0) return site.elevation;
     if (site.id === 'coast') {
-      const distance = Math.max(128 - x, x - (site.x - 610), Math.abs(z - 128) - 16);
-      if (distance < 100) {
-        const t = Math.max(0, distance / 100), blend = t * t * (3 - 2 * t);
-        natural = site.elevation + (natural - site.elevation) * blend;
+      const access = Math.max(128 - x, x - (site.x - 610), Math.abs(z - 128) - 16);
+      if (access <= 0) return site.elevation;
+      if (access < 100) {
+        const t = access / 100, blend = t * t * (3 - 2 * t);
+        height = site.elevation + (natural(x, z) - site.elevation) * blend;
       }
     }
-    const distance = Math.max(Math.abs(x - site.x - site.terrainOffsetX) - site.halfWidth, Math.abs(z - site.z + 400) - site.halfLength);
     if (distance >= 1200) continue;
-    const t = Math.max(0, distance / 1200), blend = t * t * (3 - 2 * t);
-    return site.elevation + (natural - site.elevation) * blend;
+    const t = distance / 1200, blend = t * t * (3 - 2 * t);
+    return site.elevation + ((height ?? natural(x, z)) - site.elevation) * blend;
   }
-  return natural;
+  return height ?? natural(x, z);
 }
 
 export function airportClearance(airports: readonly AirportPlacement[], x: number, z: number, halfX = 0, halfZ = 0): boolean {

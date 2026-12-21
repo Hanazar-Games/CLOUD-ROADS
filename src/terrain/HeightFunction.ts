@@ -1,6 +1,6 @@
 import { hashSeed } from '../world/WorldSeed';
 import { Noise } from './Noise';
-import { absoluteElevation, DEFAULT_OPTIONS, type TerrainKind, type WorldOptions } from '../world/WorldOptions';
+import { absoluteElevation, DEFAULT_OPTIONS, supportsRoadValley, type TerrainKind, type WorldOptions } from '../world/WorldOptions';
 import { MountainRanges } from './MountainRanges';
 import { TerrainRegions } from './TerrainRegions';
 import { MainRoadCourse } from '../road/MainRoadCourse';
@@ -20,19 +20,22 @@ export class HeightFunction {
   readonly roadTerrain: RoadTerrain;
   readonly regionSize: number;
   private readonly regions?: TerrainRegions;
+  private readonly valleyWidth: number;
 
   constructor(readonly seed: string, readonly terrain: TerrainKind = 'alpine', roadType: WorldOptions['roadType'] = 'mountain', private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metroLayout?: MetroLayout) {
     this.noise = new Noise(hashSeed(seed)); this.ranges = new MountainRanges(seed, (roadType === 'highway' ? 64000 : 32000) / options.mountainDensity);
     this.regionSize = options.regionSize;
     if (terrain === 'mixed') this.regions = new TerrainRegions(seed, this.regionSize);
+    const natural = (x: number, z: number) => this.naturalSample(x, z);
     this.roadTerrain = {
       course: options.eastbound && options.routeStyle !== 0 ? new MainRoadCourse(seed, options) : undefined,
-      sample: (x, z) => airportTerrainHeight(this.airports, x, z, this.naturalSample(x, z)),
+      sample: (x, z) => airportTerrainHeight(this.airports, x, z, natural),
       route: z => this.route(z),
     };
+    this.valleyWidth = supportsRoadValley(terrain, !!this.roadTerrain.course) ? options.valleyWidth : 0;
     const ascending = options.elevationDirection === 'random' ? hashSeed(`${seed}:altitude-start`) % 2 === 0 : options.elevationDirection === 'up';
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
-    this.airports = createAirportPlacements(seed, (x, z) => this.naturalSample(x, z), z => this.ranges.sample(z).x, start);
+    this.airports = createAirportPlacements(seed, natural, z => this.ranges.sample(z).x, start);
     this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options);
   }
 
@@ -56,20 +59,30 @@ export class HeightFunction {
     if (this.terrain === 'moon' || this.terrain === 'mars')
       return this.remapHeight(planetHeight(this.noise, sx, sz, this.terrain === 'mars'));
     const fields = this.terrainFields(x, z, sx, sz);
-    if (!this.regions) return this.remapHeight(this.naturalHeight(this.terrain, fields));
     let height = 0;
-    for (const [terrain, weight] of this.regions.at(x, z)) height += weight * this.naturalHeight(terrain, fields);
-    const width = this.options.valleyWidth;
-    if (width) {
-      const course = this.roadTerrain.course;
-      const lateral = course ? course.valleyDistance(x, z) : Math.abs(x - this.ranges.sample(z).x);
-      const t = Math.max(0, Math.min(1, (lateral - width) / (width * .65 + 650)));
-      if (t < 1) {
-        // Keep the distant silhouettes while sharing a rolling valley floor across biome boundaries.
-        const base = 410 + this.noise.sample(sx / 10500, sz / 10500) * 135;
-        const floor = base + Math.tanh((height - base) / 540) * 38 + fields.medium * .085 + fields.detail * .22;
-        height = floor + (height - floor) * t * t * (3 - 2 * t);
+    if (this.regions) {
+      for (const [terrain, weight] of this.regions.at(x, z)) height += weight * this.naturalHeight(terrain, fields);
+    } else height = this.naturalHeight(this.terrain, fields);
+    if (!this.valleyWidth) return this.remapHeight(height);
+    const course = this.roadTerrain.course;
+    const lateral = course ? course.valleyDistance(x, z) : Math.abs(x - this.ranges.sample(z).x);
+    // Broad basins open up the valley. The original ridges reappear along its flanks.
+    const width = this.valleyWidth * (1 + fields.region * .32 + fields.basin * .25);
+    const t = Math.max(0, (lateral - width) / (this.valleyWidth * .65 + 650));
+    if (t < 1) {
+      const base = 410 + this.noise.sample(sx / 10500, sz / 10500) * 135;
+      const u = Math.max(0, Math.min(1, (lateral - width * .35) / Math.max(350, width * .65)));
+      const flank = u * u * (3 - 2 * u);
+      let floor = base + fields.region * 32 - fields.basin * 18 + Math.tanh((height - base) / 540) * (24 + flank * 60)
+        + fields.medium * .085 + fields.detail * .22;
+      if (flank && (this.terrain === 'karst' || this.terrain === 'badlands')) {
+        const karst = this.terrain === 'karst';
+        const rock = this.noise.sample(fields.wx / 270 + 41, fields.wz / 330 - 87);
+        const v = Math.max(0, Math.min(1, karst ? (rock + .05) / .8 : (rock + .14) / .65));
+        const rise = 180 * v * v * (3 - 2 * v);
+        floor += flank * (karst ? rise : stratifiedHeight(rise, 60, .34));
       }
+      height = floor + (height - floor) * t * t * (3 - 2 * t);
     }
     return this.remapHeight(height);
   }
