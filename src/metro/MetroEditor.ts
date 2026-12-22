@@ -67,6 +67,7 @@ export class MetroEditor {
   private readonly altitudeMode = element<HTMLSelectElement>('rail-altitude-mode');
   private readonly profile = element<HTMLSelectElement>('rail-profile-preset');
   private readonly cityStyle = element<HTMLSelectElement>('rail-city-style');
+  private readonly mainOnly = element<HTMLInputElement>('rail-mainOnly');
   private readonly flyovers = element<HTMLInputElement>('rail-flyovers');
   private readonly spacing = element<HTMLSelectElement>('metro-spacing');
   private readonly spacingSeed = element<HTMLInputElement>('metro-spacing-seed');
@@ -167,7 +168,7 @@ export class MetroEditor {
     this.spacing.disabled = this.spacingSeed.disabled = locked;
     this.supply.disabled = locked;
     this.corridor.disabled = this.structure.disabled = this.curveDirection.disabled = this.altitudeMode.disabled = this.flyovers.disabled = locked;
-    this.profile.disabled = locked;
+    this.profile.disabled = this.mainOnly.disabled = locked;
     this.cityStyle.disabled = locked;
     for (const [, input] of this.trackFields) input.disabled = locked;
     this.status.textContent = locked ? '轨道与站间距随联机房间同步。' : '';
@@ -185,7 +186,7 @@ export class MetroEditor {
         ? existingTrack[key] : value];
     })),
       supply: this.supply.value, corridor: this.corridor.value, structure: this.structure.value, curveDirection: this.curveDirection.value,
-      altitudeMode: this.altitudeMode.value, cityStyle: this.cityStyle.value, flyovers: this.flyovers.checked };
+      altitudeMode: this.altitudeMode.value, cityStyle: this.cityStyle.value, mainOnly: this.mainOnly.checked, flyovers: this.flyovers.checked };
     const layout = this.host.layoutLocked() ? current.layout
       : readMetroLayout({ firstGap: firstGap.valueAsNumber, secondGap: this.spacing.value === 'fixed' ? firstGap.valueAsNumber : secondGap.valueAsNumber,
         spacing: this.spacing.value, spacingSeed: this.spacingSeed.valueAsNumber, track });
@@ -216,6 +217,7 @@ export class MetroEditor {
     this.curveDirection.value = settings.layout.track?.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
     this.altitudeMode.value = settings.layout.track?.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
     this.cityStyle.value = settings.layout.track?.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
+    this.mainOnly.checked = settings.layout.track?.mainOnly ?? DEFAULT_RAIL_GEOMETRY.mainOnly;
     this.flyovers.checked = settings.layout.track?.flyovers ?? DEFAULT_RAIL_GEOMETRY.flyovers;
     for (const key of Object.keys(this.fields) as (keyof typeof this.fields)[]) this.fields[key].value = String(values[key]);
     for (const [key, input] of this.trackFields) input.value = String((settings.layout.track ?? DEFAULT_RAIL_GEOMETRY)[key]);
@@ -246,7 +248,10 @@ export class MetroEditor {
     const random = this.spacing.value === 'random', fixed = this.spacing.value === 'fixed';
     this.fields.secondGap.disabled = this.host.layoutLocked() || fixed;
     element<HTMLInputElement>('rail-bridgeHeight').disabled = this.host.layoutLocked() || this.structure.value !== 'viaduct' && !this.flyovers.checked;
-    element<HTMLInputElement>('rail-sidingOffset').disabled = this.host.layoutLocked() || element<HTMLInputElement>('rail-sidingInterval').valueAsNumber === 0;
+    const noBranches = this.host.layoutLocked() || this.mainOnly.checked;
+    for (const key of ['sidingInterval', 'depotInterval', 'yardOffset', 'yardSpeed', 'turnoutSpeed'])
+      element<HTMLInputElement>(`rail-${key}`).disabled = noBranches;
+    element<HTMLInputElement>('rail-sidingOffset').disabled = noBranches || element<HTMLInputElement>('rail-sidingInterval').valueAsNumber === 0;
     for (const key of ['roadOffset', 'roadVariation']) {
       element<HTMLInputElement>(`rail-${key}`).disabled = this.host.layoutLocked() || this.corridor.value !== 'roadside';
     }
@@ -289,6 +294,7 @@ export class MetroEditor {
       : `整列 ${consistLength(consist).toFixed(1)} m · 每侧共 ${consist.cars * consist.doors} 组车门 · ${random ? `随机站距 ${firstGap.value}–${secondGap.value} m` : fixed ? `固定站距 ${firstGap.value} m` : `站间共 ${total} m`}`;
     if (kind === 'freight' && freightModel(freight).supply === 'diesel') this.preview.textContent += ' · 内燃机车 · 无需接触网';
     if (settings.layout.track?.structure === 'viaduct') this.preview.textContent += ` · 高架 ${settings.layout.track.bridgeHeight} m`;
+    if (this.mainOnly.checked) this.preview.textContent += ' · 仅正线';
     if (this.corridor.value === 'roadside') this.preview.textContent += ' · 沿线公路';
   }
 

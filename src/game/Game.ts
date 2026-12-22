@@ -42,7 +42,7 @@ import { Multiplayer } from '../multiplayer/Multiplayer';
 import { sameRoomWorld, wrapAngle, type PlayerPose } from '../multiplayer/protocol';
 import { MetroSession } from '../metro/MetroSession';
 import type { MetroStation } from '../metro/MetroLine';
-import { AIRPORT_METRO_MODELS, DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, metroAirportLane, readMetroModel, sameMetroLayout,
+import { AIRPORT_METRO_MODELS, DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, readMetroModel, sameMetroLayout,
   type FreightModelId, type MetroSettings, type RailDeparture } from '../metro/MetroConfig';
 import { MetroEditor, loadMetroSettings, saveMetroSettings } from '../metro/MetroEditor';
 import { RAIL_ROAD_ID, RailRoadSpine } from '../metro/RailRoadSpine';
@@ -343,7 +343,7 @@ export class Game {
       if (this.metro || !this.input.enabled || this.world.searching) return;
       const place = railDeparture.value;
       this.stopTravel();
-      this.railDeparture = place === 'yard' || place === 'mainline' || place === 'airport' ? place : 'station';
+      this.railDeparture = place === 'yard' || place === 'mainline' || place === 'airport' || place === 'airportReturn' ? place : 'station';
       this.placeAtRailDeparture(this.nearestMetroStation());
     }, { signal: this.events.signal });
     element('metro-config').addEventListener('click', () => {
@@ -367,7 +367,7 @@ export class Game {
     stationTrack.addEventListener('change', () => {
       const lane = Number(stationTrack.value);
       const { line } = this.world.metro;
-      const available = this.railDeparture === 'station' ? line.platformLanes.includes(lane)
+      const available = this.railDeparture === 'station' ? line.platformLanesAt(this.railDepartureStation).includes(lane)
         : this.railDeparture === 'mainline' && Number.isInteger(lane) && lane >= 0 && lane < line.trackCount;
       if (this.metro || !this.input.enabled || !available) return;
       this.world.metro.train.lane = lane;
@@ -427,7 +427,8 @@ export class Game {
     }, { signal: this.events.signal });
     element('weather-kind').addEventListener('change', () => {
       const kind = element('weather-kind').querySelector<HTMLInputElement>('input:checked')!.value as WeatherKind;
-      if (Object.hasOwn(weatherNames, kind)) this.weather.setKind(kind, this.paused || this.settings.open || this.releaseNotes.open || !this.input.enabled);
+      const instant = this.metro ? !this.metro.running : this.paused || this.settings.open || this.releaseNotes.open || !this.input.enabled;
+      if (Object.hasOwn(weatherNames, kind)) this.weather.setKind(kind, instant);
       this.driving.systems.updateFog(this.weather.fogLightsNeeded);
     }, { signal: this.events.signal });
     element('fog-density').addEventListener('input', (event) => {
@@ -771,7 +772,7 @@ export class Game {
     } else subway.setService(settings.kind, settings.consist, settings.freight, settings.controls, settings.tuning);
     this.world.metro.npcTraffic = settings.npcTraffic;
     this.world.metro.setModel(settings.model);
-    if (atRail && !layoutChanged && (this.railDeparture === 'airport' || this.railDeparture === 'yard' && !this.fitsRailYard())) {
+    if (atRail && !layoutChanged && (this.atAirportDeparture || this.railDeparture === 'yard' && !this.fitsRailYard())) {
       this.stopTravel();
       this.placeAtRailDeparture(this.world.metro.line.stationAt(this.railDepartureStation));
     }
@@ -786,9 +787,9 @@ export class Game {
     const kindSelect = element<HTMLSelectElement>('rail-kind');
     if (kindSelect.value !== metro.kind) kindSelect.value = metro.kind;
     element('rail-freight-model-label').hidden = metro.kind !== 'freight';
-    element('rail-platform-label').hidden = this.railDeparture !== 'airport';
+    element('rail-platform-label').hidden = !this.atAirportDeparture;
     const tracks = element<HTMLSelectElement>('rail-station-track'), station = this.railDeparture === 'station';
-    const lanes = station ? metro.line.platformLanes : Array.from({ length: metro.line.trackCount }, (_, lane) => lane);
+    const lanes = station ? metro.line.platformLanesAt(this.railDepartureStation) : Array.from({ length: metro.line.trackCount }, (_, lane) => lane);
     element('rail-station-track-label').hidden = (!station && this.railDeparture !== 'mainline') || lanes.length < 2;
     const caption = element('rail-track-caption'), label = station ? '车站站台' : '出发股道';
     if (sourceText(caption) !== label) caption.textContent = label;
@@ -800,7 +801,7 @@ export class Game {
     if (lanes.includes(metro.train.lane)) tracks.value = String(metro.train.lane);
     element('rail-road').hidden = this.world.metro.line.geometry.corridor !== 'roadside';
     element<HTMLSelectElement>('rail-freight-model').value = metro.freight.model ?? 'atlas';
-    element<HTMLSelectElement>('rail-platform').value = String(this.airportRailLane());
+    element<HTMLSelectElement>('rail-platform').value = String(metro.train.route === 'airport' ? metro.train.lane : metro.train.airportLane);
     modelSelect.disabled = metro.kind === 'freight';
     element('metro-model-credit').hidden = metro.kind === 'freight';
     if (modelSelect.value !== metro.model) modelSelect.value = metro.model;
@@ -829,13 +830,13 @@ export class Game {
     this.placeAtRailPoint(onPlatform || subway.train.lane > 0 ? subway.platform(station, subway.train.lane) : subway.entrance(station));
   }
 
-  private placeAtRailDeparture(station: MetroStation): void {
+  private placeAtRailDeparture(station: MetroStation, airportLane = this.world.metro.train.airportLane): void {
     const { line, train, elevation } = this.world.metro;
     if (this.railDeparture === 'yard' && !this.fitsRailYard()) this.railDeparture = 'airport';
     this.railDepartureStation = station.id;
-    const lane = train.route === 'airport' ? line.airportMainLane(train.lane) : train.lane;
-    train.lane = this.railDeparture === 'airport' ? this.airportRailLane()
-      : this.railDeparture === 'station' && line.platformLanes.includes(lane)
+    const lane = train.mainLane;
+    train.lane = this.atAirportDeparture ? airportLane
+      : this.railDeparture === 'station' && line.platformLanesAt(station.id).includes(lane)
         || this.railDeparture === 'mainline' && lane < line.trackCount ? lane : 0;
     const departure = line.departure(this.railDeparture, station, 1, train.lane, train.length);
     train.resetAt(departure.x, departure.route);
@@ -846,12 +847,11 @@ export class Game {
 
   private fitsRailYard(): boolean {
     const { line, train } = this.world.metro;
-    return train.length <= line.turnout - line.yardStart - 12;
+    return !line.geometry.mainOnly && train.length <= line.turnout - line.yardStart - 12;
   }
 
-  private airportRailLane(): number {
-    const { kind, model, freight } = this.world.metro;
-    return kind === 'metro' ? metroAirportLane(model) : AIRPORT_METRO_MODELS.length + Object.keys(FREIGHT_MODELS).indexOf(freight.model ?? 'atlas');
+  private get atAirportDeparture(): boolean {
+    return this.railDeparture === 'airport' || this.railDeparture === 'airportReturn';
   }
 
   private placeAtRailPoint(spawn: { x: number; y: number; z: number; heading: number }): void {
@@ -889,7 +889,7 @@ export class Game {
     this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, onPlatform => this.stopMetro(true, onPlatform), (controls, tuning) => {
       this.metroPreference = { ...this.metroPreference, controls, tuning };
       return saveMetroSettings(this.metroPreference);
-    }, this.audio);
+    }, this.audio, element<HTMLFieldSetElement>('weather-kind'));
   }
 
   private nearRailDeparture(): boolean {
@@ -918,15 +918,15 @@ export class Game {
     if (returnToStation && this.world.metro.train.route === 'airport'
       && this.world.metro.train.x - this.world.metro.train.length / 2 < this.world.metro.line.airportJoin(this.world.metro.train.lane) && !this.contextLost) {
       this.railDeparture = 'airport';
-      this.placeAtRailDeparture(this.nearestMetroStation());
+      this.placeAtRailDeparture(this.nearestMetroStation(), this.world.metro.train.lane);
       this.world.metro.resetTraffic();
       return;
     }
     const station = this.nearestMetroStation();
+    this.railDepartureStation = station.id;
     this.railDeparture = 'station';
     const { train, line } = this.world.metro;
-    const lane = train.route === 'airport' ? line.airportMainLane(train.lane) : train.lane;
-    train.lane = line.platformLanes.includes(lane) ? lane : 0;
+    train.lane = line.platformLanesAt(station.id).includes(train.mainLane) ? train.mainLane : 0;
     train.resetAt(station.x, 'main');
     this.world.metro.resetTraffic();
     if (returnToStation && !this.contextLost) this.placeAtMetroStation(station, onPlatform);
@@ -946,9 +946,10 @@ export class Game {
     const elapsed = session.running ? dt : 0;
     this.world.signals.tick(elapsed);
     this.updateTraffic(elapsed, anchor);
-    this.interior.update(undefined, this.camera.position);
+    this.interior.update(this.world.metro.carInterior(pose.interiorCar), this.camera.position);
     this.weather.update(elapsed, this.camera, shelter, this.world.origin);
     this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season);
+    this.world.metro.updateWeather(elapsed, this.weather.liquidRain, this.sky.sun.night, this.weather.profile.far);
     this.clouds.update(elapsed, this.camera, this.world.origin, this.weather.profile, shelter, this.viewRadius * CHUNK_SIZE);
     this.world.modelLoads.pump();
     this.multiplayer.update(dt, this.world.origin, this.camera.position, null);
@@ -1247,6 +1248,7 @@ export class Game {
       this.flight.update(0, false);
     }
     this.weather.update(frozen ? 0 : dt, this.camera, this.world.shelter, this.world.origin);
+    this.world.metro.updateWeather(frozen ? 0 : dt, this.weather.liquidRain, this.sky.sun.night, this.weather.profile.far, false);
     this.audio.setActive(!silent && !document.hidden && this.windowFocused && document.hasFocus());
     this.driving.systems.radioPlaying = this.audio.musicPlaying;
     this.driving.sync(Math.max(this.sky.sun.night, this.world.shelter * 0.8, this.weather.profile.rain * 0.35,

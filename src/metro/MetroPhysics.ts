@@ -1,4 +1,4 @@
-import { DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, freightModel, railSpeed,
+import { AIRPORT_METRO_MODELS, FREIGHT_MODELS, metroAirportLane, DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, freightModel, railSpeed,
   type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailRoute, type RailTuning } from './MetroConfig';
 import { MetroLine, type MetroStation, type RailDepot } from './MetroLine';
 
@@ -113,8 +113,18 @@ export class MetroPhysics {
       : this.lane > 0 ? this.line.parallelStart : this.line.start;
   }
   get hasSupply(): boolean { return this.diesel || this.line.geometry.supply !== 'none'; }
+  get airportLane(): number {
+    return this.freight ? AIRPORT_METRO_MODELS.length + Object.keys(FREIGHT_MODELS).indexOf(this.freight.model ?? 'atlas')
+      : metroAirportLane(this.model);
+  }
+
+  get airportStop(): MetroStation {
+    const x = this.line.airport.platformEnd - 26 - this.length / 2;
+    return { id: -1, name: '机场总站', x, roadEnd: this.line.centerZ(x, 'airport', this.lane) - 4.45 };
+  }
+
   get airportPlatform(): boolean {
-    return this.route === 'airport' && this.stopped && Math.abs(this.x + this.length / 2 - (this.line.airport.platformEnd - 26)) < 5;
+    return this.route === 'airport' && this.stopped && Math.abs(this.x - this.airportStop.x) < 5;
   }
 
   carOffset(index: number): number { return this.offsets[index]; }
@@ -176,15 +186,17 @@ export class MetroPhysics {
 
   get stopped(): boolean { return this.speed <= STOPPED; }
   get locked(): boolean { return this.doors || this.doorPosition > 0; }
+  get mainLane(): number { return this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane; }
   get stoppingLane(): boolean {
-    const lane = this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane;
+    const lane = this.mainLane;
     return this.line.trackCount === 1 || lane === 0 || lane === this.line.trackCount - 1;
   }
   get station() {
     if (!this.stopped || !this.stoppingLane || this.route === 'depot' || this.route === 'airport' && this.x - this.length / 2 < this.line.airportJoin(this.lane)
       || this.route === 'yard' && this.x < this.line.turnout) return;
     const id = this.line.nearestStationId(this.x);
-    if (Math.abs(this.x - this.line.stationX(id)) <= 4) return this.line.stationAt(id);
+    if (Math.abs(this.x - this.line.stationX(id)) <= 4 && (this.line.trackCount === 1 || this.line.platformLanesAt(id).includes(this.mainLane)))
+      return this.line.stationAt(id);
   }
   get mainEntryX(): number {
     if (this.route === 'airport') return this.line.airportJoin(this.lane) + this.length / 2;
@@ -192,8 +204,12 @@ export class MetroPhysics {
     return -Infinity;
   }
   get nextStation() {
+    if (this.route === 'airport' && this.direction < 0) {
+      const stop = this.airportStop;
+      return this.x > stop.x + 4 ? stop : undefined;
+    }
     const entry = this.mainEntryX;
-    const next = this.line.nextStation(this.direction > 0 ? Math.max(this.x, entry) : this.x, this.direction);
+    const next = this.line.nextStation(this.direction > 0 ? Math.max(this.x, entry) : this.x, this.direction, this.mainLane);
     if (next && next.x >= entry) return next;
   }
 
@@ -280,6 +296,7 @@ export class MetroPhysics {
 
   resetAt(x: number, route: RailRoute = this.route): void {
     this.destination = undefined;
+    this.sidingSelected = route === 'siding';
     this.depot = route === 'depot' ? this.line.depotAt(x) : undefined;
     this.route = route === 'depot' && !this.depot ? 'main' : route;
     this.derailed = false;
@@ -350,7 +367,18 @@ export class MetroPhysics {
     this.traction = 0;
   }
 
-  get canSelectSiding(): boolean { return this.route !== 'depot' && this.stoppingLane && this.line.geometry.sidingInterval > 0; }
+  get airportBound(): boolean { return this.destination?.id === -1 || this.route === 'airport' && this.direction < 0; }
+
+  enterAirport(lane: number): void {
+    this.sidingSelected = false;
+    this.depot = undefined;
+    this.lane = lane;
+    this.changeRoute('airport');
+  }
+
+  get canSelectSiding(): boolean {
+    return !this.line.geometry.mainOnly && !this.airportBound && this.route !== 'depot' && this.stoppingLane && this.line.geometry.sidingInterval > 0;
+  }
 
   selectSiding(selected: boolean): void {
     if (!this.canSelectSiding) return;
@@ -359,6 +387,7 @@ export class MetroPhysics {
   }
 
   get nextDepot(): RailDepot | undefined {
+    if (this.airportBound || this.line.geometry.mainOnly) return;
     const half = this.length / 2 + 3;
     let front = this.x + this.direction * half;
     if (this.route === 'siding') {
@@ -395,7 +424,8 @@ export class MetroPhysics {
       }
       return;
     }
-    if (!this.sidingSelected && !this.depot && !this.destination && (this.route === 'yard' || this.route === 'airport')) return;
+    if (this.route === 'airport' && this.direction < 0 && (!this.destination || this.destination.id === -1)) return;
+    if (this.route === 'yard' && !this.sidingSelected && !this.depot && !this.destination) return;
     if (this.route === 'yard') {
       if (this.x - this.length / 2 <= this.line.turnout) return;
       this.changeRoute('main');

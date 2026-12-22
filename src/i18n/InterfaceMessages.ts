@@ -1,4 +1,21 @@
 export const interfaceMessages = `传送机场	Teleport to airport	空港へ移動	공항으로 이동	Ir al aeropuerto
+正线回机场	Main line to airport	本線から空港へ	본선에서 공항으로	Vía principal al aeropuerto
+仅生成正线与机场接轨线	Main line and airport links only	本線と空港連絡線のみ	본선과 공항 연결선만 생성	Solo vía principal y enlaces al aeropuerto
+开启后取消站间侧线、会车线、车辆段及沿线车场，保留正线车站和机场总站。	Keeps mainline stations and the airport terminal. Omits sidings, passing loops and depots.	本線の駅と空港駅を残し、側線、交換線、車両基地を省きます。	본선 역과 공항역은 유지하고 측선, 교행선과 차량기지는 제외합니다.	Conserva las estaciones principales y la terminal del aeropuerto. Omite vías auxiliares, apartaderos y depósitos.
+机场道岔间距	Airport turnout spacing	空港分岐器の間隔	공항 분기기 간격	Distancia entre desvíos del aeropuerto
+机场隧道外轨中心至侧墙	Airport tunnel outer track centre to wall	空港トンネル外側線の中心から側壁まで	공항 터널 외측 선로 중심에서 측벽까지	Del eje de la vía exterior a la pared del túnel del aeropuerto
+机场隧道灯距	Airport tunnel light spacing	空港トンネルの照明間隔	공항 터널 조명 간격	Distancia entre luces del túnel
+选择「正线回机场」可沿接入线返回所选站台。驾驶中点「直达机场」自动进站，必要时先停车换向。	Choose Main line to airport to return to the selected platform. Use Airport express while driving for automatic arrival. Stop to reverse when needed.	「本線から空港へ」で指定ホームに戻れます。運転中は「空港直行」で自動入駅。必要に応じて停車して折り返します。	본선에서 공항으로 출발하면 선택한 승강장에 도착합니다. 운전 중 공항 직행을 누르면 자동으로 진입합니다. 필요하면 정차 후 방향을 바꾸세요.	Selecciona Vía principal al aeropuerto para volver al andén elegido. Pulsa Directo al aeropuerto para entrar automáticamente. Detente para invertir la marcha si es necesario.
+直达机场	Airport express	空港直行	공항 직행	Directo al aeropuerto
+{number} 号站台	Platform {number}	{number} 番ホーム	{number}번 승강장	Andén {number}
+{number} 号股道	Track {number}	{number} 番線	{number}번 선로	Vía {number}
+云海{number}站	Yunhai {number} Station	雲海{number}駅	윈하이 {number}역	Estación Yunhai {number}
+云海{number}	Yunhai {number}	雲海{number}	윈하이 {number}	Yunhai {number}
+云海	Yunhai	雲海	윈하이	Yunhai
+下一站 机场总站	Next stop Airport terminal	次は空港ターミナル駅	다음 역 공항 터미널	Próxima parada Aeropuerto
+请先驶回正线。	Return to the main line first.	先に本線へ戻ってください。	먼저 본선으로 돌아가세요.	Vuelve primero a la vía principal.
+机场接轨区外侧股道直通，请选择入口侧站台。	The outer track bypasses this airport junction station. Use the entrance platform.	空港分岐部の外側線は通過専用です。入口側ホームを選んでください。	공항 분기 구간 외측 선로는 통과 전용입니다. 입구 쪽 승강장을 선택하세요.	La vía exterior no para en el enlace del aeropuerto. Usa el andén de entrada.
+仅正线	Main line only	本線のみ	본선만	Solo vía principal
 高速互通目标间隔 · km	Target interchange spacing · km	高速道路の接続間隔 · km	고속도로 나들목 목표 간격 · km	Intervalo entre enlaces · km
 双向高速互通形式	Two-way highway layout	双方向高速の接続形式	양방향 고속도로 분기 형식	Enlace de autopista de doble sentido
 四向互通	Four-way interchange	四方向接続	4방향 분기점	Enlace de cuatro vías

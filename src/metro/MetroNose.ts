@@ -1,135 +1,297 @@
-import { BoxGeometry, BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, TubeGeometry, Vector3 } from 'three';
+import {
+  BoxGeometry, BufferGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
+  Vector3, type Material,
+} from 'three';
+import { MetroWindshield, vintageWindshield } from './MetroWindshield';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { METRO_NOSE_DEPTH, type MetroModelId } from './MetroConfig';
 
-const outline = [[-.82, 0], [.82, 0], [1, .12], [1, .56], [.97, .77], [.80, .94], [.55, 1],
-  [-.55, 1], [-.80, .94], [-.97, .77], [-1, .56], [-1, .12]];
-
 const noseShapes = {
-  standard: { tip: 1.20, roof: 3.60, taper: 1, lampWidth: 2.04, lampY: 1.91, slopedGlass: false, lampGap: 0, lampAngle: 0 },
-  express: { tip: .68, roof: 3.51, taper: 1, lampWidth: 1.18, lampY: 1.73, slopedGlass: true, lampGap: 0, lampAngle: 0 },
-  urban: { tip: 1.32, roof: 3.60, taper: 1, lampWidth: 1.78, lampY: 1.89, slopedGlass: false, lampGap: 0, lampAngle: 0 },
-  rapid: { tip: .92, roof: 3.60, taper: 1, lampWidth: 1.52, lampY: 1.83, slopedGlass: true, lampGap: 0, lampAngle: 0 },
-  coastal: { tip: 1.05, roof: 3.60, taper: .84, lampWidth: 1.62, lampY: 1.76, slopedGlass: false, lampGap: .30, lampAngle: .18 },
-  intercity: { tip: .74, roof: 3.60, taper: 1.55, lampWidth: 1.28, lampY: 1.75, slopedGlass: true, lampGap: .085, lampAngle: .04 },
+  standard:  { round: 1.48, rake: .51, glass: .74, gap: .19, rise: .08, brow: 1.76 },
+  airport:   { round: 1.52, rake: .59, glass: .71, gap: .06, rise: .16, brow: 1.70 },
+  mountain:  { round: 1.85, rake: .44, glass: .83, gap: .29, rise: .02, brow: 1.76 },
+  urban:     { round: 1.86, rake: .42, glass: .77, gap: .23, rise: -.09, brow: 1.82 },
+  rapid:     { round: 1.17, rake: .63, glass: .67, gap: .13, rise: .23, brow: 1.66 },
+  coastal:   { round: 1.24, rake: .58, glass: .79, gap: .16, rise: .29, brow: 1.61 },
+  express:   { round: 1.03, rake: .70, glass: .67, gap: 0, rise: .19, brow: 1.68 },
+  intercity: { round: .93, rake: .74, glass: .62, gap: .035, rise: .14, brow: 1.63 },
 };
 
 export function hasMetroNose(model: MetroModelId): model is keyof typeof noseShapes {
   return Object.hasOwn(noseShapes, model);
 }
 
-export function createMetroNose(model: keyof typeof noseShapes, end: number, side: number,
-  paint: MeshStandardMaterial, trim: MeshStandardMaterial, band: MeshStandardMaterial, interior = true) {
-  const { tip, roof, taper, lampWidth, lampY, slopedGlass: future, lampGap, lampAngle } = noseShapes[model], depth = METRO_NOSE_DEPTH[model];
+function lampGroups(side: number, vintage = false): MetroLamps {
+  const white = new Group(), red = new Group();
+  white.name = 'metro-headlights';
+  red.name = 'metro-tail-lights';
+  white.visible = side < 0;
+  red.visible = !white.visible;
+  const head = new MeshStandardMaterial({ color: 0xfffefa, emissive: vintage ? 0xffcb87 : 0xc3f4ff, emissiveIntensity: 1.5 });
+  const tail = new MeshStandardMaterial({ color: 0xbf1015, emissive: 0xff0811, emissiveIntensity: 1.6 });
+  return { side, white, red, head, tail };
+}
+
+export interface MetroLamps {
+  side: number;
+  white: Group;
+  red: Group;
+  head: MeshStandardMaterial;
+  tail: MeshStandardMaterial;
+  windshield?: MetroWindshield;
+}
+
+export function setMetroLampDirection(lamps: MetroLamps[], direction: number): void {
+  for (const { side, white, red } of lamps) {
+    white.visible = side === -direction;
+    red.visible = !white.visible;
+  }
+}
+
+export function vintageLamps(root: Group, end: number, side: number): MetroLamps {
+  const lamps = lampGroups(side, true);
+  for (const across of [-1, 1]) {
+    for (const [group, mat, y, r] of [[lamps.white, lamps.head, 1.4, .075], [lamps.red, lamps.tail, 1.65, .042]] as const) {
+      const lens = new Mesh(new CylinderGeometry(r, r, .026, 20).rotateX(Math.PI / 2), mat);
+      lens.position.set(across * .881, y, end - side * .013);
+      group.add(lens);
+    }
+  }
+  root.add(batchMeshes(lamps.white), batchMeshes(lamps.red));
+  return lamps;
+}
+
+function patch(parent: Group, material: Material, side: number, columns: number, rows: number,
+  point: (u: number, v: number) => Vector3): void {
+  const vertices: number[] = [], uv: number[] = [], indices: number[] = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
+    const u = i / columns, v = j / rows;
+    point(u, v).toArray(vertices, vertices.length);
+    uv.push(side < 0 ? 1 - u : u, v);
+    if (i && j) {
+      const d = j * (columns + 1) + i, c = d - 1, b = d - columns - 1, a = b - 1;
+      if (side > 0) indices.push(a, b, c, b, d, c);
+      else indices.push(a, c, b, b, c, d);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  parent.add(new Mesh(geometry, material));
+}
+
+function vintageShell(root: Group, glazing: Group, end: number, side: number, paint: Material, lower: Material,
+  band: Material, trim: Material, glass: Material) {
+  const depth = METRO_NOSE_DEPTH.vintage;
+  const panel = (material: Material, x: number, y: number, width: number, height: number, inset = .08, length = depth - inset) => {
+    const mesh = new Mesh(new BoxGeometry(width, height, length), material);
+    mesh.position.set(x, y, end - side * (inset + length / 2));
+    root.add(mesh);
+  };
+  panel(trim, 0, .73, 2.49, .44, .17);
+  panel(lower, 0, 1.365, 2.84, .93);
+  panel(band, 0, 1.87, 2.84, .08);
+  panel(paint, 0, 2.84, 2.84, .36);
+  panel(trim, 0, 2.86, 1.14, .14, .057, .03);
+  const cap = new BoxGeometry(2.84, .58, depth - .08, 1, 8, 1);
+  const vertices = cap.getAttribute('position');
+  for (let i = 0; i < vertices.count; i++) {
+    const height = vertices.getY(i) + .29;
+    vertices.setX(i, vertices.getX(i) * (1 - .21 * (1 - Math.sqrt(Math.max(0, 1 - (height / .58) ** 2)))));
+  }
+  cap.computeVertexNormals();
+  const roof = new Mesh(cap, trim);
+  roof.position.set(0, 3.31, end - side * (depth + .08) / 2);
+  root.add(roof);
+  for (const a of [-1, 1]) {
+    panel(paint, a * 1.29, 2.285, .26, .75);
+    panel(paint, a * .38, 2.285, .14, .75, .08, .085);
+    panel(trim, a * .35, 1.97, .026, 1.68, .058, .026);
+    for (const [y, radius] of [[1.40, .119], [1.65, .057]]) {
+      const bezel = new Mesh(new CylinderGeometry(radius, radius, .078, 16).rotateX(Math.PI / 2), trim);
+      bezel.position.set(a * .881, y, end - side * .058);
+      root.add(bezel);
+    }
+  }
+  for (const x of [-.805, 0, .805]) {
+    const width = x ? .71 : .62;
+    for (const a of [-1, 1]) {
+      panel(trim, x + a * width / 2, 2.285, .044, .77, .052, .046);
+      panel(trim, x, 2.285 + a * .375, width, .044, .052, .046);
+    }
+    patch(glazing, glass, side, 1, 1, (s, t) => new Vector3(x + (s - .5) * width, 1.91 + .75 * t, end - side * .084));
+  }
+  batchMeshes(root);
+  batchMeshes(glazing);
+  return vintageLamps(root, end, side);
+}
+
+export function createMetroNose(model: MetroModelId, end: number, side: number,
+  paint: MeshStandardMaterial, trim: MeshStandardMaterial, band: MeshStandardMaterial,
+  { interior = true, sign, lower = paint, doubleStripe = false }: {
+    interior?: boolean; sign?: Material; lower?: MeshStandardMaterial; doubleStripe?: boolean;
+  } = {}) {
   const root = new Group(), glazing = new Group();
   root.name = `metro-nose-${model}`;
   glazing.name = 'metro-nose-glazing';
-  const positions: number[] = [], uv: number[] = [], hull: number[] = [], windscreen: number[] = [], accents: number[] = [];
-  const rings = 17, count = outline.length, bottom = 1.12;
-  const radius = (t: number) => tip + (1.43 - tip) * Math.sin(Math.min(1, t) * Math.PI / 2) ** taper;
-  for (let ring = 0; ring < rings; ring++) {
-    const t = ring / (rings - 1), width = radius(t);
-    const top = 1.96 + (roof - 1.96) * (t * t * (3 - 2 * t));
-    for (const [x, y] of outline) {
-      positions.push(x * width, bottom + y * (top - bottom), end - side * depth * t);
-      uv.push((x + 1) / 2, t);
-    }
-    if (ring === 0) continue;
-    for (let edge = 0; edge < count; edge++) {
-      const a = (ring - 1) * count + edge, b = (ring - 1) * count + (edge + 1) % count;
-      const c = ring * count + edge, d = ring * count + (edge + 1) % count;
-      const glass = future ? ring >= 6 && ring <= 14 && edge >= 4 && edge <= 8
-        : ring >= 4 && ring <= 15 && edge >= 3 && edge <= 9;
-      const indices = glass ? windscreen : edge === 2 || edge === 10 ? accents : hull;
-      indices.push(...(side > 0 ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
-    }
+  const glass = new MeshStandardMaterial({ color: 0x153951, roughness: .14, metalness: .28,
+    transparent: interior, opacity: interior ? .63 : 1, depthWrite: !interior });
+  if (model === 'vintage') {
+    const lamps = vintageShell(root, glazing, end, side, paint, lower, band, trim, glass);
+    if (interior) lamps.windshield = vintageWindshield(root, (glazing.children[0] as Mesh).geometry, end, side);
+    return { root, glazing, lamps };
   }
-  for (let edge = 1; edge < count - 1; edge++) hull.push(...(side > 0 ? [0, edge, edge + 1] : [0, edge + 1, edge]));
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  geometry.setIndex([...hull, ...windscreen, ...accents]);
-  geometry.computeVertexNormals();
-  const glass = new MeshStandardMaterial({ color: 0x234c60, roughness: .16, metalness: .28,
-    transparent: interior, opacity: interior ? .42 : 1, depthWrite: !interior, side: DoubleSide });
-  for (const [indices, material, parent] of [[hull, paint, root], [windscreen, glass, glazing], [accents, band, root]] as const) {
-    const surface = geometry.clone();
-    surface.setIndex(indices);
-    parent.add(new Mesh(surface, material));
+  const shape = noseShapes[model], depth = METRO_NOSE_DEPTH[model], express = model === 'express';
+  const mask = new MeshStandardMaterial({ color: 0x101e29, metalness: .24, roughness: .23, side: DoubleSide });
+  const lamps = lampGroups(side);
+  const roof = express ? 3.50 : 3.60, streamlined = depth > 1.5;
+  const lightBar = shape.gap < .1;
+  // Each section specifies height, half width and setback from the coupling plane.
+  const sections = [
+    [.49, 1.10, .17 + depth * .06], [.55, 1.20, .13 + depth * .06], [.88, 1.32, .07 + depth * .04],
+    [1.04, 1.37, .058], [1.09, 1.41, .052], [1.12, 1.45, .036], [1.36, 1.45, .009],
+    [1.54, 1.45, 0], [1.72, 1.45, depth * .012], [1.88, 1.45, depth * .046],
+    [1.98, 1.45, depth * .093], [2.04, 1.45, depth * .133],
+    [2.12, 1.45, depth * (.122 + shape.rake * .08)], [2.26, 1.45, depth * (.102 + shape.rake * .22)],
+    [2.76, 1.45, depth * (.034 + shape.rake * .72)], [2.92, 1.45, depth * (.013 + shape.rake * .88)],
+    [3.00, 1.45, depth * (.004 + shape.rake * .96)],
+    [3.04, 1.45, depth * shape.rake], [3.18, express ? 1.38 : 1.45, depth * (shape.rake + .084)],
+    [3.32, express ? 1.31 : 1.45, depth * (shape.rake + .175)],
+    [roof - .085, express ? 1.22 : 1.43, depth * (.68 + shape.rake * .33)],
+    [roof - .022, express ? 1.09 : 1.39, depth * .96], [roof, express ? .95 : 1.33, depth],
+  ];
+  const point = (u: number, y: number, lift = 0, out = new Vector3()) => {
+    let row = 1;
+    while (row < sections.length - 1 && y > sections[row][0]) row++;
+    const [y0, w0, z0] = sections[row - 1], [y1, w1, z1] = sections[row];
+    const t = (y - y0) / (y1 - y0), width = w0 + t * (w1 - w0), inset = z0 + t * (z1 - z0);
+    const a = u * Math.PI / 2, cos = Math.cos(a);
+    const sweep = (depth - inset) * (1 - cos) ** shape.round;
+    const corner = Math.max(0, Math.min(1, (y - 1.88) * 5.5, (3.36 - y) * 3.2));
+    const arch = corner * (2.51 - y) * (1 - cos) * (streamlined ? .36 : .22);
+    const crown = express ? Math.max(0, y - 3.32) * .44 * cos ** 2 : 0;
+    return out.set((width + lift) * Math.sin(a), y + arch + crown, end - side * (inset + sweep - lift * cos));
+  };
+  const span = interior ? 32 : 16;
+  const frame = (row: number) => shape.glass - (row === 11 ? .085 : row === 12 ? .022 :
+    row === 15 ? .038 : row === 16 ? .092 : row >= 17 ? .17 : 0);
+  const surface = (parent: Group, material: Material, start: number, stop: number, edge = 0) => {
+    patch(parent, material, side, edge ? span / 4 : span, stop - start, (s, t) => {
+      const row = start + Math.round(t * (stop - start)), width = frame(row);
+      const u = edge ? (edge < 0 ? -1 : width) + s * (1 - width) : (s * 2 - 1) * width;
+      return point(u, sections[row][0]);
+    });
+  };
+  for (const edge of [-1, 0, 1]) {
+    surface(root, trim, 0, 4, edge);
+    surface(root, paint, 4, 10, edge);
+    surface(root, mask, 10, 11, edge);
+    surface(edge ? root : glazing, edge ? mask : glass, 11, 17, edge);
+    surface(root, mask, 17, 19, edge);
+    surface(root, paint, 19, sections.length - 1, edge);
   }
-  geometry.dispose();
-  const skirt = new BoxGeometry(2, 1, 1, 1, 3, 8);
-  const vertices = skirt.getAttribute('position');
-  for (let i = 0; i < vertices.count; i++) {
-    const down = .5 - vertices.getY(i), back = .5 - side * vertices.getZ(i);
-    const inset = .025 + .14 * down ** 2 + back * (1.04 - .14 * down ** 2);
-    const width = radius(inset / depth) * (.81 - .14 * down ** 2);
-    vertices.setXYZ(i, vertices.getX(i) * width, bottom - down * .62, end - side * inset);
+  patch(root, trim, -side, span, 1, (s, t) => {
+    const p = point(2 * s - 1, .49);
+    p.z += (end - side * depth - p.z) * t;
+    return p;
+  });
+  patch(root, trim, -side, 1, 4, (s, t) => {
+    const p = point(s * 2 - 1, sections[t * 4][0]);
+    p.z = end - side * depth;
+    return p;
+  });
+  if (express) {
+    patch(root, trim, side, span, 5, (s, t) => {
+      const y = sections[17 + t * 5][0];
+      const p = point(s * 2 - 1, y);
+      p.z = end - side * (depth + .012);
+      return p;
+    });
   }
-  skirt.computeVertexNormals();
-  root.add(new Mesh(skirt, trim));
-  const hatch = new Mesh(new BoxGeometry(.55, .25, .08), paint);
-  hatch.position.set(0, .87, end - side * .047);
-  const latch = new Mesh(new BoxGeometry(.21, .055, .032), trim);
-  latch.position.set(0, .89, end - side * .002);
-  root.add(hatch, latch);
-  const first = future ? 5 : 3, last = future ? 14 : 15, left = future ? 4 : 3, right = future ? 9 : 10;
-  const point = (ring: number, edge: number) => new Vector3().fromArray(positions, (ring * count + edge) * 3);
-  const perimeter: Vector3[] = [];
-  for (let edge = left; edge <= right; edge++) perimeter.push(point(first, edge));
-  for (let ring = first + 1; ring <= last; ring++) perimeter.push(point(ring, right));
-  for (let edge = right - 1; edge >= left; edge--) perimeter.push(point(last, edge));
-  for (let ring = last - 1; ring > first; ring--) perimeter.push(point(ring, left));
-  root.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(perimeter, true, 'centripetal'), 72, .022, 6, true), trim));
-  const lampMaterial = new MeshStandardMaterial({ color: 0xe4ffff, emissive: 0xb5fff8, emissiveIntensity: 1.4 });
-  const lights = new Group();
-  const lens = lampGap ? (lampWidth - lampGap) / 2 : lampWidth;
-  for (const sideOfLens of lampGap ? [-1, 1] : [0]) {
-    const lamps = new Mesh(new BoxGeometry(lens, future ? .047 : .072, .035), lampMaterial);
-    lamps.position.set(sideOfLens * (lens + lampGap) / 2, lampY, end + side * .025);
-    lamps.rotation.z = sideOfLens * lampAngle;
-    const recess = new Mesh(new BoxGeometry(lens + .085, .137, .045), trim);
-    recess.position.copy(lamps.position); recess.position.z -= side * .025;
-    recess.rotation.z = lamps.rotation.z;
-    root.add(recess); lights.add(lamps);
+  if (sign) patch(root, sign, side, 18, 2, (s, t) => point((s - .5) * .67, 3.072 + t * .19, .012));
+
+  const ribbon = (group: Group, material: Material, from: number, to: number, lift: number,
+    y: (u: number) => number, height: (s: number) => number) => {
+    const segments = Math.max(interior ? 10 : 6, Math.ceil((to - from) * span * 1.5));
+    patch(group, material, side, segments, 2, (s, t) => {
+      const along = .5 - .5 * Math.cos(s * Math.PI);
+      const u = from + (to - from) * along;
+      return point(u, y(u) + (t - .5) * height(along), lift);
+    });
+  };
+  const arch = (s: number) => Math.sqrt(4 * s * (1 - s));
+  const brow = (u: number) => shape.brow + shape.rise * (u / .66) ** 2;
+  if (lightBar) {
+    const wing = (u: number) => Math.sin(u * Math.PI / .71) ** 2;
+    ribbon(root, mask, -.71, .71, .023, u => brow(u) - .026 - .056 * wing(u), t => {
+      const u = t * 2 - 1;
+      return .14 + .21 * wing(.71 * u) - .116 * u ** 12;
+    });
   }
   for (const across of [-1, 1]) {
-    const lower = new Mesh(new BoxGeometry(future ? .22 : .31, .08, .03), lampMaterial);
-    lower.position.set(across * (future ? .43 : .92), 1.35, end + side * .024);
-    lights.add(lower);
-    const bezel = new Mesh(new BoxGeometry(future ? .27 : .37, .128, .032), trim);
-    bezel.position.copy(lower.position); bezel.position.z -= side * .018;
-    root.add(bezel);
+    const wing = (group: Group, material: Material, from: number, to: number, lift: number,
+      line: (u: number) => number, height: (t: number) => number) =>
+      ribbon(group, material, across > 0 ? from : -to, across > 0 ? to : -from, lift, line, t => height(across > 0 ? t : 1 - t));
+    if (lower !== paint) {
+      patch(root, lower, side, span / 2, 4, (s, t) => {
+        const f = across > 0 ? s : 1 - s;
+        return point(across * (.46 + .54 * f), 1.12 + t * (.02 + .64 * f), .008);
+      });
+    }
+    const stripe = (u: number) => 1.29 + .51 * Math.sin((Math.abs(u) - .2) * Math.PI / 1.6);
+    if (band !== paint) wing(root, band, .2, 1, .013, stripe,
+      t => t * (express ? .09 : .16) + (streamlined ? .16 : .09) * Math.sin(t * Math.PI));
+    if (doubleStripe) wing(root, band, .35, 1, .013, u => stripe(u) - .19, t => .061 * t);
+    if (!lightBar) wing(root, mask, shape.gap - .035, .71, .023, u => brow(u) - .082, t => .034 + .30 * arch(t));
+    wing(lamps.white, lamps.head, shape.gap, .65, .029, brow, t => .019 + .030 * arch(t));
+    wing(lamps.red, lamps.tail, .36, .65, .030, brow, t => .026 + .044 * arch(t));
+    if (model === 'intercity' || model === 'airport') {
+      wing(lamps.white, lamps.head, shape.gap + .014, .285, .029, u => brow(u) - .061, () => .018);
+    }
+    if (streamlined || model === 'urban') {
+      const count = model === 'urban' ? 2 : 3;
+      for (let i = 0; i < count; i++) {
+        const offset = .31 + i * .215 / count;
+        const line = (u: number) => brow(u) - .125;
+        wing(root, trim, offset, offset + .19 / count, .029, line, t => .055 + .046 * arch(t));
+        wing(lamps.white, lamps.head, offset + .008, offset + .19 / count - .008, .036, line, t => .028 + .026 * arch(t));
+      }
+      wing(lamps.red, lamps.tail, .32, .525, .038, u => brow(u) - .125, () => .025);
+    } else {
+      for (const offset of model === 'mountain' ? [.43] : [.365, .46]) {
+        const y = brow(offset) - .135, radius = model === 'mountain' ? .096 : .061;
+        const lens = (group: Group, material: Material, r: number, lift: number) => {
+          const angle = Math.asin(r / (1.45 * Math.cos(offset * Math.PI / 2))) * 2 / Math.PI;
+          wing(group, material, offset - angle, offset + angle, lift, () => y, t => 2 * r * arch(t));
+        };
+        lens(root, paint, radius + .012, .027);
+        lens(root, trim, radius, .032);
+        lens(lamps.white, lamps.head, radius * .76, .039);
+      }
+    }
+    if (interior) {
+      wing(root, mask, .235, .65, .017, () => .836, t => .032 + .185 * arch(t));
+      for (const y of [.80, .858]) wing(root, trim, .26, .615, .033, () => y, () => .022);
+    }
   }
-  const grilleWidth = future ? .51 : 1.21;
-  const recess = new Mesh(new BoxGeometry(grilleWidth, .23, .024), trim);
-  recess.position.set(0, 1.40, end + side * .009);
-  root.add(recess);
-  for (const y of [1.335, 1.4, 1.465]) {
-    const slat = new Mesh(new BoxGeometry(grilleWidth - .06, .018, .019), paint);
-    slat.position.set(0, y, end + side * .026);
-    root.add(slat);
+  ribbon(root, mask, -.213, .213, .021, () => 1.30, t => .115 + .094 * arch(t));
+  ribbon(root, mask, -.186, .186, .014, () => .865, t => .223 + .152 * arch(t));
+  ribbon(root, paint, -.167, .167, .024, () => .865, t => .18 + .14 * arch(t));
+  ribbon(root, trim, -.056, .056, .037, () => .89, t => .026 + .034 * arch(t));
+  if (interior) {
+    ribbon(root, mask, -.94, .94, .014, () => .567, t => .049 * arch(t));
+    for (const y of [1.246, 1.30, 1.354]) ribbon(root, trim, -.196, .196, .028, () => y, () => .018);
   }
   batchMeshes(root);
   if (interior) {
-    const wipers = new Group();
-    wipers.name = 'metro-windscreen-wipers';
-    const onGlass = (ring: number, x: number) => {
-      const p = point(ring, 6);
-      if (Math.abs(x) > 1) p.lerp(point(ring, 5), (Math.abs(x) - 1) * .55 / .25);
-      else p.x *= Math.abs(x);
-      return p.set(Math.sign(x) * p.x, p.y + .013, p.z + side * .014);
-    };
-    for (const across of [-1, 1]) {
-      const ring = first + (future ? 1 : 2);
-      const pivot = onGlass(first, across * 1.32), joint = onGlass(ring, across);
-      const arm = [pivot, pivot.clone().lerp(joint, .54), joint];
-      const blade = [onGlass(ring, across * .61), joint, onGlass(ring, across * 1.38)];
-      for (const [curve, radius] of [[arm, .009], [blade, .012]] as const) {
-        wipers.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(curve), 8, radius, 6), trim));
-      }
-    }
-    root.add(batchMeshes(wipers));
+    lamps.windshield = new MetroWindshield(root, (glazing.children[0] as Mesh).geometry, (x, y, lift, out) => {
+      const u = Math.asin(x / 1.45) * 2 / Math.PI;
+      const arch = point(u, y, 0, out).y - y;
+      return point(u, y - arch, lift, out);
+    });
   }
-  return { root, glazing, lamps: batchMeshes(lights).children[0] as Mesh<BufferGeometry, MeshStandardMaterial> };
+  root.add(batchMeshes(lamps.white), batchMeshes(lamps.red));
+  return { root, glazing, lamps };
 }

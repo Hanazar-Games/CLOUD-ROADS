@@ -1,5 +1,102 @@
 import { expect, test } from '@playwright/test';
 
+test('starts a direct airport return, disables sidings and saves the narrowed tunnel settings', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=RETURN-TO-HUB');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await page.getByText('轨道生成', { exact: true }).first().click();
+  await expect(page.locator('#rail-derailment')).not.toBeChecked();
+  await page.locator('#rail-mainOnly').check();
+  for (const key of ['sidingInterval', 'sidingOffset', 'depotInterval', 'yardOffset'])
+    await expect(page.locator('#rail-' + key)).toBeDisabled();
+  await page.locator('#rail-airportMergeSpacing').fill('130');
+  await page.locator('#rail-tunnelMargin').fill('4.5');
+  await page.locator('#rail-tunnelLightSpacing').fill('9');
+  await page.locator('#metro-editor-apply').click();
+  await expect(page.locator('#rail-departure option[value=yard]')).toHaveJSProperty('disabled', true);
+  await page.locator('#rail-departure').selectOption('airportReturn');
+  await page.locator('#rail-platform').selectOption('2');
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  await expect(hud.locator('[data-metro-value=direction]')).toHaveText('机场方向');
+  await expect(hud.locator('[data-metro-action=depot]')).toBeHidden();
+  await expect(hud.locator('[data-metro-action=points]')).toBeHidden();
+  await hud.locator('[data-metro-action=airport]').click();
+  await expect(hud.locator('[data-metro-value=destination]')).toContainText('机场总站');
+  await expect.poll(async () => Number(await hud.locator('[data-metro-value=speed]').textContent())).toBeGreaterThan(1);
+  await page.screenshot({ path: info.outputPath('airport-inbound.png') });
+  await page.reload();
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await expect(page.locator('#rail-mainOnly')).toBeChecked();
+  await expect(page.locator('#rail-airportMergeSpacing')).toHaveValue('130');
+  await expect(page.locator('#rail-tunnelMargin')).toHaveValue('4.5');
+  await expect(page.locator('#rail-tunnelLightSpacing')).toHaveValue('9');
+  await expect(page.locator('#rail-derailment')).not.toBeChecked();
+  expect(errors).toEqual([]);
+});
+
+test('rail weather shares the world setting and leaves the driving keys available', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=RAIN-ON-RAILS');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('mainline');
+  await page.locator('#metro-model').selectOption('express');
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud'), weather = hud.getByRole('combobox', { name: '天气' });
+  await expect(weather).toBeVisible({ timeout: 4000 });
+  await expect(weather.locator('option')).toHaveCount(7);
+  await weather.selectOption('storm');
+  await expect(page.locator('#weather-storm')).toBeChecked();
+  await page.keyboard.press('KeyV');
+  await expect(hud).toHaveAttribute('data-rail-view', 'cab');
+  await page.keyboard.press('KeyW');
+  await expect.poll(async () => Number(await hud.locator('[data-metro-value=speed]').textContent())).toBeGreaterThan(1);
+  await page.screenshot({ path: info.outputPath('rail-storm.png') });
+  await page.keyboard.press('KeyP');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await weather.selectOption('denseFog');
+  await expect(page.locator('#weather-denseFog')).toBeChecked();
+  await expect(hud.locator('[data-metro-action=pause]')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.screenshot({ path: info.outputPath('rail-fog-mobile.png') });
+  await page.keyboard.press('KeyP');
+  await hud.locator('[data-metro-action=return]').click();
+  await page.locator('#metro-board').click();
+  await expect(weather).toHaveValue('denseFog');
+  expect(errors).toEqual([]);
+});
+
+test('localizes platform numbers and keeps rail instruments in view on small screens', async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('cloud-roads.language', 'en'));
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/?seed=EN-RAIL');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  await hud.getByRole('combobox', { name: 'Weather' }).selectOption('storm');
+  await expect(hud.locator('[data-metro-value=distance]')).toHaveText('Platform 1');
+  await expect(hud.locator('.metro-route-stops')).toContainText('Yunhai');
+  for (const label of await hud.locator('[data-metro-station], .metro-metrics dd').all()) {
+    await expect(label).toBeInViewport({ ratio: 1 });
+  }
+  const visibleTrack = await hud.evaluate(node => {
+    const top = node.querySelector('.metro-route')!.getBoundingClientRect().bottom;
+    const bottom = node.querySelector('.metro-telemetry')!.getBoundingClientRect().top;
+    return (bottom - top) / innerHeight;
+  });
+  expect(visibleTrack).toBeGreaterThan(.2);
+  await expect(hud.locator('[data-metro-action=emergency]')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('rail-english-mobile.png') });
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect(hud.locator('#metro-weather')).toBeInViewport({ ratio: 1 });
+  await expect(hud.locator('[data-metro-action=pause]')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('rail-english-landscape.png') });
+});
+
 test('disables derailment from the cab without saving the temporary speed cap', async ({ page }) => {
   await page.goto('/?seed=RAIL-SAFETY');
   await page.locator('#metro-toggle').click();

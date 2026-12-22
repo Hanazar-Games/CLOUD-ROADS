@@ -21,17 +21,45 @@ export class MetroAutopilot {
     if (!this.train.stoppingLane) return;
     if (this.train.destination) return this.target;
     const next = this.train.nextStation, skip = this.skippedStation;
-    return next && skip?.id === next.id ? this.train.line.nextStation(next.x, this.train.direction) : next;
+    return next && skip?.id === next.id ? this.train.line.nextStation(next.x, this.train.direction, this.train.mainLane) : next;
   }
 
   toggleSkip(): MetroStation | undefined {
     if (this.train.destination) return;
     const { nextStation, direction } = this.train;
-    if (!this.train.stoppingLane || !nextStation || !this.train.line.nextStation(nextStation.x, direction)) return this.skippedStation;
+    if (!this.train.stoppingLane || !nextStation || nextStation.id < 0 || !this.train.line.nextStation(nextStation.x, direction, this.train.mainLane)) return this.skippedStation;
     this.skip = this.skippedStation?.id === nextStation.id ? undefined : { station: nextStation, direction };
     if (this.active && this.phase === 'running'
       && (!this.target || (this.target.x - this.train.x) * direction > 4)) this.target = this.nextStop;
     return this.skippedStation;
+  }
+
+  private get returnLane(): number {
+    const { train } = this;
+    if (train.route === 'airport') return train.lane;
+    if (train.line.airportMainLane(train.airportLane) === train.lane) return train.airportLane;
+    return train.lane === 0 ? 0 : train.line.airport.freightLane;
+  }
+
+  directToAirport(): string | undefined {
+    const { train } = this;
+    if (!train.powered || train.emergency || !train.hasSupply || train.derailed) return '请先恢复动力并解除紧急制动。';
+    if (!train.stoppingLane) return '直通线没有站台。';
+    if (train.airportPlatform) return '已在目的站。';
+    if (train.route !== 'main' && train.route !== 'airport') return '请先驶回正线。';
+    const lane = this.returnLane, entry = train.line.airportJoin(lane) + train.length / 2 + 8;
+    const turn = train.route === 'main' && train.x < entry || train.direction > 0 && !train.stopped;
+    const destination = train.airportStop;
+    const target = turn ? train.line.nextStation(Math.max(entry, train.x + train.stoppingDistance), 1, train.mainLane)! : destination;
+    const distance = target.x - train.x;
+    if (Math.abs(distance) < train.stoppingDistance + 4) return '制动距离不足，请选择更远的车站。';
+    if (distance * train.direction < 0 && !train.reverse()) return '停车、关门并将牵引手柄归零后才能换向。';
+    this.skip = undefined;
+    train.depot = undefined;
+    train.sidingSelected = false;
+    if (!turn) train.enterAirport(lane);
+    train.destination = destination;
+    this.start(target);
   }
 
   directTo(number: number): string | undefined {
@@ -40,10 +68,11 @@ export class MetroAutopilot {
     if (!destination) return '请输入有效站号。';
     if (!train.stoppingLane) return '直通线没有站台。';
     if (!train.powered || train.emergency || !train.hasSupply || train.derailed) return '请先恢复动力并解除紧急制动。';
+    if (line.trackCount > 1 && !line.platformLanesAt(destination.id).includes(train.mainLane)) return '机场接轨区外侧股道直通，请选择入口侧站台。';
     if (train.station?.id === destination.id) return '已在目的站。';
     const entry = train.mainEntryX;
     // A lower-numbered stop behind the junction needs a complete reversal on the main line.
-    const target = train.x <= entry && destination.x <= entry + 4 ? line.nextStation(entry, 1)! : destination;
+    const target = train.x <= entry && destination.x <= entry + 4 ? line.nextStation(entry, 1, train.mainLane)! : destination;
     const distance = (target.x - train.x) * train.direction;
     if (Math.abs(distance) < train.stoppingDistance + 4) return '制动距离不足，请选择更远的车站。';
     if (distance < 0 && !train.reverse()) return '停车、关门并将牵引手柄归零后才能换向。';
@@ -52,7 +81,7 @@ export class MetroAutopilot {
     this.start(target);
   }
 
-  start(target = this.train.station ?? this.nextStop): boolean {
+  start(target = this.train.airportBound ? this.nextStop : this.train.station ?? this.nextStop): boolean {
     const { train } = this;
     if (!train.powered || train.emergency || !train.hasSupply || train.derailed) return false;
     this.target = target;
@@ -61,9 +90,9 @@ export class MetroAutopilot {
     train.holdDrive(0);
     train.setAirBrake(0);
     this.active = true;
-    if ((train.airportPlatform || train.locked) && !train.freight) {
-      if (train.airportPlatform && !train.doors) train.toggleDoors();
-      this.phase = 'boarding';
+    if (train.airportPlatform || train.locked) {
+      if (train.airportPlatform && !train.freight && !train.doors) train.toggleDoors();
+      this.phase = train.freight ? 'closing' : 'boarding';
       this.dwell = DWELL_SECONDS;
     }
     return true;
@@ -90,11 +119,14 @@ export class MetroAutopilot {
       if (!train.stopped) { train.setNotch(-3); return; }
       train.setNotch(0);
       if (train.destination && this.target?.id !== train.destination.id) {
-        if (train.reverse()) this.target = train.destination;
+        if (train.reverse()) {
+          if (train.destination.id === -1) train.enterAirport(this.returnLane);
+          this.target = train.destination;
+        }
         return;
       }
       if (this.target && !train.freight && !train.doors) train.toggleDoors();
-      if (train.destination) { this.stop(); return; }
+      if (train.destination || this.target?.id === -1) { this.stop(); return; }
       this.phase = 'boarding';
       this.dwell = DWELL_SECONDS;
       return;

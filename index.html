@@ -18,7 +18,7 @@
       <section id="metro-dock" class="travel-dock" aria-label="铁路出发" hidden>
         <div class="dock-heading"><p class="eyebrow">CLOUD RAIL / DEPARTURES</p><h2>铁路出发</h2><p>选择列车与出发位置，开始铁路旅程。</p></div>
         <div class="metro-departure-fields">
-          <label for="rail-departure">出发位置 <select id="rail-departure"><option value="station">车站</option><option value="yard">云海车辆段</option><option value="mainline">直接上正线</option><option value="airport">云海国际机场铁路总站</option></select></label>
+          <label for="rail-departure">出发位置 <select id="rail-departure"><option value="station">车站</option><option value="yard">云海车辆段</option><option value="mainline">直接上正线</option><option value="airportReturn">正线回机场</option><option value="airport">云海国际机场铁路总站</option></select></label>
           <label for="rail-kind">列车类型 <select id="rail-kind"><option value="metro">客运地铁</option><option value="freight">货运列车</option></select></label>
           <label for="metro-departure">出发站 <select id="metro-departure"></select></label>
           <label for="rail-platform" id="rail-platform-label" hidden>机场站台 <select id="rail-platform"></select></label>
@@ -34,6 +34,7 @@
         <form id="rail-jump"><label for="rail-station-number">站号</label><input id="rail-station-number" type="number" min="1" step="1" inputmode="numeric" placeholder="001" required /><button type="submit">前往车站</button></form>
         <details class="rail-driving-guide"><summary>如何驾驶列车</summary>
           <ol><li>登车后关门，确认动力接通、制动已缓解。</li><li>全真模式按 W / S 调整挡位，X 滑行；货运按 B / N 施闸与缓解。</li><li>Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。</li></ol>
+          <p>选择「正线回机场」可沿接入线返回所选站台。驾驶中点「直达机场」自动进站，必要时先停车换向。</p>
           <p>车型上限与无限速可在「行车与外观」中调整。</p>
           <p>驾驶时输入目的站号并点击直达。列车会越过中间站，到站停车。按 A 可取消直达。本趟限速填 0 可解除电子限速，留空调速可恢复原设置。</p>
         </details>
@@ -483,6 +484,8 @@
           <p class="rail-speed-help">站距至少 700 m；随机种子相同，车站位置保持一致。</p>
           <p class="rail-speed-help">站距设置用于正线车站；机场接入段按弯道半径布置。</p>
           <details class="rail-settings"><summary>轨道生成</summary>
+            <label class="rail-npc-choice"><input id="rail-mainOnly" type="checkbox" /> 仅生成正线与机场接轨线</label>
+            <p class="panel-help">开启后取消站间侧线、会车线、车辆段及沿线车场，保留正线车站和机场总站。</p>
             <fieldset aria-label="轨道生成">
               <label for="rail-profile-preset">套用铁路走向</label><select id="rail-profile-preset"><option value="">手动设置</option><option value="straight">站间直线</option><option value="gentle">舒缓铁路</option><option value="winding">蜿蜒铁路</option><option value="mountain">山地铁路</option></select>
               <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
@@ -512,6 +515,9 @@
               <label for="rail-depth">目标下沉深度 <span>m</span></label><input id="rail-depth" type="number" required />
               <label for="rail-speed">正线限速 <span>km/h</span></label><input id="rail-speed" type="number" required />
               <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
+              <label for="rail-airportMergeSpacing">机场道岔间距 <span>m</span></label><input id="rail-airportMergeSpacing" type="number" required />
+              <label for="rail-tunnelMargin">机场隧道外轨中心至侧墙 <span>m</span></label><input id="rail-tunnelMargin" type="number" required />
+              <label for="rail-tunnelLightSpacing">机场隧道灯距 <span>m</span></label><input id="rail-tunnelLightSpacing" type="number" required />
               <label for="rail-airportSpeed">机场支线限速 <span>km/h</span></label><input id="rail-airportSpeed" type="number" required />
               <label for="rail-yardSpeed">车辆段限速 <span>km/h</span></label><input id="rail-yardSpeed" type="number" required />
               <label for="rail-turnoutSpeed">道岔侧线限速 <span>km/h</span></label><input id="rail-turnoutSpeed" type="number" required />
@@ -556,7 +562,7 @@
               <label for="rail-stripe-style">车身饰带样式</label><select id="rail-stripe-style"><option value="single">单饰带</option><option value="double">双饰带</option><option value="plain">无饰带</option></select>
             </fieldset>
             <fieldset id="metro-model-speeds"><legend>各车型速度上限</legend></fieldset>
-            <label class="rail-npc-choice"><input id="rail-derailment" type="checkbox" /> 允许弯道超速脱轨</label>
+            <label class="rail-npc-choice"><input id="rail-derailment" type="checkbox" autocomplete="off" /> 允许弯道超速脱轨</label>
             <p class="rail-speed-help">脱轨默认关闭。车型与货运速度可独立设置，填 0 取消该项上限。无电子限速适用于手动和自动驾驶，终端缓冲保护仍然生效。</p>
           </details>
           <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>

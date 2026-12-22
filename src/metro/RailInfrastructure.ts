@@ -152,9 +152,10 @@ export function createFlyoverTracks(line: MetroLine, x: number, y: number): Grou
 }
 
 export function createRailTurnout(line: MetroLine, x: number, lane: number, branch: { id: number; start: number; end: number },
-  route: 'siding' | 'depot' = 'siding'): Group {
+  route: 'siding' | 'depot' | 'airport' = 'siding'): Group {
   const root = new Group(), body = new Group(), blades = new Group(), point = line.track(x, 'main', lane);
-  root.name = route === 'depot' ? 'rail-depot-turnout' : 'rail-turnout'; root.userData.railPoints = { ...branch, lane, route };
+  root.name = route === 'siding' ? 'rail-turnout' : `rail-${route}-turnout`;
+  root.userData.railPoints = { ...branch, lane, route };
   root.position.set(point.x, point.y, point.z); root.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
   const steel = new MeshStandardMaterial({ color: 0x394d54, metalness: .5, roughness: .52 });
   const rail = new MeshStandardMaterial({ color: 0x77848a, metalness: .58, roughness: .42 });
@@ -170,8 +171,9 @@ export function createRailTurnout(line: MetroLine, x: number, lane: number, bran
   }
   detail(blades, steel, 0, -.17, direction * 1.72, 1.58, .061, .094);
   blades.name = 'rail-points-blades';
+  const inStation = route === 'airport' && Math.abs(x - line.nearestStation(x).x) <= 330;
   const side = [lane === 0 ? -1 : 1, lane === 0 ? 1 : -1].find(sign =>
-    [2.4, 3.1].every(across => line.mastClearsTracks(x + sign * across * Math.cos(point.heading),
+    !inStation && [2.4, 3.1].every(across => line.mastClearsTracks(x + sign * across * Math.cos(point.heading),
       point.z + sign * across * Math.sin(point.heading))));
   if (side !== undefined) {
     const concrete = new MeshStandardMaterial({ color: 0x9a9f98, roughness: .9 });

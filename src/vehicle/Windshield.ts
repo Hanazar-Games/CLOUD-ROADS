@@ -4,6 +4,40 @@ import { GLASS_COLUMNS, GLASS_ROWS, WindshieldRain } from './WindshieldRain';
 import { wiperLayout } from './WiperLayout';
 import { mergeVehicleParts } from './VehicleGeometry';
 
+export function windshieldWater(rain: WindshieldRain) {
+  const texture = new DataTexture(rain.data, GLASS_COLUMNS, GLASS_ROWS, RedFormat);
+  texture.minFilter = texture.magFilter = LinearFilter; texture.needsUpdate = true;
+  const material = new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide,
+    uniforms: { wetness: { value: texture }, time: { value: 0 } },
+    vertexShader: `varying vec2 glassUv;
+      void main() { glassUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 glassUv;
+      uniform sampler2D wetness;
+      uniform float time;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        float wet = texture2D(wetness, glassUv).r;
+        vec2 cell = glassUv * vec2(68.0, 38.0), id = floor(cell);
+        vec2 center = vec2(0.25 + hash(id) * 0.5, 0.25 + hash(id + 17.0) * 0.5);
+        vec2 p = (fract(cell) - center) * vec2(1.0, mix(0.65, 1.0, hash(id + 29.0)));
+        float radius = max(0.001, mix(0.065, 0.25, hash(id + 51.0)) * sqrt(wet));
+        float d = length(p), aa = max(fwidth(d), 0.012);
+        float drop = 1.0 - smoothstep(radius - aa, radius + aa, d);
+        float rim = smoothstep(radius * 0.55, radius, d) * drop;
+        float light = rim * smoothstep(0.1, 0.8, dot(p / max(d, 0.001), vec2(-0.6, 0.8)));
+        float streak = pow(max(0.0, sin(glassUv.x * 370.0 + sin(glassUv.y * 9.0 + time * 0.12))), 24.0)
+          * smoothstep(0.45, 1.0, wet) * (0.5 + sin(glassUv.y * 32.0 + time * 0.35) * 0.5);
+        vec3 color = mix(vec3(0.035, 0.065, 0.08), vec3(0.65, 0.8, 0.85), light * 0.8);
+        gl_FragColor = vec4(color, wet * (0.045 + drop * 0.12 + rim * 0.1 + light * 0.3 + streak * 0.14));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  material.addEventListener('dispose', () => texture.dispose());
+  return { material, texture };
+}
+
 export class Windshield {
   readonly root = new Group();
   readonly rain: WindshieldRain;
@@ -49,35 +83,8 @@ export class Windshield {
       this.merged.push(...mergeVehicleParts(pivot));
     }
     this.rain = new WindshieldRain(width, height);
-    this.texture = new DataTexture(this.rain.data, GLASS_COLUMNS, GLASS_ROWS, RedFormat);
-    this.texture.minFilter = this.texture.magFilter = LinearFilter; this.texture.needsUpdate = true;
-    const material = new ShaderMaterial({
-      transparent: true, depthWrite: false, side: DoubleSide,
-      uniforms: { wetness: { value: this.texture }, time: { value: 0 } },
-      vertexShader: `varying vec2 glassUv;
-        void main() { glassUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec2 glassUv;
-        uniform sampler2D wetness;
-        uniform float time;
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        void main() {
-          float wet = texture2D(wetness, glassUv).r;
-          vec2 cell = glassUv * vec2(68.0, 38.0), id = floor(cell);
-          vec2 center = vec2(0.25 + hash(id) * 0.5, 0.25 + hash(id + 17.0) * 0.5);
-          vec2 p = (fract(cell) - center) * vec2(1.0, mix(0.65, 1.0, hash(id + 29.0)));
-          float radius = max(0.001, mix(0.065, 0.25, hash(id + 51.0)) * sqrt(wet));
-          float d = length(p), aa = max(fwidth(d), 0.012);
-          float drop = 1.0 - smoothstep(radius - aa, radius + aa, d);
-          float rim = smoothstep(radius * 0.55, radius, d) * drop;
-          float light = rim * smoothstep(0.1, 0.8, dot(p / max(d, 0.001), vec2(-0.6, 0.8)));
-          float streak = pow(max(0.0, sin(glassUv.x * 370.0 + sin(glassUv.y * 9.0 + time * 0.12))), 24.0)
-            * smoothstep(0.45, 1.0, wet) * (0.5 + sin(glassUv.y * 32.0 + time * 0.35) * 0.5);
-          vec3 color = mix(vec3(0.035, 0.065, 0.08), vec3(0.65, 0.8, 0.85), light * 0.8);
-          gl_FragColor = vec4(color, wet * (0.045 + drop * 0.12 + rim * 0.1 + light * 0.3 + streak * 0.14));
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    });
+    const { texture, material } = windshieldWater(this.rain);
+    this.texture = texture;
     this.film = new Mesh(new PlaneGeometry(width, height), material);
     this.film.name = 'windshield-water';
     this.film.position.z = -0.02; this.film.visible = false; this.film.renderOrder = 2;
@@ -93,7 +100,7 @@ export class Windshield {
   }
 
   dispose(): void {
-    this.root.removeFromParent(); this.film.geometry.dispose(); this.film.material.dispose(); this.texture.dispose(); this.box.dispose(); this.joint.dispose(); this.rubber.dispose(); this.armMaterial.dispose();
+    this.root.removeFromParent(); this.film.geometry.dispose(); this.film.material.dispose(); this.box.dispose(); this.joint.dispose(); this.rubber.dispose(); this.armMaterial.dispose();
     this.merged.forEach(geometry => geometry.dispose());
   }
 }

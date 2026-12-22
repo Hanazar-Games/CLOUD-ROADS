@@ -51,7 +51,7 @@ export function railDistrictBuildings(seed: string, line: MetroLine, airports: r
       if (corridor.overlapsFootprint({ minX: west, maxX: east, minZ: north, maxZ: south }, 12)
         || airportClearance(airports, x, z, width / 2 + 14, length / 2 + 14)) continue;
       if ([west - 4, x, east + 4].some(px => north <= line.outerTrackZ(px) + 46
-        || px <= line.turnout + 28 && north <= line.centerZ(px, 'yard') + 28)) continue;
+        || !line.geometry.mainOnly && px <= line.turnout + 28 && north <= line.centerZ(px, 'yard') + 28)) continue;
       for (const scale of [1, .72]) {
         const w = width * scale, l = length * scale;
         const left = x - w / 2, right = x + w / 2, top = z - l / 2, bottom = z + l / 2;

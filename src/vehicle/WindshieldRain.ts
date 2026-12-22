@@ -10,13 +10,14 @@ export class WindshieldRain {
   sweptCoverage = 0;
   time = 0;
 
-  constructor(width: number, height: number) {
-    const layout = wiperLayout(width, height), { radius } = layout;
+  constructor(width: number, height: number, layout: ReturnType<typeof wiperLayout> & { opposed?: boolean } = wiperLayout(width, height)) {
+    const { radius } = layout;
     for (let i = 0; i < this.data.length; i++) {
       const x = ((i % GLASS_COLUMNS + 0.5) / GLASS_COLUMNS - 0.5) * width;
       const y = ((Math.floor(i / GLASS_COLUMNS) + 0.5) / GLASS_ROWS - 0.5) * height - layout.y;
       for (const [side, pivot] of layout.pivots.entries()) {
-        const dx = x - pivot, r = Math.hypot(dx, y), sweep = (Math.atan2(y, dx) - layout.start) / layout.arc;
+        const dx = layout.opposed && pivot > 0 ? pivot - x : x - pivot;
+        const r = Math.hypot(dx, y), sweep = (Math.atan2(y, dx) - layout.start) / layout.arc;
         if (r > radius * layout.bladeStart && r < radius * layout.bladeEnd && sweep >= 0 && sweep <= 1) this.angles[i * 2 + side] = sweep;
       }
     }

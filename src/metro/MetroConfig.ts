@@ -16,7 +16,7 @@ export interface MetroSettings {
 
 export type RailKind = 'metro' | 'freight';
 export type RailControls = 'simulation' | 'simple';
-export type RailDeparture = 'station' | 'yard' | 'mainline' | 'airport';
+export type RailDeparture = 'station' | 'yard' | 'mainline' | 'airport' | 'airportReturn';
 export type RailRoute = 'main' | 'yard' | 'airport' | 'siding' | 'depot';
 export type RailSupply = 'overhead' | 'third' | 'none';
 export type RailSpeedMode = 'line' | 'model' | 'custom' | 'unrestricted';
@@ -62,6 +62,7 @@ export interface RailGeometry {
   readonly curveDirection: 'alternating' | 'away' | 'toward'; readonly curveCoverage: number;
   readonly curveBends: number; readonly downhillGrade: number; readonly rise: number; readonly fall: number;
   readonly altitudeMode: 'relative' | 'absolute'; readonly altitudeMin: number; readonly altitudeMax: number;
+  readonly mainOnly: boolean; readonly airportMergeSpacing: number; readonly tunnelMargin: number; readonly tunnelLightSpacing: number;
   readonly airportSpeed: number; readonly yardSpeed: number; readonly turnoutSpeed: number;
   readonly sidingInterval: number; readonly sidingOffset: number;
   readonly depotInterval: number;
@@ -72,6 +73,7 @@ export interface RailGeometry {
 export const RAIL_GEOMETRY_RANGES = {
   radius: [100.1, 1600], grade: [1, 40], downhillGrade: [1, 40], curve: [0, 120], curveBends: [1, 6], curveCoverage: [10, 100], rise: [0, 45], fall: [0, 45],
   altitudeMin: [0, 6000], altitudeMax: [0, 6000],
+  airportMergeSpacing: [80, 200], tunnelMargin: [3.6, 7], tunnelLightSpacing: [6, 24],
   tunnelLength: [360, 620], depth: [6, 10], speed: [0, 320], tunnelSpeed: [0, 320], airportSpeed: [0, 320],
   yardSpeed: [0, 320], turnoutSpeed: [0, 320], yardOffset: [48, 85], tracks: [1, 4], hubInterval: [0, 20],
   separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 80], platformLength: [0, 650], cityDensity: [0, 100],
@@ -84,11 +86,12 @@ export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   platformLength: 0, curveDirection: 'alternating', curveCoverage: 100,
   curveBends: 1, downhillGrade: 4, rise: 0, fall: 0,
   altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500,
+  mainOnly: false, airportMergeSpacing: 110, tunnelMargin: 4.2, tunnelLightSpacing: 12,
   airportSpeed: 35, yardSpeed: 25, turnoutSpeed: 55, sidingInterval: 4, sidingOffset: 5.4, depotInterval: 10, hubInterval: 0, flyovers: false,
   cityDensity: 35, cityStyle: 'mixed',
 });
 export const railSpeed = (kmh: number): number => kmh === 0 ? Infinity : kmh / 3.6;
-export const integerRailGeometry = (key: string): boolean => ['tracks', 'curveBends', 'curveCoverage', 'hubInterval', 'platformLength', 'cityDensity', 'sidingInterval', 'depotInterval'].includes(key);
+export const integerRailGeometry = (key: string): boolean => ['airportMergeSpacing', 'tunnelLightSpacing', 'tracks', 'curveBends', 'curveCoverage', 'hubInterval', 'platformLength', 'cityDensity', 'sidingInterval', 'depotInterval'].includes(key);
 export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
 export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
 export const FREIGHT_VEHICLE_MAX = 102;
@@ -116,7 +119,7 @@ export const METRO_MODELS = {
     description: '暮紫银顶 · 低矮长车鼻 · 双段贯穿灯', credit: 'Innerscene · CC0', source: innersceneSource },
 } as const;
 export type MetroModelId = keyof typeof METRO_MODELS;
-export const METRO_NOSE_DEPTH = { standard: .88, vintage: .78, express: 2.4, airport: .3, mountain: .3, urban: .63, rapid: 1.56,
+export const METRO_NOSE_DEPTH = { standard: .88, vintage: .78, express: 2.4, airport: .89, mountain: .72, urban: .63, rapid: 1.56,
   coastal: 1.48, intercity: 2.32 } as const satisfies Record<MetroModelId, number>;
 export const METRO_ROOF_COLORS: Partial<Record<MetroModelId, number>> = { coastal: 0x486168, intercity: 0xc2c8d2 };
 export const RAIL_BOGIE_FRACTION = .31;
@@ -134,7 +137,7 @@ export const METRO_CABS = {
   standard: { deskDepth: .96, eyeDepth: 1.93, eyeHeight: 2.55, width: 1, desk: 0x3b515b, trim: 0x5f7881 },
   vintage: { deskDepth: .90, eyeDepth: 1.87, eyeHeight: 2.46, width: .89, desk: 0x705a43, trim: 0x989078 },
   express: { deskDepth: 1.71, eyeDepth: 2.78, eyeHeight: 2.51, width: .87, desk: 0x243947, trim: 0x73acae },
-  airport: { deskDepth: .81, eyeDepth: 1.78, eyeHeight: 2.55, width: 1, desk: 0x345063, trim: 0x748996 },
+  airport: { deskDepth: .81, eyeDepth: 1.78, eyeHeight: 2.55, width: .955, desk: 0x345063, trim: 0x748996 },
   mountain: { deskDepth: .90, eyeDepth: 1.88, eyeHeight: 2.54, width: .94, desk: 0x4d5343, trim: 0x8c9381 },
   urban: { deskDepth: .79, eyeDepth: 1.67, eyeHeight: 2.52, width: .96, desk: 0x434052, trim: 0x8a799f },
   rapid: { deskDepth: 1.25, eyeDepth: 2.11, eyeHeight: 2.53, width: .94, desk: 0x303c46, trim: 0xb28b53 },
@@ -189,8 +192,8 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   if (altitudeMode !== 'relative' && altitudeMode !== 'absolute') return;
   const cityStyle = raw.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
   if (!['mixed', 'residential', 'commercial', 'industrial'].includes(cityStyle)) return;
-  if (raw.flyovers !== undefined && typeof raw.flyovers !== 'boolean') return;
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, corridor, structure, curveDirection, altitudeMode, cityStyle, flyovers: raw.flyovers ?? false };
+  for (const flag of [raw.flyovers, raw.mainOnly]) if (flag !== undefined && typeof flag !== 'boolean') return;
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, corridor, structure, curveDirection, altitudeMode, cityStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];

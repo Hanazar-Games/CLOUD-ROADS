@@ -7,7 +7,7 @@ import type { MetroLine } from './MetroLine';
 export function railRoadAlignment(line: MetroLine, elevation: number, options: Readonly<WorldOptions>, connection?: RoadVector) {
   const { separation, sidingInterval, sidingOffset, bedWidth, roadOffset, radius } = line.geometry;
   const halfWidth = roadProfile(options).outerHalfWidth;
-  const verge = Math.max(18 + separation, sidingInterval ? sidingOffset + bedWidth / 2 + 4.2 : 0);
+  const verge = Math.max(18 + separation, !line.geometry.mainOnly && sidingInterval ? sidingOffset + bedWidth / 2 + 4.2 : 0);
   const offset = Math.max(roadOffset, halfWidth + verge), startX = connection?.x ?? line.railStart;
   const minRadius = options.roadType === 'highway' ? Math.max(radius, options.highwayRadius) : radius;
   const level = options.maxGrade === 0;
