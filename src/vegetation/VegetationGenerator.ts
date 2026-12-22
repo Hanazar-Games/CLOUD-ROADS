@@ -31,7 +31,10 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
       let kind: number, scale: number, radius: number;
       if (layer === 0) {
         const density = (desert ? 0.11 * grove : (w.forest * 0.95 + w.valley * 0.65) * grove * biome.treeDensity) * densityScale;
-        if (chance < density && normalY > 0.76 && w.snow < 0.2) {
+        const shore = water && water.kind !== 'lakes' ? water.distance(wx, wz, corridor) : Infinity;
+        if (shore >= 6 && shore < 54 && normalY > .8 && w.snow < .2 && chance < .48 * densityScale) {
+          kind = 11; scale = .78 + size * .44; radius = 6.3 * scale;
+        } else if (chance < density && normalY > 0.76 && w.snow < 0.2) {
           kind = desert ? 1 : height < 1700 && species > 0.5 ? 2 : 0;
           if (species > 1 - .88 * biome.autumn) kind = 10;
           scale = desert ? 0.65 + size * 0.8 : 0.55 + size ** 0.7 * 0.95;

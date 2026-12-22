@@ -354,6 +354,7 @@
             <option value="CLOUD-OASIS">绿洲公路 · 混合地貌高速</option>
             <option value="CLOUD-AUTUMN">枫林大道 · 缓坡</option>
             <option value="CLOUD-KARST">峰林山路 · 喀斯特</option>
+            <option value="CLOUD-HARBOR">棕榈海城 · 滨海大道</option>
             <option value="CLOUD-OCEAN">无尽海洋 · 跨海公路</option>
             <option value="CLOUD-ISLES">群岛漫游 · 景观大道</option>
             <option value="CLOUD-LAKE">湖畔花径 · 景观大道</option>
@@ -382,6 +383,8 @@
             <input id="water-level" type="range" min="-24" max="-1" step="1" value="-4" />
             <label class="speed-label" for="water-coverage">水域占比目标 <output id="water-coverage-value">50%</output></label>
             <input id="water-coverage" type="range" min="10" max="100" step="5" value="50" />
+            <label class="speed-label" for="shore-city-density">滨水城区密度 <output id="shore-city-density-value">35%</output></label>
+            <input id="shore-city-density" type="range" min="0" max="100" step="5" value="35" />
             <p class="panel-help" id="water-help">提高占比会扩大湖湾、减少海岛。道路、机场和铁路保留陆地，实际占比随地形变化。</p>
             <label class="speed-label" for="terrain-relief">地形起伏 <output id="terrain-relief-value">100%</output></label>
             <input id="terrain-relief" type="range" min="25" max="175" step="5" value="100" />

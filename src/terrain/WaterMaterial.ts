@@ -30,7 +30,10 @@ export class WaterMaterial extends ShaderMaterial {
             - time * vec3(.85, 1.15, 1.28);
           float strength = swell * smoothstep(.35, 4., depth) * (1. - smoothstep(340., 720., length(cameraPosition.xz - p.xz)));
           vec3 amplitude = strength * vec3(.52, .29, .19);
-          p.y += dot(amplitude, sin(phase));
+          float swash = swell * (1. - smoothstep(.0, 1.6, abs(depth)))
+            * (.11 * sin(phase.x) + .06 * sin(phase.z));
+          p.y += dot(amplitude, sin(phase)) + swash;
+          depth += swash;
           vec3 gradient = amplitude * cos(phase) * (-6.2831853 / 4096.);
           swellSlope = vec2(dot(gradient, vec3(47., 78., 83.)), dot(gradient, vec3(12., -39., 71.)));
           eye = cameraPosition - p.xyz;
@@ -86,11 +89,13 @@ export class WaterMaterial extends ShaderMaterial {
           vec3 color = mix(water, reflected, fresnel);
           float glint = max(dot(reflection, sunDirection), 0.0);
           color += sunlight * (.05 * pow(glint, 60.) + 2.4 * pow(glint, 1100.));
-          float wash = depth + wind.r * .46 + ripple.b * .18 + sin(time * 1.8 + current.b * 7.) * .13;
+          float wash = depth + wind.r * .38 + ripple.b * .22 + sin(time * 1.35 + current.b * 7.) * .11;
           float crest = fract(wash * .85 + time * .19 + current.r * .43);
           float breaker = smoothstep(.56, .95, crest) * (1. - smoothstep(.95, 1., crest)) * (1. - smoothstep(.4, 2.2, depth));
-          float lace = clamp(.63 + ripple.r * 1.2 + fine.r * .8, .0, 1.);
-          float foam = (1. - smoothstep(.04, .37, wash)) + breaker * .92;
+          float lace = clamp(.6 + ripple.r * 1.4 + fine.r * 1.15 + capillary.y * .55, .0, 1.);
+          float foam = (1. - smoothstep(.04, .32, wash)) + breaker * .92;
+          foam += smoothstep(.11, .24, length(swellSlope + wind.rb * .16)) * smoothstep(.68, .95, ripple.r + .5);
+          color = mix(vec3(.28,.22,.13) * daylight, color, smoothstep(0., .14, depth));
           color = mix(color, vec3(.79, .91, .94) * daylight, clamp(foam * lace * min(1., 1.8 * swell), 0., 1.));
           gl_FragColor = vec4(color, 1.0);
           #include <tonemapping_fragment>

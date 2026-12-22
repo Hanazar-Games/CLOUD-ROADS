@@ -1,4 +1,5 @@
 import { CHUNK_SIZE, type TerrainCells } from '../world/ChunkPlanner';
+import { waterfrontPlots, type WaterfrontPlot } from './WaterfrontPlots';
 import { HeightFunction } from './HeightFunction';
 import { createTerrainLayout } from './TerrainTopology';
 import { RoadCorridor, type CorridorEdge } from '../road/RoadCorridor';
@@ -16,6 +17,7 @@ export interface TerrainData {
   colors: Float32Array<ArrayBuffer>;
   vegetation: Float32Array<ArrayBuffer>;
   indices?: Uint32Array<ArrayBuffer>;
+  buildings?: WaterfrontPlot[];
   water?: { level: number; positions: Float32Array<ArrayBuffer> };
 }
 
@@ -75,16 +77,17 @@ export class TerrainGenerator {
       colors.set(biome.color, offset);
       if (field && water && shore !== undefined) {
         const depth = shore <= 16 ? field.level - y : Math.max(-18, -shore * .105);
-        wet ||= depth > 0;
+        wet ||= depth > -.25;
         land ||= shore > 0;
-        bank ||= shore > -8 && shore < 46;
+        bank ||= shore > -8 && shore < 54;
         water[offset] = localX; water[offset + 1] = depth; water[offset + 2] = localZ;
-        if (Math.abs(shore) < 18) {
-          const sand = Math.min(1, (18 - Math.abs(shore)) / 12);
-          const light = .63 + .37 * Math.min(1, Math.max(0, shore / 5));
-          colors[offset] += (.52 * light - colors[offset]) * sand;
-          colors[offset + 1] += (.41 * light - colors[offset + 1]) * sand;
-          colors[offset + 2] += (.24 * light - colors[offset + 2]) * sand;
+        if (Math.abs(shore) < 25) {
+          const drift = this.height.noise.sample(x / 28, z / 28);
+          const sand = Math.min(1, Math.max(0, (20 + drift * 4 - Math.abs(shore)) / 11));
+          const light = .48 + .52 * Math.min(1, Math.max(0, shore / 5)) + drift * .04;
+          colors[offset] += (.58 * light - colors[offset]) * sand;
+          colors[offset + 1] += (.465 * light - colors[offset + 1]) * sand;
+          colors[offset + 2] += (.287 * light - colors[offset + 2]) * sand;
         }
       }
       if (ring >= 0 && ring % (64 / cells) === 0) {
@@ -95,17 +98,23 @@ export class TerrainGenerator {
         water?.copyWithin(gridOffset, offset, offset + 3);
       }
     }
+    const buildings = field && land && cells !== 8 ? waterfrontPlots(this.height, corridor, cx, cz, this.options.shoreCityDensity) : undefined;
     const railway = this.height.metroLine;
     const plants = plantsEnabled && land ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity, railway, bank ? field : undefined) : new Float32Array(0);
     let count = 0;
     for (let i = 0; i < plants.length; i += 7) {
       const x = cx * CHUNK_SIZE + plants[i], z = cz * CHUNK_SIZE + plants[i + 2];
       if (field && field.distance(x, z, corridor) < 6) continue;
+      if (buildings?.length) {
+        const margin = plants[i + 5] <= 2 || plants[i + 5] >= 10 ? 10 : 5;
+        if (buildings.some(b => Math.abs(x - b.x) < b.width / 2 + margin && Math.abs(z - b.z) < b.length / 2 + margin)) continue;
+      }
       if (airportClearance(this.height.airports, x, z) || railway.clearsVegetation(x, z)) continue;
       plants.copyWithin(count, i, i + 7); count += 7;
     }
     const vegetation = count === plants.length ? plants : plants.slice(0, count);
     const data = excavateTunnelMouths({ positions, normals, colors, vegetation }, layouts[cells].indices, road, this.options, cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+    if (buildings?.length) data.buildings = buildings;
     if (wet && field && water) data.water = { level: field.level, positions: water };
     return data;
   }

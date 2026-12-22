@@ -6,6 +6,7 @@ export interface WorldOptions {
   water: 'off' | 'lakes' | 'coast';
   waterLevel: number;
   waterCoverage: number;
+  shoreCityDensity: number;
   roadType: 'mountain' | 'avenue' | 'highway';
   roadWidth: number;
   roadLanes: number;
@@ -48,7 +49,7 @@ export interface WorldOptions {
   crossroadInterval: number;
 }
 
-export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', water: 'off', waterLevel: -4, waterCoverage: 50, roadType: 'mountain', roadWidth: 8, roadLanes: 2, oneWay: false, highwayRadius: 200, routeStyle: 1, maxGrade: 0.06,
+export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', water: 'off', waterLevel: -4, waterCoverage: 50, shoreCityDensity: 35, roadType: 'mountain', roadWidth: 8, roadLanes: 2, oneWay: false, highwayRadius: 200, routeStyle: 1, maxGrade: 0.06,
   eastbound: true, roadNorth: 3400, roadSwing: 1400, roadPeriod: 6000, regionSize: 5000, valleyWidth: 1200, terrainRelief: 1,
   elevationMode: 'natural', climbMin: 300, climbMax: 900, altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up',
   mountainHeight: 'natural', mountainMin: 0, mountainMax: 3500, mountainDensity: 1, vegetationDensity: 1,
@@ -57,6 +58,7 @@ export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', wate
   crossroads: false, crossroadInterval: 3000 };
 export const absoluteElevation = (options: Readonly<WorldOptions>): boolean => options.elevationMode === 'fixed' || options.elevationMode === 'random';
 export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
+  ['CLOUD-HARBOR', { terrain: 'ocean', waterCoverage: 80, waterLevel: -4, shoreCityDensity: 90, roadType: 'avenue', routeStyle: 0, terrainFollow: 1 }],
   ['CLOUD-OCEAN', { terrain: 'ocean', waterCoverage: 100, roadType: 'highway', routeStyle: 0, terrainFollow: 1 }],
   ['CLOUD-ISLES', { terrain: 'ocean', waterCoverage: 70, waterLevel: -3, roadType: 'avenue', terrainFollow: .95 }],
   ['CLOUD-LAKE', { water: 'lakes', terrain: 'meadow', roadType: 'avenue', terrainRelief: .7, maxGrade: .04 }],
@@ -83,13 +85,13 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   if (Object.keys(v).length !== Object.keys(DEFAULT_OPTIONS).length || Object.keys(DEFAULT_OPTIONS).some(key => !Object.hasOwn(v, key))) return false;
-  const ranges = { waterLevel: [-24, -1], waterCoverage: [10, 100], interchangeInterval: [12000, 100000], rampRadius: [260, 420],
+  const ranges = { waterLevel: [-24, -1], waterCoverage: [10, 100], shoreCityDensity: [0, 100], interchangeInterval: [12000, 100000], rampRadius: [260, 420],
     roadWidth: [5, 12], roadLanes: [1, 4], highwayRadius: [50, 2000], maxGrade: [0, 0.4], climbMin: [50, 2000], climbMax: [50, 2000],
     roadNorth: [2400, 6000], roadSwing: [0, 2000], roadPeriod: [3000, 12000], regionSize: [2000, 16000], valleyWidth: [0, 3000], terrainRelief: [.25, 1.75],
     altitudeMin: [0, 6000], altitudeMax: [0, 6000], mountainMin: [0, 6000], mountainMax: [0, 6000], mountainDensity: [0.25, 2], vegetationDensity: [0, 2],
     terrainFollow: [0, 1], bridgeHeight: [20, 1000], landmarkMin: [50000, 300000], landmarkMax: [50000, 300000], landmarkLength: [800, 2000], landmarkClearance: [20, 300], crossroadInterval: [1000, 30000] };
   for (const [key, [min, max]] of Object.entries(ranges)) if (typeof v[key] !== 'number' || !Number.isFinite(v[key]) || v[key] < min || v[key] > max) return false;
-  const steps = { waterLevel: 1, waterCoverage: 5, interchangeInterval: 1000, rampRadius: 10,
+  const steps = { waterLevel: 1, waterCoverage: 5, shoreCityDensity: 5, interchangeInterval: 1000, rampRadius: 10,
     roadWidth: 0.5, roadLanes: 1, highwayRadius: 10, maxGrade: 0.01, climbMin: 50, climbMax: 50, altitudeMin: 1, altitudeMax: 1,
     roadNorth: 200, roadSwing: 100, roadPeriod: 500, regionSize: 500, valleyWidth: 100, terrainRelief: .05,
     mountainMin: 1, mountainMax: 1, mountainDensity: 0.05, vegetationDensity: 0.05,

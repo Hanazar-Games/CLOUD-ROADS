@@ -1,4 +1,6 @@
-export const interfaceMessages = `无尽海洋	Endless ocean	果てしない海	끝없는 바다	Océano infinito
+export const interfaceMessages = `棕榈海城 · 滨海大道	Palm City · Seafront avenue	ヤシの街 · 海岸通り	야자수 도시 · 해안 대로	Ciudad de palmeras · Paseo marítimo
+滨水城区密度	Waterfront building density	水辺の市街地密度	수변 시가지 밀도	Densidad urbana costera
+无尽海洋	Endless ocean	果てしない海	끝없는 바다	Océano infinito
 无尽海洋 · 跨海公路	Endless ocean · Sea highway	果てしない海 · 海上道路	끝없는 바다 · 해상 고속도로	Océano infinito · Autopista marítima
 群岛漫游 · 景观大道	Island drive · Scenic avenue	島めぐり · 並木道	군도 여행 · 경관 대로	Ruta por las islas · Avenida panorámica
 相对机场水位	Water level relative to airport	空港基準の水位	공항 기준 수위	Nivel del agua respecto al aeropuerto

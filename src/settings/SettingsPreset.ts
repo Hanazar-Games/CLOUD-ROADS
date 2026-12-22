@@ -18,6 +18,7 @@ function fillPresetDefaults(value: unknown, rules: SettingRules): unknown {
     if ('defaultIfMissing' in rule && !Object.hasOwn(settings, key)) settings[key] = rule.defaultIfMissing;
   }
   let world = value.world;
+  if (record(world) && !('shoreCityDensity' in world)) world = { shoreCityDensity: DEFAULT_OPTIONS.shoreCityDensity, ...world };
   if (record(world) && !('waterLevel' in world || 'waterCoverage' in world)) {
     const { water, waterLevel, waterCoverage } = DEFAULT_OPTIONS;
     world = { water, waterLevel, waterCoverage, ...world };

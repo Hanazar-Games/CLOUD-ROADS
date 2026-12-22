@@ -5,6 +5,7 @@ import type { TerrainData } from '../terrain/TerrainGenerator';
 import type { TerrainBackend } from '../terrain/TerrainWorkers';
 import { CHUNK_SIZE, planChunks, VIEW_RADII, VIEW_RADIUS, type ChunkRequest, type TerrainCells } from './ChunkPlanner';
 import type { RoadCorridor } from '../road/RoadCorridor';
+import { Waterfront } from './Waterfront';
 import { VegetationMesh } from '../vegetation/VegetationMesh';
 import { createTerrainMaterial } from '../terrain/TerrainMaterial';
 import type { SeasonState } from '../season/SeasonState';
@@ -49,6 +50,7 @@ export class ChunkManager {
   error = '';
   readonly vegetation: VegetationMesh;
   readonly water = new WaterMaterial();
+  readonly waterfront = new Waterfront();
 
   constructor(private readonly scene: Scene, private readonly seed: string, private readonly backend: TerrainBackend) {
     this.vegetation = new VegetationMesh(scene);
@@ -182,6 +184,7 @@ export class ChunkManager {
       if (previous) this.release(previous);
       const chunk = this.acquire(result.request.cells);
       chunk.apply(result.request, result.data, this.originX, this.originZ);
+      if (result.data.buildings?.length) this.waterfront.set(result.request.key, chunk.x, chunk.z, result.data.buildings, chunk.mesh);
       this.active.set(result.request.key, chunk);
       this.applied.set(result.request.key, result.request);
       if (result.data.vegetation.length) this.vegetation.setChunk(result.request.key, result.request.x, result.request.z, result.data.vegetation);
@@ -234,6 +237,7 @@ export class ChunkManager {
   }
 
   private release(chunk: TerrainChunk): void {
+    this.waterfront.remove(`${chunk.x},${chunk.z}`);
     chunk.mesh.visible = false;
     if (this.pooled[chunk.cells].length < POOL_LIMITS[chunk.cells]) this.pooled[chunk.cells].push(chunk);
     else { this.allocated.delete(chunk); chunk.dispose(); }
@@ -261,6 +265,7 @@ export class ChunkManager {
     this.ready.length = 0;
     this.prefetched.clear(); this.ahead.clear();
     for (const chunks of Object.values(this.pooled)) chunks.length = 0;
+    this.waterfront.dispose();
     this.water.dispose();
     this.material.dispose();
   }

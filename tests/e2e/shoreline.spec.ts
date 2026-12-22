@@ -27,6 +27,28 @@ test('loads open ocean and applies a custom shoreline to an island world', async
   expect(errors).toEqual([]);
 });
 
+test('loads a harbor at night and removes buildings when waterfront density is zero', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto('/?seed=HARBOR-SETTINGS');
+  const density = page.locator('#shore-city-density'), buildings = page.locator('[data-metric="Waterfront buildings"]');
+  await expect(density).toBeDisabled();
+  await (await control(page, page.locator('#world-seed-preset'))).selectOption('CLOUD-HARBOR');
+  await page.locator('#load-seed-preset').click();
+  await expect(buildings).toHaveText(/^[1-9]\d*$/, { timeout: 15000 });
+  await expect(density).toHaveValue('90');
+  await (await control(page, page.locator('#time-preset'))).selectOption('150');
+  await expect(page.locator('#daylight')).toHaveValue('150');
+  await (await control(page, density)).fill('0');
+  await expect(page.locator('#shore-city-density-value')).toHaveText('0%');
+  await page.locator('#world-options button[type=submit]').click();
+  await expect(page.locator('[data-metric="Road ready"]')).toHaveText('yes', { timeout: 20000 });
+  await expect(page.locator('[data-metric="Pending / queued"]')).toHaveText('0 / 0', { timeout: 20000 });
+  await expect(buildings).toHaveText('0');
+  expect(errors).toEqual([]);
+});
+
 test('streams water on both scenic trips, disables it on other planets and returns to dry land', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

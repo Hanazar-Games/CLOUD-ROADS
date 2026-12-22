@@ -25,6 +25,28 @@ class DeferredTerrain implements TerrainBackend {
 }
 
 describe('ChunkManager lifecycle', () => {
+  it('moves a waterfront block with its terrain and drops its collisions when the tile is pooled', async () => {
+    const scene = new Scene(), backend = new DeferredTerrain(), manager = new ChunkManager(scene, 'test', backend);
+    manager.setViewRadius(3);
+    const forward = { x: 0, z: -1 };
+    manager.update(128, -384, forward, emptyCorridor);
+    const job = backend.jobs.find(job => job.request.key === '0,-2')!;
+    const data = new TerrainGenerator('test').generate(0, -2, job.request.cells);
+    data.buildings = [{ x: 90, z: -420, base: 3, grade: 4, width: 20, length: 20, height: 17, style: 'hotel', color: 0xdadada }];
+    job.resolve(data);
+    await Promise.resolve(); await Promise.resolve();
+    manager.pump();
+    const block = scene.getObjectByName('waterfront-block')!;
+    expect(manager.waterfront.count).toBe(1);
+    manager.setOrigin(256, -512);
+    expect(block.parent!.position.toArray()).toEqual([-256, 0, 0]);
+    manager.update(4096, -384, forward, emptyCorridor);
+    expect(manager.waterfront.count).toBe(0);
+    expect(block.parent).toBeNull();
+    expect(manager.waterfront.constrain({ x: 90, z: -420, y: 5 }, 74, -420, .4)).toBe(false);
+    manager.dispose();
+  });
+
   it('does not scan a settled request queue again until the streaming plan changes', async () => {
     const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
     manager.setViewRadius(3); manager.setPreload(0); manager.uploadBudget = Infinity;

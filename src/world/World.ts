@@ -546,8 +546,9 @@ export class World {
     return this.height.surface(x, z, this.corridor, undefined, ceiling);
   }
 
-  constrainWater(body: { x: number; z: number }, previousX: number, previousZ: number): boolean {
-    return this.height.water?.constrain(body, previousX, previousZ, this.corridor) ?? false;
+  constrainShore(body: { x: number; y: number; z: number }, previousX: number, previousZ: number, radius: number): boolean {
+    return this.height.water?.constrain(body, previousX, previousZ, this.corridor)
+      || this.chunks.waterfront.constrain(body, previousX, previousZ, radius);
   }
 
   groundHeight(x: number, z: number, ceiling = Infinity): number {

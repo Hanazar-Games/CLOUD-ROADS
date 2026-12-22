@@ -61,6 +61,31 @@ describe('shoreline generation', () => {
     expect(counts[3]).toBe(3600);
   });
 
+  it('follows the requested ocean share away from protected transport at the default water level', () => {
+    for (const waterCoverage of [10, 25, 50, 70, 90, 95]) {
+      const g = new TerrainGenerator('CLOUD-ISLES', { ...DEFAULT_OPTIONS, terrain: 'ocean', waterCoverage });
+      let wet = 0;
+      for (let x = -30000; x < -10000; x += 200) for (let z = -35000; z < -15000; z += 200) {
+        if (g.height.water!.distance(x, z) < 0) wet++;
+      }
+      expect(Math.abs(wet / 100 - waterCoverage)).toBeLessThan(3);
+    }
+  });
+
+  it('keeps a thin dry margin for wave run-up and blends wet sand into the dry beach', () => {
+    const g = trip('CLOUD-HARBOR');
+    const shore = g.generate(0, -1, 64);
+    const wet: number[] = [], dry: number[] = [];
+    for (let i = 0; i < shore.water!.positions.length; i += 3) {
+      const depth = shore.water!.positions[i + 1];
+      if (depth > -.05 && depth <= 0) wet.push(shore.colors[i]);
+      if (depth > -.75 && depth < -.6) dry.push(shore.colors[i]);
+    }
+    expect(wet.length).toBeGreaterThan(0);
+    expect(dry.length).toBeGreaterThan(0);
+    expect(Math.max(...wet)).toBeLessThan(Math.min(...dry) * .7);
+  });
+
   it('honors the water controls on lakes and coasts and rejects invalid values', () => {
     for (const water of ['lakes', 'coast'] as const) {
       const field = (waterLevel: number, waterCoverage: number) =>

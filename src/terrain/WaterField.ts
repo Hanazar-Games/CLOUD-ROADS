@@ -10,12 +10,16 @@ export class WaterField {
   readonly level: number;
   private readonly coverage: number;
   private readonly tide: number;
+  private readonly islandThreshold: number;
 
   constructor(seed: string, readonly kind: 'lakes' | 'coast' | 'ocean', private readonly airports: readonly AirportPlacement[],
     options: Readonly<WorldOptions>, private readonly course?: MainRoadCourse) {
     this.noise = new Noise(hashSeed(seed + ':water'));
     this.level = airports[0].elevation + options.waterLevel;
     this.coverage = options.waterCoverage;
+    // Approximate the quantiles of the combined reef and beach noise at mean tide.
+    const t = this.coverage / 50 - 1;
+    this.islandThreshold = .267 * t / Math.sqrt(1 - .63 * t * t);
     this.tide = (options.waterLevel + 4) * 2.5;
   }
 
@@ -38,7 +42,7 @@ export class WaterField {
   private ocean(x: number, z: number): number {
     const noise = this.noise;
     const reef = this.coverage === 100 ? -300 : 420 * (noise.fractal(x / 960, z / 960, 3) * .85
-      + noise.sample(x / 165, z / 165) * .12 - (this.coverage - 50) / 85);
+      + noise.sample(x / 165, z / 165) * .12 - this.islandThreshold);
     const beach = noise.sample(x / 185, z / 185) * 21 - this.tide;
     const peninsula = 132 + noise.sample(z / 590, 73) * 68 - Math.abs(x - 128 + noise.sample(z / 470, 19) * 42)
       - Math.max(0, z - 80, this.course ? -z - 3200 : 0);

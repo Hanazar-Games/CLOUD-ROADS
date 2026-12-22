@@ -938,6 +938,7 @@ export class Game {
     const { chunks } = this.world, p = this.camera.position;
     const water = this.world.height.water;
     this.clouds.update(dt, this.camera, origin, this.weather.profile, shelter, distance, water?.level);
+    chunks.waterfront.lights.value = roadLight;
     if (water) chunks.water.update(dt, sun, this.weather.profile.cover, this.weather.liquidRain, origin.x, origin.z, this.clouds, water.kind);
     if (highAltitude) return;
     chunks.vegetation.updateInsects(dt, p.x + origin.x, p.y, p.z + origin.z, origin.x, origin.z, roadLight, Math.max(shelter, this.weather.profile.rain));
@@ -1558,7 +1559,7 @@ export class Game {
         'Highway minimum radius': `${this.world.options.highwayRadius} m`,
         'Carriageway width': `${this.world.options.roadWidth} m`,
         'Route style': routeNames[this.world.options.routeStyle], 'Maximum grade': `${Math.round(this.world.options.maxGrade * 100)}%`, 'Route checkpoints': this.world.road.checkpointCount,
-        'Water tiles': stats.water,
+        'Water tiles': stats.water, 'Waterfront buildings': chunks.waterfront.count,
         'Roadside grass': chunks.vegetation.meadowCount, 'Wildflowers': chunks.vegetation.flowerCount,
         'Vegetation instances': chunks.vegetation.enabled ? chunks.vegetation.count : 0,
         'Tree canopies': chunks.vegetation.enabled ? chunks.vegetation.canopyCount : 0,

@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, SphereGeometry } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-type Plant = 'pine' | 'cactus' | 'broadleaf' | 'autumn' | 'bare' | 'blossom' | 'shrub' | 'rock' | 'grass' | 'meadow' | 'flowers' | 'flowerSpikes' | 'seedheads';
+type Plant = 'palm' | 'pine' | 'cactus' | 'broadleaf' | 'autumn' | 'bare' | 'blossom' | 'shrub' | 'rock' | 'grass' | 'meadow' | 'flowers' | 'flowerSpikes' | 'seedheads';
 function colored(geometry: BufferGeometry, color: string): BufferGeometry {
   const rgb = new Color(color), colors = new Float32Array(geometry.getAttribute('position').count * 3);
   for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i);
@@ -65,6 +65,42 @@ function pineTier(radius: number, height: number, color: string): BufferGeometry
   return geometry;
 }
 
+function palm(detail: 'near' | 'middle' | 'distant'): BufferGeometry[] {
+  const near = detail === 'near', far = detail === 'distant';
+  const stem = new CylinderGeometry(.16, .36, 9.2, near ? 8 : 4, near ? 24 : far ? 1 : 4, true).translate(0, 4.6, 0);
+  const p = stem.getAttribute('position'), bark = new Color('#9b7e59'), colors = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / 9.2, ridge = near ? Math.round(t * 24) % 2 : 0;
+    p.setXYZ(i, p.getX(i) * (1 + ridge * .13) + 1.3 * t * t, p.getY(i), p.getZ(i) * (1 + ridge * .13));
+    bark.clone().multiplyScalar(.83 + ridge * .32 + t * .1).toArray(colors, i * 3);
+  }
+  stem.setAttribute('color', new BufferAttribute(colors, 3)); stem.computeVertexNormals();
+  const pieces: BufferGeometry[] = [stem];
+  const leaves = near ? 14 : far ? 6 : 9, steps = near ? 12 : far ? 2 : 4;
+  for (let i = 0; i < leaves; i++) {
+    const angle = i * 2.4, lift = i / leaves, reach = 4.9 - lift * 1.6;
+    const base = new Color(lift < .4 ? '#49743b' : lift < .72 ? '#699840' : '#92b843');
+    const vertices: number[] = [], indices: number[] = [], shades: number[] = [];
+    for (let row = 0; row <= steps; row++) {
+      const t = row / steps, width = .04 + Math.sin(Math.PI * t) * (far ? .98 : .72);
+      const y = 9.2 + t * (2.6 + lift * 4.5 - 5.3 * t);
+      for (const side of [-1, 0, 1]) {
+        const span = Math.abs(side) * width * (near && row % 2 ? .68 : 1);
+        vertices.push(span * side, y - span * .47, t * reach + span * .46);
+        const tint = base.clone().multiplyScalar(.76 + t * .36 + (side === 0 ? .19 : 0));
+        shades.push(tint.r, tint.g, tint.b);
+      }
+      if (row) for (const a of [row * 3, row * 3 + 1]) {
+        indices.push(a, a + 1, a - 3, a + 1, a - 2, a - 3, a - 3, a + 1, a, a - 3, a - 2, a + 1);
+      }
+    }
+    pieces.push(foliage(vertices, shades, indices).rotateY(angle).translate(1.3, 0, 0));
+    if (near && i < 3) pieces.push(colored(new IcosahedronGeometry(.24, 0).scale(1, 1.2, 1)
+      .translate(1.3 + Math.cos(angle) * .32, 8.98, Math.sin(angle) * .32), '#91813a'));
+  }
+  return pieces;
+}
+
 function leaf(height: number, width: number, bend: number, color: string): BufferGeometry {
   const vertices: number[] = [], indices: number[] = [], colors: number[] = [], base = new Color(color);
   for (let row = 0; row < 3; row++) {
@@ -79,6 +115,10 @@ function leaf(height: number, width: number, bend: number, color: string): Buffe
     const a = row * 3 + col, b = a + 1, c = a + 3, d = c + 1;
     indices.push(a, b, c, b, d, c, c, b, a, c, d, b);
   }
+  return foliage(vertices, colors, indices);
+}
+
+function foliage(vertices: number[], colors: number[], indices: number[]): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
@@ -111,7 +151,8 @@ function petal(length: number, width: number, color: string): BufferGeometry {
 
 export function plantGeometry(kind: Plant, detail: 'near' | 'middle' | 'distant' = 'near'): BufferGeometry {
   let pieces: BufferGeometry[];
-  if (kind === 'bare') {
+  if (kind === 'palm') pieces = palm(detail);
+  else if (kind === 'bare') {
     pieces = [detail === 'near' ? trunk(0.13, 0.5, 9, '#75634c').rotateZ(0.045)
       : colored(new CylinderGeometry(0.13, 0.5, 9, detail === 'distant' ? 3 : 5, 1, detail === 'distant').rotateZ(0.045).translate(0, 4.5, 0), '#75634c')];
     for (let i = 0; i < (detail === 'near' ? 7 : 3); i++) {
