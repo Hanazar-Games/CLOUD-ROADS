@@ -31,11 +31,13 @@ test('drives gentle highways, preserves the route choice and streams a distant s
   await expect(metric('Route style')).toHaveText('5 档 · 连续发卡弯'); await ready();
   await (await control(page, page.locator('#view-distance'))).fill('5');
   await expect(metric('Target chunks')).toHaveText('1089'); await ready();
+  // Count turns before the jump. The distant pass is inside a reserved straight interchange approach.
+  expect(Number(await metric('Hairpins').textContent())).toBeGreaterThan(0);
   const before = await metric('Coordinates').textContent();
   await (await control(page, page.locator('#pass-view'))).click();
   await expect(metric('Coordinates')).not.toHaveText(before!, { timeout: 30000 }); await ready();
   await expect(metric('Mountain stage')).toHaveText('垭口');
-  expect(Number(await metric('Hairpins').textContent())).toBeGreaterThan(0);
+  await expect(metric('Route style')).toHaveText('5 档 · 连续发卡弯');
   expect(Math.abs(parseFloat((await metric('Road grade').textContent())!))).toBeLessThanOrEqual(3);
   await (await control(page, page.locator('#drive-toggle'))).click(); await ignite(page);
   await expect(metric('Travel mode')).toHaveText('driving');

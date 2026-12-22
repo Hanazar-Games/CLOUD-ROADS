@@ -103,6 +103,8 @@ test('keeps exploration available when audio initialization fails', async ({ pag
 test('shows bridge and railway scenery while retaining the active route', async ({ page }) => {
   await page.goto('/?seed=VALLEY-4');
   await (await control(page, page.locator('#terrain-kind'))).selectOption('forest');
+  // Preserve the original ravine at 3.6 km so the lower rail line has clearance.
+  await (await control(page, page.locator('#valley-width'))).fill('0');
   await (await control(page, page.getByRole('button', { includeHidden: true, name: '应用并返回起点' }))).click();
   await expect(page.locator('[data-metric="Landscape"]')).toHaveText('森林山谷');
   await expect(page.locator('#crossing-view')).toBeEnabled({ timeout: 20000 });

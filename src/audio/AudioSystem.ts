@@ -12,7 +12,7 @@ export interface SoundState {
   horn: boolean; vehicle: VehicleKind; trafficHorns: readonly HornSound[]; fan: number; washer: number; motor: boolean;
   supercar: boolean; braking: boolean; operations: number; service: number;
   ignition: 'off' | 'starting' | 'running'; nearbyEngines: readonly EngineSound[]; tireSlip: number;
-  nearbyImpact?: number;
+  nearbyImpact?: number; surf?: number;
   rollingSpeed?: number; groundedWheelFraction?: number; looseWheelFraction?: number;
 }
 export const detailedAudioChannels = [
@@ -107,6 +107,7 @@ export class AudioSystem {
   private readonly nearbyEngines: { id?: string; voice: EngineVoice }[] = [];
   private shiftGain?: GainNode;
   private natureGain?: GainNode;
+  private surfGain?: GainNode;
   private harmonic?: OscillatorNode;
   private bird?: OscillatorNode;
   private melody?: OscillatorNode;
@@ -149,13 +150,17 @@ export class AudioSystem {
   private lastSignal = false;
   private lastWiper = 0;
   private audible = false;
+  private effectsActive = false;
   private targets = new WeakMap<AudioParam, number>();
 
   get state(): string { return this.error ? 'unavailable' : this.context?.state ?? 'locked'; }
   get awaitingActivation(): boolean { return this.enabled && !this.error && (!this.context || this.activationBlocked); }
   get testing(): boolean { return this.testRequested || this.testUntil > (this.context?.currentTime ?? 0); }
+  get musicMixed(): boolean {
+    return this.musicVolume > 0 && (this.harmonyVolume > 0 || this.bassVolume > 0 || this.melodyVolume > 0 || this.rhythmVolume > 0);
+  }
   get musicPlaying(): boolean {
-    return this.audible && !this.disposed && this.state === 'running' && this.masterVolume > 0 && this.musicVolume > 0;
+    return this.audible && !this.disposed && this.state === 'running' && this.masterVolume > 0 && this.musicMixed;
   }
   get previewing(): boolean {
     return (this.previewRequested || this.previewUntil > (this.context?.currentTime ?? 0) && this.state === 'running') && this.enabled && this.active && !this.disposed && !this.error
@@ -262,7 +267,7 @@ export class AudioSystem {
     const now = context.currentTime;
     if (!this.previewing) { this.previewRequested = false; this.previewUntil = 0; }
     if (!this.enabled || !this.active || this.masterVolume <= 0 || this.testVolume <= 0) this.stopTest();
-    const audible = this.enabled && this.active && this.masterVolume > 0 && (this.sfxVolume > 0 || this.musicVolume > 0 || this.testing);
+    const audible = this.enabled && this.active && this.masterVolume > 0 && (this.sfxVolume > 0 || this.musicMixed || this.testing);
     if (this.audible !== audible) {
       this.audible = audible;
       this.master!.gain.cancelScheduledValues(now); this.master!.gain.setValueAtTime(0, now); this.targets.delete(this.master!.gain);
@@ -272,20 +277,22 @@ export class AudioSystem {
           this.retuneAt = now;
           this.program!.gain.cancelScheduledValues(now); this.program!.gain.setValueAtTime(0, now);
         }
-        this.playerHorn?.mute(); this.npcHorns.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
-        this.nearbyEngines.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
-        for (const channel of [this.engineGain, this.wiperGain, this.clickGain, this.stepGain, this.shiftGain, this.cabinGain,
-          this.pneumaticGain, this.airBrakeGain, this.reverseGain, this.turboGain, this.serviceGain, this.tireGain,
-          this.sprayGain, this.gravelGain, this.brakeGain, this.skidGain, this.impactGain, this.scrapeGain]) {
-          channel!.gain.cancelScheduledValues(now); channel!.gain.setValueAtTime(0, now); this.targets.delete(channel!.gain);
-        }
       }
     }
-    if (this.sfxVolume <= 0) for (const channel of [this.shiftGain, this.pneumaticGain, this.airBrakeGain, this.clickGain, this.stepGain]) {
-      if (this.targets.get(channel!.gain) === 0) continue;
-      channel!.gain.cancelScheduledValues(now); channel!.gain.setValueAtTime(0, now); this.targets.set(channel!.gain, 0);
+    const effects = audible && this.sfxVolume > 0;
+    if (this.effectsActive && !effects) {
+      this.playerHorn?.mute(); this.npcHorns.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
+      this.nearbyEngines.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
+      this.lastBrake = false; this.step = this.load = 0;
+      for (const channel of [this.engineGain, this.wiperGain, this.clickGain, this.stepGain, this.shiftGain, this.cabinGain,
+        this.pneumaticGain, this.airBrakeGain, this.reverseGain, this.turboGain, this.serviceGain, this.tireGain,
+        this.windGain, this.rainGain, this.natureGain, this.surfGain, this.sprayGain, this.gravelGain, this.brakeGain,
+        this.skidGain, this.impactGain, this.scrapeGain]) {
+        channel!.gain.cancelScheduledValues(now); channel!.gain.setValueAtTime(0, now); this.targets.set(channel!.gain, 0);
+      }
     }
-    for (const [parameter, value] of [[this.sfx!.gain, this.sfxVolume], [this.music!.gain, this.musicVolume], [this.master!.gain, audible ? this.masterVolume * 0.7 : 0]] as const) {
+    this.effectsActive = effects;
+    for (const [parameter, value] of [[this.sfx!.gain, this.sfxVolume], [this.music!.gain, this.musicMixed ? this.musicVolume : 0], [this.master!.gain, audible ? this.masterVolume * 0.7 : 0]] as const) {
       if (this.targets.get(parameter) === value) continue;
       this.targets.set(parameter, value);
       if ((context.state !== 'running' && parameter !== this.master!.gain) || value === 0) { parameter.cancelScheduledValues(now); parameter.setValueAtTime(value, now); }
@@ -349,6 +356,7 @@ export class AudioSystem {
     this.playerHorn = new HornVoice(context, this.sfx);
     for (let i = 0; i < 4; i++) this.npcHorns.push({ voice: new HornVoice(context, this.sfx) });
     this.natureGain = gain(this.sfx);
+    this.surfGain = noiseChannel(690, 'bandpass').level;
     const oscillator = (type: OscillatorType, target: AudioNode) => {
       const node = context.createOscillator(); node.type = type; node.connect(target); node.start(); this.sources.push(node); return node;
     };
@@ -384,15 +392,50 @@ export class AudioSystem {
   update(dt: number, state: SoundState): void {
     this.sync();
     const context = this.context;
-    if (!context || context.state !== 'running' || !this.audible || this.disposed) {
+    const running = context?.state === 'running' && this.audible && !this.disposed;
+    if (!running || !this.effectsActive) {
       this.lastSignal = state.signal; this.lastWiper = state.wiper; this.lastShift = state.shifts;
-      this.lastBrake = false; this.lastOperation = state.operations; return;
+      this.lastBrake = false; this.lastOperation = state.operations;
+      if (!running) return;
     }
     const now = context.currentTime;
     const set = (parameter: AudioParam, value: number, smooth = 0.08) => {
       if (this.targets.get(parameter) === value) return;
       this.targets.set(parameter, value); parameter.setTargetAtTime(value, now, smooth);
     };
+    if (this.effectsActive) this.updateEffects(dt, state, now, set);
+    else this.musicDuck += (1 - this.musicDuck) * (1 - Math.exp(-dt / Math.max(.1, this.musicRecovery)));
+    this.time += dt;
+    if (this.retuneAt !== undefined && now < this.retuneAt) return;
+    const retuned = this.retuneAt !== undefined;
+    if (retuned) {
+      this.retuneAt = undefined; this.musicTime = 0;
+      this.program!.gain.cancelScheduledValues(now); this.program!.gain.setValueAtTime(0, now);
+      this.program!.gain.setTargetAtTime(1, now, 0.16);
+    }
+    const musicSet = (parameter: AudioParam, value: number, smooth: number) => {
+      if (!retuned) { set(parameter, value, smooth); return; }
+      this.targets.set(parameter, value); parameter.cancelScheduledValues(now); parameter.setValueAtTime(value, now);
+    };
+    this.musicTime += dt * radioBpm(this.station) * this.musicPace / 60;
+    const station = radioStations[this.station - 1];
+    const score = driveScore(this.station, this.musicStyle, this.musicTime), musicLevel = this.musicDuck;
+    this.melody!.type = station.wave;
+    this.voices.forEach((voice, i) => {
+      musicSet(voice.frequency, score.pad[i] * score.transpose, 0.18);
+      musicSet(this.pads[i].gain, this.harmonyVolume * musicLevel * (.038 + .009 * Math.sin(this.musicTime * .19 + i)), .21);
+    });
+    musicSet(this.melody!.frequency, score.melodyFrequency, .022);
+    musicSet(this.melodyGain!.gain, this.melodyVolume * musicLevel * score.melodyGain, .03);
+    musicSet(this.bass!.frequency, score.bassFrequency, .048);
+    musicSet(this.bassGain!.gain, this.bassVolume * musicLevel * score.bassGain, .065);
+    const rhythm = this.rhythmVolume * musicLevel;
+    musicSet(this.rhythmGain!.gain, rhythm * score.rhythmGain, .013);
+    musicSet(this.kick!.frequency, score.kickFrequency, .012);
+    musicSet(this.kickGain!.gain, rhythm * score.kickGain, .018);
+  }
+
+  private updateEffects(dt: number, state: SoundState, now: number, set: (parameter: AudioParam, value: number, smooth?: number) => void): void {
     if (this.previewRequested) { this.previewRequested = false; this.previewUntil = now + 1.2; }
     const preview = this.previewing;
     const speed = Math.min(110, Math.abs(state.speed));
@@ -403,12 +446,12 @@ export class AudioSystem {
     this.load += (demand - this.load) * (1 - Math.exp(-Math.max(0, dt) * 8));
     const sounding = (state.horn || preview && this.previewKind === 'horn') && this.hornVolume > 0;
     const nearbyHorn = state.trafficHorns.some(horn => horn.volume * this.npcHornVolume * state.atmosphere > 0.1);
-    const priority = this.sfxVolume > 0 ? (sounding ? 1 : nearbyHorn ? 0.6 : 0) * Math.max(0, Math.min(1, this.hornFocus)) : 0;
+    const priority = (sounding ? 1 : nearbyHorn ? 0.6 : 0) * Math.max(0, Math.min(1, this.hornFocus));
     const engineDemand = this.engineVolume > 0 && state.ignition !== 'off' ? this.load : 0;
     const impact = Math.max(state.driving ? state.impact : 0, (state.nearbyImpact ?? 0) * state.atmosphere);
     const impactDemand = this.collisionVolume > 0 ? Math.max(0, Math.min(1, impact / 8)) : 0;
     const duck = Math.min(1 - priority * 0.95, 1 - Math.max(0, Math.min(0.8, this.musicDucking))
-      * (this.sfxVolume > 0 ? Math.max(state.driving ? engineDemand : 0, impactDemand) : 0));
+      * Math.max(state.driving ? engineDemand : 0, impactDemand));
     this.ambienceDuck += (1 - priority * 0.65 - this.ambienceDuck) * (1 - Math.exp(-Math.max(0, dt) * (priority ? 15 : 3)));
     this.musicDuck += (duck - this.musicDuck) * (1 - Math.exp(-Math.max(0, dt) * (duck < this.musicDuck ? 8 : 1 / Math.max(0.1, this.musicRecovery))));
     const ev = state.powertrain === 'ev';
@@ -476,6 +519,8 @@ export class AudioSystem {
     if (state.driving && state.mass > 4000 && this.lastBrake && !braking && airBrakeLevel > 0)
       this.pulse(this.airBrakeGain!, .079 * airBrakeLevel * (.6 + cabin * .4), .19);
     this.lastBrake = state.driving && braking; this.lastOperation = state.operations;
+    const wash = .09 + .045 * Math.sin(this.time * 1.35) + .024 * Math.sin(this.time * .71);
+    set(this.surfGain!.gain, (state.surf ?? 0) * wash * cabin * (1 - state.shelter) * this.natureVolume * this.ambienceDuck, .15);
     const chirp = this.time % (state.night > 0.5 ? 1.4 : 8.7);
     set(this.bird!.frequency, state.night > 0.5 ? 3200 : 1700 + Math.sin(chirp * 19) * 650);
     set(this.natureGain!.gain, state.nature && state.rain < 0.3 && chirp < 0.55 ? 0.035 * Math.sin(chirp / 0.55 * Math.PI) ** 2 * cabin * (1 - state.shelter) * this.natureVolume * this.ambienceDuck : 0, 0.015);
@@ -497,34 +542,6 @@ export class AudioSystem {
       channel.gain.linearRampToValueAtTime(0, now + 0.008); this.targets.set(channel.gain, 0);
     }
     this.lastSignal = state.signal; this.lastWiper = state.wiper;
-    this.time += dt;
-    if (this.retuneAt !== undefined && now < this.retuneAt) return;
-    const retuned = this.retuneAt !== undefined;
-    if (retuned) {
-      this.retuneAt = undefined; this.musicTime = 0;
-      this.program!.gain.cancelScheduledValues(now); this.program!.gain.setValueAtTime(0, now);
-      this.program!.gain.setTargetAtTime(1, now, 0.16);
-    }
-    const musicSet = (parameter: AudioParam, value: number, smooth: number) => {
-      if (!retuned) { set(parameter, value, smooth); return; }
-      this.targets.set(parameter, value); parameter.cancelScheduledValues(now); parameter.setValueAtTime(value, now);
-    };
-    this.musicTime += dt * radioBpm(this.station) * this.musicPace / 60;
-    const station = radioStations[this.station - 1];
-    const score = driveScore(this.station, this.musicStyle, this.musicTime), musicLevel = this.musicDuck;
-    this.melody!.type = station.wave;
-    this.voices.forEach((voice, i) => {
-      musicSet(voice.frequency, score.pad[i] * score.transpose, 0.18);
-      musicSet(this.pads[i].gain, this.harmonyVolume * musicLevel * (.038 + .009 * Math.sin(this.musicTime * .19 + i)), .21);
-    });
-    musicSet(this.melody!.frequency, score.melodyFrequency, .022);
-    musicSet(this.melodyGain!.gain, this.melodyVolume * musicLevel * score.melodyGain, .03);
-    musicSet(this.bass!.frequency, score.bassFrequency, .048);
-    musicSet(this.bassGain!.gain, this.bassVolume * musicLevel * score.bassGain, .065);
-    const rhythm = this.rhythmVolume * musicLevel;
-    musicSet(this.rhythmGain!.gain, rhythm * score.rhythmGain, .013);
-    musicSet(this.kick!.frequency, score.kickFrequency, .012);
-    musicSet(this.kickGain!.gain, rhythm * score.kickGain, .018);
   }
 
   preview(kind: 'engine' | 'shift' | 'horn'): boolean {
@@ -553,7 +570,7 @@ export class AudioSystem {
 
   private releaseContext(): void {
     clearTimeout(this.transitionTimer); this.transitioning = false; this.activationBlocked = false; this.stopTest();
-    this.audible = false; this.previewUntil = 0; this.previewRequested = false;
+    this.audible = this.effectsActive = false; this.previewUntil = 0; this.previewRequested = false;
     this.playerHorn?.dispose(); this.npcHorns.forEach(slot => slot.voice.dispose()); this.npcHorns.length = 0;
     this.nearbyEngines.forEach(slot => slot.voice.dispose()); this.nearbyEngines.length = 0;
     this.playerHorn = undefined;

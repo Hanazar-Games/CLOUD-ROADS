@@ -704,6 +704,54 @@ it('closes a graph whose resume fails after the native context starts', async ()
   audio.dispose(); expect(context.oscillators.every(node => node.stop.mock.calls.length === 1)).toBe(true);
 });
 
+it('suspends a silent mix and restores playback on the first audible music stem', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem(); audio.toggle(); await Promise.resolve();
+  audio.bassVolume = audio.melodyVolume = audio.rhythmVolume = audio.harmonyVolume = 0;
+  audio.update(.1, idle);
+  expect(audio.musicPlaying).toBe(false);
+  expect(audio.state).toBe('running');
+  audio.sfxVolume = 0; audio.update(.1, idle); await Promise.resolve();
+  expect(audio.state).toBe('suspended');
+  audio.melodyVolume = .5; audio.update(.1, idle); await Promise.resolve();
+  expect(audio.musicPlaying).toBe(true);
+  audio.dispose();
+});
+
+it('does not resume stale environmental sounds or a muted brake release', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem(); audio.toggle(); await Promise.resolve();
+  const nodes = audio as unknown as { rainGain: GainNode; windGain: GainNode; airBrakeGain: GainNode };
+  const truck = { ...idle, driving: true, mass: 9800, rain: 1, speed: 25 };
+  audio.update(.1, truck);
+  expect(nodes.rainGain.gain.value).toBeGreaterThan(0);
+  audio.setActive(false); await Promise.resolve();
+  expect(nodes.rainGain.gain.value).toBe(0);
+  expect(nodes.windGain.gain.value).toBe(0);
+  audio.setActive(true); await Promise.resolve();
+  audio.sfxVolume = 0; audio.update(.1, { ...truck, braking: true });
+  audio.sfxVolume = 1; audio.update(.1, truck);
+  expect(nodes.airBrakeGain.gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+  audio.dispose();
+});
+
+it('routes surf through nature, shelter, cabin and SFX controls without affecting music', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem(); audio.toggle(); await Promise.resolve();
+  const nodes = audio as unknown as { surfGain: GainNode };
+  const coast = { ...idle, surf: 1 };
+  audio.update(.1, coast);
+  const level = nodes.surfGain.gain.value;
+  expect(level).toBeGreaterThan(0);
+  audio.update(.1, { ...coast, cockpit: true });
+  expect(nodes.surfGain.gain.value).toBeLessThan(level);
+  audio.update(.1, { ...coast, shelter: 1 }); expect(nodes.surfGain.gain.value).toBe(0);
+  audio.natureVolume = 0; audio.update(.1, coast); expect(nodes.surfGain.gain.value).toBe(0);
+  audio.natureVolume = 1; audio.sfxVolume = 0; audio.update(.1, coast);
+  expect(nodes.surfGain.gain.value).toBe(0); expect(audio.musicPlaying).toBe(true);
+  audio.dispose();
+});
+
 it('reports actual music playback across pause, muted channels and resume', async () => {
   const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
   const audio = new AudioSystem(); expect(audio.musicPlaying).toBe(false);

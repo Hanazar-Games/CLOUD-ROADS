@@ -1,6 +1,28 @@
 import { expect, test } from '@playwright/test';
 import { control } from './settings';
 
+test('keeps ocean settings reachable from search on narrow screens without hidden targets', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/?seed=SHORELINE-SEARCH');
+  await (await control(page, page.locator('#terrain-kind'))).selectOption('ocean');
+  const search = page.locator('#settings-search'), results = page.locator('#settings-search-results');
+  await search.fill('terrain-water');
+  await expect(results.locator('button')).toHaveCount(0);
+  await search.fill('滨水城区');
+  await search.press('Enter');
+  await expect(page.locator('#shore-city-density')).toBeFocused();
+  await expect(page.locator('#shore-city-density-parameter-help')).toContainText('0%');
+  await expect(page.locator('#water-level-parameter-help')).toContainText('机场');
+  await expect(page.locator('#water-coverage-parameter-help')).toContainText('海岛');
+  await page.locator('#terrain-kind').selectOption('meadow');
+  await search.fill('terrain-water'); await search.press('Enter');
+  await expect(page.locator('#terrain-water')).toBeFocused();
+  await page.locator('#terrain-water').selectOption('coast');
+  await expect(page.locator('#water-level-number')).toBeEnabled();
+  await page.locator('#water-level-number').fill('-11'); await page.locator('#water-level-number').press('Enter');
+  await expect(page.locator('#water-level-value')).toHaveText('-11 m');
+});
+
 test('loads open ocean and applies a custom shoreline to an island world', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

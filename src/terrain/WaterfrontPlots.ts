@@ -37,6 +37,16 @@ export function waterfrontPlots(land: HeightFunction, corridor: RoadCorridor, cx
       low = Math.min(low, y); high = Math.max(high, y);
     }
     if (!Number.isFinite(high) || high - low > 5.5 || low < water.level + .5) continue;
+    // Include the terrain vertices around the entire foundation, independent of the tile's LOD.
+    const grid = CHUNK_SIZE / 64, halfX = width / 2 + 2.5, halfZ = length / 2 + 2.5;
+    const maxX = Math.ceil((x + halfX) / grid) * grid, maxZ = Math.ceil((z + halfZ) / grid) * grid;
+    for (let px = Math.floor((x - halfX) / grid) * grid; px <= maxX; px += grid) {
+      for (let pz = Math.floor((z - halfZ) / grid) * grid; pz <= maxZ; pz += grid) {
+        const y = land.surface(px, pz, corridor);
+        low = Math.min(low, y); high = Math.max(high, y);
+      }
+    }
+    if (high - low > 5.5 || low < water.level + .5) continue;
     plots.push({ x, z, width, length, base: low - .9, grade: high + .12, style, height, color });
   }
   return plots;

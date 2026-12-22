@@ -155,7 +155,8 @@ export function crossesAirGate(from, to, gate) {
 
 export function recoverAircraftFlight(flight, reason = '已恢复安全高度，可继续自由飞行。') {
   const site = flight.airport, aircraft = flight.aircraft;
-  let floor = airportSurfaceHeight(flight.x, flight.z, site);
+  let floor = Math.max(airportSurfaceHeight(flight.x, flight.z, site),
+    site.waterfrontRoof?.(flight.x, flight.z, aircraft.span, aircraft.length) ?? -Infinity);
   for (const building of site.buildings) if (Math.abs(flight.x - building.x) < building.width / 2 + aircraft.span
     && Math.abs(flight.z - building.z) < building.depth / 2 + aircraft.length) floor = Math.max(floor, site.elevation + building.height);
   Object.assign(flight, { y: floor + Math.max(250, aircraft.length * 2), pitch: .04, roll: 0, pitchRate: 0, rollRate: 0, yawRate: 0,
@@ -328,7 +329,7 @@ function stepFlight(flight, input, dt) {
   }
   flight.angleOfAttack = aircraftAirflow(flight, flow).angle;
   flight.loadFactor = flight.onGround ? 0 : normal / gravity;
-  const surface = Math.max(-12, airportSurfaceHeight(flight.x, flight.z, site));
+  const surface = airportSurfaceHeight(flight.x, flight.z, site);
   const sideways = aircraft.span * .42, lengthwise = aircraft.length * .35, depth = aircraft.gearHeight * .45;
   const extentY = Math.abs(bankSin * pitchCos) * sideways + Math.abs(pitchSin) * lengthwise + Math.abs(bankCos * pitchCos) * depth;
   const contactHeight = surface + (flight.onGround ? aircraft.gearHeight : Math.max(depth + (aircraft.gearHeight - depth) * flight.gearPosition, extentY));
@@ -337,23 +338,25 @@ function stepFlight(flight, input, dt) {
     : speed * airspeedScale < stall ? 'slow' : flight.flowSeparation > .25 ? 'recovering' : '';
   flight.stalling = !!flight.stallType;
   if (flight.y > surface + aircraft.gearHeight + 20) flight.hasFlown = true;
-  if (Math.abs(flight.x) < site.bounds.x && Math.abs(flight.z) < site.bounds.z) {
+  const atAirport = Math.abs(flight.x) < site.bounds.x && Math.abs(flight.z) < site.bounds.z;
+  if (atAirport || site.waterfrontRoof) {
     pose.setFromEuler(angles.set(flight.pitch, -flight.heading, -flight.roll));
     forward.set(0, 0, -1).applyQuaternion(pose); up.set(0, 1, 0).applyQuaternion(pose); right.set(1, 0, 0).applyQuaternion(pose);
     const extentX = Math.abs(right.x) * sideways + Math.abs(forward.x) * lengthwise + Math.abs(up.x) * depth;
     const extentZ = Math.abs(right.z) * sideways + Math.abs(forward.z) * lengthwise + Math.abs(up.z) * depth;
-    for (const building of site.buildings) {
-      if (flight.y - extentY < site.elevation + building.height && flight.y + extentY > site.elevation + building.base && Math.abs(flight.x - building.x) < building.width / 2 + extentX && Math.abs(flight.z - building.z) < building.depth / 2 + extentZ) {
-        recoverAircraftFlight(flight, '建筑碰撞 · 已恢复安全高度，继续飞行。');
-        return;
-      }
+    const roof = site.waterfrontRoof?.(flight.x, flight.z, extentX, extentZ) ?? -Infinity;
+    if (flight.y - extentY < roof || atAirport && site.buildings.some(building =>
+      flight.y - extentY < site.elevation + building.height && flight.y + extentY > site.elevation + building.base
+      && Math.abs(flight.x - building.x) < building.width / 2 + extentX && Math.abs(flight.z - building.z) < building.depth / 2 + extentZ)) {
+      recoverAircraftFlight(flight, '建筑碰撞 · 已恢复安全高度，继续飞行。');
+      return;
     }
   }
   if (flight.y <= contactHeight) {
     flight.y = contactHeight;
     if (!flight.onGround) {
       if (!runwayContact(flight, aircraft)) {
-        recoverAircraftFlight(flight, surface < -1 ? '触水保护 · 已恢复安全高度。' : !flight.gearDown || flight.gearPosition < .999 ? '未放轮接地 · 已恢复安全高度；着陆前按 G 放轮锁定。' : '接地保护 · 已恢复安全高度；减小下降率并对准跑道。');
+        recoverAircraftFlight(flight, site.isWater?.(flight.x, flight.z) ? '触水保护 · 已恢复安全高度。' : !flight.gearDown || flight.gearPosition < .999 ? '未放轮接地 · 已恢复安全高度；着陆前按 G 放轮锁定。' : '接地保护 · 已恢复安全高度；减小下降率并对准跑道。');
         return;
       }
       flight.events.push('touchdown');

@@ -276,6 +276,14 @@ test('cockpit camera follows the aircraft attitude and side looking preserves it
   world.render(flight, 1 / 60);
   assert.ok(world.camera.position.y >= 4, 'inverted low-altitude camera must stay above terrain');
   assert.ok(world.camera.position.distanceTo(world.aircraftRoot.position) >= clearance - 1e-8);
+  flight.airport.terrainHeight = () => -25;
+  flight.y = -17; world.resetCamera = true;
+  world.render(flight, 1 / 60);
+  assert.equal(world.shadow.position.y, -24.3, 'the shadow follows the configured water level');
+  assert.ok(world.camera.position.y >= -21 && world.camera.position.y < -8, 'the external camera follows negative elevations');
+  flight.airport.waterfrontRoof = () => 65;
+  world.render(flight, 1 / 60);
+  assert.ok(world.camera.position.y >= 69, 'the chase camera must not enter a waterfront building');
   const propeller = new THREE.Group(); model.userData.propellers.push(propeller);
   world.render(flight, .1); assert.ok(propeller.rotation.z > 0);
   flight.status = 'paused'; const propellerAngle = propeller.rotation.z;

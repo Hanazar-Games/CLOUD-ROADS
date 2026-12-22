@@ -56,11 +56,35 @@ it('keeps contact at the carved coast even below the original hillside', () => {
   world.dispose();
 });
 
+it('keeps surf close to the shoreline and reports the visible surface at sea', () => {
+  const world = new World(new Scene(), 'CLOUD-OCEAN', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-OCEAN') });
+  const water = world.height.water!, z = -1200;
+  let x = 128;
+  while (x > -500 && water.distance(x, z) > 0) x--;
+  expect(world.shoreAmbience(x, water.level + 2, z).surf).toBeGreaterThan(.75);
+  expect(world.shoreAmbience(x, water.level + 250, z).surf).toBe(0);
+  expect(world.shoreAmbience(-4000, water.level + 5, z)).toEqual({ surf: 0, offshore: true });
+  expect(world.shoreAmbience(128, water.level + 5, z).offshore).toBe(false);
+  const surface = world.sampleGround(-4000, z);
+  expect(surface.height).toBe(water.level);
+  expect(surface.water).toBe(true);
+  expect(surface.normalY).toBe(1);
+  expect(world.groundHeight(-4000, z)).toBeLessThan(surface.height);
+  world.dispose();
+});
+
 it('measures flight clearance to the ocean surface and keeps the seabed separate', () => {
   const seed = 'CLOUD-OCEAN', world = new World(new Scene(), seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
   const site = world.airports.sites[0], water = world.height.water!;
   expect(world.groundHeight(-4000, -1200)).toBeLessThan(water.level);
   expect(site.terrainHeight(-4000 - site.worldX, -1200 - site.worldZ)).toBe(water.level);
+  expect(site.isWater(-4000 - site.worldX, -1200 - site.worldZ)).toBe(true);
+  expect(site.isWater(0, 0)).toBe(false);
+  const roof = vi.spyOn(world.chunks.waterfront, 'roofHeight').mockReturnValue(85);
+  for (const airport of world.airports.sites) {
+    expect(airport.waterfrontRoof?.(65 - airport.worldX, -1200 - airport.worldZ, 7, 12)).toBe(85);
+    expect(roof).toHaveBeenLastCalledWith(65, -1200, 7, 12);
+  }
   world.dispose();
 });
 

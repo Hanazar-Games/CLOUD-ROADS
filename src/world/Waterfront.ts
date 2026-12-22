@@ -88,6 +88,24 @@ export class Waterfront {
     this.count += plots.length;
   }
 
+  roofHeight(x: number, z: number, halfX: number, halfZ: number): number {
+    let top = -Infinity;
+    if (!this.count) return top;
+    for (let cx = Math.floor((x - halfX) / CHUNK_SIZE); cx <= Math.floor((x + halfX) / CHUNK_SIZE); cx++) {
+      for (let cz = Math.floor((z - halfZ) / CHUNK_SIZE); cz <= Math.floor((z + halfZ) / CHUNK_SIZE); cz++) {
+        const mesh = this.tiles.get(`${cx},${cz}`)?.mesh;
+        if (!mesh) continue;
+        // Each instance is an axis-aligned box in tile coordinates, including roof fixtures.
+        const m = mesh.instanceMatrix.array, px = x - cx * CHUNK_SIZE, pz = z - cz * CHUNK_SIZE;
+        for (let i = 0; i < mesh.count * 16; i += 16) {
+          if (Math.abs(px - m[i + 12]) < halfX + m[i] / 2 && Math.abs(pz - m[i + 14]) < halfZ + m[i + 10] / 2)
+            top = Math.max(top, m[i + 13] + m[i + 5] / 2);
+        }
+      }
+    }
+    return top;
+  }
+
   constrain(p: { x: number; y: number; z: number }, px: number, pz: number, radius: number): boolean {
     if (!this.count) return false;
     const tile = this.tiles.get(`${Math.floor(p.x / CHUNK_SIZE)},${Math.floor(p.z / CHUNK_SIZE)}`);

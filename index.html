@@ -374,7 +374,7 @@
             <input id="region-size" type="range" min="2" max="16" step=".5" value="5" />
             <label class="speed-label" for="valley-width">主路谷地半宽 <output id="valley-width-value">1200 m</output></label>
             <input id="valley-width" type="range" min="0" max="3000" step="100" value="1200" />
-            <p class="panel-help">谷地越宽，路旁的缓坡越宽。设为 0 保留原始起伏。混合地貌始终可调，其余地貌需开启主路东行。高山雪岭、月球和火星除外。</p>
+            <p class="panel-help">谷地越宽，路旁的缓坡越宽。设为 0 保留原始起伏。混合地貌始终可调，其余地貌需开启主路东行。无尽海洋、高山雪岭、月球和火星除外。</p>
             <div id="water-style">
               <label for="terrain-water">水岸地形</label>
               <select id="terrain-water"><option value="off">无水岸</option><option value="lakes">湖泊与花岸</option><option value="coast">海湾与沙滩</option></select>
@@ -412,7 +412,7 @@
             <p id="highway-radius-help" class="panel-help">仅高速生效，50–2000 米；越大弯道越舒展，实际半径可以更大。五档蜿蜒均受约束，全直道保持不转弯。匝道独立设计；点击应用后重新生成。</p>
             <label for="route-style">蜿蜒程度</label>
             <select id="route-style" aria-describedby="route-style-help"><option value="0">全直道 · 零弯道</option><option value="1" selected>1 档 · 舒缓山路</option><option value="2">2 档 · 蜿蜒山路</option><option value="3">3 档 · 盘山折返</option><option value="4">4 档 · 密集发卡弯</option><option value="5">5 档 · 连续发卡弯</option></select>
-            <p id="route-style-help" class="panel-help">山路与高速均适用。档位越高，折返越密、弯道越紧；大桥、隧道和服务区附近保留缓路。超过 150 米的高桥在平缓桥段使用连续拱结构；急弯、陡坡保留实心墩。全直道方向固定，仍可上下起伏。</p>
+            <p id="route-style-help" class="panel-help">山路与高速均适用。档位越高，折返越密、弯道越紧。互通、大桥、隧道和服务区附近仍会保留平缓路段。超过 150 米的高桥在平缓桥段使用连续拱结构；急弯、陡坡保留实心墩。全直道方向固定，仍可上下起伏。</p>
             <label for="road-eastbound"><input id="road-eastbound" type="checkbox" checked /> 停车场主路绕机场向东</label>
             <label class="speed-label" for="road-north">东行主路向北偏移 <output id="road-north-value">3.4 km</output></label>
             <input id="road-north" type="range" min="2.4" max="6" step=".2" value="3.4" />

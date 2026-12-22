@@ -52,6 +52,7 @@ test('switches walking, driving and flight on a tall bridge and survives setting
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=VALLEY-22');
   await (await control(page, page.locator('#terrain-kind'))).selectOption('forest');
+  await (await control(page, page.locator('#valley-width'))).fill('0');
   await (await control(page, page.locator('#route-style'))).selectOption('5');
   await (await control(page, page.getByRole('button', { includeHidden: true, name: '应用并返回起点' }))).click();
   await expect(metric(page, 'Landscape')).toHaveText('森林山谷');

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { control } from './settings';
+import { terrainNames } from '../../src/world/WorldOptions';
 
 test('validates climb ranges, applies the eighteen-bend preset and restores natural terrain', async ({ page }) => {
   await page.goto('/?seed=CLOUD-ROAD-001');
@@ -41,7 +42,8 @@ test('renders all new terrains and finds their service areas', async ({ page }) 
   page.on('pageerror', error => errors.push(error.message));
   const metric = (name: string) => page.locator(`[data-metric="${name}"]`);
   await page.goto('/?seed=CLOUD-ROAD-001');
-  await expect(page.locator('#terrain-kind option')).toHaveCount(12);
+  const terrainOptions = await page.locator('#terrain-kind option').evaluateAll(nodes => nodes.map(node => (node as HTMLOptionElement).value));
+  expect(terrainOptions.sort()).toEqual(Object.keys(terrainNames).sort());
   for (const [terrain, name] of [['meadow', '草甸丘陵'], ['badlands', '红岩荒原'], ['karst', '喀斯特峰林'], ['volcanic', '火山高地'], ['tundra', '冰蚀苔原'], ['autumn', '阔叶丘陵']]) {
     await (await control(page, page.locator('#terrain-kind'))).selectOption(terrain);
     await (await control(page, page.getByRole('button', { includeHidden: true, name: '应用并返回起点' }))).click();

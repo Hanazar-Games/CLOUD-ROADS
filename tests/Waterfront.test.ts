@@ -40,6 +40,19 @@ it('places varied waterfront blocks on dry plots and reserves room for streets, 
   expect(new TerrainGenerator(seed).generate(0, -2, 64).buildings).toBeUndefined();
 });
 
+it('keeps the harbor foundations around all terrain vertices under the footprint across detail changes', () => {
+  const seed = 'CLOUD-HARBOR', g = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
+  const tile = g.generate(0, -6, 64);
+  expect(tile.buildings?.length).toBeGreaterThan(0);
+  expect(g.generate(0, -6, 16).buildings).toEqual(tile.buildings);
+  const p = tile.positions;
+  for (const b of tile.buildings!) for (let i = 0; i < p.length; i += 3) {
+    if (Math.abs(p[i] - b.x) > b.width / 2 + 2.5 || Math.abs(p[i + 2] - 6 * 256 - b.z) > b.length / 2 + 2.5) continue;
+    expect(p[i + 1]).toBeLessThanOrEqual(b.grade);
+    expect(p[i + 1]).toBeGreaterThanOrEqual(b.base);
+  }
+});
+
 it('batches a city tile, blocks solid walls and releases its instances with the tile', () => {
   const city = new Waterfront(), parent = new Group();
   const b = { x: 60, z: -76, base: 3, grade: 4, height: 30, width: 20, length: 22, color: 0xaaaaaa, style: 'tower' as const };
@@ -55,7 +68,11 @@ it('batches a city tile, blocks solid walls and releases its instances with the 
   expect(city.constrain(curb, 46, -76, .4)).toBe(true);
   expect(curb.x).toBeLessThan(47.5);
   expect(city.constrain({ ...p, x: 52, y: 45 }, 46, -76, .4)).toBe(false);
+  expect(city.roofHeight(60, -76, 1, 1)).toBeCloseTo(41.15);
+  expect(city.roofHeight(60, 1, 2, 70)).toBeGreaterThan(b.grade);
+  expect(city.roofHeight(60, 1, 2, 50)).toBe(-Infinity);
   city.remove('0,-1');
+  expect(city.roofHeight(60, -76, 1, 1)).toBe(-Infinity);
   expect(city.count).toBe(0);
   expect(parent.children).toHaveLength(0);
   expect(dispose).toHaveBeenCalledOnce();

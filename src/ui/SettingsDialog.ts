@@ -63,7 +63,7 @@ export class SettingsDialog {
         if (target && !target.hidden) candidates.set(target, label);
       }
       for (const target of content.querySelectorAll<HTMLButtonElement>('button[id]:not([hidden]), button[data-binding]')) if (!candidates.has(target)) candidates.set(target, target);
-      const matches = [...candidates].map(([target, label]) => {
+      const matches = [...candidates].filter(([target]) => !target.closest('[hidden]:not(.settings-category)')).map(([target, label]) => {
         const section = target.closest<HTMLElement>('.settings-category')!, groups: string[] = [];
         for (let detail = target.closest('details'); detail; detail = detail.parentElement?.closest('details') ?? null) groups.unshift(detail.querySelector('summary')!.textContent!);
         const copy = label.cloneNode(true) as HTMLElement; copy.querySelectorAll('output').forEach(output => output.remove());

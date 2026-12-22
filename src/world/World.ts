@@ -55,6 +55,7 @@ import { RailDistricts } from './RailDistricts';
 export interface GroundSample {
   height: number;
   normalY: number;
+  water: boolean;
   biome: BiomeSample;
 }
 
@@ -131,8 +132,11 @@ export class World {
     scene.add(this.groundScenery);
     this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metro.layout);
     const water = this.height.water;
-    this.airports = new AirportWorld(scene, this.height, (x, z) => water && water.distance(x, z, this.corridor) < 0
-      ? water.level : this.groundHeight(x, z), this.pavementTextures);
+    const isWater = (x: number, z: number) => !!water && water.distance(x, z, this.corridor) < 0;
+    this.airports = new AirportWorld(scene, this.height, (x, z) => water && isWater(x, z)
+      ? water.level : this.groundHeight(x, z), this.pavementTextures, water && {
+      isWater, roofHeight: (x, z, hx, hz) => this.chunks.waterfront.roofHeight(x, z, hx, hz),
+    });
     this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine,
       metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning);
     this.railDistricts = new RailDistricts(this.groundScenery, seed, this.metro.line, this.height.airports);
@@ -556,10 +560,22 @@ export class World {
       this.metro?.surface(x, z, ceiling) ?? -Infinity);
   }
 
+  shoreAmbience(x: number, y: number, z: number) {
+    const water = this.height.water;
+    if (!water) return { surf: 0, offshore: false };
+    const distance = water.distance(x, z, this.corridor);
+    const strength = water.kind === 'lakes' ? .2 : water.kind === 'coast' ? .8 : 1;
+    const surf = strength * Math.max(0, 1 - Math.abs(distance) / 70) * Math.max(0, 1 - Math.abs(y - water.level) / 42);
+    return { surf, offshore: distance < -10 };
+  }
+
   sampleGround(x: number, z: number): GroundSample {
+    const water = this.height.water;
+    if (water && water.distance(x, z, this.corridor) < 0)
+      return { height: water.level, normalY: 1, water: true, biome: this.biomes.sample(x, z, water.level, 1) };
     const y = this.terrainHeight(x, z);
     const normalY = 4 / Math.hypot(this.terrainHeight(x - 2, z) - this.terrainHeight(x + 2, z), 4, this.terrainHeight(x, z - 2) - this.terrainHeight(x, z + 2));
-    return { height: y, normalY, biome: this.biomes.sample(x, z, y, normalY) };
+    return { height: y, normalY, water: false, biome: this.biomes.sample(x, z, y, normalY) };
   }
 
   inspectRoad(camera: PerspectiveCamera): number | undefined {

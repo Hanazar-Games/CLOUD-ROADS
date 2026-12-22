@@ -1135,7 +1135,7 @@ export class Game {
     if (button.getAttribute('aria-pressed') !== String(this.audio.enabled)) button.setAttribute('aria-pressed', String(this.audio.enabled));
     if (sourceText(button) !== label) button.textContent = label;
     const status = this.audio.error || (!this.audio.enabled ? '声音未开启' : this.audio.masterVolume <= 0 ? '总音量为零'
-      : this.audio.testing ? '正在测试输出声道' : this.audio.sfxVolume <= 0 && this.audio.musicVolume <= 0 ? '音效与音乐均已静音'
+      : this.audio.testing ? '正在测试输出声道' : this.audio.sfxVolume <= 0 && !this.audio.musicMixed ? '音效与音乐均已静音'
         : this.paused || this.releaseNotes.open || this.cabinDialogs.open ? '游戏已暂停 · 解除暂停后恢复声音' : document.hidden || !this.windowFocused || !document.hasFocus() ? '窗口未激活 · 返回游戏后恢复声音'
           : this.audio.awaitingActivation ? '声音设置已保留 · 点击页面或按键后开启声音'
             : this.audio.state === 'running' ? '声音已开启' : this.audio.state === 'suspended' ? '声音已暂停或等待浏览器授权 · 可点击强制开启声音' : `音频状态：${this.audio.state}`);
@@ -1303,6 +1303,8 @@ export class Game {
     this.world.collisionEffects.update(moving ? dt : 0, [this.driving.car, ...this.world.traffic.entries.map(entry => entry.car)],
       listener, this.world.origin, this.driving.car.gravity);
     const trafficAudio = moving && this.audio.enabled && this.audio.sfxVolume > 0 && this.audio.masterVolume > 0;
+    const shore = this.world.height.water && this.audio.enabled && this.audio.natureVolume > 0 && this.audio.sfxVolume > 0
+      ? this.world.shoreAmbience(listener.x, listener.y, listener.z) : undefined;
     const trafficHorns = trafficAudio && this.audio.npcHornVolume > 0 ? this.world.traffic.horns(listener, right) : [];
     const runningParked = this.world.parkedVehicles.fleet.runningVehicles();
     this.world.parkedVehicles.fogLamps.update(runningParked.filter(({ car }) => Math.hypot(car.x - listener.x, car.z - listener.z) < 1600).map(({ car }) => car), this.world.origin, this.weather.fogLightsNeeded);
@@ -1314,13 +1316,14 @@ export class Game {
       throttle: moving && this.driving.cabin.driver && this.driving.crane.stowed && this.driving.operations.driveReady ? this.driving.car.transmission.load : 0,
       shifting: this.driving.car.transmission.shifting, impact: this.driving.car.impact, scrape: this.driving.car.scrape,
       nearbyImpact: moving ? this.world.collisionEffects.soundImpact : 0,
+      surf: shore?.surf,
       mass: this.driving.car.profile.mass, motorcycle: this.driving.car.profile.shape === 'motorcycle',
       rain: this.weather.liquidRain, shelter: this.world.shelter, cockpit: this.driving.active && this.driving.cameraRig.view === 'cockpit',
       signal: this.driving.active && (this.driving.systems.leftSignal || this.driving.systems.rightSignal), wiper: this.driving.active ? this.driving.systems.sweep : 0,
       rpm: this.driving.car.engineRpm, shifts: this.driving.car.transmission.shifts, ignition: this.driving.car.ignition,
       nearbyEngines,
       exposure: this.driving.cabinExposure, wet: this.weather.wetness, night: this.sky.sun.night,
-      nature: !['moon', 'mars', 'desert', 'dunes', 'badlands', 'volcanic'].includes(this.world.options.terrain) && this.world.season.kind !== 'winter',
+      nature: !shore?.offshore && !['moon', 'mars', 'desert', 'dunes', 'badlands', 'volcanic'].includes(this.world.options.terrain) && this.world.season.kind !== 'winter',
       horn: this.driving.active && moving && this.input.down('KeyV'), vehicle: this.driving.car.kind, trafficHorns,
       fan: this.driving.systems.hasWindows ? this.driving.systems.fan : 0,
       washer: this.driving.systems.washerSpray, motor: this.driving.systems.equipmentMotor || this.driving.operations.moving,
@@ -1594,10 +1597,10 @@ export class Game {
         'Cloud base / top': `${this.clouds.sample.base.toFixed(0)} / ${this.clouds.sample.top.toFixed(0)} m`,
         'Cloud density': `${((this.clouds.enabled ? this.clouds.sample.density : 0) * 100).toFixed(0)}%`,
         'Fog near / far': `${this.clouds.fog.near.toFixed(0)} / ${this.clouds.fog.far.toFixed(0)} m`,
-        'Ground biome': ground ? biomeNames[ground.biome.kind] : '—',
+        'Ground biome': ground?.water ? '水面' : ground ? biomeNames[ground.biome.kind] : '—',
         'Ground altitude': ground ? `${ground.height.toFixed(0)} m` : '—',
         'Ground slope': ground ? `${(Math.acos(ground.normalY) * 180 / Math.PI).toFixed(1)}°` : '—',
-        'Snow cover': ground ? `${(Math.max(ground.biome.weights.snow, this.world.season.snow(ground.height)) * 100).toFixed(0)}%` : '—',
+        'Snow cover': ground?.water ? '0%' : ground ? `${(Math.max(ground.biome.weights.snow, this.world.season.snow(ground.height)) * 100).toFixed(0)}%` : '—',
         'Snow line': ground ? `${ground.biome.snowLine.toFixed(0)} m` : '—',
         Temperature: ground ? `${this.world.season.temperature(ground.height).toFixed(1)} °C` : '—',
         Humidity: ground ? `${(ground.biome.humidity * 100).toFixed(0)}%` : '—',

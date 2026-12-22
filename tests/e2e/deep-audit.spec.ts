@@ -66,7 +66,13 @@ test('keeps the cabin radio and audio status consistent with pause and volume mu
   await page.locator('#master-volume').fill('80'); await page.locator('#music-volume').fill('0');
   await expect(state).toHaveText('running'); await expect(radio).toContainText('静音');
   await page.locator('#sfx-volume').fill('0'); await expect(page.locator('#audio-status')).toHaveText('音效与音乐均已静音');
-  await page.locator('#music-volume').fill('80'); await closeSettings(page);
+  await page.locator('#music-volume').fill('80');
+  for (const layer of ['bass', 'harmony', 'rhythm', 'melody']) await page.locator(`#music-${layer}-volume`).fill('0');
+  await expect(state).toHaveText('suspended'); await expect(radio).toContainText('静音');
+  await expect(page.locator('#audio-status')).toHaveText('音效与音乐均已静音');
+  await page.locator('#music-melody-volume').fill('60');
+  await expect(state).toHaveText('running'); await expect(radio).not.toContainText('静音');
+  await closeSettings(page);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await expect(state).toHaveText('suspended'); await expect(radio).toContainText('静音');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));

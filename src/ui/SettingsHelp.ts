@@ -1,6 +1,10 @@
 import { graphicsControls, graphicsLabel } from '../game/GraphicsSettings';
 
 const explanations: Record<string, string> = {
+  'water-level': '以起点机场为基准，负值表示水面低于机场。调高水位会淹没部分浅滩。',
+  'water-coverage': '无尽海洋中，占比越高，海岛越少。湖泊和海湾会随占比扩大。交通设施周围仍保留陆地。',
+  'shore-city-density': '控制适合建造房屋的水岸地块中有多少会生成建筑。设为 0% 可关闭滨水建筑。',
+  'nature-volume': '控制鸟鸣、虫鸣、沿岸浪声和服务区环境声。浪声随离岸距离和高度减弱。',
   'master-volume': '控制所有游戏声音。0% 会停止音频输出；声音测试也受此项控制。',
   'sfx-volume': '同时调整车辆、环境、交通和设备声音；不改变背景音乐与独立测试音。',
   'music-volume': '控制车载电台与背景音乐总音量，不改变驾驶音效。',

@@ -11,6 +11,11 @@ import { AIRPORT_STAND, airportPavementHeight, constrainAirport } from './Airpor
 import { createAirportAccess } from './AirportAccessView';
 import { BiomeSystem } from '../biome/BiomeSystem';
 
+interface WaterfrontSurface {
+  isWater(x: number, z: number): boolean;
+  roofHeight(x: number, z: number, halfX: number, halfZ: number): number;
+}
+
 export class AirportWorld {
   readonly sites;
   readonly accessMaterial;
@@ -23,7 +28,7 @@ export class AirportWorld {
   private detailDistance = -1;
   private disposed = false;
 
-  constructor(scene: Scene, height: HeightFunction, surface: (x: number, z: number) => number, textures?: PavementTextures) {
+  constructor(scene: Scene, height: HeightFunction, surface: (x: number, z: number) => number, textures?: PavementTextures, waterfront?: WaterfrontSurface) {
     this.accessMaterial = createPavementMaterial(new Vector2(), textures);
     const biomes = new BiomeSystem(height.seed, height.terrain, height.regionSize);
     this.sites = height.airports.map((placement, i) => {
@@ -31,6 +36,8 @@ export class AirportWorld {
         description: i === 0 ? 'Cloud Roads 双跑道枢纽 · 两条 5 km 跑道、中央航站区与公路接驳' : '当前 Cloud Roads 世界 · 地形整平与三档机场模型',
         elevation: placement.elevation, worldX: placement.x, worldZ: placement.z,
         airfieldColor: [...biomes.sample(placement.x, placement.z, placement.elevation, 1).color],
+        isWater: (x: number, z: number) => waterfront?.isWater(x + placement.x, z + placement.z) ?? false,
+        waterfrontRoof: waterfront && ((x: number, z: number, hx: number, hz: number) => waterfront.roofHeight(x + placement.x, z + placement.z, hx, hz)),
         terrainHeight: (x: number, z: number) => surface(x + placement.x, z + placement.z) };
       site.gates = site.gates.map((gate: { x: number; y: number; z: number; radius: number; normal: readonly number[] }) => ({ ...gate, y: Math.max(placement.elevation + gate.y - AIRPORTS[i].elevation,
         height.sample(placement.x + gate.x, placement.z + gate.z) + 250) }));

@@ -221,6 +221,32 @@ test('flight integration stays finite and consistent across render frame sizes',
   }
 });
 
+test('touching water follows the shoreline instead of the sign of the elevation', () => {
+  for (const [level, water] of [[55, true], [-5, false], [-20, true]]) {
+    const flight = createAircraftFlight('su30', true);
+    flight.airport = { ...flight.airport, terrainHeight: () => level, isWater: () => water };
+    Object.assign(flight, { x: 15000, y: level + 5, speed: 80 });
+    updateAircraftFlight(flight, {}, 1 / 120);
+    assert.ok(!flight.events.includes('recovery'));
+    flight.y = level;
+    updateAircraftFlight(flight, {}, 1 / 120);
+    assert.ok(flight.events.includes('recovery'));
+    assert.equal(flight.reason.startsWith('触水保护'), water);
+  }
+});
+
+test('wing contact with a waterfront tower outside airport bounds recovers above its roof', () => {
+  for (const y of [75, 140]) {
+    const flight = createAircraftFlight('su30', true);
+    flight.airport = { ...flight.airport, terrainHeight: () => 50,
+      waterfrontRoof: (x, z, hx, hz) => x + hx > 15003 && z - hz < 0 ? 110 : -Infinity };
+    Object.assign(flight, { x: 15000, z: 0, y, speed: 80 });
+    updateAircraftFlight(flight, {}, 1 / 120);
+    assert.equal(flight.events.includes('recovery'), y < 110);
+    if (y < 110) assert.ok(flight.y >= 360);
+  }
+});
+
 test('airport and city buildings collide, while flying above their roofs is clear', () => {
   for (const building of AIRPORT_BUILDINGS) {
     const flight = createAircraftFlight('su30', true);

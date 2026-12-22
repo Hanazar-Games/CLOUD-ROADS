@@ -240,7 +240,7 @@ export class AviationWorld {
       });
     }
     const ground = airportHeight(flight.x, flight.z, flight.airport);
-    this.shadow.position.set(flight.x, Math.max(-11.8, ground + .7), flight.z);
+    this.shadow.position.set(flight.x, ground + .7, flight.z);
     this.shadow.scale.set(flight.aircraft.span * .48, 1, length * .35);
     this.shadow.rotation.y = -flight.heading;
     this.shadow.material.opacity = .18 * Math.max(0, 1 - (flight.y - ground) / 400);
@@ -293,12 +293,13 @@ export class AviationWorld {
         this.lockedOffset ??= offset.clone();
         offset.copy(this.lockedOffset); target.copy(this.aircraftRoot.position);
       }
+      const cameraFloor = (x, z) => Math.max(airportHeight(x, z, site), site.waterfrontRoof?.(x, z, 1, 1) ?? -Infinity) + 4;
       const desired = offset.add(this.aircraftRoot.position);
-      desired.y = Math.max(desired.y, Math.max(-12, airportHeight(desired.x - dx, desired.z - dz, flight.airport)) + 4);
+      desired.y = Math.max(desired.y, cameraFloor(desired.x - dx, desired.z - dz));
       this.camera.position.lerp(desired, this.resetCamera || this.cameraLocked ? 1 : 1 - Math.exp(-dt * view.followResponse));
       offset.copy(this.camera.position).sub(this.aircraftRoot.position).clampLength(clearance, Infinity);
       this.camera.position.copy(this.aircraftRoot.position).add(offset);
-      const floor = Math.max(-12, airportHeight(this.camera.position.x - dx, this.camera.position.z - dz, flight.airport)) + 4;
+      const floor = cameraFloor(this.camera.position.x - dx, this.camera.position.z - dz);
       if (this.camera.position.y < floor) this.camera.position.y = Math.max(floor, this.aircraftRoot.position.y + Math.sqrt(Math.max(0, clearance ** 2 - offset.x ** 2 - offset.z ** 2)));
       this.camera.up.set(0, 1, 0);
       if (!this.cameraLocked && flight.status !== 'ready' && flight.physics.mode === 'maneuver' && !this.mouseAiming) this.camera.up.applyQuaternion(this.aircraftRoot.quaternion);

@@ -303,7 +303,7 @@ W 加速 · S 刹车 / 倒车 · A D 转向 · 按住 Space 手刹漂移。拖�
 盘山折返	Mountain switchbacks	山の折り返し道
 密集发卡弯	Dense hairpins	密集ヘアピン
 连续发卡弯	Continuous hairpins	連続ヘアピン
-山路与高速均适用。档位越高，折返越密、弯道越紧；大桥、隧道和服务区附近保留缓路。超过 150 米的高桥在平缓桥段使用连续拱结构；急弯、陡坡保留实心墩。全直道方向固定，仍可上下起伏。	Applies to mountain roads and highways. Higher levels produce tighter, more frequent turns, with gentle sections near bridges, tunnels and services. Bridges over 150 m use arches on gentle alignments, solid piers on sharp or steep sections. Straight roads can still rise and fall.	山道と高速に適用。高いほど急で頻繁な折り返しとなり、大橋・トンネル・SA 周辺は緩やかにします。高さ 150 m 超の橋は穏やかな線形で連続アーチを使い、急カーブや急勾配では実体橋脚を使用。直線でも起伏は生じます。
+山路与高速均适用。档位越高，折返越密、弯道越紧。互通、大桥、隧道和服务区附近仍会保留平缓路段。超过 150 米的高桥在平缓桥段使用连续拱结构；急弯、陡坡保留实心墩。全直道方向固定，仍可上下起伏。	Applies to mountain roads and highways. Higher levels produce tighter, more frequent turns, with gentle sections near interchanges, bridges, tunnels and services. Bridges over 150 m use arches on gentle alignments, solid piers on sharp or steep sections. Straight roads can still rise and fall.	山道と高速に適用。高いほど急で頻繁な折り返しとなり、インターチェンジ・大橋・トンネル・SA 周辺は緩やかにします。高さ 150 m 超の橋は穏やかな線形で連続アーチを使い、急カーブや急勾配では実体橋脚を使用。直線でも起伏は生じます。
 车行道宽度	Carriageway width	車道幅
 沥青宽度，不含路肩。高速按每个方向计算，中央分隔带 4 米。	Asphalt width, excluding shoulders. Highway width is per direction, with a 4 m median.	路肩を除く舗装幅。高速では片側ごとの幅で、中央分離帯は 4 m です。
 岔路与立交	Junctions & interchanges	分岐と立体交差
