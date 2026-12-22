@@ -938,7 +938,7 @@ export class Game {
     const { chunks } = this.world, p = this.camera.position;
     const water = this.world.height.water;
     this.clouds.update(dt, this.camera, origin, this.weather.profile, shelter, distance, water?.level);
-    if (water) chunks.water.update(dt, sun, this.weather.profile.cover, this.weather.liquidRain, origin.x, origin.z, this.clouds);
+    if (water) chunks.water.update(dt, sun, this.weather.profile.cover, this.weather.liquidRain, origin.x, origin.z, this.clouds, water.kind);
     if (highAltitude) return;
     chunks.vegetation.updateInsects(dt, p.x + origin.x, p.y, p.z + origin.z, origin.x, origin.z, roadLight, Math.max(shelter, this.weather.profile.rain));
     pavementTextures.updateWeather(this.weather.wetness, sun, this.weather.profile.cover);
@@ -1042,6 +1042,7 @@ export class Game {
               const uniforms = this.clouds.material.uniforms;
               uniforms.cloudsEnabled.value = false; uniforms.immersion.value = uniforms.mistStrength.value = 0;
               uniforms.shoreMist.value.y = 0;
+              this.world.chunks.water.uniforms.cloudCover.value = -1;
               uniforms.fogRange.value.set(distance * .5, distance);
             }
             if (!highAltitude) this.world.modelLoads.pump();

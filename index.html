@@ -354,6 +354,8 @@
             <option value="CLOUD-OASIS">绿洲公路 · 混合地貌高速</option>
             <option value="CLOUD-AUTUMN">枫林大道 · 缓坡</option>
             <option value="CLOUD-KARST">峰林山路 · 喀斯特</option>
+            <option value="CLOUD-OCEAN">无尽海洋 · 跨海公路</option>
+            <option value="CLOUD-ISLES">群岛漫游 · 景观大道</option>
             <option value="CLOUD-LAKE">湖畔花径 · 景观大道</option>
             <option value="CLOUD-COAST">海岸公路 · 高速</option>
             <option value="CLOUD-MESA">红岩台地 · 高速</option>
@@ -366,14 +368,21 @@
           <form id="world-options">
             <details class="world-options" open><summary>地形、山脉与植被</summary>
             <label for="terrain-kind">地貌</label>
-            <select id="terrain-kind"><option value="mixed">混合地貌</option><option value="alpine">高山雪岭</option><option value="forest">森林山谷</option><option value="meadow">草甸丘陵</option><option value="moon">月球 · 环形山与月海</option><option value="mars">火星 · 赤色峡谷</option><option value="autumn">阔叶丘陵</option><option value="karst">喀斯特峰林</option><option value="volcanic">火山高地</option><option value="tundra">冰蚀苔原</option><option value="dunes">沙丘旷野</option><option value="desert">沙漠峡谷</option><option value="badlands">红岩荒原</option></select>
+            <select id="terrain-kind"><option value="ocean">无尽海洋</option><option value="mixed">混合地貌</option><option value="alpine">高山雪岭</option><option value="forest">森林山谷</option><option value="meadow">草甸丘陵</option><option value="moon">月球 · 环形山与月海</option><option value="mars">火星 · 赤色峡谷</option><option value="autumn">阔叶丘陵</option><option value="karst">喀斯特峰林</option><option value="volcanic">火山高地</option><option value="tundra">冰蚀苔原</option><option value="dunes">沙丘旷野</option><option value="desert">沙漠峡谷</option><option value="badlands">红岩荒原</option></select>
             <label class="speed-label" for="region-size">混合地貌区块大小 <output id="region-size-value">5 km</output></label>
             <input id="region-size" type="range" min="2" max="16" step=".5" value="5" />
             <label class="speed-label" for="valley-width">主路谷地半宽 <output id="valley-width-value">1200 m</output></label>
             <input id="valley-width" type="range" min="0" max="3000" step="100" value="1200" />
             <p class="panel-help">谷地越宽，路旁的缓坡越宽。设为 0 保留原始起伏。混合地貌始终可调，其余地貌需开启主路东行。高山雪岭、月球和火星除外。</p>
-            <label for="terrain-water">水岸地形</label>
-            <select id="terrain-water"><option value="off">无水岸</option><option value="lakes">湖泊与花岸</option><option value="coast">海湾与沙滩</option></select>
+            <div id="water-style">
+              <label for="terrain-water">水岸地形</label>
+              <select id="terrain-water"><option value="off">无水岸</option><option value="lakes">湖泊与花岸</option><option value="coast">海湾与沙滩</option></select>
+            </div>
+            <label class="speed-label" for="water-level">相对机场水位 <output id="water-level-value">-4 m</output></label>
+            <input id="water-level" type="range" min="-24" max="-1" step="1" value="-4" />
+            <label class="speed-label" for="water-coverage">水域占比目标 <output id="water-coverage-value">50%</output></label>
+            <input id="water-coverage" type="range" min="10" max="100" step="5" value="50" />
+            <p class="panel-help" id="water-help">提高占比会扩大湖湾、减少海岛。道路、机场和铁路保留陆地，实际占比随地形变化。</p>
             <label class="speed-label" for="terrain-relief">地形起伏 <output id="terrain-relief-value">100%</output></label>
             <input id="terrain-relief" type="range" min="25" max="175" step="5" value="100" />
             <p class="panel-help">混合地貌会在同一世界生成森林、草甸、沙丘、雪岭等十种地貌。区块越小，沿途变化越频繁。</p>

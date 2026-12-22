@@ -48,7 +48,7 @@ export class BiomeSystem {
     if (terrain === 'mixed') this.regions = new TerrainRegions(seed, regionSize);
     this.noise = new Noise(hashSeed(`${seed}:biomes`));
     this.barren = isExtraterrestrial(terrain);
-    this.treeDensity = this.barren ? 0 : terrain === 'meadow' ? 0.18 : terrain === 'volcanic' ? 0.08 : terrain === 'tundra' ? 0.04 : 1;
+    this.treeDensity = this.barren ? 0 : terrain === 'ocean' ? .15 : terrain === 'meadow' ? 0.18 : terrain === 'volcanic' ? 0.08 : terrain === 'tundra' ? 0.04 : 1;
     this.autumn = terrain === 'autumn';
   }
 

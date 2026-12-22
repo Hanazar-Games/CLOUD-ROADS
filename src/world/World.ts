@@ -130,7 +130,9 @@ export class World {
     this.groundScenery.name = 'ground-scenery';
     scene.add(this.groundScenery);
     this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metro.layout);
-    this.airports = new AirportWorld(scene, this.height, (x, z) => this.groundHeight(x, z), this.pavementTextures);
+    const water = this.height.water;
+    this.airports = new AirportWorld(scene, this.height, (x, z) => water && water.distance(x, z, this.corridor) < 0
+      ? water.level : this.groundHeight(x, z), this.pavementTextures);
     this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine,
       metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning);
     this.railDistricts = new RailDistricts(this.groundScenery, seed, this.metro.line, this.height.airports);

@@ -56,6 +56,14 @@ it('keeps contact at the carved coast even below the original hillside', () => {
   world.dispose();
 });
 
+it('measures flight clearance to the ocean surface and keeps the seabed separate', () => {
+  const seed = 'CLOUD-OCEAN', world = new World(new Scene(), seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
+  const site = world.airports.sites[0], water = world.height.water!;
+  expect(world.groundHeight(-4000, -1200)).toBeLessThan(water.level);
+  expect(site.terrainHeight(-4000 - site.worldX, -1200 - site.worldZ)).toBe(water.level);
+  world.dispose();
+});
+
 it('starts above the original road and shares airport pavement with ground vehicles', () => {
   const world = new World(new Scene(), 'STARTING-HUB'), camera = new PerspectiveCamera();
   world.resetCamera(camera);

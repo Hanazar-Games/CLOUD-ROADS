@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CloudSystem } from '../src/atmosphere/CloudSystem';
 import { MeshStandardMaterial, PerspectiveCamera } from 'three';
+import { buildFlightHorizon } from '../src/aviation/FlightHorizonData';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { TerrainChunk } from '../src/terrain/TerrainChunk';
 import { WaterMaterial } from '../src/terrain/WaterMaterial';
@@ -26,6 +27,50 @@ describe('shoreline generation', () => {
     expect(lake.generate(-4, -2, 16).water).toBeUndefined();
     expect(sea.generate(-4, -2, 16).water).toBeDefined();
     expect(sea.generate(18, 0, 16).water).toBeUndefined();
+  });
+
+  it('scales island area monotonically, carries open sea into the flight horizon and preserves transport', () => {
+    expect(WORLD_TRIPS.get('CLOUD-OCEAN')?.terrain).toBe('ocean');
+    expect(WORLD_TRIPS.get('CLOUD-ISLES')?.terrain).toBe('ocean');
+    const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-OCEAN') };
+    const corridor = new RoadCorridor([], options);
+    const counts: number[] = [];
+    for (const waterCoverage of [20, 50, 80, 100]) {
+      const generator = new TerrainGenerator('CLOUD-OCEAN', { ...options, waterCoverage, waterLevel: -7 });
+      const field = generator.height.water!;
+      expect(field.level).toBe(generator.height.airports[0].elevation - 7);
+      let wet = 0;
+      for (let x = -16000; x < -4000; x += 200) for (let z = 3000; z < 15000; z += 200)
+        if (field.distance(x, z, corridor) < 0) wet++;
+      counts.push(wet);
+      for (const x of [-1250, 500, 9600, 26000]) {
+        const rail = generator.height.metroLine;
+        for (const z of [rail.centerZ(x), rail.outerTrackZ(x)]) expect(field.distance(x, z, corridor)).toBeGreaterThanOrEqual(96);
+      }
+      for (const airport of generator.height.airports) expect(field.distance(airport.x, airport.z, corridor)).toBeGreaterThanOrEqual(96);
+      if (waterCoverage !== 100) continue;
+      const tile = generator.generate(-30, 24, 8);
+      expect(tile.water?.level).toBe(field.level);
+      expect(tile.vegetation.length).toBe(0);
+      const far = buildFlightHorizon(generator.height, 'ocean', -9000, 6000, 512, 3000);
+      for (let i = 1; i < far.positions.length; i += 3) expect(far.positions[i]).toBeCloseTo(field.level - 3, 3);
+    }
+    expect(counts[0]).toBeLessThan(counts[1]);
+    expect(counts[1]).toBeLessThan(counts[2]);
+    expect(counts[2]).toBeLessThan(counts[3]);
+    expect(counts[3]).toBe(3600);
+  });
+
+  it('honors the water controls on lakes and coasts and rejects invalid values', () => {
+    for (const water of ['lakes', 'coast'] as const) {
+      const field = (waterLevel: number, waterCoverage: number) =>
+        new TerrainGenerator('shore-options', { ...DEFAULT_OPTIONS, water, waterLevel, waterCoverage }).height.water!;
+      const low = field(-16, 20), high = field(-2, 80), corridor = new RoadCorridor([]);
+      expect(high.level - low.level).toBe(14);
+      expect(high.distance(0, -500, corridor)).toBeLessThan(low.distance(0, -500, corridor));
+    }
+    for (const invalid of [{ waterCoverage: 105 }, { waterCoverage: 0 }, { waterLevel: NaN }, { waterLevel: 5 }])
+      expect(validWorldOptions({ ...DEFAULT_OPTIONS, ...invalid })).toBe(false);
   });
 
   it('curves the bay away from the road and leaves the west railway approach dry', () => {
@@ -93,14 +138,20 @@ describe('shoreline generation', () => {
     const camera = new PerspectiveCamera();
     camera.position.set(40, 150, -90);
     clouds.update(.15, camera, { x: 0, z: 0 });
-    water.update(.15, sun, 0, 0, 0, 0, clouds);
+    water.update(.15, sun, 0, 0, 0, 0, clouds, 'lakes');
+    const ripple = water.uniforms.swell.value;
+    water.update(0, sun, 0, 0, 0, 0, clouds, 'ocean');
+    expect(water.uniforms.swell.value).toBeGreaterThan(ripple * 3);
+    const calm = water.uniforms.swell.value;
+    water.update(0, sun, 1, 1, 0, 0, clouds, 'ocean');
+    expect(water.uniforms.swell.value).toBeGreaterThan(calm);
     expect(water.uniforms.field.value).toBe(clouds.texture);
     expect(water.uniforms.cloudPhase.value).toEqual(clouds.material.uniforms.phase.value);
     const phase = water.uniforms.time.value;
     chunk.setOrigin(-1024, 1024);
     camera.position.set(1064, 150, -1114);
     clouds.update(0, camera, { x: -1024, z: 1024 });
-    water.update(0, sun, 0, 0, -1024, 1024, clouds);
+    water.update(0, sun, 0, 0, -1024, 1024, clouds, 'coast');
     expect(water.uniforms.cloudPhase.value).toEqual(clouds.material.uniforms.phase.value);
     expect(phase).toBeGreaterThan(0);
     expect(water.uniforms.time.value).toBe(phase);

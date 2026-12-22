@@ -2,7 +2,8 @@ import { element } from '../debug/DebugUI';
 import { DEFAULT_OPTIONS, isExtraterrestrial, minimumRoadWidth, supportsRoadValley, validWorldOptions, type WorldOptions } from '../world/WorldOptions';
 
 const fields: Record<keyof WorldOptions, [string, number?]> = {
-  terrain: ['terrain-kind'], water: ['terrain-water'], roadType: ['road-type'], roadWidth: ['road-width'], highwayRadius: ['highway-radius'], routeStyle: ['route-style'],
+  terrain: ['terrain-kind'], water: ['terrain-water'], waterLevel: ['water-level'], waterCoverage: ['water-coverage'],
+  roadType: ['road-type'], roadWidth: ['road-width'], highwayRadius: ['highway-radius'], routeStyle: ['route-style'],
   roadLanes: ['road-lanes'], oneWay: ['road-one-way'],
   eastbound: ['road-eastbound'], roadNorth: ['road-north', .001], roadSwing: ['road-swing'], roadPeriod: ['road-period', .001],
   terrainRelief: ['terrain-relief', 100], regionSize: ['region-size', .001], valleyWidth: ['valley-width'],
@@ -79,11 +80,16 @@ export class WorldSettings {
     element<HTMLInputElement>('road-north').disabled = swing.disabled = east.disabled || !east.checked;
     element<HTMLInputElement>('road-period').disabled = swing.disabled || swing.valueAsNumber === 0;
     const terrain = element<HTMLSelectElement>('terrain-kind').value as WorldOptions['terrain'];
-    element<HTMLSelectElement>('terrain-water').disabled = isExtraterrestrial(terrain);
+    const water = element<HTMLSelectElement>('terrain-water');
+    element('water-style').hidden = terrain === 'ocean';
+    water.disabled = isExtraterrestrial(terrain) || terrain === 'ocean';
+    const disabled = isExtraterrestrial(terrain) || terrain !== 'ocean' && water.value === 'off';
+    element<HTMLInputElement>('water-level').disabled = element<HTMLInputElement>('water-coverage').disabled = disabled;
+    element('water-help').hidden = disabled;
     element<HTMLInputElement>('region-size').disabled = terrain !== 'mixed';
     element<HTMLInputElement>('valley-width').disabled = !supportsRoadValley(terrain, !swing.disabled);
-    for (const id of ['max-grade', 'mountain-density', 'vegetation-density', 'terrain-follow', 'terrain-relief']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value}%`;
-    for (const id of ['bridge-height', 'landmark-length', 'landmark-clearance', 'road-swing', 'valley-width']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} m`;
+    for (const id of ['water-coverage', 'max-grade', 'mountain-density', 'vegetation-density', 'terrain-follow', 'terrain-relief']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value}%`;
+    for (const id of ['water-level', 'bridge-height', 'landmark-length', 'landmark-clearance', 'road-swing', 'valley-width']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} m`;
     for (const id of ['road-period', 'road-north', 'region-size']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} km`;
     const landmarks = element<HTMLInputElement>('landmark-bridges').checked;
     for (const id of ['landmark-min', 'landmark-max', 'landmark-length', 'landmark-clearance']) element<HTMLInputElement>(id).disabled = !landmarks;

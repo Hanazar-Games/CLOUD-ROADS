@@ -1,4 +1,10 @@
-export const interfaceMessages = `湖畔花径 · 景观大道	Lakeside blooms · Avenue	湖畔の花道 · 並木道	호숫가 꽃길 · 대로	Flores del lago · Avenida
+export const interfaceMessages = `无尽海洋	Endless ocean	果てしない海	끝없는 바다	Océano infinito
+无尽海洋 · 跨海公路	Endless ocean · Sea highway	果てしない海 · 海上道路	끝없는 바다 · 해상 고속도로	Océano infinito · Autopista marítima
+群岛漫游 · 景观大道	Island drive · Scenic avenue	島めぐり · 並木道	군도 여행 · 경관 대로	Ruta por las islas · Avenida panorámica
+相对机场水位	Water level relative to airport	空港基準の水位	공항 기준 수위	Nivel del agua respecto al aeropuerto
+水域占比目标	Target water coverage	水域の目標比率	목표 수역 비율	Cobertura de agua objetivo
+提高占比会扩大湖湾、减少海岛。道路、机场和铁路保留陆地，实际占比随地形变化。	Higher coverage expands lakes and bays and reduces islands. Roads, airports and railways keep dry land. Actual coverage varies with terrain.	比率を上げると湖や湾が広がり、島が減ります。道路・空港・鉄道には陸地を確保するため、実際の比率は地形によって変わります。	비율을 높이면 호수와 만이 넓어지고 섬이 줄어듭니다. 도로, 공항, 철도는 육지에 남으며 실제 비율은 지형에 따라 달라집니다.	Una mayor cobertura amplía lagos y bahías y reduce las islas. Las vías y aeropuertos conservan terreno seco. La cobertura real varía según el relieve.
+湖畔花径 · 景观大道	Lakeside blooms · Avenue	湖畔の花道 · 並木道	호숫가 꽃길 · 대로	Flores del lago · Avenida
 海岸公路 · 高速	Coastal highway	海岸高速道路	해안 고속도로	Autopista costera
 水岸地形	Shoreline	水辺の地形	수변 지형	Paisaje costero
 无水岸	No shoreline	水辺なし	수변 없음	Sin costa

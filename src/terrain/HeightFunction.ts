@@ -39,7 +39,8 @@ export class HeightFunction {
     const ascending = options.elevationDirection === 'random' ? hashSeed(`${seed}:altitude-start`) % 2 === 0 : options.elevationDirection === 'up';
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
     this.airports = createAirportPlacements(seed, natural, z => this.ranges.sample(z).x, start);
-    if (options.water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(seed, options.water, this.airports, this.roadTerrain.course);
+    const water = terrain === 'ocean' ? 'ocean' : options.water;
+    if (water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(seed, water, this.airports, options, this.roadTerrain.course);
     this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options);
   }
 
@@ -68,6 +69,8 @@ export class HeightFunction {
 
   naturalSample(x: number, z: number): number {
     const density = this.options.mountainDensity, sx = 128 + (x - 128) * density, sz = 128 + (z - 128) * density;
+    if (this.terrain === 'ocean') return this.remapHeight(64 + this.noise.fractal(sx / 1250, sz / 1250, 3) * 15
+      + this.noise.sample(sx / 160, sz / 160) * 2.4);
     if (this.terrain === 'moon' || this.terrain === 'mars')
       return this.remapHeight(planetHeight(this.noise, sx, sz, this.terrain === 'mars'));
     const fields = this.terrainFields(x, z, sx, sz);
