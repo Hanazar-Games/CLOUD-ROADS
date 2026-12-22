@@ -1,3 +1,4 @@
+import { railLocal, railPose, railWorld } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
 import { DEFAULT_RAIL_GEOMETRY, readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
@@ -107,7 +108,7 @@ test('points queue a route change until the entire formation is clear in either 
 test('turnout models move their blades and keep the switch aligned with the occupied route', () => {
   const scene = new Scene(), world = new MetroWorld(scene, 0, new MetroLine());
   const line = world.line, branch = line.branchBetween(0)!;
-  const viewer = line.track(branch.start + 80), origin = { x: 0, z: 0 };
+  const viewer = railPose(line.track(branch.start + 80)), origin = { x: 0, z: 0 };
   world.update(origin, viewer);
   const blades = scene.getObjectByName('rail-turnout')!.getObjectByName('rail-points-blades')!;
   const main = blades.position.x;
@@ -144,11 +145,12 @@ test('the roadside route uses the drivable road sampling interface and retains a
   const road = new RailRoadSpine('SHARED-RAIL-ROAD', line, 200);
   for (const x of [956, 8500, 1000000, 956]) {
     expect(road.update(x)).toBe(true);
-    const p = road.nearest(x, line.centerZ(x) - road.offset)!;
+    const at = railWorld(x, line.centerZ(x) - road.offset), p = road.nearest(at.x, at.z)!;
+    const local = railLocal(p.position.x, p.position.z);
     expect(p.routeId).toBe('rail-corridor');
-    expect(p.position.x).toBeCloseTo(x, 3);
-    expect(p.position.z + road.offset).toBeCloseTo(line.centerZ(p.position.x), 5);
-    expect(p.position.y).toBeCloseTo(200 + line.roadsideY(p.position.x), 5);
+    expect(local.x).toBeCloseTo(x, 3);
+    expect(local.z + road.offset).toBeCloseTo(line.centerZ(local.x), 5);
+    expect(p.position.y).toBeCloseTo(200 + line.roadsideY(local.x), 5);
     expect(p.width).toBe(DEFAULT_OPTIONS.roadWidth);
     expect(Math.abs(p.curvature)).toBeLessThanOrEqual(1 / line.geometry.radius);
     expect(road.segments.length).toBeLessThanOrEqual(128);
@@ -170,7 +172,7 @@ test('the roadside corridor leaves clearance beside the widest viaduct siding', 
   expect(deckEdge - roadEdge).toBeGreaterThanOrEqual(2.99);
 });
 
-test('the shared road meets the main road and keeps a custom offset after the connection', () => {
+test('the shared road connects to the airport access road and keeps a custom offset after the connection', () => {
   const seed = 'CONNECTED-RAIL', terrain = { sample: () => 200 };
   const main = new RoadSpine(seed, terrain);
   const line = new MetroLine({ firstGap: 2600, secondGap: 2600, track: readRailGeometry({ corridor: 'roadside', roadOffset: 94, roadVariation: 0 }) });
@@ -178,16 +180,18 @@ test('the shared road meets the main road and keeps a custom offset after the co
   expect(road.offset).toBe(94);
   road.update(main.generator.start.position.x);
   const junction = road.segments[0].start.position;
-  expect(junction.x).toBe(main.generator.start.position.x);
+  const start = road.coordinate(junction.x, junction.z);
+  expect(junction.x).toBeGreaterThan(main.generator.start.position.x);
+  expect(junction.x).toBeLessThan(3408);
   expect(junction.z).toBe(main.generator.start.position.z);
-  expect(junction.y).toBeCloseTo(main.generator.start.position.y, 1);
-  expect(road.atRailX(junction.x - 100).position).toEqual(junction);
-  expect(road.atRailX(junction.x).grade).toBe(0);
-  for (let x = junction.x; x < junction.x + 2000; x += 8)
+  expect(junction.y).toBeCloseTo(200.3);
+  expect(road.atRailX(start - 100).position).toEqual(junction);
+  expect(road.atRailX(start).grade).toBe(0);
+  for (let x = start; x < start + 2000; x += 8)
     expect(Math.abs(road.atRailX(x).curvature)).toBeLessThanOrEqual(1 / line.geometry.radius + 1e-6);
 
   const network = new RoadNetwork(seed, terrain, DEFAULT_OPTIONS, main, road);
-  const x = 2_000_000, z = line.centerZ(x) - road.offset;
+  const { x, z } = railWorld(2_000_000, line.centerZ(2_000_000) - road.offset);
   network.update(x, z, 201, 4000);
   expect(road.nearest(x, z)?.position.x).toBeCloseTo(x, 2);
   expect(road.nearest(x, z)?.position.z).toBeCloseTo(z, 2);
@@ -218,16 +222,18 @@ test('wide station frontage reaches the road while underground tracks stay benea
   const station = line.stationAt(14);
   const road = new RailRoadSpine('ACCESSIBLE-RAIL', line, 0);
   const pavement = road.atRailX(station.x).position;
-  const curb = pavement.z + roadProfile(DEFAULT_OPTIONS).outerHalfWidth;
+  const curb = railLocal(pavement.x, pavement.z).z + roadProfile(DEFAULT_OPTIONS).outerHalfWidth;
   const world = new MetroWorld(new Scene(), 0, line);
   expect(pavement.y).toBeGreaterThan(line.track(station.x).y + 5);
   expect(road.atRailX(line.airport.tunnelStart + 10).position.y).toBeLessThan(-5);
   expect(line.roadSurface(station.x, curb + 1)).toBeCloseTo(pavement.y, 1);
-  expect(world.surface(station.x, (station.roadEnd + curb) / 2)).toBeDefined();
+  const court = railWorld(station.x, (station.roadEnd + curb) / 2);
+  expect(world.surface(court.x, court.z)).toBeDefined();
   expect(line.clearsVegetation(station.x, curb + 3)).toBe(true);
   road.update(station.x);
-  expect(road.nearest(station.x, curb)?.opening).toBe(1);
-  expect(road.nearest(station.x + 20, curb)?.opening).toBeUndefined();
+  const edge = railWorld(station.x, curb);
+  expect(road.nearest(edge.x, edge.z)?.opening).toBe(1);
+  expect(road.nearest(edge.x, edge.z - 20)?.opening).toBeUndefined();
   road.update(line.stationX(70));
   expect(road.openings.length).toBeLessThan(12);
   for (let z = curb + 1; z < line.platform(station).z; z += 4)
@@ -240,14 +246,14 @@ test('viaduct tracks contain bridge decks, bearings, piers and foundations with 
   const scene = new Scene(), line = new MetroLine({ firstGap: 1359, secondGap: 1425,
     track: { ...DEFAULT_RAIL_GEOMETRY, structure: 'viaduct' } });
   const world = new MetroWorld(scene, 200, line);
-  world.update({ x: 0, z: 0 }, { x: 1800, y: 216, z: line.centerZ(1800) });
+  world.update({ x: 0, z: 0 }, { ...railWorld(1800, line.centerZ(1800)), y: 216 });
   const bridges = scene.getObjectsByProperty('name', 'rail-bridge');
   expect(bridges.length).toBeGreaterThan(0);
   expect(bridges.some(root => root.getObjectByName('rail-bridge-deck'))).toBe(true);
   expect(bridges.some(root => root.getObjectByName('rail-bridge-piers'))).toBe(true);
   expect(scene.getObjectsByProperty('name', 'rail-siding-branch').length).toBeGreaterThan(0);
   const count = scene.getObjectsByProperty('name', 'rail-bridge').length;
-  world.update({ x: 100000, z: 0 }, { x: 100956, y: 216, z: line.centerZ(100956) });
+  world.update({ x: 100000, z: 0 }, { ...railWorld(100956, line.centerZ(100956)), y: 216 });
   expect(scene.getObjectsByProperty('name', 'rail-bridge').length).toBeLessThanOrEqual(count + 12);
   world.dispose();
   expect(scene.children).toHaveLength(0);

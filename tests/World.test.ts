@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene } from 'three';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { World } from '../src/world/World';
@@ -6,6 +6,7 @@ import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
 import { DEFAULT_METRO_SETTINGS, readRailGeometry } from '../src/metro/MetroConfig';
+import { railPose } from '../src/metro/RailFrame';
 import { RAIL_ROAD_ID } from '../src/metro/RailRoadSpine';
 
 vi.mock('../src/terrain/TerrainWorkers', () => ({
@@ -16,13 +17,38 @@ vi.mock('../src/terrain/TerrainWorkers', () => ({
   },
 }));
 
-const load = (world: World, camera: PerspectiveCamera) => {
-  for (let frame = 0; frame < 1000; frame++) {
+const load = (world: World, camera: PerspectiveCamera, maxFrames = 1000) => {
+  for (let frame = 0; frame < maxFrames; frame++) {
     world.update(camera);
     if (world.roadReady) return;
   }
   throw new Error('World did not finish its terrain and preloading corridor');
 };
+
+it('turns out of the airport toward the longitudinal garage road without laying a second road', () => {
+  const scene = new Scene(), world = new World(scene, 'CLOUD-ROAD-001');
+  const { line } = world.metro, { platformEnd, join } = line.airport;
+  const camera = new PerspectiveCamera();
+  const spawn = world.metro.platform(line.stationAt(0));
+  camera.position.set(spawn.x, spawn.y + 2, spawn.z);
+  world.update(camera);
+  scene.updateMatrixWorld(true);
+  const root = scene.getObjectByName('cloud-metro-line')!;
+  const point = (s: number) => {
+    const p = line.track(s, 'airport');
+    const v = root.localToWorld(new Vector3(p.x, p.y, p.z));
+    return { x: v.x + world.origin.x, z: v.z + world.origin.z };
+  };
+  const start = point(platformEnd), turn = point(platformEnd + 500), exit = point(join), far = point(join + 16000);
+  expect(start.x).toBeGreaterThan(3000);
+  expect(start.x - turn.x).toBeGreaterThan(160);
+  expect(start.x - exit.x).toBeGreaterThan(1300);
+  expect(far.z - exit.z).toBeLessThan(-15000);
+  expect(Math.abs(far.x - exit.x)).toBeLessThan(800);
+  expect(world.network.routes.some(r => r.id === RAIL_ROAD_ID)).toBe(false);
+  expect(world.metro.surface(spawn.x, spawn.z, spawn.y + .1)).toBeCloseTo(spawn.y);
+  world.dispose();
+});
 
 it('renders the adjacent road at a distant platform while the original main road remains active', () => {
   const track = readRailGeometry({ corridor: 'roadside', structure: 'viaduct', roadOffset: 90, roadVariation: 70 });
@@ -30,14 +56,18 @@ it('renders the adjacent road at a distant platform while the original main road
     ...DEFAULT_METRO_SETTINGS, layout: { ...DEFAULT_METRO_SETTINGS.layout, track },
   });
   const camera = new PerspectiveCamera(), { line } = world.metro;
-  const station = line.stationAt(120), point = line.track(station.x);
+  const station = line.stationAt(120), point = railPose(line.track(station.x));
   camera.position.set(point.x, world.metro.elevation + point.y + 5, point.z);
-  load(world, camera);
+  // The 194 km jump can use the entire frame budget on a single segment.
+  load(world, camera, 2500);
+  expect(world.road.generated).toBeLessThanOrEqual(2500);
   expect(world.network.active.id).toBe('root');
   expect(world['extraRoads'].get(RAIL_ROAD_ID)?.mesh.visible).toBe(true);
-  expect(world.roadMesh.mesh.visible).toBe(false);
+  const garage = world.road.nearest(point.x, point.z)!.position;
+  expect(Math.abs(garage.x - point.x)).toBeGreaterThan(200);
+  expect(world.roadMesh.mesh.visible).toBe(Math.hypot(garage.x - point.x, garage.z - point.z) < world.chunks.viewRadius * 256 + 1500);
   world.dispose();
-});
+}, 30000);
 
 it('keeps contact at the carved coast even below the original hillside', () => {
   const seed = 'CLOUD-COAST', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
@@ -70,6 +100,22 @@ it('keeps surf close to the shoreline and reports the visible surface at sea', (
   expect(surface.water).toBe(true);
   expect(surface.normalY).toBe(1);
   expect(world.groundHeight(-4000, z)).toBeLessThan(surface.height);
+  world.dispose();
+});
+
+it('measures cloud-view clearance above a river from the water surface', () => {
+  const seed = 'CLOUD-RIVER', world = new World(new Scene(), seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
+  const camera = new PerspectiveCamera(), water = world.height.water!;
+  const z = -540;
+  let x = -700;
+  while (x < 0 && water.distance(x, z) >= -25) x++;
+  expect(x).toBeLessThan(0);
+  expect(world.shoreAmbience(x, water.level + 2, z).surf).toBeGreaterThan(0);
+  camera.position.set(x, water.level + 200, z);
+  world.roadReady = true;
+  expect(world.inspectValley(camera, water.level + 79)).toBeDefined();
+  const p = camera.position;
+  expect(p.y - world.sampleGround(p.x, p.z).height).toBeGreaterThanOrEqual(80);
   world.dispose();
 });
 
@@ -114,7 +160,7 @@ it.each(['alpine', 'forest', 'desert', 'mars'] as const)('gives the standalone g
 });
 
 it('streams a reproducible valley crossing and keeps its viewing control safe during loading', () => {
-  const scene = new Scene(), world = new World(scene, 'VALLEY-1', { ...DEFAULT_OPTIONS, eastbound: false, terrain: 'forest', terrainFollow: 0.5, bridgeHeight: 1000 });
+  const scene = new Scene(), world = new World(scene, 'VALLEY-1', { ...DEFAULT_OPTIONS, valleyWidth: 0, terrain: 'forest', terrainFollow: 0.5, bridgeHeight: 1000 });
   const camera = new PerspectiveCamera(); world.resetCamera(camera);
   expect(world.inspectCrossing(camera)).toBeUndefined();
   for (let z = 128; z > -30000 && !world.crossings.length; z -= 4000) {
@@ -396,7 +442,7 @@ it('pauses pass searches, visits consecutive saddles and deterministically retur
     return position;
   };
   const first = visit(), second = visit();
-  expect(second.x - first.x).toBeGreaterThan(25000);
+  expect(first.z - second.z).toBeGreaterThan(25000);
   world.resetCamera(camera); world.update(camera);
   expect(visit()).toEqual(first);
   world.dispose(); expect(scene.children).toHaveLength(0);

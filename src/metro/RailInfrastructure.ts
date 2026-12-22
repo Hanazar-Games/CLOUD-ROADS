@@ -2,6 +2,7 @@ import { Box3, BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshS
 import { batchMeshes } from '../aviation/model-utils.js';
 import type { RoadCorridor } from '../road/RoadCorridor';
 import type { Footprint } from '../road/RoadIndex';
+import { railFootprint } from './RailFrame';
 import type { RailRoute } from './MetroConfig';
 import type { MetroLine } from './MetroLine';
 
@@ -87,7 +88,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
       if (!parts.has(node.material)) parts.set(node.material, []);
       parts.get(node.material)!.push(node.matrix);
     }
-    supports.push({ area: { minX: bounds.min.x + start, maxX: bounds.max.x + start, minZ: bounds.min.z, maxZ: bounds.max.z },
+    supports.push({ area: railFootprint(bounds.min.x + start, bounds.max.x + start, bounds.min.z, bounds.max.z),
       low: bounds.min.y, high: bounds.max.y, parts });
   }
   if (!deck.children.length) {

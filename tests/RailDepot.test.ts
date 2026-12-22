@@ -1,3 +1,4 @@
+import { railLocal, railPose, railWorld } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
 import { Scene } from 'three';
 import { readRailGeometry } from '../src/metro/MetroConfig';
@@ -61,7 +62,7 @@ test('depot tracks and yard scenery stream in a bounded railway window', () => {
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const depot = line.nextDepot(100_000, 1)!;
   for (const site of [depot, line.nextDepot(2_000_000, 1)!]) {
-    world.update({ x: site.center, z: 0 }, line.track(site.center, 'depot'));
+    world.update({ x: site.center, z: 0 }, railPose(line.track(site.center, 'depot')));
     expect(scene.getObjectByName(`rail-service-depot-${site.id}`)).toBeDefined();
     expect(scene.getObjectByName('rail-depot-track')).toBeDefined();
     expect(scene.getObjectByName('cloud-metro-line')?.children.filter(child => child.name.startsWith('metro-section-'))).toHaveLength(7);
@@ -87,18 +88,19 @@ test('airport service reaches a depot beside a continuous road and a clear plant
   const road = new RailRoadSpine('rail-verge', line, 200);
   road.update(depot.center, 4, depot.end - depot.start);
   for (const x of [depot.start - 10, depot.start, depot.center, depot.end, depot.end + 10]) {
-    const z = road.atRailX(x).position.z, sample = road.nearest(x, z)!;
-    expect(sample.position.x).toBeCloseTo(x, 3);
-    expect(sample.position.z).toBeCloseTo(z, 3);
-    expect(line.centerZ(x, 'depot') - z).toBeGreaterThanOrEqual(road.offset - .001);
+    const p = road.atRailX(x).position, sample = road.nearest(p.x, p.z)!;
+    expect(sample.position.x).toBeCloseTo(p.x, 3);
+    expect(sample.position.z).toBeCloseTo(p.z, 3);
+    expect(line.centerZ(x, 'depot') - railLocal(p.x, p.z).z).toBeGreaterThanOrEqual(road.offset - .001);
   }
   for (let i = 1; i < road.segments.length; i++) expect(road.segments[i].start.position).toEqual(road.segments[i - 1].end.position);
 
-  const outer = line.outerTrackZ(depot.center), cx = Math.floor(depot.center / CHUNK_SIZE), cz = Math.floor((outer + 35) / CHUNK_SIZE);
+  const verge = railWorld(depot.center, line.outerTrackZ(depot.center) + 35);
+  const cx = Math.floor(verge.x / CHUNK_SIZE), cz = Math.floor(verge.z / CHUNK_SIZE);
   const { vegetation } = terrain.generate(cx, cz, 64);
   const kinds = new Set<number>();
   for (let i = 0; i < vegetation.length; i += 7) {
-    const x = cx * CHUNK_SIZE + vegetation[i], z = cz * CHUNK_SIZE + vegetation[i + 2], kind = vegetation[i + 5];
+    const { x, z } = railLocal(cx * CHUNK_SIZE + vegetation[i], cz * CHUNK_SIZE + vegetation[i + 2]), kind = vegetation[i + 5];
     expect(line.clearsVegetation(x, z)).toBe(false);
     if (kind >= 7 && kind <= 9) {
       expect(line.hasMeadowVerge(x, z)).toBe(true);

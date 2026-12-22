@@ -16,7 +16,8 @@ it('round-trips settings without runtime position, speed, mileage or device cons
 it('loads dry format 20 worlds and round-trips a coastal preset', () => {
   const data = preset();
   const old = { ...data.world, water: undefined, waterLevel: undefined, waterCoverage: undefined, shoreCityDensity: undefined };
-  expect(parsePreset(JSON.stringify({ ...data, world: old }), rules).world).toEqual(DEFAULT_OPTIONS);
+  expect(parsePreset(JSON.stringify({ ...data, world: old }), rules).world).toEqual({ ...DEFAULT_OPTIONS, water: 'off' });
+  expect(parsePreset(JSON.stringify(data), rules).world.water).toBe('river');
   const ocean = { ...data.world, terrain: 'ocean', waterLevel: -9, waterCoverage: 75, shoreCityDensity: 65 };
   expect(parsePreset(JSON.stringify({ ...data, world: ocean }), rules).world).toEqual(ocean);
   expect(parsePreset(JSON.stringify({ ...data, world: { ...data.world, water: 'coast' } }), rules).world.water).toBe('coast');

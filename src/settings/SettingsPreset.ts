@@ -20,8 +20,8 @@ function fillPresetDefaults(value: unknown, rules: SettingRules): unknown {
   let world = value.world;
   if (record(world) && !('shoreCityDensity' in world)) world = { shoreCityDensity: DEFAULT_OPTIONS.shoreCityDensity, ...world };
   if (record(world) && !('waterLevel' in world || 'waterCoverage' in world)) {
-    const { water, waterLevel, waterCoverage } = DEFAULT_OPTIONS;
-    world = { water, waterLevel, waterCoverage, ...world };
+    const { waterLevel, waterCoverage } = DEFAULT_OPTIONS;
+    world = { water: 'off', waterLevel, waterCoverage, ...world };
   }
   if (record(world) && !('eastbound' in world || 'roadSwing' in world || 'roadPeriod' in world || 'regionSize' in world || 'terrainRelief' in world)) {
     const { roadNorth, roadSwing, roadPeriod, regionSize, valleyWidth, terrainRelief } = DEFAULT_OPTIONS;

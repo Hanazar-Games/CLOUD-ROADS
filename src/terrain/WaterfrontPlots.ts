@@ -1,3 +1,4 @@
+import { railLocal } from '../metro/RailFrame';
 import { airportClearance } from '../aviation/AirportPlacement';
 import type { RoadCorridor } from '../road/RoadCorridor';
 import { CHUNK_SIZE } from '../world/ChunkPlanner';
@@ -24,7 +25,9 @@ export function waterfrontPlots(land: HeightFunction, corridor: RoadCorridor, cx
     const style = score > .46 ? 'tower' : score > .13 ? 'hotel' : 'villa';
     const height = (style === 'tower' ? 14 + Math.floor(rng() * 16) : style === 'hotel' ? 5 + Math.floor(rng() * 6) : 2 + Math.floor(rng() * 2)) * 3.4;
     const color = palette[Math.floor(rng() * palette.length)];
-    if (rng() * 100 >= density || x >= land.metroLine.railStart - 100 && z > 0 && z < 1400) continue;
+    const rail = railLocal(x, z), line = land.metroLine;
+    if (rng() * 100 >= density || rail.x >= line.railStart - 100 && (rail.z > 0 && rail.z < 700
+      || rail.x >= line.airport.start - 100 && rail.x <= line.airport.join + 100 && Math.abs(rail.z - line.centerZ(rail.x, 'airport')) < 180)) continue;
     const dx = width / 2 + 4, dz = length / 2 + 4;
     if (airportClearance(land.airports, x, z, dx + 20, dz + 20)
       || corridor.overlapsFootprint({ minX: x - dx, maxX: x + dx, minZ: z - dz, maxZ: z + dz }, 10)) continue;

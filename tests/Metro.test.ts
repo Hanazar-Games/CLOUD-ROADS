@@ -1,3 +1,4 @@
+import { railPose, railWorld } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
 import { Box3, Group, Matrix4, Raycaster, Scene, Vector3, type InstancedMesh } from 'three';
 import { readFile } from 'node:fs/promises';
@@ -23,7 +24,8 @@ test('station streets connect to the existing access road and the subway stays c
     expect(line.roadSurface(station.x, ROAD_EDGE)).toBe(.3);
     expect(line.roadSurface(station.x, station.roadEnd + 1)).toBeUndefined();
     expect(line.terrainHeight(station.x, ROAD_EDGE, elevation, ground)).toBe(elevation);
-    expect(line.terrainHeight(station.x, ROAD_EDGE - .01, elevation, ground)).toBe(ground);
+    expect(line.terrainHeight(station.x, ROAD_EDGE - .01, elevation, ground)).toBeCloseTo(elevation);
+    expect(line.terrainHeight(station.x, ROAD_EDGE - 820, elevation, ground)).toBe(ground);
   }
   for (let x = line.start; x <= line.firstSectionEnd; x += 5) {
     const point = line.track(x);
@@ -69,7 +71,7 @@ test('train responds to throttle and brakes, protects open doors and can reverse
   expect(train.x).toBeLessThan(position);
 });
 
-test('speed supervision slows the train in the tunnel and eastbound track continues past the original stations', () => {
+test('speed supervision slows the train in the tunnel and northbound track continues past the original stations', () => {
   const train = new MetroPhysics();
   train.resetAt(train.line.tunnelStart + 40);
   train.speed = 80 / 3.6;
@@ -142,10 +144,11 @@ test('independent station gaps move entrances, underground terrain and the end o
   expect(line.roofSurface(middle.x, line.centerZ(middle.x))).toBeCloseTo(.345);
   expect(line.roofSurface(new MetroLine().stations[1].x, 173)).toBeUndefined();
   const elevation = generator.height.airports[0].elevation;
-  expect(generator.height.sample(middle.x, line.centerZ(middle.x))).toBeCloseTo(elevation + line.railY(middle.x) - .65);
-  const left = generator.generate(6, 0, 16, [], [], false).positions;
+  const position = railPose(line.track(middle.x));
+  expect(generator.height.sample(position.x, position.z)).toBeCloseTo(elevation + line.railY(middle.x) - .65);
+  const left = generator.generate(5, 7, 16, [], [], false).positions;
   const vertex = 3 * Array.from({ length: left.length / 3 }, (_, i) => i)
-    .findIndex(i => left[i * 3] === 192 && left[i * 3 + 2] === 176);
+    .findIndex(i => left[i * 3] === 176 && left[i * 3 + 2] === 192);
   expect(vertex).toBeGreaterThanOrEqual(0);
   expect(left[vertex + 1]).toBeCloseTo(elevation + line.railY(1728) - .65);
 });
@@ -153,7 +156,7 @@ test('independent station gaps move entrances, underground terrain and the end o
 test('the longest train fits every station and renders the selected door count', () => {
   const scene = new Scene(), line = new MetroLine({ firstGap: 800, secondGap: 800 });
   const subway = new MetroWorld(scene, 0, line);
-  const update = () => subway.update({ x: 0, z: 0 }, { x: line.stations[0].x, y: 0, z: 173 });
+  const update = () => subway.update({ x: 0, z: 0 }, { ...railWorld(line.stations[0].x, 173), y: 0 });
   update();
   const track = scene.getObjectByName('metro-tracks');
   const originalCar = scene.getObjectByName('metro-car-1');
@@ -170,9 +173,10 @@ test('the longest train fits every station and renders the selected door count',
   for (const station of line.stations) {
     train.resetAt(station.x);
     expect(train.station?.id).toBe(station.id);
+    scene.updateMatrixWorld(true);
     const bounds = new Box3().setFromObject(scene.getObjectByName(`metro-station-${station.id}`)!);
-    expect(bounds.min.x).toBeLessThan(station.x - train.length / 2);
-    expect(bounds.max.x).toBeGreaterThan(station.x + train.length / 2);
+    expect(bounds.min.z).toBeLessThan(subway.platform(station).z - train.length / 2);
+    expect(bounds.max.z).toBeGreaterThan(subway.platform(station).z + train.length / 2);
   }
   const last = scene.getObjectByName('metro-car-8')!;
   const leaves = last.getObjectByName('metro-sliding-doors') as InstancedMesh;
@@ -220,7 +224,7 @@ test('custom track geometry shapes the shared terrain and the depot route joins 
   expect(line.centerZ(departure.x, departure.route) - line.centerZ(departure.x)).toBe(track.yardOffset);
   expect(line.track(line.turnout, 'yard').z).toBe(line.track(line.turnout).z);
   expect(line.roadSurface(departure.x, departure.z)).toBe(departure.y);
-  const rail = line.track(departure.x, departure.route), elevation = generator.height.airports[0].elevation;
+  const rail = railPose(line.track(departure.x, departure.route)), elevation = generator.height.airports[0].elevation;
   expect(generator.height.sample(rail.x, rail.z)).toBeCloseTo(elevation + rail.y - .65);
   const train = new MetroPhysics(line);
   train.resetAt(departure.x, departure.route);
@@ -273,15 +277,15 @@ test('freight load changes acceleration, pneumatic braking builds gradually, and
   const scene = new Scene(), world = new MetroWorld(scene, 0, line, DEFAULT_METRO_CONSIST, 'standard', 'freight', load);
   const departure = line.departure('yard');
   world.train.resetAt(departure.x, departure.route);
-  world.update({ x: 0, z: 0 }, departure);
+  world.update({ x: 0, z: 0 }, railPose(departure));
   expect(scene.getObjectByName('rail-yard-tracks')).toBeDefined();
   expect(scene.getObjectByName('rail-maintenance-yard')).toBeDefined();
   const wagonX = world.train.x + world.train.carOffset(7);
   const wagon = scene.getObjectByName('rail-freight-wagon-8')!;
   expect(wagon.position.z).toBe(line.centerZ(wagonX, 'yard'));
-  world.update({ x: 0, z: 0 }, { x: wagonX, y: wagon.position.y + 2, z: wagon.position.z });
+  world.update({ x: 0, z: 0 }, { ...railWorld(wagonX, wagon.position.z), y: wagon.position.y + 2 });
   expect(wagon.children.map(model => model.visible)).toEqual([true, false]);
-  world.update({ x: 0, z: 0 }, { x: wagonX, y: wagon.position.y + 2, z: wagon.position.z + 150 });
+  world.update({ x: 0, z: 0 }, { ...railWorld(wagonX, wagon.position.z + 150), y: wagon.position.y + 2 });
   expect(wagon.children.map(model => model.visible)).toEqual([false, true]);
   expect(scene.getObjectByName('rail-freight-locomotive')?.children.filter(child => child.name === 'metro-cab-lever')).toHaveLength(2);
   world.dispose();
@@ -292,18 +296,19 @@ test('the movable station ramp joins the street and underground platform without
   const subway = new MetroWorld(new Scene(), 200, line);
   const station = line.stations[1], { start, end, z, highY, lowY, halfWidth } = line.ramp;
   const platform = subway.platform(station), entrance = subway.entrance(station);
+  const surface = (along: number, ceiling?: number) => subway.surface(platform.x, railWorld(along, z).z, ceiling);
   expect(subway.surface(entrance.x, entrance.z)).toBeCloseTo(entrance.y);
-  expect(subway.surface(end, z)).toBeCloseTo(200 + highY);
-  expect(subway.surface(end - .01, z)).toBeCloseTo(200 + highY, 2);
-  expect(subway.surface(start + .01, z)).toBeCloseTo(200 + lowY, 2);
-  expect(subway.surface(start, z, platform.y + .4)).toBeCloseTo(platform.y);
-  expect(subway.surface((start + end) / 2, z, platform.y + .4)).toBeCloseTo(platform.y);
+  expect(surface(end)).toBeCloseTo(200 + highY);
+  expect(surface(end - .01)).toBeCloseTo(200 + highY, 2);
+  expect(surface(start + .01)).toBeCloseTo(200 + lowY, 2);
+  expect(surface(start, platform.y + .4)).toBeCloseTo(platform.y);
+  expect(surface((start + end) / 2, platform.y + .4)).toBeCloseTo(platform.y);
   expect(line.roofSurface((start + end) / 2, z)).toBeUndefined();
   expect(subway.sheltered(platform.x, platform.y + 1.65, platform.z)).toBe(true);
   expect(subway.sheltered(platform.x, 201, platform.z)).toBe(false);
-  const walker = { x: start + 12, y: 200 + line.rampHeight(start + 12), z: z + halfWidth };
-  expect(subway.constrainWalker(walker, z + halfWidth - .36)).toBe(true);
-  expect(walker.z).toBeLessThan(z + halfWidth - .3);
+  const walker = { ...railWorld(start + 12, z + halfWidth), y: 200 + line.rampHeight(start + 12) };
+  expect(subway.constrainWalker(walker, platform.x + halfWidth - .36)).toBe(true);
+  expect(walker.x).toBeLessThan(platform.x + halfWidth - .3);
 });
 
 test('the local GLB assembles two cabs on a short car and expands to a long middle car with five door pairs', async () => {
@@ -352,9 +357,9 @@ test('station lookup and scenery continue without keeping old chunks in memory',
   expect(line.inRampOpening(tunnel.x + 15, line.platform(tunnel).z)).toBe(true);
   expect(line.track(station.x, 'main', 3).z).toBeGreaterThan(line.track(station.x, 'main', 2).z);
   const scene = new Scene(), subway = new MetroWorld(scene, 0, line);
-  subway.update({ x: 0, z: 0 }, line.track(line.stationX(0)));
+  subway.update({ x: 0, z: 0 }, railPose(line.track(line.stationX(0))));
   expect(scene.getObjectByName('metro-station-0')).toBeDefined();
-  subway.update({ x: station.x, z: 0 }, line.track(station.x));
+  subway.update({ x: station.x, z: 0 }, railPose(line.track(station.x)));
   expect(scene.getObjectByName('metro-station-1000')).toBeDefined();
   expect(scene.getObjectByName('metro-station-0')).toBeUndefined();
   expect(scene.getObjectByName('metro-parallel-4')).toBeDefined();
@@ -394,7 +399,7 @@ test('single-track NPCs approach and wait on a siding while double-track NPCs pa
       expect(npc.x).toBeLessThan(line.stationX(1));
       expect(line.track(npc.x, 'main', 1).z - line.track(npc.x).z).toBeCloseTo(5.4);
     }
-    subway.update({ x: npc.x, z: 0 }, line.track(npc.x));
+    subway.update({ x: npc.x, z: 0 }, railPose(line.track(npc.x)));
     expect(scene.getObjectByName('metro-npc-train')).toBeDefined();
     subway.npcTraffic = false;
     subway.stepTraffic(1 / 60);
@@ -482,7 +487,7 @@ test('the airport station and ten parked trains share the railway terrain and el
   const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, supply: 'third' } });
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const departure = line.departure('airport', line.stations[0], 1, 9, world.train.length);
-  world.update({ x: departure.accessX, z: 0 }, { x: departure.accessX, y: departure.y + 2, z: departure.z });
+  world.update({ x: departure.accessX, z: 0 }, { ...railWorld(departure.accessX, departure.z), y: departure.y + 2 });
   expect(Array.from({ length: 10 }, (_, i) => scene.getObjectByName(`airport-parked-train-${i + 1}`)?.children.length)).toEqual(Array(10).fill(4));
   const express = scene.getObjectByName('airport-parked-train-3');
   expect(express?.getObjectByName('rail-staged-metro-express')).toBeDefined();
@@ -492,7 +497,8 @@ test('the airport station and ten parked trains share the railway terrain and el
   expect(scene.getObjectByName('airport-rail-terminal')).toBeDefined();
   expect(scene.getObjectByName('rail-third-rail')).toBeDefined();
   expect(scene.getObjectByName('rail-overhead-wire')).toBeUndefined();
-  expect(world.surface(departure.accessX, departure.z)).toBe(.35);
+  const access = railWorld(departure.accessX, departure.z);
+  expect(world.surface(access.x, access.z)).toBe(.35);
   expect(line.roofSurface(4608, line.centerZ(4608))).toBeDefined();
   const { train } = world;
   train.lane = 9;
@@ -512,12 +518,13 @@ test.each([{ firstGap: 1359, secondGap: 1425 }, { firstGap: 1300, secondGap: 140
     expect(line.rampAt(x)).toEqual(ramp);
     expect(line.roofSurface(x, ramp.z)).toBeUndefined();
     const scene = new Scene(), world = new MetroWorld(scene, 0, line);
-    world.update({ x: 0, z: 0 }, line.track(station.x));
-    expect(world.surface(x, ramp.z, line.rampHeight(x) + .2)).toBeCloseTo(line.rampHeight(x));
+    world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
+    const opening = railWorld(x, ramp.z);
+    expect(world.surface(opening.x, opening.z, line.rampHeight(x) + .2)).toBeCloseTo(line.rampHeight(x));
     scene.updateMatrixWorld(true);
     const underpasses: Group[] = [];
     scene.traverse(object => { if (object.name === 'airport-rail-underpass') underpasses.push(object as Group); });
-    const ray = new Raycaster(new Vector3(x, 10, ramp.z), new Vector3(0, -1, 0));
+    const ray = new Raycaster(new Vector3(opening.x, 10, opening.z), new Vector3(0, -1, 0));
     const ceiling = ray.intersectObjects(underpasses, true).filter(hit => hit.point.y > line.rampHeight(x) + .2);
     expect(ceiling).toHaveLength(0);
     world.dispose();
@@ -527,7 +534,7 @@ test.each(['overhead', 'third'] as const)('airport rails, ballast and %s supply 
   const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, supply } });
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const x = (line.airport.platformEnd + line.airport.join) / 2;
-  world.update({ x: 0, z: 0 }, line.track(x, 'airport', 9));
+  world.update({ x: 0, z: 0 }, railPose(line.track(x, 'airport', 9)));
   const first = new Matrix4(), next = new Matrix4();
   let largestGap = -Infinity;
   scene.traverse(object => {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { control } from './settings';
+import { control, sceneShot } from './settings';
 
 test('keeps ocean settings reachable from search on narrow screens without hidden targets', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
@@ -30,7 +30,7 @@ test('loads open ocean and applies a custom shoreline to an island world', async
   await page.goto('/?seed=OCEAN-SETTINGS');
   const metric = (name: string) => page.locator(`[data-metric="${name}"]`);
   const coverage = page.locator('#water-coverage'), level = page.locator('#water-level');
-  await expect(coverage).toBeDisabled();
+  await expect(coverage).toBeEnabled();
   await (await control(page, page.locator('#world-seed-preset'))).selectOption('CLOUD-OCEAN');
   await page.locator('#load-seed-preset').click();
   await expect(metric('Landscape')).toHaveText('无尽海洋');
@@ -55,7 +55,7 @@ test('loads a harbor at night and removes buildings when waterfront density is z
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.goto('/?seed=HARBOR-SETTINGS');
   const density = page.locator('#shore-city-density'), buildings = page.locator('[data-metric="Waterfront buildings"]');
-  await expect(density).toBeDisabled();
+  await expect(density).toBeEnabled();
   await (await control(page, page.locator('#world-seed-preset'))).selectOption('CLOUD-HARBOR');
   await page.locator('#load-seed-preset').click();
   await expect(buildings).toHaveText(/^[1-9]\d*$/, { timeout: 15000 });
@@ -71,21 +71,31 @@ test('loads a harbor at night and removes buildings when waterfront density is z
   expect(errors).toEqual([]);
 });
 
-test('streams water on both scenic trips, disables it on other planets and returns to dry land', async ({ page }) => {
+test('streams the default river and scenic trips, disables water on other planets and returns to dry land', async ({ page }, info) => {
+  test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.goto('/?seed=DRY');
+  await page.goto('/?seed=CLOUD-ROAD-001');
   const metric = (name: string) => page.locator(`[data-metric="${name}"]`);
   const water = page.locator('#terrain-water'), terrain = page.locator('#terrain-kind');
-  await expect(metric('Water tiles')).toHaveText('0');
-  for (const [seed, kind] of [['CLOUD-LAKE', 'lakes'], ['CLOUD-COAST', 'coast']]) {
+  await expect(water).toHaveValue('river');
+  await expect(metric('Water tiles')).toHaveText(/^[1-9]\d*$/, { timeout: 15000 });
+  for (const [seed, kind, landscape] of [
+    ['CLOUD-RIVER', 'river', 'terraces'], ['CLOUD-GLACIER', 'river', 'glacial'], ['CLOUD-WILDS', 'lakes', 'mixed'],
+    ['CLOUD-LAKE', 'lakes', 'meadow'], ['CLOUD-COAST', 'coast', 'meadow'],
+  ]) {
     await (await control(page, page.locator('#world-seed-preset'))).selectOption(seed);
     await page.locator('#load-seed-preset').click();
     await expect(metric('Seed')).toHaveText(seed);
     await expect(metric('Road ready')).toHaveText('yes', { timeout: 20000 });
     await expect(metric('Water tiles')).toHaveText(/^[1-9]\d*$/, { timeout: 15000 });
     await expect(water).toHaveValue(kind);
+    await expect(terrain).toHaveValue(landscape);
+    if (seed === 'CLOUD-RIVER') {
+      await expect(metric('Pending / queued')).toHaveText('0 / 0', { timeout: 20000 });
+      await sceneShot(page, { path: info.outputPath('river.png'), style: '#app > :not(#world) {visibility:hidden!important}' });
+    }
   }
   await (await control(page, terrain)).selectOption('moon');
   await expect(water).toBeDisabled();
@@ -93,6 +103,7 @@ test('streams water on both scenic trips, disables it on other planets and retur
   await expect(water).toBeDisabled();
   await terrain.selectOption('meadow');
   await water.selectOption('off');
+  for (const id of ['water-coverage', 'water-level', 'shore-city-density']) await expect(page.locator('#' + id)).toBeDisabled();
   await page.locator('#world-options button[type=submit]').click();
   await expect(metric('Water tiles')).toHaveText('0');
   await expect(metric('Road ready')).toHaveText('yes', { timeout: 20000 });

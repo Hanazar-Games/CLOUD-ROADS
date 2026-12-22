@@ -1,5 +1,6 @@
 import { CHUNK_SIZE, type TerrainCells } from '../world/ChunkPlanner';
 import { waterfrontPlots, type WaterfrontPlot } from './WaterfrontPlots';
+import { railLocal } from '../metro/RailFrame';
 import { HeightFunction } from './HeightFunction';
 import { createTerrainLayout } from './TerrainTopology';
 import { RoadCorridor, type CorridorEdge } from '../road/RoadCorridor';
@@ -40,10 +41,11 @@ export class TerrainGenerator {
     const colors = new Float32Array(length);
     const corridor = new RoadCorridor(road, this.options, services);
     const biome = createBiomeSample();
-    const field = this.height.water;
+    const minX = cx * CHUNK_SIZE;
+    const field = this.height.water?.reaches(minX - 150, minX + CHUNK_SIZE + 150) ? this.height.water : undefined;
     const water = field ? new Float32Array(length) : undefined;
     let wet = false, land = !field, bank = false;
-    const height = (x: number, z: number, shore?: number) => this.height.surface(x, z, corridor, shore);
+    const height = (x: number, z: number) => this.height.surface(x, z, corridor, field ? undefined : Infinity);
     const stride = cells + 1, gridCount = stride * stride, step = CHUNK_SIZE / cells;
     const south = cells === 64 ? new Float64Array(stride) : undefined;
     let midpoint = 0;
@@ -53,8 +55,9 @@ export class TerrainGenerator {
       // The clockwise 4 m ring also supplies the coarse grid's perimeter.
       if (!south && ring < 0 && (!localX || !localZ || localX === CHUNK_SIZE || localZ === CHUNK_SIZE)) continue;
       const x = cx * CHUNK_SIZE + localX, z = cz * CHUNK_SIZE + localZ;
-      const shore = field?.distance(x, z, corridor);
-      const y = height(x, z, shore);
+      const natural = field?.inland ? this.height.sample(x, z) : undefined;
+      const shore = field?.distance(x, z, corridor, natural) ?? Infinity;
+      const y = this.height.surface(x, z, corridor, shore, Infinity, natural);
       const col = i % stride, side = ring < 0 ? -1 : Math.floor(ring / 64);
       // Adjacent normals on a 4 m row or ring side share a midpoint.
       const shared = ring >= 0 && ring % 64 !== 0;
@@ -75,7 +78,7 @@ export class TerrainGenerator {
       normals[offset + 2] = nz / magnitude;
       this.biomes.sample(x, z, y, 4 / magnitude, biome);
       colors.set(biome.color, offset);
-      if (field && water && shore !== undefined) {
+      if (field && water) {
         const depth = shore <= 16 ? field.level - y : Math.max(-18, -shore * .105);
         wet ||= depth > -.25;
         land ||= shore > 0;
@@ -83,11 +86,12 @@ export class TerrainGenerator {
         water[offset] = localX; water[offset + 1] = depth; water[offset + 2] = localZ;
         if (Math.abs(shore) < 25) {
           const drift = this.height.noise.sample(x / 28, z / 28);
-          const sand = Math.min(1, Math.max(0, (20 + drift * 4 - Math.abs(shore)) / 11));
+          const river = field.kind === 'river';
+          const sand = Math.min(1, Math.max(0, (20 + drift * 4 - Math.abs(shore) * (river ? 1.6 : 1)) / 11));
           const light = .48 + .52 * Math.min(1, Math.max(0, shore / 5)) + drift * .04;
-          colors[offset] += (.58 * light - colors[offset]) * sand;
-          colors[offset + 1] += (.465 * light - colors[offset + 1]) * sand;
-          colors[offset + 2] += (.287 * light - colors[offset + 2]) * sand;
+          colors[offset] += ((river ? .34 : .58) * light - colors[offset]) * sand;
+          colors[offset + 1] += ((river ? .31 : .465) * light - colors[offset + 1]) * sand;
+          colors[offset + 2] += ((river ? .21 : .287) * light - colors[offset + 2]) * sand;
         }
       }
       if (ring >= 0 && ring % (64 / cells) === 0) {
@@ -109,7 +113,8 @@ export class TerrainGenerator {
         const margin = plants[i + 5] <= 2 || plants[i + 5] >= 10 ? 10 : 5;
         if (buildings.some(b => Math.abs(x - b.x) < b.width / 2 + margin && Math.abs(z - b.z) < b.length / 2 + margin)) continue;
       }
-      if (airportClearance(this.height.airports, x, z) || railway.clearsVegetation(x, z)) continue;
+      const rail = railLocal(x, z);
+      if (airportClearance(this.height.airports, x, z) || railway.clearsVegetation(rail.x, rail.z)) continue;
       plants.copyWithin(count, i, i + 7); count += 7;
     }
     const vegetation = count === plants.length ? plants : plants.slice(0, count);

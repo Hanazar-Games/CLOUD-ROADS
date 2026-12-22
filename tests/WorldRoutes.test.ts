@@ -6,11 +6,55 @@ import { RoadSpine } from '../src/road/RoadSpine';
 import { TunnelDetector } from '../src/tunnel/TunnelDetector';
 import { junctionLead, junctionTail } from '../src/road/JunctionSchedule';
 import { DEFAULT_OPTIONS, validWorldOptions, WORLD_TRIPS } from '../src/world/WorldOptions';
+import { railLocal, railPose } from '../src/metro/RailFrame';
 import { readRailGeometry } from '../src/metro/MetroConfig';
+
+test.each(['CLOUD-ROAD-001', 'CLOUD-LAKE', 'CLOUD-ISLES', 'CLOUD-RIDGE', 'CLOUD-RIVER', 'CLOUD-GLACIER', 'CLOUD-WILDS'])('%s keeps the garage road north and independent of the train', seed => {
+  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const route = (curve: number) => {
+    const terrain = new HeightFunction(seed, options.terrain, options.roadType, options,
+      { firstGap: 1359, secondGap: 1425, track: readRailGeometry({ curve }) });
+    const road = new RoadSpine(seed, terrain.roadTerrain, options);
+    let p = road.generator.start;
+    const points = [];
+    while (p.distance < 42000) {
+      p = road.generator.next(p).end;
+      points.push(p.position);
+    }
+    expect(p.position.z).toBeLessThan(-20000);
+    expect(Math.max(...points.map(p => p.x))).toBeLessThan(1350);
+    return points;
+  };
+  expect(route(0)).toEqual(route(120));
+});
+
+test('the rail route varies with the world seed and the gap to the road changes in both directions', () => {
+  const sample = (seed: string) => {
+    const terrain = new HeightFunction(seed);
+    const road = new RoadSpine(seed, terrain.roadTerrain), line = terrain.metroLine;
+    let p = road.generator.start;
+    const gaps: number[] = [];
+    while (p.distance < 32000) {
+      p = road.generator.next(p).end;
+      if (p.position.z > -5000) continue;
+      const point = railPose(line.track(railLocal(p.position.x, p.position.z).x));
+      expect(point.z).toBeCloseTo(p.position.z);
+      gaps.push(point.x - p.position.x);
+    }
+    expect(Math.min(...gaps)).toBeGreaterThan(150);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(500);
+    expect(gaps.some((v, i) => v < gaps[i - 1] - 5)).toBe(true);
+    expect(gaps.some((v, i) => v > gaps[i - 1] + 5)).toBe(true);
+    return Array.from({ length: 150 }, (_, i) => line.centerZ(12000 + i * 100));
+  };
+  const route = sample('CLOUD-ROAD-001');
+  expect(route).toEqual(sample('CLOUD-ROAD-001'));
+  expect(route).not.toEqual(sample('CLOUD-ROAD-002'));
+});
 
 test('the alpine valley follows the turn around the airport without a buried mountainside', () => {
   for (const roadType of ['mountain', 'highway'] as const) {
-    const options = { ...DEFAULT_OPTIONS, roadType };
+    const options = { ...DEFAULT_OPTIONS, eastbound: true, roadType };
     const terrain = new HeightFunction('CLOUD-ROAD-001', 'alpine', roadType, options);
     const road = new RoadSpine(terrain.seed, terrain.roadTerrain, options);
     let start = road.generator.start, depth = 0;
@@ -58,7 +102,7 @@ test('a highway reaches an open interchange site in the first 60 km of the alpin
 });
 
 test('a long bridge cannot carry a bend into an interchange or back toward the railway', () => {
-  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, terrain: 'mixed' as const, routeStyle: 2 as const,
+  const options = { ...DEFAULT_OPTIONS, eastbound: true, roadType: 'highway' as const, terrain: 'mixed' as const, routeStyle: 2 as const,
     highwayRadius: 2000, maxGrade: .4, roadSwing: 2000, roadPeriod: 3000, terrainRelief: 1.75,
     landmarkMin: 50000, landmarkMax: 50000 };
   const terrain = new HeightFunction('LANDMARK-054', options.terrain, options.roadType, options);
@@ -76,7 +120,7 @@ test('a long bridge cannot carry a bend into an interchange or back toward the r
 });
 
 test('the garage road clears the airport and goes east independently of the railway', () => {
-  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, highwayRadius: 600 };
+  const options = { ...DEFAULT_OPTIONS, eastbound: true, roadType: 'highway' as const, highwayRadius: 600 };
   const make = (curve: number, roadSwing: number) => {
     const config = { ...options, roadSwing };
     const terrain = new HeightFunction('GARAGE-EAST', config.terrain, config.roadType, config,
@@ -156,7 +200,7 @@ test('switchbacks return to the valley before running along high ridges', () => 
 
 test('garage road offset changes the eastbound route after clearing the airport', () => {
   const run = (roadNorth: number) => {
-    const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, roadNorth, roadSwing: 0 };
+    const options = { ...DEFAULT_OPTIONS, eastbound: true, roadType: 'highway' as const, roadNorth, roadSwing: 0 };
     const terrain = new HeightFunction('OFFSET', options.terrain, options.roadType, options);
     const road = new RoadSpine(terrain.seed, terrain.roadTerrain, options);
     let p = road.generator.start;
@@ -173,7 +217,7 @@ test('garage road offset changes the eastbound route after clearing the airport'
 });
 
 test('closely spaced cross streets allow the main road to steer between level sites', () => {
-  const options = { ...DEFAULT_OPTIONS, terrain: 'mixed' as const, roadNorth: 2400, roadSwing: 0, crossroads: true, crossroadInterval: 1000 };
+  const options = { ...DEFAULT_OPTIONS, eastbound: true, terrain: 'mixed' as const, roadNorth: 2400, roadSwing: 0, crossroads: true, crossroadInterval: 1000 };
   const terrain = new HeightFunction('CROSS33', options.terrain, options.roadType, options);
   const road = new RoadSpine(terrain.seed, terrain.roadTerrain, options);
   let p = road.generator.start, level = 0;
@@ -192,7 +236,7 @@ test('closely spaced cross streets allow the main road to steer between level si
 
 test.each(['CLOUD-MOSAIC', 'CLOUD-OASIS', 'CLOUD-AUTUMN', 'CLOUD-KARST', 'CLOUD-MESA'])('%s crosses a rolling valley without sustained deep cuts', seed => {
   expect(WORLD_TRIPS.has(seed)).toBe(true);
-  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const options = { ...DEFAULT_OPTIONS, eastbound: true, ...WORLD_TRIPS.get(seed) };
   const terrain = new HeightFunction(seed, options.terrain, options.roadType, options);
   const raw = new HeightFunction(seed, options.terrain, options.roadType, { ...options, valleyWidth: 0 });
   const road = new RoadSpine(seed, terrain.roadTerrain, options);
@@ -228,7 +272,7 @@ test.each(['CLOUD-MOSAIC', 'CLOUD-OASIS', 'CLOUD-AUTUMN', 'CLOUD-KARST', 'CLOUD-
 });
 
 test.each(['CLOUD-KARST', 'CLOUD-MESA'])('%s keeps rock formations within the default viewing distance', seed => {
-  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const options = { ...DEFAULT_OPTIONS, eastbound: true, ...WORLD_TRIPS.get(seed) };
   const terrain = new HeightFunction(seed, options.terrain, options.roadType, options);
   let ridges = 0, sections = 0, faces = 0, samples = 0, sharpest = 0;
   for (let x = 19000; x < 75000; x += 250) {
@@ -250,16 +294,18 @@ test.each(['CLOUD-KARST', 'CLOUD-MESA'])('%s keeps rock formations within the de
   expect(sharpest).toBeLessThan(12);
 });
 
-test('single-landscape valleys follow the airport turn without changing northbound routes or other worlds', () => {
+test('valley width follows the chosen road direction and preserves distant terrain', () => {
   for (const terrain of ['autumn', 'forest', 'desert', 'dunes', 'meadow', 'badlands', 'karst', 'volcanic', 'tundra', 'alpine', 'moon', 'mars'] as const) {
     const sample = (eastbound: boolean, valleyWidth: number) =>
       new HeightFunction('VALLEY', terrain, 'mountain', { ...DEFAULT_OPTIONS, terrain, eastbound, valleyWidth });
     const shaped = sample(true, 1800), raw = sample(true, 0);
     const z = shaped.roadTerrain.course!.center(26000);
     expect(shaped.naturalSample(128, -18000)).toBe(raw.naturalSample(128, -18000));
-    expect(sample(false, 1800).naturalSample(26000, z)).toBe(sample(false, 0).naturalSample(26000, z));
-    const changed = shaped.naturalSample(26000, z) !== raw.naturalSample(26000, z);
-    expect(changed).toBe(!['alpine', 'moon', 'mars'].includes(terrain));
+    const north = sample(false, 1800), unshaped = sample(false, 0);
+    const x = north.ranges.sample(-18000).x, adjustable = !['alpine', 'moon', 'mars'].includes(terrain);
+    expect(north.naturalSample(26000, z)).toBe(unshaped.naturalSample(26000, z));
+    expect(north.naturalSample(x, -18000) !== unshaped.naturalSample(x, -18000)).toBe(adjustable);
+    expect(shaped.naturalSample(26000, z) !== raw.naturalSample(26000, z)).toBe(adjustable);
     for (const x of [1800, 8400, 26000]) {
       const center = shaped.roadTerrain.course!.center(x);
       expect(Math.abs(shaped.naturalSample(x - .001, center) - shaped.naturalSample(x + .001, center))).toBeLessThan(.1);

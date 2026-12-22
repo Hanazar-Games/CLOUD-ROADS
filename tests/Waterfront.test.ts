@@ -88,9 +88,11 @@ it('grows coastal palms near the sand, respects tree density, and simplifies cro
     expect(d).toBeGreaterThanOrEqual(6); expect(d).toBeLessThan(60); count++;
   }
   expect(count).toBeGreaterThan(4);
-  const lake = new TerrainGenerator('CLOUD-LAKE', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-LAKE') });
-  const inland = lake.generate(0, -2, 64).vegetation;
-  expect(inland.some((kind, i) => i % 7 === 5 && kind === 11)).toBe(false);
+  for (const seed of ['CLOUD-LAKE', 'CLOUD-RIVER']) {
+    const inland = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) }).generate(-1, -2, 64);
+    expect(inland.water).toBeDefined();
+    expect(inland.vegetation.some((kind, i) => i % 7 === 5 && kind === 11)).toBe(false);
+  }
   const scene = new Scene(), plants = new VegetationMesh(scene);
   plants.setChunk('0,0', 0, 0, p); plants.update(0, 0);
   expect(scene.getObjectByName('vegetation-palm')).toBeDefined();

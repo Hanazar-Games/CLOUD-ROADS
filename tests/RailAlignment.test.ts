@@ -1,3 +1,4 @@
+import { railLocal, railPose, railWorld } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, DEFAULT_RAIL_TUNING, readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine, PLATFORM_HEIGHT, ROAD_EDGE } from '../src/metro/MetroLine';
@@ -90,7 +91,7 @@ test('flyovers have clearance for the crossing tracks and do not share a siding 
   expect(line.platformWidth(station)).toBe(8.4);
   expect(line.platformLength(station, 100)).toBe(250);
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
-  world.update({ x: crossing.x, z: 0 }, line.track(crossing.x));
+  world.update({ x: crossing.x, z: 0 }, railPose(line.track(crossing.x)));
   expect(scene.getObjectByName('rail-flyover-crossing')).toBeDefined();
   expect(scene.getObjectByName('rail-bridge-deck')).toBeDefined();
   world.dispose();
@@ -131,10 +132,11 @@ test('places regular platforms on the selected level and honors the requested le
     }
     expect(line.inTunnel(line.airport.tunnelStart + 50)).toBe(true);
     const scene = new Scene(), world = new MetroWorld(scene, 0, line);
-    world.update({ x: station.x, z: 0 }, line.track(station.x));
+    world.update({ x: station.x, z: 0 }, railPose(line.track(station.x)));
     expect(scene.getObjectByName(`metro-platform-${station.id}-2`)).toBeDefined();
     expect(!!scene.getObjectByName('metro-tunnel')).toBe(structure === 'underground');
-    expect(world.surface(end, deck.z, deck.y + .1)).toBeCloseTo(deck.y, 5);
+    const edge = railWorld(end, deck.z);
+    expect(world.surface(edge.x, edge.z, deck.y + .1)).toBeCloseTo(deck.y, 5);
     world.dispose();
   }
 });
@@ -189,7 +191,7 @@ test('seeds city buildings consistently and excludes road, airport and unstable 
   const terrain = new HeightFunction('city-a', 'alpine', 'mountain', undefined, line.layout);
   const hillside = railDistrictBuildings('city-a', terrain.metroLine, terrain.airports, open, (px, pz) => terrain.sample(px, pz), center);
   expect(hillside.some(plot => plot.ground - plot.base > 4.2)).toBe(true);
-  expect(hillside.filter(plot => Math.abs(plot.x - center) < 180).length).toBeGreaterThan(2);
+  expect(hillside.filter(plot => Math.abs(railLocal(plot.x, plot.z).x - center) < 180).length).toBeGreaterThan(2);
   for (const cityStyle of ['residential', 'commercial', 'industrial'] as const) {
     const preferred = new MetroLine({ ...line.layout, track: { ...line.geometry, cityStyle } });
     const plots = railDistrictBuildings('city-a', preferred, [], open, flat, center);
@@ -215,7 +217,7 @@ test('hides only rail bridge supports that would intersect a road below the deck
   const count = piers.count, x = 8544;
   expect(count).toBeGreaterThan(0);
   const point = { x, y: 100, nx: 0, ny: 1, nz: 0, ground: 1, halfWidth: 4 };
-  const route = (y: number) => new RoadCorridor([{ a: { ...point, y, z: 60 }, b: { ...point, y, z: 350 } }]);
+  const route = (y: number) => new RoadCorridor([{ a: { ...point, y, ...railWorld(x, 60) }, b: { ...point, y, ...railWorld(x, 350) } }]);
   updateRailBridgeClearance(bridge, route(100), 100);
   expect(piers.count).toBeGreaterThan(0);
   expect(piers.count).toBeLessThan(count);

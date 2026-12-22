@@ -2,6 +2,7 @@ import { createRng, hashSeed } from '../world/WorldSeed';
 import { CHUNK_SIZE, type TerrainCells } from '../world/ChunkPlanner';
 import { createBiomeSample, type BiomeSystem } from '../biome/BiomeSystem';
 import type { RoadCorridor } from '../road/RoadCorridor';
+import { railLocal } from '../metro/RailFrame';
 import { MEADOW_VERGE_MAX_Z, ROAD_EDGE, type MetroLine } from '../metro/MetroLine';
 import { Noise } from '../terrain/Noise';
 import type { WaterField } from '../terrain/WaterField';
@@ -31,7 +32,7 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
       let kind: number, scale: number, radius: number;
       if (layer === 0) {
         const density = (desert ? 0.11 * grove : (w.forest * 0.95 + w.valley * 0.65) * grove * biome.treeDensity) * densityScale;
-        const shore = water && water.kind !== 'lakes' ? water.distance(wx, wz, corridor) : Infinity;
+        const shore = water && (water.kind === 'ocean' || water.kind === 'coast') ? water.distance(wx, wz, corridor) : Infinity;
         if (shore >= 6 && shore < 54 && normalY > .8 && w.snow < .2 && chance < .48 * densityScale) {
           kind = 11; scale = .78 + size * .44; radius = 6.3 * scale;
         } else if (chance < density && normalY > 0.76 && w.snow < 0.2) {
@@ -53,8 +54,8 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
       plants.push(x, height - 0.15, z, scale, rotation, kind, tint);
     }
   }
-  const railNearby = railway && (cx + 1) * CHUNK_SIZE >= railway.railStart
-    && (cz + 1) * CHUNK_SIZE >= ROAD_EDGE && cz * CHUNK_SIZE <= MEADOW_VERGE_MAX_Z;
+  const corner = railLocal(cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+  const railNearby = railway && corner.x >= railway.railStart && corner.z + CHUNK_SIZE >= ROAD_EDGE && corner.z <= MEADOW_VERGE_MAX_Z;
   if (!biomes.barren && cells === 64 && (corridor.edges.length || railNearby || water)) {
     const meadow = createRng(hashSeed(`${seed}:meadow:${cx}:${cz}`)), spacing = CHUNK_SIZE / MEADOW_GRID;
     for (let row = 0; row < MEADOW_GRID; row++) for (let col = 0; col < MEADOW_GRID; col++) {
@@ -63,7 +64,8 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
       const wx = cx * CHUNK_SIZE + x, wz = cz * CHUNK_SIZE + z, distance = corridor.distance(wx, wz, 42, true);
       const shore = water?.distance(wx, wz, corridor) ?? Infinity;
       const bank = shore > 9 && shore < 38;
-      if (shore <= 9 || distance < corridor.roadHalfWidth + 3.2 || !bank && distance > 42 && (!railNearby || !railway.hasMeadowVerge(wx, wz))) continue;
+      const rail = railLocal(wx, wz);
+      if (shore <= 9 || distance < corridor.roadHalfWidth + 3.2 || !bank && distance > 42 && (!railNearby || !railway.hasMeadowVerge(rail.x, rail.z))) continue;
       const { height, normalY } = surface.sample(x, z);
       if (normalY < 0.75) continue;
       biomes.sample(wx, wz, height, normalY, biome);

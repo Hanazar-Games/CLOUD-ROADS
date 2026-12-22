@@ -24,18 +24,18 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   await page.screenshot({ path: info.outputPath('airport-station-25-car-metro.png') });
   await hud.locator('[data-metro-action="return"]').click();
   const position = page.locator('[data-metric="Walking position"]');
-  const airport = (await position.textContent())!.split(',')[0];
+  const airport = (await position.textContent())!.split(',')[2];
   await page.locator('#rail-station-number').fill('12');
   await page.locator('#rail-jump button').click();
-  await expect.poll(async () => (await position.textContent())!.split(',')[0]).not.toBe(airport);
-  const x = (await position.textContent())!.split(',')[0];
+  await expect.poll(async () => (await position.textContent())!.split(',')[2]).not.toBe(airport);
+  const z = (await position.textContent())!.split(',')[2];
   await page.reload(); await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
   await expect(page.locator('#metro-spacing')).toHaveValue('random');
   await expect(page.locator('#metro-spacing-seed')).toHaveValue('73');
   await page.locator('#metro-editor-close').click();
   await page.locator('#rail-station-number').fill('12'); await page.locator('#rail-jump button').click();
-  await expect.poll(async () => (await position.textContent())!.split(',')[0]).toBe(x);
+  await expect.poll(async () => (await position.textContent())!.split(',')[2]).toBe(z);
   expect(errors).toEqual([]);
 });
 
@@ -67,11 +67,11 @@ test('validates the 102-vehicle freight limit and applies fixed 700 m spacing', 
   await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyP');
   await page.screenshot({ path: info.outputPath('phone-102-vehicle-freight.png') });
   await hud.locator('[data-metro-action="return"]').click();
-  const position = async () => Number((await page.locator('[data-metric="Walking position"]').textContent())!.split(',')[0]);
+  const position = async () => Number((await page.locator('[data-metric="Walking position"]').textContent())!.split(',')[2]);
   const airport = await position();
   await page.locator('#rail-station-number').fill('2'); await page.locator('#rail-jump button').click();
   await expect.poll(position).not.toBe(airport);
   const first = await position();
   await page.locator('#rail-station-number').fill('3'); await page.locator('#rail-jump button').click();
-  await expect.poll(async () => (await position()) - first).toBe(700);
+  await expect.poll(async () => first - (await position())).toBe(700);
 });

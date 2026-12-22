@@ -1,3 +1,4 @@
+import { railPose } from '../src/metro/RailFrame';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 import { Box3, Group, Mesh, Raycaster, Scene, Vector3 } from 'three';
@@ -96,7 +97,7 @@ test('the fallback car swaps separate head and tail lights when reversing', () =
     world.setModel(model);
     for (const direction of [1, -1] as const) {
       world.train.direction = direction;
-      world.update({ x: 0, z: 0 }, line.track(world.train.x));
+      world.update({ x: 0, z: 0 }, railPose(line.track(world.train.x)));
       scene.updateMatrixWorld();
       const car = scene.getObjectByName('metro-car-1')!;
       for (const [name, side] of [['metro-headlights', -direction], ['metro-tail-lights', direction]] as const) {

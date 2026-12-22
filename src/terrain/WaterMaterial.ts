@@ -10,7 +10,7 @@ export class WaterMaterial extends ShaderMaterial {
       name: 'ShoreWater',
       uniforms: {
         field: { value: null }, cloudPhase: { value: new Vector2() }, cloudCover: { value: -1 },
-        origin: { value: new Vector2() }, time: { value: 0 }, rain: { value: 0 }, swell: { value: 0 },
+        origin: { value: new Vector2() }, time: { value: 0 }, rain: { value: 0 }, swell: { value: 0 }, river: { value: 0 },
         sky: { value: new Color() }, horizon: { value: new Color() }, sunlight: { value: new Color() },
         sunDirection: { value: new Vector3() }, daylight: { value: 1 },
       },
@@ -44,7 +44,7 @@ export class WaterMaterial extends ShaderMaterial {
         uniform sampler2D field;
         uniform vec2 cloudPhase;
         uniform float cloudCover;
-        uniform float time, rain, daylight, swell;
+        uniform float time, rain, daylight, swell, river;
         varying vec2 swellSlope;
         uniform vec3 sky, horizon, sunlight, sunDirection;
         varying vec2 point;
@@ -54,8 +54,8 @@ export class WaterMaterial extends ShaderMaterial {
           float footprint = length(fwidth(point));
           if (depth <= 0.0) discard;
           vec3 view = normalize(eye);
-          vec2 uv = point / 4096.;
-          vec2 drift = time * vec2(.0027, .0011);
+          vec2 uv = (point + vec2(0., river * time * .86)) / 4096.;
+          vec2 drift = time * mix(vec2(.0027, .0011), vec2(.00035, -.00072), river);
           vec3 current = texture2D(field, uv * 5. - drift).rgb - .5;
           vec3 wind = texture2D(field, uv * vec2(31., 13.) + current.rb * .14 - drift * 3.).rgb - .5;
           vec3 ripple = texture2D(field, uv * vec2(149., 59.) + wind.br * .21 + drift.yx * 5.).rgb - .5;
@@ -69,9 +69,9 @@ export class WaterMaterial extends ShaderMaterial {
           vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
           vec3 reflection = reflect(-view, n);
           float fresnel = .043 + .91 * pow(1. - clamp(dot(view, n), 0., 1.), 4.65);
-          vec3 shallow = vec3(.105, .45, .365);
-          vec3 deep = vec3(.009, .096, .14);
-          vec3 sand = vec3(.48, .47, .29);
+          vec3 shallow = mix(vec3(.105, .45, .365), vec3(.13, .36, .28), river);
+          vec3 deep = mix(vec3(.009, .096, .14), vec3(.014, .115, .108), river);
+          vec3 sand = mix(vec3(.48, .47, .29), vec3(.32, .31, .19), river);
           vec3 water = mix(sand, shallow, smoothstep(0., 1.9, depth));
           water = mix(water, deep, smoothstep(.5, 12., depth + current.b * 2.)) * daylight * (1. + .27 * current.r);
           float shafts = 1. - smoothstep(.0, .08, abs(ripple.g - wind.b * .45 + .15));
@@ -113,7 +113,8 @@ export class WaterMaterial extends ShaderMaterial {
     u.time.value += dt;
     u.origin.value.set(originX % 4096, originZ % 4096);
     u.rain.value = rain;
-    u.swell.value = (kind === 'ocean' ? .76 : kind === 'coast' ? .5 : .1) * (1 + .65 * rain + .2 * cover);
+    u.river.value = Number(kind === 'river');
+    u.swell.value = (kind === 'ocean' ? .76 : kind === 'coast' ? .5 : kind === 'river' ? .16 : .1) * (1 + .65 * rain + .2 * cover);
     u.sky.value.copy(sun.zenith).lerp(sun.ambient, cover).multiplyScalar(1 - cover * .5);
     u.horizon.value.copy(sun.horizon).lerp(sun.haze, cover).multiplyScalar(.9 - cover * .3);
     u.sunDirection.value.copy(sun.direction);

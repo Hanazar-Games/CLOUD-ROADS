@@ -350,6 +350,9 @@
           <label for="world-seed-preset">预设旅程</label>
           <select id="world-seed-preset">
             <option value="CLOUD-MOSAIC">万象山河 · 混合地貌</option>
+            <option value="CLOUD-RIVER">曲流阶地 · 景观大道</option>
+            <option value="CLOUD-GLACIER">冰川峡谷 · 山路</option>
+            <option value="CLOUD-WILDS">千湖原野 · 混合地貌</option>
             <option value="CLOUD-RIDGE">云岭折返 · 盘山公路</option>
             <option value="CLOUD-OASIS">绿洲公路 · 混合地貌高速</option>
             <option value="CLOUD-AUTUMN">枫林大道 · 缓坡</option>
@@ -369,15 +372,15 @@
           <form id="world-options">
             <details class="world-options" open><summary>地形、山脉与植被</summary>
             <label for="terrain-kind">地貌</label>
-            <select id="terrain-kind"><option value="ocean">无尽海洋</option><option value="mixed">混合地貌</option><option value="alpine">高山雪岭</option><option value="forest">森林山谷</option><option value="meadow">草甸丘陵</option><option value="moon">月球 · 环形山与月海</option><option value="mars">火星 · 赤色峡谷</option><option value="autumn">阔叶丘陵</option><option value="karst">喀斯特峰林</option><option value="volcanic">火山高地</option><option value="tundra">冰蚀苔原</option><option value="dunes">沙丘旷野</option><option value="desert">沙漠峡谷</option><option value="badlands">红岩荒原</option></select>
+            <select id="terrain-kind"><option value="ocean">无尽海洋</option><option value="mixed">混合地貌</option><option value="terraces">河谷阶地</option><option value="glacial">冰川峡谷</option><option value="alpine">高山雪岭</option><option value="forest">森林山谷</option><option value="meadow">草甸丘陵</option><option value="moon">月球 · 环形山与月海</option><option value="mars">火星 · 赤色峡谷</option><option value="autumn">阔叶丘陵</option><option value="karst">喀斯特峰林</option><option value="volcanic">火山高地</option><option value="tundra">冰蚀苔原</option><option value="dunes">沙丘旷野</option><option value="desert">沙漠峡谷</option><option value="badlands">红岩荒原</option></select>
             <label class="speed-label" for="region-size">混合地貌区块大小 <output id="region-size-value">5 km</output></label>
             <input id="region-size" type="range" min="2" max="16" step=".5" value="5" />
             <label class="speed-label" for="valley-width">主路谷地半宽 <output id="valley-width-value">1200 m</output></label>
             <input id="valley-width" type="range" min="0" max="3000" step="100" value="1200" />
-            <p class="panel-help">谷地越宽，路旁的缓坡越宽。设为 0 保留原始起伏。混合地貌始终可调，其余地貌需开启主路东行。无尽海洋、高山雪岭、月球和火星除外。</p>
+            <p class="panel-help">谷地越宽，路旁的缓坡越宽。设为 0 保留原始起伏。无尽海洋、高山雪岭、月球和火星除外。</p>
             <div id="water-style">
               <label for="terrain-water">水岸地形</label>
-              <select id="terrain-water"><option value="off">无水岸</option><option value="lakes">湖泊与花岸</option><option value="coast">海湾与沙滩</option></select>
+              <select id="terrain-water"><option value="river" selected>曲流与沙洲</option><option value="off">无水岸</option><option value="lakes">湖泊与花岸</option><option value="coast">海湾与沙滩</option></select>
             </div>
             <label class="speed-label" for="water-level">相对机场水位 <output id="water-level-value">-4 m</output></label>
             <input id="water-level" type="range" min="-24" max="-1" step="1" value="-4" />
@@ -385,10 +388,10 @@
             <input id="water-coverage" type="range" min="10" max="100" step="5" value="50" />
             <label class="speed-label" for="shore-city-density">滨水城区密度 <output id="shore-city-density-value">35%</output></label>
             <input id="shore-city-density" type="range" min="0" max="100" step="5" value="35" />
-            <p class="panel-help" id="water-help">提高占比会扩大湖湾、减少海岛。道路、机场和铁路保留陆地，实际占比随地形变化。</p>
+            <p class="panel-help" id="water-help">提高占比会加宽河道、扩大湖湾、减少海岛。道路、机场和铁路保留陆地，实际占比随地形变化。</p>
             <label class="speed-label" for="terrain-relief">地形起伏 <output id="terrain-relief-value">100%</output></label>
             <input id="terrain-relief" type="range" min="25" max="175" step="5" value="100" />
-            <p class="panel-help">混合地貌会在同一世界生成森林、草甸、沙丘、雪岭等十种地貌。区块越小，沿途变化越频繁。</p>
+            <p class="panel-help">混合地貌会在同一世界生成森林、草甸、河谷阶地、冰川峡谷等十二种地貌。区块越小，沿途变化越频繁。</p>
             <label for="mountain-height">山脉海拔</label>
             <select id="mountain-height"><option value="natural">地貌原生高度</option><option value="range">自定义随机高低区间</option></select>
             <div class="climb-range">
@@ -413,14 +416,14 @@
             <label for="route-style">蜿蜒程度</label>
             <select id="route-style" aria-describedby="route-style-help"><option value="0">全直道 · 零弯道</option><option value="1" selected>1 档 · 舒缓山路</option><option value="2">2 档 · 蜿蜒山路</option><option value="3">3 档 · 盘山折返</option><option value="4">4 档 · 密集发卡弯</option><option value="5">5 档 · 连续发卡弯</option></select>
             <p id="route-style-help" class="panel-help">山路与高速均适用。档位越高，折返越密、弯道越紧。互通、大桥、隧道和服务区附近仍会保留平缓路段。超过 150 米的高桥在平缓桥段使用连续拱结构；急弯、陡坡保留实心墩。全直道方向固定，仍可上下起伏。</p>
-            <label for="road-eastbound"><input id="road-eastbound" type="checkbox" checked /> 停车场主路绕机场向东</label>
+            <label for="road-eastbound"><input id="road-eastbound" type="checkbox" /> 停车场主路绕机场向东</label>
             <label class="speed-label" for="road-north">东行主路向北偏移 <output id="road-north-value">3.4 km</output></label>
             <input id="road-north" type="range" min="2.4" max="6" step=".2" value="3.4" />
             <label class="speed-label" for="road-swing">主路横向摆幅 <output id="road-swing-value">1400 m</output></label>
             <input id="road-swing" type="range" min="0" max="2000" step="100" value="1400" />
             <label class="speed-label" for="road-period">主路弯道变化间距 <output id="road-period-value">6 km</output></label>
             <input id="road-period" type="range" min="3" max="12" step=".5" value="6" />
-            <p class="panel-help">主路与铁路大致同向，各自选线。摆幅和间距影响东行段的整体走势。关闭东行或选择全直道时，主路继续向北。</p>
+            <p class="panel-help">停车场主路默认向北。铁路从机场转向北方，独立选线。开启东行后仅主路绕机场向东，摆幅和间距影响东行段。</p>
             <label for="road-width">车行道宽度</label>
             <input id="road-width" type="number" min="5" max="12" step="0.5" value="8" required aria-describedby="road-width-help" />
             <p id="road-width-help">沥青宽度，不含路肩。高速按每个方向计算，中央分隔带 4 米。</p>
@@ -552,7 +555,7 @@
             <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
             <p class="panel-help">侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。</p>
             <p class="panel-help">机场接轨后每隔 5–20 站设置一座通过式车场。站间空间不足时，车场所在区段自动加长。驾驶时按 G 选择前方车场。</p>
-            <p class="panel-help">伴行公路从主路起点接入，沿铁路走向延伸。共用走廊采用公路的弯道档位和高速最小半径。偏移填 0 会自动留出净空，偏移过小也会自动加宽。</p>
+            <p class="panel-help">仅在共用走廊模式下生成伴行公路。它从机场接驳路接入，沿铁路向北延伸。共用走廊采用公路的弯道档位和高速最小半径。偏移填 0 会自动留出净空，偏移过小也会自动加宽。</p>
             <p class="panel-help">沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
           </details>
           <details class="rail-settings"><summary>货运编组</summary>

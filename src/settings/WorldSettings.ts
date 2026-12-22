@@ -88,7 +88,7 @@ export class WorldSettings {
     element<HTMLInputElement>('shore-city-density').disabled = disabled;
     element('water-help').hidden = disabled;
     element<HTMLInputElement>('region-size').disabled = terrain !== 'mixed';
-    element<HTMLInputElement>('valley-width').disabled = !supportsRoadValley(terrain, !swing.disabled);
+    element<HTMLInputElement>('valley-width').disabled = !supportsRoadValley(terrain);
     for (const id of ['shore-city-density', 'water-coverage', 'max-grade', 'mountain-density', 'vegetation-density', 'terrain-follow', 'terrain-relief']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value}%`;
     for (const id of ['water-level', 'bridge-height', 'landmark-length', 'landmark-clearance', 'road-swing', 'valley-width']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} m`;
     for (const id of ['road-period', 'road-north', 'region-size']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} km`;

@@ -2,6 +2,7 @@ import { Vector3, type PerspectiveCamera } from 'three';
 import { setAttribute, setStyle, setText as writeText } from '../aviation/hud.js';
 import { sourceText } from '../i18n/DomLocalizer';
 import { METRO_MODELS, freightModel, type RailControls, type RailTuning } from './MetroConfig';
+import { railLocal, railPose, RAIL_ROTATION } from './RailFrame';
 import { TUNNEL_ROOF } from './MetroLine';
 import { MetroAutopilot } from './MetroAutopilot';
 import { MetroCameraControls, sideView } from './MetroCamera';
@@ -360,7 +361,7 @@ export class MetroSession {
       this.selectView(this.view === 'passengers' ? 'follow' : 'passengers');
     }
     else if (action === 'center') {
-      if (this.view === 'free') { this.viewControls.yaw = -this.subway.line.track(train.x, train.route, train.lane).heading; this.viewControls.pitch = 0; }
+      if (this.view === 'free') { this.viewControls.yaw = RAIL_ROTATION - this.subway.line.track(train.x, train.route, train.lane).heading; this.viewControls.pitch = 0; }
       else this.viewControls.reset();
     }
     else if (action === 'mode') {
@@ -593,7 +594,7 @@ export class MetroSession {
     const eye = cab ? train.carTrack(train.drivingCabIndex, train.direction * (train.drivingCabLength / 2 - cabFit.eyeDepth))
       : inside ? train.carTrack(passengerCar, -train.direction * train.consist.carLength * .27)
         : train.trackAtOffset(offset);
-    const { x, z } = this.origin;
+    const { x, z } = railLocal(this.origin.x, this.origin.z);
     const near = inside || free || this.view === 'top' ? .14 : .5;
     if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     if (free) this.moveFreeCamera(dt);
@@ -630,11 +631,13 @@ export class MetroSession {
           Math.min(this.camera.position.y, ceiling === undefined ? Infinity : elevation + ceiling - 1.85));
         this.camera.lookAt(this.target);
       }
+      this.camera.position.applyAxisAngle(upAxis, RAIL_ROTATION);
+      this.camera.rotateOnWorldAxis(upAxis, RAIL_ROTATION);
     }
-    const observer = { x: this.camera.position.x + x, y: this.camera.position.y, z: this.camera.position.z + z };
+    const observer = { x: this.camera.position.x + this.origin.x, y: this.camera.position.y, z: this.camera.position.z + this.origin.z };
     const sheltered = this.subway.sheltered(observer.x, observer.y, observer.z);
     this.sound.update(train, !this.paused, inside, sheltered);
-    return { x: center.x, y: elevation + center.y, z: center.z, heading: center.heading + (train.direction < 0 ? Math.PI : 0),
+    return { ...railPose({ ...center, y: elevation + center.y, heading: center.heading + (train.direction < 0 ? Math.PI : 0) }),
       viewer: free ? this.freePosition : undefined,
       observer, sheltered, interiorCar: cab ? train.drivingCabIndex : inside ? passengerCar : undefined };
   }

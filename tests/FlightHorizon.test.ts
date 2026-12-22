@@ -90,7 +90,9 @@ it('builds bounded distant terrain from the current seed and airport ground', ()
     const x = data.positions[i], y = data.positions[i + 1], z = data.positions[i + 2];
     radius = Math.max(radius, Math.abs(x), Math.abs(z));
     expect(Math.max(Math.abs(x), Math.abs(z))).toBeGreaterThanOrEqual(512);
-    expect(y).toBeCloseTo(height.sample(site.x + x, site.z + z) - 3, 2);
+    const ground = height.sample(site.x + x, site.z + z), water = height.water!;
+    const shore = water.distance(site.x + x, site.z + z);
+    expect(y).toBeCloseTo(water.bed(Math.max(0, shore), ground) - 3, 2);
   }
   expect(radius).toBe(30000);
   expect([...data.colors].every(Number.isFinite)).toBe(true);

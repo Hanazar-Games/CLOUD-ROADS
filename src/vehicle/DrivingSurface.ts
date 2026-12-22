@@ -1,3 +1,4 @@
+import { railLocal } from '../metro/RailFrame';
 import { roadFrame } from '../road/RoadFrame';
 import { RoadIndex } from '../road/RoadIndex';
 import { roadProfile } from '../road/RoadProfile';
@@ -261,7 +262,7 @@ export class DrivingSurface {
   constrainWalker(body: { x: number; y: number; z: number }, previousX: number, previousZ: number): boolean {
     if (this.world.constrainShore?.(body, previousX, previousZ, .42)) return true;
     const parked = this.parkedVehicle && constrainVehicle(body, previousX, previousZ, 0.42, body.y, this.parkedVehicle);
-    const world = this.world.metro?.constrainWalker(body, previousZ) || this.constrainService(body, previousX, previousZ, 0.42, body.y)
+    const world = this.world.metro?.constrainWalker(body, previousX) || this.constrainService(body, previousX, previousZ, 0.42, body.y)
       || this.constrainRoad(body, previousX, previousZ, 0.32, body.y, 1.75);
     return world || !!parked;
   }
@@ -308,7 +309,8 @@ export class DrivingSurface {
     this.refreshServices();
     let ceiling = Math.min(Infinity, ...this.garages.map(g => g.ceiling(x, z, feet)));
     const metro = this.world.metro;
-    const roof = metro?.line.roofSurface(x, z);
+    const rail = railLocal(x, z);
+    const roof = metro?.line.roofSurface(rail.x, rail.z);
     if (metro && roof !== undefined && feet < metro.elevation + roof - 1.25) ceiling = Math.min(ceiling, metro.elevation + roof - 1.25);
     for (const site of this.sites) if (site.ground.elevated) for (const pad of site.ground.pads) {
       const dx = x - pad.x, dz = z - pad.z;

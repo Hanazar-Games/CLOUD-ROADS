@@ -252,7 +252,7 @@ test('boards the metro from the road, drives, then boards beneath the city at an
   await expect(hud).toHaveCount(0);
   await page.locator('#metro-departure').selectOption('1');
   const walkingPosition = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
-  await expect.poll(async () => (await walkingPosition())[2]).toBeCloseTo(148, 0);
+  await expect.poll(async () => (await walkingPosition())[0]).toBeCloseTo(1428, 0);
   const streetY = (await walkingPosition())[1];
   await board.click();
   await expect(value('next')).toContainText('云海002站');
@@ -277,17 +277,17 @@ test('boards the metro from the road, drives, then boards beneath the city at an
   await page.keyboard.down('KeyW');
   try {
     await expect.poll(async () => (await walkingPosition())[1], { timeout: 20000 }).toBeGreaterThan(streetY - .5);
-    await expect.poll(async () => (await walkingPosition())[0]).toBeGreaterThan(platform[0] + 33);
+    await expect.poll(async () => (await walkingPosition())[2]).toBeLessThan(platform[2] - 33);
   } finally { await page.keyboard.up('KeyW'); await page.keyboard.up('KeyE'); }
   await page.keyboard.down('KeyA');
-  try { await expect.poll(async () => (await walkingPosition())[2]).toBeLessThan(platform[2] - 3.3); }
+  try { await expect.poll(async () => (await walkingPosition())[0]).toBeLessThan(platform[0] - 3.3); }
   finally { await page.keyboard.up('KeyA'); }
   await page.keyboard.down('KeyE');
   await page.keyboard.down('KeyS');
-  try { await expect.poll(async () => (await walkingPosition())[0], { timeout: 15000 }).toBeLessThan(platform[0] + 1); }
+  try { await expect.poll(async () => (await walkingPosition())[2], { timeout: 15000 }).toBeGreaterThan(platform[2] - 1); }
   finally { await page.keyboard.up('KeyS'); await page.keyboard.up('KeyE'); }
   await page.keyboard.down('KeyA');
-  try { await expect.poll(async () => (await walkingPosition())[2], { timeout: 15000 }).toBeLessThan(150); }
+  try { await expect.poll(async () => (await walkingPosition())[0], { timeout: 15000 }).toBeLessThan(1430); }
   finally { await page.keyboard.up('KeyA'); }
   await expect.poll(async () => (await walkingPosition())[1]).toBeCloseTo(streetY, 0);
   await expect(page.locator('#seed')).toHaveValue('CLOUD-METRO');
@@ -466,7 +466,7 @@ test('walks from a station beneath the airport to the street through its exit ra
   await page.locator('#rail-jump button').click();
   await expect(page.locator('#metro-departure')).toHaveValue('4');
   const position = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
-  await expect.poll(async () => (await position())[0]).toBeCloseTo(6524, 0);
+  await expect.poll(async () => (await position())[2]).toBeCloseTo(-2812, 0);
   const streetY = (await position())[1];
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
@@ -479,7 +479,7 @@ test('walks from a station beneath the airport to the street through its exit ra
   await page.keyboard.down('KeyW');
   try {
     await expect.poll(async () => (await position())[1], { timeout: 20000 }).toBeGreaterThan(streetY - .5);
-    await expect.poll(async () => (await position())[0]).toBeGreaterThan(platform[0] + 33);
+    await expect.poll(async () => (await position())[2]).toBeLessThan(platform[2] - 33);
   } finally { await page.keyboard.up('KeyW'); await page.keyboard.up('KeyE'); }
   await page.screenshot({ path: info.outputPath('airport-underpass-exit.png') });
   expect(errors).toEqual([]);

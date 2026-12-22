@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, MeshStandardMaterial, Object3D } from 'three';
 import type { AirportPlacement } from '../aviation/AirportPlacement';
 import { airportClearance } from '../aviation/AirportPlacement';
+import { railLocal, railWorld } from '../metro/RailFrame';
 import type { MetroLine } from '../metro/MetroLine';
 import type { RoadCorridor } from '../road/RoadCorridor';
 import { createRng, hashSeed } from './WorldSeed';
@@ -40,18 +41,21 @@ export function railDistrictBuildings(seed: string, line: MetroLine, airports: r
     const district = districts[style];
     const railEdge = line.centerZ(station.x) + line.extraWidth;
     for (let row = 0; row < 4; row++) for (let column = -3; column <= 3; column++) {
-      const x = station.x + column * 49 + (rng() - .5) * 10;
-      const z = railEdge + 92 + row * 53 + (rng() - .5) * 12;
-      const width = district.width + rng() * (style === 'industrial' ? 9 : 16);
-      const length = district.length + rng() * (style === 'industrial' ? 13 : 17);
+      const along = station.x + column * 49 + (rng() - .5) * 10;
+      const across = railEdge + 92 + row * 53 + (rng() - .5) * 12;
+      const { x, z } = railWorld(along, across);
+      const length = district.width + rng() * (style === 'industrial' ? 9 : 16);
+      const width = district.length + rng() * (style === 'industrial' ? 13 : 17);
       const height = district.height + rng() * district.variation * (style === 'commercial' && Math.abs(column) < 2 ? 1.15 : 1);
       const color = district.colors[Math.floor(rng() * district.colors.length)];
       if (rng() > .78 || buildings.length === MAX_BUILDINGS) continue;
       const west = x - width / 2, east = x + width / 2, north = z - length / 2, south = z + length / 2;
       if (corridor.overlapsFootprint({ minX: west, maxX: east, minZ: north, maxZ: south }, 12)
         || airportClearance(airports, x, z, width / 2 + 14, length / 2 + 14)) continue;
-      if ([west - 4, x, east + 4].some(px => north <= line.outerTrackZ(px) + 46
-        || !line.geometry.mainOnly && px <= line.turnout + 28 && north <= line.centerZ(px, 'yard') + 28)) continue;
+      const inner = across - width / 2;
+      if ([along - length / 2 - 4, along, along + length / 2 + 4].some(px => inner <= line.outerTrackZ(px) + 46
+        || !line.geometry.mainOnly && px <= line.turnout + 28 && inner <= line.centerZ(px, 'yard') + 28
+        || px >= line.airport.start && px <= line.airport.join && Math.abs(across - line.centerZ(px, 'airport')) < 160)) continue;
       for (const scale of [1, .72]) {
         const w = width * scale, l = length * scale;
         const left = x - w / 2, right = x + w / 2, top = z - l / 2, bottom = z + l / 2;
@@ -87,10 +91,11 @@ export class RailDistricts {
   }
 
   update(x: number, z: number, origin: { x: number; z: number }, corridor: RoadCorridor, ground: (x: number, z: number) => number, enabled: boolean): void {
-    this.root.visible = enabled && this.line.geometry.cityDensity > 0 && x >= this.line.railStart && Math.abs(z - this.line.centerZ(x)) < 1800;
+    const rail = railLocal(x, z);
+    this.root.visible = enabled && this.line.geometry.cityDensity > 0 && rail.x >= this.line.railStart && Math.abs(rail.z - this.line.centerZ(rail.x)) < 1800;
     if (!this.root.visible) return;
-    const center = Math.round(x / 350) * 350;
-    this.root.position.set(center - origin.x, 0, -origin.z);
+    const center = Math.round(rail.x / 350) * 350, anchor = railWorld(center, 0);
+    this.root.position.set(anchor.x - origin.x, 0, anchor.z - origin.z);
     if (center === this.center && corridor === this.corridor) return;
     this.center = center;
     this.corridor = corridor;
@@ -98,7 +103,7 @@ export class RailDistricts {
     for (const mesh of meshes) mesh.count = 0;
     const matrix = new Object3D(), tint = new Color();
     const put = (mesh: InstancedMesh, x: number, y: number, z: number, width: number, height: number, length: number) => {
-      matrix.position.set(x - center, y, z); matrix.scale.set(width, height, length); matrix.updateMatrix();
+      matrix.position.set(x - anchor.x, y, z - anchor.z); matrix.scale.set(width, height, length); matrix.updateMatrix();
       mesh.setMatrixAt(mesh.count++, matrix.matrix);
     };
     for (const { x, z, base, ground: grade, width, length, height, color, style } of railDistrictBuildings(this.seed, this.line, this.airports, corridor, ground, center)) {

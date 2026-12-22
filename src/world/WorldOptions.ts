@@ -1,9 +1,9 @@
-export type TerrainKind = 'ocean' | 'mixed' | 'alpine' | 'forest' | 'desert' | 'dunes' | 'meadow' | 'badlands' | 'karst' | 'volcanic' | 'tundra' | 'autumn' | 'moon' | 'mars';
+export type TerrainKind = 'ocean' | 'mixed' | 'terraces' | 'glacial' | 'alpine' | 'forest' | 'desert' | 'dunes' | 'meadow' | 'badlands' | 'karst' | 'volcanic' | 'tundra' | 'autumn' | 'moon' | 'mars';
 export const ROUTE_LEVELS = [0, 1, 2, 3, 4, 5] as const;
 export type RouteStyle = typeof ROUTE_LEVELS[number];
 export interface WorldOptions {
   terrain: TerrainKind;
-  water: 'off' | 'lakes' | 'coast';
+  water: 'off' | 'river' | 'lakes' | 'coast';
   waterLevel: number;
   waterCoverage: number;
   shoreCityDensity: number;
@@ -49,8 +49,8 @@ export interface WorldOptions {
   crossroadInterval: number;
 }
 
-export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', water: 'off', waterLevel: -4, waterCoverage: 50, shoreCityDensity: 35, roadType: 'mountain', roadWidth: 8, roadLanes: 2, oneWay: false, highwayRadius: 200, routeStyle: 1, maxGrade: 0.06,
-  eastbound: true, roadNorth: 3400, roadSwing: 1400, roadPeriod: 6000, regionSize: 5000, valleyWidth: 1200, terrainRelief: 1,
+export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', water: 'river', waterLevel: -4, waterCoverage: 50, shoreCityDensity: 35, roadType: 'mountain', roadWidth: 8, roadLanes: 2, oneWay: false, highwayRadius: 200, routeStyle: 1, maxGrade: 0.06,
+  eastbound: false, roadNorth: 3400, roadSwing: 1400, roadPeriod: 6000, regionSize: 5000, valleyWidth: 1200, terrainRelief: 1,
   elevationMode: 'natural', climbMin: 300, climbMax: 900, altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up',
   mountainHeight: 'natural', mountainMin: 0, mountainMax: 3500, mountainDensity: 1, vegetationDensity: 1,
   terrainFollow: 0.8, bridgeHeight: 120, landmarkBridges: true, landmarkMin: 100000, landmarkMax: 200000, landmarkLength: 1200, landmarkClearance: 60,
@@ -58,6 +58,9 @@ export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', wate
   crossroads: false, crossroadInterval: 3000 };
 export const absoluteElevation = (options: Readonly<WorldOptions>): boolean => options.elevationMode === 'fixed' || options.elevationMode === 'random';
 export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
+  ['CLOUD-RIVER', { terrain: 'terraces', water: 'river', waterCoverage: 70, roadType: 'avenue', valleyWidth: 1100, vegetationDensity: 1.2 }],
+  ['CLOUD-GLACIER', { terrain: 'glacial', water: 'river', waterLevel: -9, waterCoverage: 85, shoreCityDensity: 0, valleyWidth: 500, maxGrade: .1 }],
+  ['CLOUD-WILDS', { terrain: 'mixed', water: 'lakes', waterCoverage: 75, shoreCityDensity: 0, regionSize: 2500, valleyWidth: 800, routeStyle: 2 }],
   ['CLOUD-HARBOR', { terrain: 'ocean', waterCoverage: 80, waterLevel: -4, shoreCityDensity: 90, roadType: 'avenue', routeStyle: 0, terrainFollow: 1 }],
   ['CLOUD-OCEAN', { terrain: 'ocean', waterCoverage: 100, roadType: 'highway', routeStyle: 0, terrainFollow: 1 }],
   ['CLOUD-ISLES', { terrain: 'ocean', waterCoverage: 70, waterLevel: -3, roadType: 'avenue', terrainFollow: .95 }],
@@ -71,12 +74,14 @@ export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
   ['CLOUD-MESA', { terrain: 'badlands', roadType: 'highway', highwayRadius: 800, roadSwing: 1800, roadPeriod: 9000, terrainRelief: 1.15, valleyWidth: 1400 }],
 ]);
 export const routeNames: Record<RouteStyle, string> = { 0: '全直道 · 零弯道', 1: '1 档 · 舒缓山路', 2: '2 档 · 蜿蜒山路', 3: '3 档 · 盘山折返', 4: '4 档 · 密集发卡弯', 5: '5 档 · 连续发卡弯' };
-export const terrainNames: Record<TerrainKind, string> = { ocean: '无尽海洋', mixed: '混合地貌', alpine: '高山雪岭', forest: '森林山谷', desert: '沙漠峡谷', dunes: '沙丘旷野',
+export const terrainNames: Record<TerrainKind, string> = { ocean: '无尽海洋', mixed: '混合地貌', terraces: '河谷阶地', glacial: '冰川峡谷', alpine: '高山雪岭', forest: '森林山谷', desert: '沙漠峡谷', dunes: '沙丘旷野',
   meadow: '草甸丘陵', badlands: '红岩荒原', karst: '喀斯特峰林', volcanic: '火山高地', tundra: '冰蚀苔原', autumn: '阔叶丘陵', moon: '月球 · 环形山与月海', mars: '火星 · 赤色峡谷' };
 export const isAridTerrain = (terrain: TerrainKind): boolean => terrain === 'desert' || terrain === 'dunes' || terrain === 'badlands';
+export const baseTemperature = (terrain: TerrainKind): number =>
+  isAridTerrain(terrain) ? 32 : terrain === 'tundra' ? 6 : terrain === 'glacial' ? 10 : terrain === 'autumn' ? 15 : 18;
 export const isExtraterrestrial = (terrain: TerrainKind): boolean => terrain === 'moon' || terrain === 'mars';
-export const supportsRoadValley = (terrain: TerrainKind, eastbound: boolean): boolean =>
-  terrain === 'mixed' || eastbound && terrain !== 'alpine' && terrain !== 'ocean' && !isExtraterrestrial(terrain);
+export const supportsRoadValley = (terrain: TerrainKind): boolean =>
+  terrain !== 'alpine' && terrain !== 'ocean' && !isExtraterrestrial(terrain);
 export const surfaceGravity = (terrain: TerrainKind): number => terrain === 'moon' ? 1.62 : terrain === 'mars' ? 3.71 : 9.81;
 export const roadNames = { mountain: '山路', avenue: '景观大道', highway: '高速' };
 export const minimumRoadWidth = (type: WorldOptions['roadType'], lanes: number): number => Math.max(5, lanes * (type === 'highway' ? 3 : 2.5));
@@ -98,7 +103,7 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
     terrainFollow: 0.05, bridgeHeight: 10, landmarkMin: 10000, landmarkMax: 10000, landmarkLength: 100, landmarkClearance: 10, crossroadInterval: 500 };
   for (const [key, step] of Object.entries(steps)) if (Math.abs((v[key] as number) / step - Math.round((v[key] as number) / step)) > 1e-7) return false;
   const o = value as WorldOptions;
-  return Object.hasOwn(terrainNames, o.terrain) && ['off', 'lakes', 'coast'].includes(o.water) && Object.hasOwn(roadNames, o.roadType)
+  return Object.hasOwn(terrainNames, o.terrain) && ['off', 'river', 'lakes', 'coast'].includes(o.water) && Object.hasOwn(roadNames, o.roadType)
     && typeof o.eastbound === 'boolean' && typeof o.oneWay === 'boolean' && (o.roadType === 'highway' ? o.roadLanes <= 3 : o.oneWay || o.roadLanes % 2 === 0)
     && o.roadWidth >= minimumRoadWidth(o.roadType, o.roadLanes)
     && ROUTE_LEVELS.includes(o.routeStyle) && ['natural', 'cycles', 'fixed', 'random'].includes(o.elevationMode)

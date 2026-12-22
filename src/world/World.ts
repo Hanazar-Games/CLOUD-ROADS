@@ -47,6 +47,7 @@ import { PavementTextures } from '../road/PavementTextures';
 import { CollisionEffects } from '../vehicle/CollisionEffects';
 import { roadRenderWindows } from '../road/RoadRenderWindow';
 import { AirportWorld } from '../aviation/AirportWorld';
+import { railLocal } from '../metro/RailFrame';
 import { MetroWorld } from '../metro/MetroWorld';
 import { DEFAULT_METRO_SETTINGS, type MetroSettings } from '../metro/MetroConfig';
 import { RailRoadSpine } from '../metro/RailRoadSpine';
@@ -132,10 +133,9 @@ export class World {
     scene.add(this.groundScenery);
     this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metro.layout);
     const water = this.height.water;
-    const isWater = (x: number, z: number) => !!water && water.distance(x, z, this.corridor) < 0;
-    this.airports = new AirportWorld(scene, this.height, (x, z) => water && isWater(x, z)
-      ? water.level : this.groundHeight(x, z), this.pavementTextures, water && {
-      isWater, roofHeight: (x, z, hx, hz) => this.chunks.waterfront.roofHeight(x, z, hx, hz),
+    this.airports = new AirportWorld(scene, this.height, (x, z) => this.flightSurface(x, z), this.pavementTextures, water && {
+      isWater: (x, z) => water.distance(x, z, this.corridor) < 0,
+      roofHeight: (x, z, hx, hz) => this.chunks.waterfront.roofHeight(x, z, hx, hz),
     });
     this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine,
       metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning);
@@ -364,7 +364,7 @@ export class World {
       .sort((a, b) => Math.hypot(a.anchor.position.x - x, a.anchor.position.z - z) - Math.hypot(b.anchor.position.x - x, b.anchor.position.z - z))
       .filter((site, i, all) => all.slice(0, i).every(other => Math.hypot(site.anchor.position.x - other.anchor.position.x, site.anchor.position.z - other.anchor.position.z) > 2000)).slice(0, 3);
     this.corridor = new RoadCorridor([...this.corridor.edges, ...this.crossings.flatMap(site => site.edges)], this.options, grounds,
-      (point, radius) => this.metro.line.crossesBelow(point, radius));
+      (point, radius) => this.metro.line.crossesBelow({ ...railLocal(point.x, point.z), y: point.y }, radius));
     this.metro.updateRoadClearance(this.corridor);
     for (const [id, mesh] of this.extraRoads) if (!this.renderRoutes.slice(1).some(route => route.id === id)) { mesh.dispose(); this.extraRoads.delete(id); }
   }
@@ -560,11 +560,16 @@ export class World {
       this.metro?.surface(x, z, ceiling) ?? -Infinity);
   }
 
+  private flightSurface(x: number, z: number): number {
+    const water = this.height.water;
+    return water && water.distance(x, z, this.corridor) < 0 ? water.level : this.groundHeight(x, z);
+  }
+
   shoreAmbience(x: number, y: number, z: number) {
     const water = this.height.water;
     if (!water) return { surf: 0, offshore: false };
     const distance = water.distance(x, z, this.corridor);
-    const strength = water.kind === 'lakes' ? .2 : water.kind === 'coast' ? .8 : 1;
+    const strength = water.kind === 'lakes' ? .2 : water.kind === 'river' ? .35 : water.kind === 'coast' ? .8 : 1;
     const surf = strength * Math.max(0, 1 - Math.abs(distance) / 70) * Math.max(0, 1 - Math.abs(y - water.level) / 42);
     return { surf, offshore: distance < -10 };
   }
@@ -593,14 +598,13 @@ export class World {
       for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== radius) continue;
         const x = startX + dx * 128, z = startZ + dz * 128;
-        const ground = this.groundHeight(x, z);
-        if (ground > altitude - 80) continue;
+        if (this.flightSurface(x, z) > altitude - 80) continue;
         camera.position.set(x - this.origin.x, altitude, z - this.origin.z);
         let heading = 0, lowest = Infinity;
         for (let direction = 0; direction < 8; direction++) {
           const angle = direction * Math.PI / 4;
           const px = x + Math.sin(angle) * 400, pz = z - Math.cos(angle) * 400;
-          const ahead = this.groundHeight(px, pz);
+          const ahead = this.flightSurface(px, pz);
           if (ahead < lowest) { lowest = ahead; heading = angle; }
         }
         return { heading, pitch: 0.08 };

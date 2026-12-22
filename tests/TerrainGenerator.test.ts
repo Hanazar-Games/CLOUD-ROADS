@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRng, hashSeed } from '../src/world/WorldSeed';
+import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { createTerrainLayout } from '../src/terrain/TerrainTopology';
@@ -39,7 +40,7 @@ describe('seeded terrain', () => {
   });
 
   it('samples the midpoint shared by adjacent high-detail normals just once', () => {
-    const terrain = new TerrainGenerator('SHARED-NORMALS');
+    const terrain = new TerrainGenerator('SHARED-NORMALS', { ...DEFAULT_OPTIONS, shoreCityDensity: 0 });
     const sample = vi.spyOn(terrain.height, 'sample');
     terrain.generate(-2, 3, 64, [], [], false);
     expect(sample.mock.calls.length).toBeLessThanOrEqual(65 * 65 + 2 * 65 * 66);
@@ -115,8 +116,8 @@ describe('seeded terrain', () => {
     }
   });
 
-  it('colors the final road-coupled ground using logical coordinates at every LOD', () => {
-    const terrain = new TerrainGenerator('CLOUD-ROAD-001');
+  it('colors dry road-coupled ground using logical coordinates at every LOD', () => {
+    const terrain = new TerrainGenerator('CLOUD-ROAD-001', { ...DEFAULT_OPTIONS, water: 'off' });
     const biomes = new BiomeSystem('CLOUD-ROAD-001');
     const road = [{ a: { x: -128, y: 3200, z: -512, nx: 0, ny: 1, nz: 0, ground: 1 }, b: { x: -128, y: 3200, z: 512, nx: 0, ny: 1, nz: 0, ground: 1 } }];
     const corridor = new RoadCorridor(road);

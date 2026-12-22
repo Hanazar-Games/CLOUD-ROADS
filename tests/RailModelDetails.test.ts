@@ -1,3 +1,4 @@
+import { railLocal, railPose } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
 import { Box3, Matrix4, Mesh, Scene, Vector3, type InstancedMesh } from 'three';
 import { MetroWorld } from '../src/metro/MetroWorld';
@@ -39,19 +40,19 @@ test('long car trucks and coupling follow the rails through a tight curve', () =
   const scene = new Scene(), world = new MetroWorld(scene, 0, line, { carLength: 24, cars: 2, doors: 5 }, 'intercity');
   const start = line.stationX(8) + 340, middle = start + (line.stationX(9) - 340 - start) / 12;
   world.train.resetAt(middle);
-  world.update({ x: 0, z: 0 }, line.track(middle));
+  world.update({ x: 0, z: 0 }, railPose(line.track(middle)));
   scene.updateMatrixWorld(true);
   const car = scene.getObjectByName('metro-car-1')!;
   const point = new Vector3(0, 0, 24 * .31).applyMatrix4(car.matrixWorld);
-  const rail = world.train.trackAtOffset(world.train.carOffset(0) - 24 * .31);
+  const rail = railPose(world.train.trackAtOffset(world.train.carOffset(0) - 24 * .31));
   expect(Math.hypot(point.x - rail.x, point.z - rail.z)).toBeLessThan(.02);
   const trucks = car.getObjectsByProperty('name', 'rail-bogie');
   expect(trucks).toHaveLength(2);
   for (const truck of trucks) {
     for (const distance of [-.8, .8]) {
       const axle = new Vector3(0, 0, distance).applyMatrix4(truck.matrixWorld);
-      const track = line.track(axle.x);
-      expect(Math.hypot(track.z - axle.z, track.y - axle.y)).toBeLessThan(.009);
+      const local = railLocal(axle.x, axle.z), track = line.track(local.x);
+      expect(Math.hypot(track.z - local.z, track.y - axle.y)).toBeLessThan(.009);
     }
   }
   const mesh = (scene.getObjectsByProperty('name', 'metro-tracks').find(chunk =>
@@ -66,14 +67,14 @@ test('long car trucks and coupling follow the rails through a tight curve', () =
   }
   expect(error).toBeLessThan(.008);
   const joint = scene.getObjectByName('metro-coupler')!;
-  expect(joint.position.distanceTo(new Vector3(0, 0, -12).applyMatrix4(car.matrixWorld))).toBeLessThan(.55);
+  expect(joint.getWorldPosition(new Vector3()).distanceTo(new Vector3(0, 0, -12).applyMatrix4(car.matrixWorld))).toBeLessThan(.55);
   world.dispose();
 });
 
 test('the 2010 cab desk and sun visor stay inside the sloped windshield', () => {
   const line = new MetroLine(), scene = new Scene();
   const world = new MetroWorld(scene, 0, line, { carLength: 18, cars: 1, doors: 3 }, 'standard');
-  world.update({ x: 0, z: 0 }, line.track(world.train.x));
+  world.update({ x: 0, z: 0 }, railPose(line.track(world.train.x)));
   const car = scene.getObjectByName('metro-car-1')!;
   const desks = car.getObjectsByProperty('name', 'metro-cab-interior').map(node => new Box3().setFromObject(node.clone()));
   expect(desks).toHaveLength(2);
@@ -85,7 +86,7 @@ test('siding catenary masts stay clear of the neighboring main line', () => {
   const line = new MetroLine({ firstGap: 2600, secondGap: 2600, track: readRailGeometry({ structure: 'surface', sidingOffset: 20 }) });
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const branch = line.branchBetween(0)!;
-  world.update({ x: 0, z: 0 }, line.track((branch.start + branch.end) / 2));
+  world.update({ x: 0, z: 0 }, railPose(line.track((branch.start + branch.end) / 2)));
   const masts = scene.getObjectsByProperty('name', 'rail-catenary-poles').filter(mesh => mesh.parent?.name === 'rail-siding-branch') as InstancedMesh[];
   expect(masts.length).toBeGreaterThan(0);
   const matrix = new Matrix4(), point = new Vector3();
@@ -101,7 +102,7 @@ test('siding catenary masts stay clear of the neighboring main line', () => {
 test('airport fasteners render only near the observer and adjacent tracks', () => {
   const scene = new Scene(), line = new MetroLine(), world = new MetroWorld(scene, 0, line);
   const point = line.track(line.airport.platformEnd - 28, 'airport', 0);
-  world.update({ x: 0, z: 0 }, { ...point, y: point.y + 2.5 });
+  world.update({ x: 0, z: 0 }, { ...railPose(point), y: point.y + 2.5 });
   const fasteners = scene.getObjectsByProperty('name', 'rail-track-fasteners').filter(mesh => mesh.parent?.name.startsWith('airport-rail-'));
   const visible = fasteners.filter(mesh => mesh.visible);
   expect(fasteners.length).toBeGreaterThan(20);
@@ -115,7 +116,7 @@ test('distant tracks retain aligned rails while detailed profiles follow the obs
   const x = line.airport.platformEnd - 28;
   const update = (lane: number) => {
     const point = line.track(x, 'airport', lane);
-    world.update({ x: 0, z: 0 }, { ...point, y: point.y + 2.5 });
+    world.update({ x: 0, z: 0 }, { ...railPose(point), y: point.y + 2.5 });
   };
   update(0);
   const profiles = scene.getObjectsByProperty('name', 'rail-detailed-profile') as InstancedMesh[];
@@ -138,7 +139,7 @@ test('distant tracks retain aligned rails while detailed profiles follow the obs
   update(9);
   expect(outer.some(mesh => mesh.visible)).toBe(true);
   const main = line.track(x);
-  world.update({ x: 0, z: 0 }, { ...main, y: main.y + 2.5 });
+  world.update({ x: 0, z: 0 }, { ...railPose(main), y: main.y + 2.5 });
   expect(profiles.some(mesh => mesh.visible && mesh.parent?.name === 'metro-tracks')).toBe(true);
   world.dispose();
   expect(released).toBe(profiles.length * 2);
@@ -147,7 +148,7 @@ test('distant tracks retain aligned rails while detailed profiles follow the obs
 test('freight wheelsets animate independently on cloned wagons', () => {
   const scene = new Scene(), line = new MetroLine();
   const world = new MetroWorld(scene, 0, line, DEFAULT_METRO_CONSIST, 'standard', 'freight', { ...DEFAULT_RAIL_FREIGHT, wagons: 3 });
-  const update = () => world.update({ x: 0, z: 0 }, line.track(world.train.x));
+  const update = () => world.update({ x: 0, z: 0 }, railPose(line.track(world.train.x)));
   update();
   const first = scene.getObjectByName('rail-freight-wagon-1')!.getObjectsByProperty('name', 'rail-wheelset');
   const second = scene.getObjectByName('rail-freight-wagon-2')!.getObjectsByProperty('name', 'rail-wheelset');
@@ -167,7 +168,7 @@ test('freight wheelsets animate independently on cloned wagons', () => {
 
 test('generated rails have a full rail profile and near track fasteners', () => {
   const scene = new Scene(), line = new MetroLine(), world = new MetroWorld(scene, 0, line);
-  world.update({ x: 0, z: 0 }, line.track(world.train.x));
+  world.update({ x: 0, z: 0 }, railPose(line.track(world.train.x)));
   const rail = scene.getObjectByName('metro-tracks')!.children[2] as InstancedMesh;
   rail.geometry.computeBoundingBox();
   const bounds = rail.geometry.boundingBox!;

@@ -3,6 +3,7 @@ import { RoadSegment, type RoadControlPoint, type RoadSample } from '../road/Roa
 import type { RoadTerrain } from '../road/RoadGenerator';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 import type { MetroLine } from './MetroLine';
+import { railLocal, railWorld, RAIL_ROTATION } from './RailFrame';
 import { railRoadAlignment } from './RailRoadAlignment';
 
 const STEP = 128;
@@ -12,11 +13,11 @@ function sampleAlignment(line: MetroLine, elevation: number, options: Readonly<W
   const alignment = railRoadAlignment(line, elevation, options, connection?.position);
   const { startX, settleX, level, pointAt } = alignment;
   const sample = (x: number): RoadSample => {
-    const position = pointAt(x);
+    const local = pointAt(x), position = { ...railWorld(x, local.z), y: local.y };
     const left = pointAt(x - .5), right = pointAt(x + .5);
     const dz = right.z - left.z, grade = (right.y - left.y) / Math.hypot(1, dz), speed = Math.hypot(1, grade);
-    const heading = Math.atan2(1, -dz);
-    const curvature = (alignment.lateralAt(x - 2.5) + alignment.lateralAt(x + 2.5) - 2 * position.z) / (6.25 * Math.hypot(1, dz) ** 3);
+    const heading = Math.atan2(1, -dz) - RAIL_ROTATION;
+    const curvature = (alignment.lateralAt(x - 2.5) + alignment.lateralAt(x + 2.5) - 2 * local.z) / (6.25 * Math.hypot(1, dz) ** 3);
     return { routeId: RAIL_ROAD_ID, position, heading, grade, distance: x - startX, width: options.roadWidth, bank: 0, nextMountain: Infinity,
       tangent: { x: Math.sin(heading) / speed, y: grade / speed, z: -Math.cos(heading) / speed },
       curvature, elevated: !level && line.bridgeLift(x) > 3 && (!connection || x >= settleX) };
@@ -54,13 +55,13 @@ export class RailRoadSpine extends RoadSpine {
     this.openStart = true;
   }
 
-  override coordinate(x: number): number { return x; }
+  override coordinate(x: number, z: number): number { return railLocal(x, z).x; }
 
   atRailX(x: number): RoadSample { return this.alignment.sample(Math.max(x, this.alignment.startX)); }
 
   nearby(x: number, z: number, halo: number): boolean {
-    const point = this.alignment.pointAt(Math.max(x, this.alignment.startX));
-    return Math.hypot(x - point.x, z - point.z) < halo;
+    const local = railLocal(x, z), point = this.alignment.pointAt(Math.max(local.x, this.alignment.startX));
+    return Math.hypot(local.x - point.x, local.z - point.z) < halo;
   }
 
   override update(x: number, budget = 4, halo = 4000): boolean {
@@ -70,7 +71,7 @@ export class RailRoadSpine extends RoadSpine {
     const key = `${first}:${last}`;
     if (key === this.window) return true;
     if (budget <= 0) return false;
-    const previous = new Map(this.segments.map(segment => [segment.start.position.x, segment]));
+    const previous = new Map(this.segments.map(segment => [startX + segment.start.distance, segment]));
     this.segments.length = 0;
     for (let index = first; index <= last; index++) {
       const start = startX + index * STEP;

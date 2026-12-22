@@ -1,6 +1,6 @@
 import { Noise } from '../terrain/Noise';
 import { hashSeed } from '../world/WorldSeed';
-import { DEFAULT_OPTIONS, isAridTerrain, isExtraterrestrial, type TerrainKind } from '../world/WorldOptions';
+import { baseTemperature, DEFAULT_OPTIONS, isAridTerrain, isExtraterrestrial, type TerrainKind } from '../world/WorldOptions';
 import { TerrainRegions } from '../terrain/TerrainRegions';
 
 export type Biome = 'valley' | 'forest' | 'rock' | 'alpine' | 'snow' | 'desert';
@@ -48,7 +48,8 @@ export class BiomeSystem {
     if (terrain === 'mixed') this.regions = new TerrainRegions(seed, regionSize);
     this.noise = new Noise(hashSeed(`${seed}:biomes`));
     this.barren = isExtraterrestrial(terrain);
-    this.treeDensity = this.barren ? 0 : terrain === 'ocean' ? .15 : terrain === 'meadow' ? 0.18 : terrain === 'volcanic' ? 0.08 : terrain === 'tundra' ? 0.04 : 1;
+    this.treeDensity = this.barren ? 0 : terrain === 'ocean' ? .15 : terrain === 'meadow' ? 0.18 : terrain === 'volcanic' ? 0.08
+      : terrain === 'tundra' ? 0.04 : terrain === 'glacial' ? .42 : terrain === 'terraces' ? .52 : 1;
     this.autumn = terrain === 'autumn';
   }
 
@@ -88,7 +89,7 @@ export class BiomeSystem {
     const humidity = clamp((arid ? 0.12 : this.terrain === 'karst' ? 0.84 : this.terrain === 'forest' || this.autumn ? 0.72 : 0.5)
       + this.noise.fractal(x / 2100 + 31, z / 2100 - 47, 2) * (arid ? 0.12 : 0.45));
     const variation = this.noise.sample(x / 310 - 19, z / 310 + 53);
-    const warmth = arid ? 32 : this.terrain === 'tundra' ? 6 : this.autumn ? 15 : 18;
+    const warmth = baseTemperature(this.terrain);
     target.temperature = warmth + climate * 1.6 - height * 0.006;
     target.humidity = humidity;
     target.snowLine = warmth / 0.006 + climate * (1.6 / 0.006) + variation * 100 - (humidity - 0.5) * 120;
@@ -139,6 +140,15 @@ export class BiomeSystem {
     if (this.terrain === 'karst') for (let channel = 0; channel < 3; channel++) target.color[channel] += weights.rock * [0.055, 0.065, 0.07][channel];
     if (this.terrain === 'volcanic') for (let channel = 0; channel < 3; channel++) target.color[channel] *= 1 - weights.rock * [0.64, 0.62, 0.55][channel];
     if (this.terrain === 'tundra') { target.color[0] += weights.alpine * 0.02; target.color[1] -= weights.alpine * 0.04; }
+    if (this.terrain === 'glacial') {
+      target.color[0] *= .86;
+      target.color[2] += .05 * (weights.rock + weights.forest);
+    }
+    if (this.terrain === 'terraces') {
+      const grass = soilCover * (.7 + .3 * Math.sin(height * .22 + variation));
+      target.color[0] += .065 * grass;
+      target.color[1] += .075 * grass;
+    }
     return target;
   }
 }

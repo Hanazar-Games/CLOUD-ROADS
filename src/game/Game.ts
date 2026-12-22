@@ -45,6 +45,7 @@ import type { MetroStation } from '../metro/MetroLine';
 import { AIRPORT_METRO_MODELS, DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, readMetroModel, sameMetroLayout,
   type FreightModelId, type MetroSettings, type RailDeparture } from '../metro/MetroConfig';
 import { MetroEditor, loadMetroSettings, saveMetroSettings } from '../metro/MetroEditor';
+import { railPose } from '../metro/RailFrame';
 import { RAIL_ROAD_ID, RailRoadSpine } from '../metro/RailRoadSpine';
 
 const biomeNames = { valley: '山谷', forest: '森林', rock: '岩石', alpine: '高山', snow: '雪区', desert: '沙漠' };
@@ -357,9 +358,10 @@ export class Game {
       const route = this.world.network.routes.find(route => route.id === RAIL_ROAD_ID);
       if (!(route?.road instanceof RailRoadSpine)) return;
       this.stopTravel();
-      const x = this.world.metro.train.x;
-      route.road.update(x);
-      const point = route.road.atRailX(x);
+      const road = route.road, { x: startX, z: startZ } = road.generator.start.position;
+      const x = Math.max(this.world.metro.train.x, road.coordinate(startX, startZ) + 100);
+      road.update(x);
+      const point = road.atRailX(x);
       this.placeAtRailPoint({ ...point.position, heading: point.heading });
     }, { signal: this.events.signal });
     const metroDeparture = element<HTMLSelectElement>('metro-departure');
@@ -842,7 +844,7 @@ export class Game {
     train.resetAt(departure.x, departure.route);
     train.direction = departure.direction;
     if (this.railDeparture === 'station') this.placeAtMetroStation(station);
-    else this.placeAtRailPoint({ ...departure, x: departure.accessX, y: departure.y + elevation });
+    else this.placeAtRailPoint(railPose({ ...departure, x: departure.accessX, y: departure.y + elevation }));
   }
 
   private fitsRailYard(): boolean {
@@ -899,7 +901,7 @@ export class Game {
     const point = subway.line.departure(this.railDeparture, subway.line.stationAt(this.railDepartureStation), 1, subway.train.lane, subway.train.length);
     const spawns = this.railDeparture === 'station' && station
       ? (train.lane > 0 ? [subway.platform(station, train.lane)] : [subway.entrance(station), subway.platform(station)])
-      : [{ ...point, x: point.accessX, y: point.y + subway.elevation }];
+      : [railPose({ ...point, x: point.accessX, y: point.y + subway.elevation })];
     return spawns.some(spawn => Math.abs(position.y - spawn.y - 1.65) < 3
       && Math.hypot(position.x + origin.x - spawn.x, position.z + origin.z - spawn.z) < 25);
   }

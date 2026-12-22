@@ -10,9 +10,15 @@ import type { RoadTerrain } from '../road/RoadGenerator';
 import { planetHeight } from './PlanetTerrain';
 import { mountainIncision } from './MountainErosion';
 import { stratifiedHeight } from './RockStrata';
+import { railLocal } from '../metro/RailFrame';
 import { MetroLine } from '../metro/MetroLine';
 import type { MetroLayout } from '../metro/MetroConfig';
 import { createAirportPlacements, airportTerrainHeight, type AirportPlacement } from '../aviation/AirportPlacement';
+
+function terrace(level: number): number {
+  const base = Math.floor(level), t = Math.min(1, Math.max(0, (level - base - .24) / .52));
+  return base + t * t * (3 - 2 * t);
+}
 
 export class HeightFunction {
   readonly noise: Noise;
@@ -35,13 +41,13 @@ export class HeightFunction {
       sample: (x, z) => airportTerrainHeight(this.airports, x, z, natural),
       route: z => this.route(z),
     };
-    this.valleyWidth = supportsRoadValley(terrain, !!this.roadTerrain.course) ? options.valleyWidth : 0;
+    this.valleyWidth = supportsRoadValley(terrain) ? options.valleyWidth : 0;
     const ascending = options.elevationDirection === 'random' ? hashSeed(`${seed}:altitude-start`) % 2 === 0 : options.elevationDirection === 'up';
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
     this.airports = createAirportPlacements(seed, natural, z => this.ranges.sample(z).x, start);
     const water = terrain === 'ocean' ? 'ocean' : options.water;
-    if (water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(seed, water, this.airports, options, this.roadTerrain.course);
-    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options);
+    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options, hashSeed(`${seed}:rail`) ^ (metroLayout?.spacingSeed ?? 1));
+    if (water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(this, water, options);
   }
 
   route(z: number) {
@@ -56,12 +62,15 @@ export class HeightFunction {
 
   sample(x: number, z: number): number {
     const ground = this.roadTerrain.sample(x, z);
-    return this.metroLine.terrainHeight(x, z, this.airports[0].elevation, ground);
+    const rail = railLocal(x, z);
+    return this.metroLine.terrainHeight(rail.x, rail.z, this.airports[0].elevation, ground);
   }
 
-  surface(x: number, z: number, corridor: RoadCorridor, shore = this.water?.distance(x, z, corridor), ceiling = Infinity): number {
+  surface(x: number, z: number, corridor: RoadCorridor, shore?: number, ceiling = Infinity, natural?: number): number {
+    if (this.water?.inland) natural ??= this.sample(x, z);
+    shore ??= this.water?.distance(x, z, corridor, natural);
     if (this.water && shore !== undefined && shore <= 16) return this.water.bed(shore, 0);
-    const natural = this.sample(x, z);
+    natural ??= this.sample(x, z);
     let ground = corridor.height(x, z, natural, true);
     if (ground > ceiling) ground = corridor.height(x, z, natural);
     return this.water && shore !== undefined ? this.water.bed(shore, ground) : ground;
@@ -90,6 +99,10 @@ export class HeightFunction {
       const flank = u * u * (3 - 2 * u);
       let floor = base + fields.region * 32 - fields.basin * 18 + Math.tanh((height - base) / 540) * (24 + flank * 60)
         + fields.medium * .085 + fields.detail * .22;
+      if (this.terrain === 'terraces') {
+        const shelf = lateral / Math.max(180, this.valleyWidth * .25) + fields.medium / 260;
+        floor = 410 + (floor - 410) * .22 + terrace(shelf) * 9;
+      }
       if (flank && (this.terrain === 'karst' || this.terrain === 'badlands')) {
         const karst = this.terrain === 'karst';
         const rock = this.noise.sample(fields.wx / 270 + 41, fields.wz / 330 - 87);
@@ -123,6 +136,19 @@ export class HeightFunction {
 
   private naturalHeight(terrain: TerrainKind, fields: ReturnType<HeightFunction['terrainFields']>): number {
     const { x, z, sz, wx, wz, macro, ranges, medium, detail, region, basin } = fields;
+    if (terrain === 'terraces') {
+      const channel = Math.abs(this.noise.sample(wx / 2250, wz / 3800 + 41));
+      const shelves = terrace(channel * 6 + medium / 260);
+      return 215 + macro * .17 + shelves * (32 + 9 * region) + medium * .05 + detail * .16 - basin * 35;
+    }
+    if (terrain === 'glacial') {
+      const axis = wx + this.noise.fractal(wz / 3600, 65, 2) * 820;
+      const side = Math.abs(Math.sin(axis / 1550));
+      const wall = Math.min(1, Math.max(0, (side - .18) / .61));
+      const cirques = this.noise.ridged(wx / 620, wz / 1050, 2);
+      return 255 + macro * .17 + medium * .11 + detail * .25
+        + wall * wall * (3 - 2 * wall) * (840 + ranges * .56 + cirques * 510 - basin * 300);
+    }
     if (terrain === 'autumn') return 210 + macro * 0.3 + ranges * 0.1
       + this.noise.fractal(wx / 1300 + 17, wz / 1900, 3) * 190 + medium * 0.2 + detail * 0.3 - basin * 85;
     if (terrain === 'volcanic') {
@@ -177,7 +203,8 @@ export class HeightFunction {
     const alpine = (axis: number, offset?: number) => {
       const guide = this.ranges.sample(axis);
       const lateral = offset ?? Math.abs(x - guide.x);
-      const valleyWidth = (350 + this.noise.sample(sz / 5100, 149) * 180 - guide.level * 150) / density;
+      const width = (350 + this.noise.sample(sz / 5100, 149) * 180 - guide.level * 150) / density;
+      const valleyWidth = this.roadTerrain.course ? width : Math.max(480, width);
       const flank = Math.max(0, Math.min(1, (lateral - valleyWidth) * density / (1250 + region * 350)));
       const relief = flank * flank * (3 - 2 * flank);
       const saddle = Math.min(1, Math.abs(axis - this.ranges.passZ(guide.id)) * density / 1600);

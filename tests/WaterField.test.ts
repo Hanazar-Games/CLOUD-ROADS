@@ -1,8 +1,9 @@
+import { railWorld } from '../src/metro/RailFrame';
 import { describe, expect, it } from 'vitest';
 import { CloudSystem } from '../src/atmosphere/CloudSystem';
 import { MeshStandardMaterial, PerspectiveCamera } from 'three';
 import { buildFlightHorizon } from '../src/aviation/FlightHorizonData';
-import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
+import { TerrainGenerator, type TerrainData } from '../src/terrain/TerrainGenerator';
 import { TerrainChunk } from '../src/terrain/TerrainChunk';
 import { WaterMaterial } from '../src/terrain/WaterMaterial';
 import { RoadCorridor } from '../src/road/RoadCorridor';
@@ -11,8 +12,15 @@ import { SunSystem } from '../src/atmosphere/SunSystem';
 
 const trip = (seed: string) => new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
 
+function edge(tile: TerrainData, x: number) {
+  const values = new Map<number, number>();
+  const points = tile.water!.positions;
+  for (let i = 0; i < points.length; i += 3) if (points[i] === x) values.set(points[i + 2], points[i + 1]);
+  return [...values].sort(([a], [b]) => a - b);
+}
+
 describe('shoreline generation', () => {
-  it('offers two repeatable trips, keeping dry worlds and other planets dry', () => {
+  it('offers repeatable lake and coast trips, keeping dry worlds and other planets dry', () => {
     expect(WORLD_TRIPS.get('CLOUD-LAKE')?.water).toBe('lakes');
     expect(WORLD_TRIPS.get('CLOUD-COAST')?.water).toBe('coast');
     expect(validWorldOptions({ ...DEFAULT_OPTIONS, water: 'invalid' })).toBe(false);
@@ -20,13 +28,125 @@ describe('shoreline generation', () => {
       const planet = new TerrainGenerator('CLOUD-COAST', { ...DEFAULT_OPTIONS, terrain, water: 'coast' });
       expect(planet.generate(-2, -2, 8).water).toBeUndefined();
     }
-    expect(new TerrainGenerator('dry').generate(-2, -2, 8).water).toBeUndefined();
+    expect(new TerrainGenerator('dry', { ...DEFAULT_OPTIONS, water: 'off' }).generate(-2, -2, 8).water).toBeUndefined();
     const lake = trip('CLOUD-LAKE'), sea = trip('CLOUD-COAST');
     expect(lake.generate(-2, -2, 16).water).toEqual(trip('CLOUD-LAKE').generate(-2, -2, 16).water);
     expect(lake.generate(-2, -2, 16).water).toBeDefined();
     expect(lake.generate(-4, -2, 16).water).toBeUndefined();
     expect(sea.generate(-4, -2, 16).water).toBeDefined();
     expect(sea.generate(18, 0, 16).water).toBeUndefined();
+  });
+
+  it('starts beside a winding river, splits around bars and expands as coverage rises', () => {
+    expect(DEFAULT_OPTIONS.water).toBe('river');
+    const river = (seed: string, waterCoverage: number) => new TerrainGenerator(seed, {
+      ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-RIVER'), mountainHeight: 'range', mountainMin: 400, mountainMax: 400, waterCoverage,
+    }).height.water!;
+    const low = river('CLOUD-RIVER', 15), high = river('CLOUD-RIVER', 85), other = river('OTHER', 85);
+    const centers: number[] = [];
+    let extra = 0, islands = 0, changed = 0;
+    for (let z = 0; z >= -18000; z -= 80) {
+      const wet: number[] = [];
+      let runs = 0;
+      for (let x = -1250; x < 700; x += 10) {
+        const a = low.distance(x, z) < 0, b = high.distance(x, z) < 0;
+        if (a && !b) throw new Error('A higher coverage dried the river');
+        if (!a && b) extra++;
+        if (b !== (other.distance(x, z) < 0)) changed++;
+        if (!b) continue;
+        if (wet.at(-1) !== x - 10) runs++;
+        wet.push(x);
+      }
+      expect(wet.length).toBeGreaterThan(4);
+      if (runs > 1) islands++;
+      centers.push((wet[0] + wet.at(-1)!) / 2);
+    }
+    expect(Math.max(...centers) - Math.min(...centers)).toBeGreaterThan(350);
+    expect(extra).toBeGreaterThan(2000);
+    expect(changed).toBeGreaterThan(2000);
+    expect(islands).toBeGreaterThan(5);
+  });
+
+  it('keeps a long river valley on the terrace trip, including on the optional eastern route', () => {
+    for (const eastbound of [false, true]) {
+      const h = new TerrainGenerator('CLOUD-RIVER', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-RIVER'), eastbound }).height;
+      let wet = 0, gap = 0, longest = 0;
+      for (let s = 0; s < 60000; s += 250) {
+        const center = h.roadTerrain.course?.center(10000 + s) ?? 0;
+        let width = 0;
+        for (let offset = -1100; offset <= 700; offset += 25) {
+          const d = eastbound ? h.water!.distance(10000 + s, center + offset) : h.water!.distance(offset, -s);
+          if (d < 0) width += 25;
+        }
+        if (width >= 50) { wet++; gap = 0; }
+        else { gap += 250; longest = Math.max(longest, gap); }
+      }
+      expect(wet).toBeGreaterThan(215);
+      expect(longest).toBeLessThanOrEqual(2000);
+    }
+  });
+
+  it('leaves the alpine ridges intact above the river and keeps the starting valley wet', () => {
+    const g = trip('CLOUD-ROAD-001'), h = g.height, water = h.water!, corridor = new RoadCorridor([]);
+    let wet = 0, mountain = 0;
+    for (let z = 0; z > -20000; z -= 200) for (let x = -700; x < 300; x += 40) {
+      const natural = h.sample(x, z);
+      if (z > -1200 && water.distance(x, z) < 0) wet++;
+      if (Math.abs(natural - water.level) < 200) continue;
+      if (h.surface(x, z, corridor) !== natural) throw new Error(`Water reshaped a ridge at ${x}, ${z}`);
+      mountain++;
+    }
+    expect(wet).toBeGreaterThan(10);
+    expect(mountain).toBeGreaterThan(500);
+  });
+
+  it.each(['CLOUD-RIVER', 'CLOUD-WILDS'])('matches inland water across fine and coarse tiles on %s', seed => {
+    const g = trip(seed);
+    const a = g.generate(-2, -2, 8), b = g.generate(-1, -2, 64);
+    const left = edge(a, 256);
+    expect(left).toHaveLength(65);
+    expect(left.some(([, depth]) => depth > 0)).toBe(true);
+    expect(left).toEqual(edge(b, 0));
+  });
+
+  it('keeps the starting road, airport link and northbound tracks dry on inland trips', () => {
+    for (const seed of ['CLOUD-RIVER', 'CLOUD-GLACIER', 'CLOUD-WILDS']) {
+      const preset = WORLD_TRIPS.get(seed)!;
+      expect(preset).toBeDefined();
+      const g = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...preset, waterLevel: -1, waterCoverage: 100 });
+      const field = g.height.water!, line = g.height.metroLine;
+      expect(field.kind).toBe(preset.water);
+      for (let x = 128; x < 4000; x += 24) expect(field.distance(x, 128)).toBeGreaterThanOrEqual(96);
+      for (let s = line.railStart; s < 42000; s += 52) {
+        const p = railWorld(s, line.centerZ(s));
+        expect(field.distance(p.x, p.z)).toBeGreaterThanOrEqual(96);
+      }
+      const road = { x: -265, y: field.level + 6, z: -1150, nx: 0, ny: 1, nz: 0, ground: 1 };
+      const c = new RoadCorridor([{ a: road, b: { ...road, z: -120 } }]);
+      expect(field.distance(-265, -540, c)).toBeGreaterThanOrEqual(96);
+    }
+  });
+
+  it('blends the river bank into raised road shoulders without a vertical drop', () => {
+    const g = trip('CLOUD-RIVER'), h = g.height, level = h.water!.level;
+    const p = { x: -265, y: level + 40, z: -1100, nx: 0, ny: 1, nz: 0, ground: 1 };
+    const corridor = new RoadCorridor([{ a: p, b: { ...p, z: -200 } }]);
+    const bank = (offset: number) => h.surface(p.x + offset, -540, corridor, undefined, Infinity, p.y);
+    expect(bank(10)).toBeCloseTo(p.y - .08);
+    expect(bank(80)).toBeLessThan(level);
+    for (let offset = 10; offset <= 80; offset++) {
+      expect(Math.abs(bank(offset + 1) - bank(offset))).toBeLessThan(2.5);
+    }
+  });
+
+  it('generates inland lakes on both sides of the original lake chain', () => {
+    const field = trip('CLOUD-WILDS').height.water!;
+    for (const side of [-1, 1]) {
+      let count = 0;
+      for (let x = 2400; x < 12000; x += 80) for (let z = -14000; z < -6500; z += 80)
+        if (field.distance(side * x, z) < 0) count++;
+      expect(count).toBeGreaterThan(150);
+    }
   });
 
   it('scales island area monotonically, carries open sea into the flight horizon and preserves transport', () => {
@@ -45,7 +165,10 @@ describe('shoreline generation', () => {
       counts.push(wet);
       for (const x of [-1250, 500, 9600, 26000]) {
         const rail = generator.height.metroLine;
-        for (const z of [rail.centerZ(x), rail.outerTrackZ(x)]) expect(field.distance(x, z, corridor)).toBeGreaterThanOrEqual(96);
+        for (const z of [rail.centerZ(x), rail.outerTrackZ(x)]) {
+          const p = railWorld(x, z);
+          expect(field.distance(p.x, p.z, corridor)).toBeGreaterThanOrEqual(96);
+        }
       }
       for (const airport of generator.height.airports) expect(field.distance(airport.x, airport.z, corridor)).toBeGreaterThanOrEqual(96);
       if (waterCoverage !== 100) continue;
@@ -111,12 +234,6 @@ describe('shoreline generation', () => {
   it('matches wet edges across LOD, with dry ground around the road, rail and airport', () => {
     const generator = trip('CLOUD-COAST'), field = generator.height.water!;
     const left = generator.generate(-1, -2, 8), right = generator.generate(0, -2, 64);
-    const edge = (tile: typeof left, x: number) => {
-      const values = new Map<number, number>();
-      const points = tile.water!.positions;
-      for (let i = 0; i < points.length; i += 3) if (points[i] === x) values.set(points[i + 2], points[i + 1]);
-      return [...values.entries()].sort(([a], [b]) => a - b);
-    };
     expect(edge(left, 256)).toHaveLength(65);
     expect(edge(left, 256)).toEqual(edge(right, 0));
     const p = { x: -350, y: field.level + 3, z: -520, nx: 0, ny: 1, nz: 0, ground: 1 };
@@ -165,7 +282,11 @@ describe('shoreline generation', () => {
     clouds.update(.15, camera, { x: 0, z: 0 });
     water.update(.15, sun, 0, 0, 0, 0, clouds, 'lakes');
     const ripple = water.uniforms.swell.value;
+    water.update(0, sun, 0, 0, 0, 0, clouds, 'river');
+    expect(water.uniforms.river.value).toBe(1);
+    expect(water.uniforms.swell.value).toBeGreaterThan(ripple);
     water.update(0, sun, 0, 0, 0, 0, clouds, 'ocean');
+    expect(water.uniforms.river.value).toBe(0);
     expect(water.uniforms.swell.value).toBeGreaterThan(ripple * 3);
     const calm = water.uniforms.swell.value;
     water.update(0, sun, 1, 1, 0, 0, clouds, 'ocean');

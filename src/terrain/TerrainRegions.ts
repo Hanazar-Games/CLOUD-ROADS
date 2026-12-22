@@ -1,7 +1,7 @@
 import { hashSeed } from '../world/WorldSeed';
 import { Noise } from './Noise';
 
-const landscapes = ['alpine', 'forest', 'meadow', 'autumn', 'badlands', 'dunes', 'desert', 'karst', 'volcanic', 'tundra'] as const;
+const landscapes = ['alpine', 'forest', 'meadow', 'autumn', 'badlands', 'dunes', 'desert', 'karst', 'volcanic', 'tundra', 'terraces', 'glacial'] as const;
 type Landscape = typeof landscapes[number];
 const blend = (value: number) => {
   const t = Math.max(0, Math.min(1, (value - .24) / .52));

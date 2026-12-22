@@ -1,11 +1,14 @@
 import { expect, test } from 'vitest';
 import { Raycaster, Scene, Vector3 } from 'three';
+import { ROAD_START } from '../src/road/RoadSegment';
+import { AIRPORT_ACCESS, airportAccessHeight } from '../src/aviation/AirportGround';
 import { HUB_LAYOUT } from '../src/aviation/airport-layout.js';
 import { DEFAULT_RAIL_FREIGHT, readRailGeometry } from '../src/metro/MetroConfig';
 import { AIRPORT_PLATFORM_COUNT, MetroLine, TUNNEL_ROOF } from '../src/metro/MetroLine';
 import { MetroAutopilot } from '../src/metro/MetroAutopilot';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { MetroWorld } from '../src/metro/MetroWorld';
+import { railLocal, railPose } from '../src/metro/RailFrame';
 
 const layout = { firstGap: 1400, secondGap: 1400 };
 
@@ -24,7 +27,7 @@ test('main-only railways omit the yard, passing tracks, depot padding, points an
   expect(world.train.toggleDepot()).toBeUndefined();
   world.stepTraffic(.05);
   expect(world.opposingTrain).toBeUndefined();
-  world.update({ x: 0, z: 0 }, line.track(line.yardSpawn));
+  world.update({ x: 0, z: 0 }, railPose(line.track(line.yardSpawn)));
   for (const name of ['rail-maintenance-yard', 'rail-yard-tracks', 'rail-passing-siding', 'rail-turnout'])
     expect(scene.getObjectByName(name)).toBeUndefined();
   world.dispose();
@@ -123,11 +126,11 @@ test('automatic return takes the selected airport branch even when a mainline st
 });
 
 test('a station crossed by an airport track only serves the unobstructed platform', () => {
-  const line = new MetroLine({ ...layout, track: readRailGeometry({ platformLength: 650 }) });
+  const line = new MetroLine({ firstGap: 1440, secondGap: 1440, track: readRailGeometry({ platformLength: 650 }) });
   const scene = new Scene(), world = new MetroWorld(scene, 0, line), { train } = world;
   const station = line.stationAt(3), outer = line.platform(station, 1);
   expect(Math.abs(line.centerZ(station.x, 'airport', 0) - outer.z)).toBeLessThan(2.4);
-  world.update({ x: 0, z: 0 }, line.track(station.x));
+  world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
   expect(scene.getObjectByName('metro-platform-3-2')).toBeUndefined();
   expect(line.pedestrianSurface(station.x, outer.z, train.length, outer.y + .01)).toBeUndefined();
   train.lane = 1;
@@ -149,7 +152,7 @@ test('models ten individual airport turnouts and clears opposing traffic from th
   world.train.direction = -1;
   world.stepTraffic(.05);
   expect(world.opposingTrain).toBeUndefined();
-  world.update({ x: 0, z: 0 }, line.track(x));
+  world.update({ x: 0, z: 0 }, railPose(line.track(x)));
   const points = scene.getObjectsByProperty('name', 'rail-airport-turnout');
   expect(points).toHaveLength(AIRPORT_PLATFORM_COUNT);
   for (const point of points) {
@@ -160,13 +163,49 @@ test('models ten individual airport turnouts and clears opposing traffic from th
   world.dispose();
 });
 
-test.each([1, 4, 40])('the airport approach passes below the west fence and apron with a grade limit of %i percent', grade => {
+test.each([1300, 1314, 1320])('keeps station entrances clear of the airport road at %i m spacing', gap => {
+  const line = new MetroLine({ firstGap: gap, secondGap: gap, spacing: 'fixed' });
+  const crossing = railLocal(0, ROAD_START.z).x;
+  const station = line.nearestStation(crossing), ramp = line.stationRamp(station);
+  expect(station.x - line.stationX(station.id - 1)).toBe(gap);
+  expect(line.stationX(station.id + 1) - station.x).toBe(gap);
+  expect(Math.max(ramp.start - crossing, crossing - ramp.end)).toBeGreaterThan(AIRPORT_ACCESS.halfWidth + 6);
+  expect(Math.abs(station.x - crossing)).toBeGreaterThan(AIRPORT_ACCESS.halfWidth + 6);
+  expect(line.roofSurface(crossing, line.centerZ(crossing))).toBeDefined();
+});
+
+test.each([100.1, 300, 1600])('airport curves respect a %f m radius and leave room for each track bed', radius => {
+  for (const bedWidth of [4, 6.8]) {
+    const line = new MetroLine({ ...layout, track: readRailGeometry({ radius, bedWidth }) });
+    const approach = (line.airport.platformEnd + line.airport.firstJoin) / 2;
+    let tightest = Infinity, gap = Infinity;
+    for (let lane = 0; lane < AIRPORT_PLATFORM_COUNT; lane++) {
+      const center = (x: number) => line.centerZ(x, 'airport', lane);
+      for (let x = line.airport.platformEnd; x < line.airportJoin(lane); x += 4) {
+        const z = center(x), a = center(x - 1), b = center(x + 1);
+        const scale = Math.hypot(1, (b - a) / 2);
+        tightest = Math.min(tightest, scale ** 3 / Math.abs(b + a - 2 * z));
+        if (lane && x < approach)
+          gap = Math.min(gap, (z - line.centerZ(x, 'airport', lane - 1)) / scale);
+      }
+    }
+    expect(tightest).toBeGreaterThanOrEqual(radius);
+    expect(gap).toBeGreaterThan(bedWidth);
+  }
+});
+
+test.each([1, 4, 40])('the airport approach passes below the airport access road with a grade limit of %i percent', grade => {
   const line = new MetroLine({ ...layout, track: readRailGeometry({ grade, depth: 10, tracks: 4, separation: 10 }) });
-  for (const x of [HUB_LAYOUT.worldX - 1010, HUB_LAYOUT.worldX - 610, HUB_LAYOUT.worldX - 440]) {
+  for (const z of [-AIRPORT_ACCESS.halfWidth, 0, AIRPORT_ACCESS.halfWidth]) {
+    const x = railLocal(0, ROAD_START.z + z).x;
     for (let lane = 0; lane < AIRPORT_PLATFORM_COUNT; lane++) {
       const point = line.track(x, 'airport', lane);
-      expect(line.roofSurface(x, point.z)).toBe(TUNNEL_ROOF);
-      expect(point.y + 4.5).toBeLessThan(TUNNEL_ROOF - 1.25);
+      const offset = railPose(point).x - HUB_LAYOUT.worldX;
+      expect(offset).toBeGreaterThan(AIRPORT_ACCESS.start);
+      expect(offset).toBeLessThan(AIRPORT_ACCESS.end);
+      const roof = line.roofSurface(x, point.z)!;
+      expect(roof).toBeLessThan(airportAccessHeight(offset) - .16);
+      expect(point.y + 4.5).toBeLessThan(roof - 1.25);
     }
   }
 });
@@ -177,17 +216,18 @@ test('keeps airport tunnel walls out of all train paths, with a narrow running s
   const x = (line.stationX(2) + line.stationX(3)) / 2;
   expect(line.roofSurface(x, line.centerZ(x) - 6)).toBeUndefined();
   const mid = line.airportJoin(0) - 110;
-  world.update({ x: 0, z: 0 }, line.track(mid, 'airport'));
+  world.update({ x: 0, z: 0 }, railPose(line.track(mid, 'airport')));
   scene.updateMatrixWorld(true);
   const pieces = scene.getObjectsByProperty('name', 'airport-rail-underpass');
   expect(pieces.length).toBeGreaterThan(0);
   const approach = line.track(line.airport.tunnelStart - 45, 'airport', 0);
   expect(line.roofSurface(approach.x, approach.z)).toBeUndefined();
-  const retainingWall = new Raycaster(new Vector3(approach.x, approach.y + 1.5, approach.z), new Vector3(0, 0, -1), 0, 5);
+  const wall = railPose(approach);
+  const retainingWall = new Raycaster(new Vector3(wall.x, wall.y + 1.5, wall.z), new Vector3(-Math.cos(wall.heading), 0, -Math.sin(wall.heading)), 0, 5);
   expect(retainingWall.intersectObjects(pieces, true)[0]?.distance).toBeGreaterThan(3);
   const columnX = Math.ceil((line.airport.tunnelStart + 8) / 24) * 24;
-  const side = line.track(columnX, 'airport', 1);
-  const sight = new Raycaster(new Vector3(columnX, side.y + 2, side.z), new Vector3(0, 0, 1), 0, 5);
+  const side = railPose(line.track(columnX, 'airport', 1));
+  const sight = new Raycaster(new Vector3(side.x, side.y + 2, side.z), new Vector3(1, 0, 0), 0, 5);
   const post = sight.intersectObjects(pieces, true)[0];
   expect(post?.distance).toBeGreaterThan(3.6);
   expect(post.distance).toBeLessThan(4.5);
@@ -196,7 +236,8 @@ test('keeps airport tunnel walls out of all train paths, with a narrow running s
     for (let x = end - 280; x < end; x += 7) {
       const point = line.track(x, 'airport', lane);
       expect(line.roofSurface(x, point.z)).toBe(TUNNEL_ROOF);
-      const ray = new Raycaster(new Vector3(x, point.y + 2, point.z), new Vector3(1, 0, 0), 0, 2);
+      const pos = railPose(point);
+      const ray = new Raycaster(new Vector3(pos.x, pos.y + 2, pos.z), new Vector3(0, 0, -1), 0, 2);
       expect(ray.intersectObjects(pieces, true)).toHaveLength(0);
       ray.far = 10;
       ray.ray.direction.set(0, 1, 0);

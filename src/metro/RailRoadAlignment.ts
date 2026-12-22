@@ -1,4 +1,5 @@
 import { roadProfile } from '../road/RoadProfile';
+import { railLocal } from './RailFrame';
 import { ROAD_START, type RoadVector } from '../road/RoadSegment';
 import { createRng } from '../world/WorldSeed';
 import type { WorldOptions } from '../world/WorldOptions';
@@ -8,12 +9,14 @@ export function railRoadAlignment(line: MetroLine, elevation: number, options: R
   const { separation, sidingInterval, sidingOffset, bedWidth, roadOffset, radius } = line.geometry;
   const halfWidth = roadProfile(options).outerHalfWidth;
   const verge = Math.max(18 + separation, !line.geometry.mainOnly && sidingInterval ? sidingOffset + bedWidth / 2 + 4.2 : 0);
-  const offset = Math.max(roadOffset, halfWidth + verge), startX = connection?.x ?? line.railStart;
+  const offset = Math.max(roadOffset, halfWidth + verge);
+  const startX = connection ? railLocal(connection.x, connection.z).x : line.railStart;
+  const startZ = line.centerZ(startX) - offset;
   const minRadius = options.roadType === 'highway' ? Math.max(radius, options.highwayRadius) : radius;
   const level = options.maxGrade === 0;
-  const levelY = connection ? connection.y + .025 : elevation + .3;
+  const levelY = elevation + .3;
   const railRoadY = (x: number) => elevation + line.roadsideY(x);
-  const approach = connection ? Math.max(320, Math.sqrt(6 * minRadius * Math.abs(line.centerZ(startX) - offset - connection.z)),
+  const approach = connection ? Math.max(320, Math.sqrt(6 * minRadius * line.geometry.roadVariation),
     options.maxGrade ? 1.875 * Math.abs(railRoadY(startX) - levelY) / options.maxGrade : 0) : 0;
   const settleX = startX + 24 + approach;
   const blendAt = (x: number) => {
@@ -35,7 +38,7 @@ export function railRoadAlignment(line: MetroLine, elevation: number, options: R
   };
   const lateralAt = (x: number, railZ = line.centerZ(x)) => {
     const target = railZ - offset - extra(x);
-    return connection ? connection.z + (target - connection.z) * blendAt(x) : target;
+    return connection ? startZ + (target - startZ) * blendAt(x) : target;
   };
   const pointAt = (x: number): RoadVector => {
     const y = level ? levelY : levelY + (railRoadY(x) - levelY) * blendAt(x);

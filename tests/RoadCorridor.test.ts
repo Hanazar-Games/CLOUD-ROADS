@@ -61,7 +61,7 @@ describe('RoadCorridor', () => {
     ['HIGHWAY', { ...DEFAULT_OPTIONS, terrain: 'forest', roadType: 'highway', roadWidth: 10 }],
     ['DESERT', { ...DEFAULT_OPTIONS, terrain: 'desert', roadType: 'highway', roadWidth: 6 }],
   ])('supports the actual road triangles and shoulders for %s', (seed, options) => {
-    const height = new HeightFunction(seed, options.terrain), spine = new RoadSpine(seed, height, options);
+    const height = new HeightFunction(seed, options.terrain, options.roadType, options), spine = new RoadSpine(seed, height.roadTerrain, options);
     while (!spine.update(-800, 8)) { /* Load enough road to test both sides of chunk seams. */ }
     const bridges = new BridgeDetector(height, options).detect(spine.samples);
     const corridor = RoadCorridor.fromSamples(spine.samples, bridges, options);

@@ -1,3 +1,4 @@
+import { railLocal } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
 import { MetroAutopilot } from '../src/metro/MetroAutopilot';
 import { DEFAULT_RAIL_GEOMETRY, readRailGeometry } from '../src/metro/MetroConfig';
@@ -59,12 +60,12 @@ test('the road weaves independently, stays clear and reports its own curvature a
   const road = new RailRoadSpine('weave', line, 0, options);
   const distances = [];
   for (let x = 9000; x < 68000; x += 17) {
-    const sample = road.atRailX(x), gap = line.centerZ(x) - sample.position.z;
+    const sample = road.atRailX(x), gap = line.centerZ(x) - railLocal(sample.position.x, sample.position.z).z;
     distances.push(gap);
     expect(gap).toBeGreaterThanOrEqual(75.999);
     expect(gap).toBeLessThanOrEqual(156.001);
     const a = road.atRailX(x - 2.5), b = road.atRailX(x + 2.5);
-    expect(sample.curvature).toBeCloseTo((b.heading - a.heading) / Math.hypot(b.position.z - a.position.z, 5), 5);
+    expect(sample.curvature).toBeCloseTo((b.heading - a.heading) / Math.hypot(b.position.x - a.position.x, 5), 5);
     expect(Math.abs(sample.curvature)).toBeLessThanOrEqual(1 / options.highwayRadius + .000001);
   }
   expect(Math.max(...distances) - Math.min(...distances)).toBeGreaterThan(40);

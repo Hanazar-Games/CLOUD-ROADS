@@ -2,7 +2,24 @@ import { expect, it } from 'vitest';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { BiomeSystem } from '../src/biome/BiomeSystem';
-import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
+import { TerrainRegions } from '../src/terrain/TerrainRegions';
+import { DEFAULT_OPTIONS, validWorldOptions } from '../src/world/WorldOptions';
+
+it('includes terraced valleys and glacial troughs in the seeded landscape mix', () => {
+  const regions = new TerrainRegions('CLOUD-WILDS', 2500), kinds = new Set<string>();
+  for (let x = -15000; x <= 15000; x += 1300) for (let z = -18000; z <= 18000; z += 1200) {
+    const weights = regions.at(x, z);
+    for (const [kind, w] of weights) if (w > .85) kinds.add(kind);
+  }
+  expect(kinds.size).toBe(12);
+  for (const terrain of ['terraces', 'glacial'] as const) {
+    expect(kinds.has(terrain)).toBe(true);
+    expect(validWorldOptions({ ...DEFAULT_OPTIONS, terrain })).toBe(true);
+  }
+  const flora = new BiomeSystem('banks', 'terraces'), ice = new BiomeSystem('banks', 'glacial');
+  expect(ice.sample(0, 0, 2400, 1).weights.snow).toBeGreaterThan(.9);
+  expect(flora.sample(0, 0, 2400, 1).weights.snow).toBeLessThan(.1);
+});
 
 it.each(['badlands', 'karst'] as const)('rounds %s peaks instead of producing thin height-field spikes', terrain => {
   const height = new HeightFunction('CLOUD-ROAD-001', terrain);
@@ -18,7 +35,7 @@ it.each(['badlands', 'karst'] as const)('rounds %s peaks instead of producing th
 
 it('offers distinct meadow hills, red-rock badlands and karst peaks with continuous seeded terrain', () => {
   const shapes: number[][] = [];
-  for (const terrain of ['meadow', 'badlands', 'karst', 'volcanic', 'tundra', 'autumn'] as const) {
+  for (const terrain of ['meadow', 'badlands', 'karst', 'volcanic', 'tundra', 'autumn', 'glacial', 'terraces'] as const) {
     const height = new HeightFunction('new-landforms', terrain), values: number[] = [];
     for (let x = -100000; x < 100000; x += 997) {
       const y = height.sample(x, x * 0.37); values.push(y);
@@ -45,7 +62,7 @@ it('offers distinct meadow hills, red-rock badlands and karst peaks with continu
 it('gives new climates normalized habitats and appropriate vegetation', () => {
   const volcanic = new BiomeSystem('ecology', 'volcanic'), tundra = new BiomeSystem('ecology', 'tundra');
   expect(volcanic.treeDensity).toBeLessThan(0.2); expect(tundra.treeDensity).toBeLessThan(0.2);
-  for (const terrain of ['volcanic', 'tundra', 'autumn'] as const) for (const h of [300, 1000, 2200, 3500]) {
+  for (const terrain of ['volcanic', 'tundra', 'autumn', 'glacial', 'terraces'] as const) for (const h of [300, 1000, 2200, 3500]) {
     const biome = new BiomeSystem('ecology', terrain).sample(128, -128, h, 0.85);
     expect(Object.values(biome.weights).reduce((a, b) => a + b)).toBeCloseTo(1, 8);
     expect(biome.color.every(v => v >= 0 && v <= 1)).toBe(true);

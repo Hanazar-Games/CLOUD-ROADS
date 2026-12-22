@@ -4,7 +4,8 @@ import {
 } from 'three';
 import { disposeAircraftObject } from '../aviation/aircraft-models.js';
 import { batchMeshes } from '../aviation/model-utils.js';
-import { AIRPORT_PLATFORM_COUNT, CATENARY_MAST_OFFSET, TUNNEL_CEILING, TUNNEL_HALF_WIDTH, TUNNEL_ROOF, type MetroLine, type MetroStation, type RailDepot } from './MetroLine';
+import { RAIL_ORIGIN, RAIL_ROTATION, railLocal, railPose } from './RailFrame';
+import { AIRPORT_PLATFORM_COUNT, AIRPORT_RAIL_EDGE, CATENARY_MAST_OFFSET, TUNNEL_CEILING, TUNNEL_HALF_WIDTH, TUNNEL_ROOF, type MetroLine, type MetroStation, type RailDepot } from './MetroLine';
 import { AIRPORT_METRO_MODELS, DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, FREIGHT_MODELS, METRO_MODELS,
   METRO_CABS, METRO_COUPLER_GAP, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, carDoors, freightForSupply,
   type FreightModelId, type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailKind, type RailRoute, type RailTuning } from './MetroConfig';
@@ -93,8 +94,9 @@ export class MetroWorld {
     }
   }
 
-  surface(x: number, z: number, ceiling = Infinity): number | undefined {
-    if (x < this.line.railStart || z < 0 || z > 690) return;
+  surface(worldX: number, worldZ: number, ceiling = Infinity): number | undefined {
+    const { x, z } = railLocal(worldX, worldZ);
+    if (x < this.line.railStart || z < -this.line.geometry.roadVariation || z > AIRPORT_RAIL_EDGE) return;
     const limit = ceiling - this.elevation;
     const pedestrian = this.line.pedestrianSurface(x, z, this.train.length, limit);
     const road = this.line.roadSurface(x, z), roof = this.line.roofSurface(x, z);
@@ -104,29 +106,31 @@ export class MetroWorld {
 
   entrance(station: MetroStation) {
     const access = this.line.stationAccess(station);
-    return { x: station.x, y: this.elevation + access.startY, z: access.startZ, heading: Math.PI };
+    return railPose({ x: station.x, y: this.elevation + access.startY, z: access.startZ, heading: Math.PI });
   }
 
   platform(station: MetroStation, lane = 0) {
     const platform = this.line.platform(station, lane);
-    return { x: station.x, y: this.elevation + platform.y, z: platform.z,
-      heading: lane > 0 ? Math.PI : this.line.inTunnel(station.x) ? Math.PI / 2 : 0 };
+    return railPose({ x: station.x, y: this.elevation + platform.y, z: platform.z,
+      heading: lane > 0 ? Math.PI : this.line.inTunnel(station.x) ? Math.PI / 2 : 0 });
   }
 
-  sheltered(x: number, y: number, z: number): boolean {
+  sheltered(worldX: number, y: number, worldZ: number): boolean {
+    const { x, z } = railLocal(worldX, worldZ);
     const roof = this.line.roofSurface(x, z);
     return roof !== undefined && y < this.elevation + roof - 1.25 && y >= this.elevation + this.line.railY(x) - 1;
   }
 
-  constrainWalker(body: { x: number; y: number; z: number }, previousZ: number): boolean {
-    const ramp = this.line.rampAt(body.x);
-    if (!ramp || Math.abs(body.z - ramp.z) > ramp.halfWidth + .5) return false;
-    const height = body.y - this.elevation, floor = this.line.rampHeight(body.x);
+  constrainWalker(body: { x: number; y: number; z: number }, previousX: number): boolean {
+    const { x, z } = railLocal(body.x, body.z);
+    const ramp = this.line.rampAt(x);
+    if (!ramp || Math.abs(z - ramp.z) > ramp.halfWidth + .5) return false;
+    const height = body.y - this.elevation, floor = this.line.rampHeight(x);
     if ((height < floor - .16 || height > floor + 1.12) && (height < ramp.highY - .16 || height > ramp.highY + 1.12)) return false;
-    const edge = ramp.z + Math.sign(body.z - ramp.z) * (ramp.halfWidth - .06);
-    const before = previousZ - edge, after = body.z - edge, clearance = .33;
+    const edge = RAIL_ORIGIN.x + ramp.z + Math.sign(z - ramp.z) * (ramp.halfWidth - .06);
+    const before = previousX - edge, after = body.x - edge, clearance = .33;
     if (before * after > 0 && (Math.abs(after) >= clearance || Math.abs(after) >= Math.abs(before))) return false;
-    body.z = edge + (Math.sign(before) || Math.sign(after) || 1) * clearance;
+    body.x = edge + (Math.sign(before) || Math.sign(after) || 1) * clearance;
     return true;
   }
 
@@ -135,6 +139,7 @@ export class MetroWorld {
     const root = new Group();
     this.root = root;
     root.name = 'cloud-metro-line';
+    root.rotation.y = RAIL_ROTATION;
     if (!this.line.geometry.mainOnly) root.add(this.createTrack('yard', 0, this.line.yardStart, this.line.turnout), this.createYard());
     root.add(this.createTrackside());
     this.buildFormation(root);
@@ -255,13 +260,16 @@ export class MetroWorld {
     root.add(this.formation);
   }
 
-  update(origin: { x: number; z: number }, viewer: { x: number; y: number; z: number }): void {
-    const near = viewer.x >= this.line.railStart - 750
-      && Math.abs(viewer.z - 173) < 1500 && Math.abs(viewer.y - this.elevation) < 1750;
+  update(origin: { x: number; z: number }, position: { x: number; y: number; z: number }): void {
+    const viewer = { ...railLocal(position.x, position.z), y: position.y };
+    const { x, y, z } = viewer, { airport } = this.line;
+    const near = x >= this.line.railStart - 1500 && Math.abs(y - this.elevation) < 1750
+      && (Math.abs(z - this.line.centerZ(x)) < 1500 || x >= airport.start - 1500 && x <= airport.join + 1500
+        && Math.abs(z - this.line.centerZ(x, 'airport')) < 1550);
     if (!this.root && near) this.load();
     if (!this.root) return;
     this.root.visible = near;
-    this.root.position.set(-origin.x, this.elevation, -origin.z);
+    this.root.position.set(RAIL_ORIGIN.x - origin.x, this.elevation, RAIL_ORIGIN.z - origin.z);
     if (!near) return;
     this.stream(viewer.x);
     this.streamAirport(viewer.x, viewer.z);

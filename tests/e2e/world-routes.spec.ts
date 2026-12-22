@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { control } from './settings';
 
-test('loads karst and red rock trips with adjustable eastbound valley widths', async ({ page }) => {
+test('loads karst and red rock trips with adjustable valley widths in both directions', async ({ page }) => {
   await page.goto('/?seed=SCENIC-TRIPS');
   const metric = (name: string) => page.locator(`[data-metric="${name}"]`);
   const preset = page.locator('#world-seed-preset'), valley = page.locator('#valley-width');
@@ -16,12 +16,12 @@ test('loads karst and red rock trips with adjustable eastbound valley widths', a
     await expect(valley).toHaveValue(width);
     await expect(valley).toBeEnabled();
     const turn = await control(page, page.locator('#road-eastbound'));
-    await turn.uncheck();
-    await expect(valley).toBeDisabled();
+    await expect(turn).not.toBeChecked();
+    await expect(page.locator('#road-north')).toBeDisabled();
     await turn.check();
     await expect(valley).toBeEnabled();
     await page.locator('#route-style').selectOption('0');
-    await expect(valley).toBeDisabled();
+    await expect(valley).toBeEnabled();
   }
 });
 

@@ -1,3 +1,4 @@
+import { railPose } from '../src/metro/RailFrame';
 import { readFile } from 'node:fs/promises';
 import { Group, Mesh, Raycaster, Scene, SpotLight, Vector3 } from 'three';
 import { expect, test } from 'vitest';
@@ -60,7 +61,7 @@ test('rain stays outside the actual car and the beam follows the cab through rev
   const move = (x: number) => {
     train.resetAt(x);
     const p = line.track(x);
-    world.update(origin, { ...p, y: p.y + 202 });
+    world.update(origin, { ...railPose(p), y: p.y + 202 });
   };
   move(line.tunnelEnd + 320);
   const volume = new InteriorVolume(), cab = world.carInterior(train.drivingCabIndex)!;

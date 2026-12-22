@@ -21,11 +21,13 @@ export class RoadGenerator {
   private readonly noise: Noise;
   private readonly terrain: RoadTerrain;
   private readonly structures: StructurePlanner;
+  private readonly main: boolean;
   private readonly halfWidth: number;
 
   constructor(private readonly seed: string, terrain: RoadTerrain | undefined = undefined, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, origin?: RoadControlPoint) {
-    this.terrain = terrain ?? new HeightFunction(seed, options.terrain, options.roadType, options);
-    if (!origin) this.course = this.terrain.course;
+    this.terrain = terrain ?? new HeightFunction(seed, options.terrain, options.roadType, options).roadTerrain;
+    this.main = !origin && !!(this.terrain.route || this.terrain.course);
+    if (this.main) this.course = this.terrain.course;
     this.noise = new Noise(hashSeed(`${seed}:road`));
     this.structures = new StructurePlanner(this.terrain, options);
     this.halfWidth = roadProfile(options).outerHalfWidth;
@@ -50,13 +52,13 @@ export class RoadGenerator {
     const axis = start.eastbound ? Math.PI / 2 : 0;
     const lead = junctionLead(this.options), interval = junctionInterval(this.options);
     const toStraight = Math.ceil((start.distance + lead) / interval) * interval - lead - start.distance;
-    if (this.options.landmarkBridges && !start.structure && (!this.course || !junction && Math.abs(start.heading - axis) < .15)
+    if (this.options.landmarkBridges && !start.structure && (!this.main || !junction && Math.abs(start.heading - axis) < .15)
       && start.distance >= (start.nextLandmark ?? landmarkTarget(this.seed, 0, this.options))) {
-      if (this.course && start.heading !== axis) {
+      if (this.main && start.heading !== axis) {
         return new RoadSegment({ ...start, mountain: undefined }, this.limitHeading(start, axis), this.nextGrade(start, 0));
       }
       let structure = planLandmark(start, this.terrain, this.options);
-      if (this.course && structure && enabled && this.options.roadType === 'highway'
+      if (this.main && structure && enabled && this.options.roadType === 'highway'
         && structure.finish > start.distance + toStraight - 350) structure = undefined;
       start = { ...start, structure, structureStep: 0,
         nextLandmark: structure ? landmarkTarget(this.seed, structure.end, this.options) : start.distance + 960 };
@@ -71,15 +73,15 @@ export class RoadGenerator {
       segment.end.nextMountain = segment.end.nextStructure = plan.finish + 192;
       return segment;
     }
-    const radius = this.options.roadType === 'highway' ? this.options.highwayRadius : 200;
+    const radius = this.turnRadius;
     const prepareJunction = this.course && start.eastbound && this.options.elevationMode === 'natural'
       && toStraight < Math.min(1800, interval / 5);
-    if (this.course && enabled && !junction && !start.structure
+    if (this.main && enabled && !junction && !start.structure
       && (prepareJunction || toStraight < 1.5 * radius * Math.abs(start.heading - axis) + 350)) {
       const { x, y, z } = start.position;
-      const crossing = start.eastbound && crossroadsEnabled(this.options);
+      const crossing = start.eastbound && crossroadsEnabled(this.options) ? this.course : undefined;
       const ahead = Math.max(1000, toStraight + lead + junctionTail(this.options));
-      const aim = crossing ? axis + clamp(Math.atan2(this.course.aim(x, ahead) - z, ahead), .42) : axis;
+      const aim = crossing ? axis + clamp(Math.atan2(crossing.aim(x, ahead) - z, ahead), .42) : axis;
       const heading = this.limitHeading(start, start.heading + clamp(aim - start.heading, .30));
       let grade = 0;
       if (prepareJunction) {
@@ -106,7 +108,7 @@ export class RoadGenerator {
     }
     let structure = start.structure;
     if (structure && start.distance >= structure.finish) structure = undefined;
-    const clear = !this.course || (start.eastbound ? Math.abs(start.heading - Math.PI / 2) < .18 : start.position.z > TURN_Z + 1200);
+    const clear = !this.course ? !this.main || Math.abs(start.heading) < .36 : (start.eastbound ? Math.abs(start.heading - Math.PI / 2) < .18 : start.position.z > TURN_Z + 1200);
     if (clear && !structure && start.distance >= (start.nextStructure ?? 0) && !this.serviceApproach(start.distance)) {
       structure = this.structures.plan(start);
       if (structure && absoluteElevation(this.options)) {
@@ -183,11 +185,11 @@ export class RoadGenerator {
     const guide = axis === 0 ? this.terrain.route?.(start.position.z - 900) : undefined;
     const { x, z } = start.position;
     const offset = east ? east.aim(x, 950) - z : 0;
-    const radius = this.options.roadType === 'highway' ? this.options.highwayRadius : 200;
+    const radius = this.turnRadius;
     const drift = 1.5 * radius * (1 - Math.cos(start.heading - axis)) * Math.sign(start.heading - axis);
     const margin = this.options.terrain === 'alpine' && this.options.roadType !== 'highway' ? 650 : 1100;
     if (east && (x < 8600 || Math.abs(offset - drift) > margin || z + drift > -1800)
-      || this.course && !east && Math.abs(x + drift - ROAD_START.x) > 1050) {
+      || this.main && !east && !(this.options.roadType === 'highway' && this.options.routeStyle === 1) && Math.abs(x + drift - ROAD_START.x) > (this.course ? 1050 : 750)) {
       const desired = east ? offset : ROAD_START.x - x;
       const heading = this.limitHeading(start, start.heading + clamp(axis + clamp(Math.atan2(desired, 1250), .64) - start.heading, .24));
       return new RoadSegment({ ...start, mountain: undefined }, heading, this.nextGrade(start, this.desiredGrade(start, heading)));
@@ -252,10 +254,15 @@ export class RoadGenerator {
     return limit === 0 ? 0 : clamp(start.grade + clamp(target - start.grade, Math.max(0.002, limit / 3)), limit);
   }
 
+  private get turnRadius(): number {
+    if (this.options.roadType !== 'highway') return 200;
+    return this.main && !this.course && this.options.routeStyle === 1 ? Math.max(1200, this.options.highwayRadius) : this.options.highwayRadius;
+  }
+
   private limitHeading(start: RoadControlPoint, heading: number, length = 96): number {
     // Smooth heading reaches its peak curvature halfway through each segment.
     return this.options.roadType === 'highway'
-      ? start.heading + clamp(heading - start.heading, length / (1.5 * this.options.highwayRadius)) : heading;
+      ? start.heading + clamp(heading - start.heading, length / (1.5 * this.turnRadius)) : heading;
   }
 
   private desiredGrade(start: RoadControlPoint, heading: number, length = 96): number {
@@ -297,7 +304,8 @@ export class RoadGenerator {
     const guide = straight || east || this.start.heading !== 0 ? undefined : this.terrain.route?.(z - 700), behind = this.terrain.route?.(z + 700);
     const direction = guide && behind ? Math.atan2(guide.x - behind.x, 1400) : this.noise.fractal(start.distance / 12000, 17, 2) * 0.28;
     const desired = east ? Math.PI / 2 + clamp(Math.atan2(east.aim(x, 1800) - z, 1800), .42)
-      : this.start.heading + clamp(guide ? direction * 0.6 + Math.atan2(guide.x - x, 1800) * 0.4 : direction, 0.35);
+      : this.start.heading + clamp(guide ? direction * 0.6 + Math.atan2(guide.x - x, 1800) * 0.4
+        : this.main ? direction + Math.atan2(ROAD_START.x - x, 2400) : direction, 0.35);
     const heading = this.limitHeading(start, straight ? this.start.heading : start.heading + clamp((desired - start.heading) * 0.16, Math.PI / 60));
     const limit = this.options.maxGrade;
     const desiredGrade = this.desiredGrade(start, heading, 96 + this.options.terrainFollow * 384);

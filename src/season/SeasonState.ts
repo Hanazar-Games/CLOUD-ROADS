@@ -1,5 +1,5 @@
 import { Vector2, Vector4 } from 'three';
-import { isAridTerrain, isExtraterrestrial, type TerrainKind } from '../world/WorldOptions';
+import { baseTemperature, isAridTerrain, isExtraterrestrial, type TerrainKind } from '../world/WorldOptions';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export const seasonNames: Record<Season, string> = { spring: '春季', summer: '夏季', autumn: '秋季', winter: '冬季' };
@@ -14,8 +14,7 @@ export class SeasonState {
   readonly origin = { value: new Vector2() };
 
   constructor(readonly terrain: TerrainKind) {
-    const arid = isAridTerrain(terrain);
-    this.climate = { value: new Vector2(arid ? 32 : terrain === 'tundra' ? 6 : terrain === 'autumn' ? 15 : 18, arid ? 0.32 : 1) };
+    this.climate = { value: new Vector2(baseTemperature(terrain), isAridTerrain(terrain) ? 0.32 : 1) };
   }
 
   get extraterrestrial(): boolean { return isExtraterrestrial(this.terrain); }
