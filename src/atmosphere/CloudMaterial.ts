@@ -20,7 +20,7 @@ export class CloudMaterial extends ShaderMaterial {
         nearFar: { value: new Vector2(0.5, 7000) }, fogRange: { value: new Vector2(1000, 1950) },
         planet: { value: 0 }, cloudsEnabled: { value: true }, immersion: { value: 0 },
         antialias: { value: true }, pixelSize: { value: new Vector2(1, 1) }, cloudSteps: { value: 20 },
-        weatherCover: { value: 0 }, nightAmount: { value: 0 },
+        cloudShade: { value: 0 }, weatherCover: { value: 0 }, nightAmount: { value: 0 },
         sunDirection: { value: sun.direction }, sunColor: { value: sun.sunColor }, solar: { value: sun.light },
         zenithColor: { value: sun.zenith }, horizonColor: { value: sun.horizon },
         hazeColor: { value: sun.haze }, ambientColor: { value: sun.ambient },
@@ -44,7 +44,7 @@ export class CloudMaterial extends ShaderMaterial {
         uniform bool cloudsEnabled;
         uniform bool antialias;
         uniform vec2 pixelSize;
-        uniform float cloudSteps;
+        uniform float cloudSteps, cloudShade;
         ${fxaa}
         ${skyShader}
         ${interiorShader}
@@ -91,10 +91,20 @@ export class CloudMaterial extends ShaderMaterial {
           float depth = texture2D(sceneDepth, vUv).x;
           float distanceToScene = depth < 1.0
             ? -perspectiveDepthToViewZ(depth, nearFar.x, nearFar.y) / -direction.z : 1e8;
-          vec3 haze = airColor(ray);
+          vec3 gradient = skyGradient(ray);
+          vec3 haze = mix(gradient, ambientColor * 0.7 + sunColor * 0.14, immersion);
           float indoor = indoorDistance(cameraWorld[3].xyz, ray);
           float mist = mistLayer(distanceToScene, ray);
-          scene = depth >= 1.0 ? mix(skyColor(ray), haze, 1.0 - smoothstep(0.5, 2.0, fogRange.x))
+          if (cloudsEnabled && cloudShade > 0.0 && distanceToScene < fogRange.y && distanceToScene > indoor + 3.0) {
+            float height = altitude + ray.y * distanceToScene;
+            if (height < cloudBase) {
+              float layer = cloudBase + 150.0;
+              vec2 projected = phase + ray.xz * distanceToScene + sunDirection.xz * ((layer - height) / sunDirection.y);
+              float shade = cloudShade * densityAt(projected, layer) * smoothstep(3.0, 12.0, distanceToScene - indoor);
+              scene *= 1.0 - vec3(1.0, 0.91, 0.76) * shade * smoothstep(0.0, 100.0, cloudBase - height);
+            }
+          }
+          scene = depth >= 1.0 ? mix(skyColor(ray, gradient, haze), haze, 1.0 - smoothstep(0.5, 2.0, fogRange.x))
             : mix(scene, haze, fogAmount(max(0.0, distanceToScene - indoor), ray, mist));
           vec4 clouds = vec4(0.0);
           if (cloudsEnabled && immersion < 0.995) {
@@ -107,6 +117,7 @@ export class CloudMaterial extends ShaderMaterial {
             } else if (altitude < cloudBase || altitude > cloudTop + cloudRelief * 0.5 + 24.0) end = 0.0;
             start = max(start, indoor);
             float stepSize = max(0.0, end - start) / cloudSteps;
+            float silver = pow(max(dot(ray, sunDirection), 0.0), 12.0);
             for (int i = 0; i < 28; i++) {
               if (float(i) >= cloudSteps || stepSize <= 0.0 || clouds.a > 0.995) break;
               float t = start + (float(i) + 0.5) * stepSize;
@@ -117,13 +128,14 @@ export class CloudMaterial extends ShaderMaterial {
               float opacity = (1.0 - exp(-density * stepSize * 0.009))
                 * smoothstep(0.0, 35.0, t)
                 * (1.0 - smoothstep(4000.0, 6500.0, t));
-              float shadow = densityAt(point + sunDirection.xz * 60.0, height + sunDirection.y * 60.0)
-                + densityAt(point + sunDirection.xz * 180.0, height + sunDirection.y * 180.0) * 1.4;
-              float light = exp(-shadow * 1.65);
               float layer = clamp((height - cloudBase) / (cloudTop - cloudBase), 0.0, 1.0);
-              float silver = pow(max(dot(ray, sunDirection), 0.0), 12.0) * (1.0 - density * 0.6);
-              vec3 color = ambientColor * mix(0.24, 0.46, layer)
-                + sunColor * (light * 0.8 + silver * 0.22) * solar.x * (1.0 - weatherCover * 0.75);
+              vec3 color = ambientColor * mix(0.24, 0.46, layer);
+              if (solar.x > 0.0) {
+                float shadow = densityAt(point + sunDirection.xz * 60.0, height + sunDirection.y * 60.0)
+                  + densityAt(point + sunDirection.xz * 180.0, height + sunDirection.y * 180.0) * 1.4;
+                float light = exp(-shadow * 1.65);
+                color += sunColor * (light * 0.8 + silver * (1.0 - density * 0.6) * 0.22) * solar.x * (1.0 - weatherCover * 0.75);
+              }
               float air = fogAmount(max(0.0, t - indoor), ray, mist);
               color = mix(color, haze, max(air, immersion));
               clouds.rgb += (1.0 - clouds.a) * opacity * color;

@@ -1,6 +1,12 @@
-import { ExtrudeGeometry, type Matrix4, Shape } from 'three';
+import { ExtrudeGeometry, Float32BufferAttribute, type Matrix4, Shape } from 'three';
 import { roadFrame } from './RoadFrame';
 import type { RoadSample } from './RoadSegment';
+
+export type RoadFocus = { x: number; z: number };
+export const BARRIER_RANGE = 1800;
+export function roadDistanceSquared(sample: RoadSample, focus?: RoadFocus): number {
+  return focus ? (sample.position.x - focus.x) ** 2 + (sample.position.z - focus.z) ** 2 : 0;
+}
 
 export function barrierMatrix(matrix: Matrix4, a: RoadSample, b: RoadSample, offset: number, height: number,
   width: number, tall: number, anchorX: number, anchorZ: number): Matrix4 {
@@ -24,9 +30,18 @@ function profile(points: number[][]): ExtrudeGeometry {
   return new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, steps: 1 }).translate(0, 0, -0.5);
 }
 
-export const barrierGeometry = () => profile([
-  [-0.5, -0.5], [0.5, -0.5], [0.5, -0.32], [0.26, -0.1], [0.2, 0.5], [-0.2, 0.5], [-0.26, -0.1], [-0.5, -0.32],
-]);
+export function barrierGeometry(): ExtrudeGeometry {
+  const geometry = profile([
+    [-0.5, -0.5], [0.5, -0.5], [0.5, -0.32], [0.26, -0.1], [0.2, 0.45], [0.12, 0.5],
+    [-0.12, 0.5], [-0.2, 0.45], [-0.26, -0.1], [-0.5, -0.32],
+  ]);
+  const position = geometry.getAttribute('position'), colors = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
+  for (let i = 0; i < position.count; i++) {
+    const height = position.getY(i), shade = height < -0.4 ? 0.38 : height < -0.2 ? 0.61 : height < 0 ? 0.82 : 1;
+    colors.setXYZ(i, shade, shade * 0.97, shade * 0.9);
+  }
+  return geometry.setAttribute('color', colors);
+}
 
 export const guardrailGeometry = () => profile([
   [-0.4, -0.5], [-0.4, -0.4], [0.4, -0.2], [-0.25, 0], [0.4, 0.2], [-0.4, 0.4], [-0.4, 0.5],

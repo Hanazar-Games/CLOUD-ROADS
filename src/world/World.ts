@@ -130,7 +130,7 @@ export class World {
     this.groundScenery.name = 'ground-scenery';
     scene.add(this.groundScenery);
     this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metro.layout);
-    this.airports = new AirportWorld(scene, this.height, (x, z) => this.groundHeight(x, z));
+    this.airports = new AirportWorld(scene, this.height, (x, z) => this.groundHeight(x, z), this.pavementTextures);
     this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine,
       metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning);
     this.railDistricts = new RailDistricts(this.groundScenery, seed, this.metro.line, this.height.airports);
@@ -166,6 +166,7 @@ export class World {
     this.traffic.surfaceGrip = (height, sheltered) => this.season.grip(height, sheltered);
     this.chunks.setSeason(this.season);
     this.roadMesh.setSeason(this.season);
+    seasonMaterial(this.airports.accessMaterial, this.season, 'pavement');
     for (const mesh of [this.tunnelMesh.cover, this.crossingMesh.tunnels.cover]) seasonMaterial(mesh.material, this.season, 'terrain');
     for (const mesh of [this.tunnelMesh.portals, this.crossingMesh.tunnels.portals, this.crossingMesh.parts,
       this.bridgeMesh.piers, this.bridgeMesh.details, this.bridgeMesh.railings, this.furniture.rails, this.furniture.poles,
@@ -263,13 +264,12 @@ export class World {
       if (!mesh) { mesh = new RoadMesh(this.groundScenery, this.options, 64, this.pavementTextures); mesh.setSeason(this.season); this.extraRoads.set(route.id, mesh); }
       const visible = nearActive || i > 0 && route.source.segments.some(({ start }) => Math.hypot(start.position.x - x, start.position.z - z) < range);
       nearRoute ||= visible;
-      mesh.update(route.source, this.origin.x, this.origin.z, visible, route.services, route.tunnels);
-      mesh.mesh.material.roughness = this.roadMesh.mesh.material.roughness;
+      mesh.update(route.source, this.origin.x, this.origin.z, visible, route.services, route.tunnels, position);
     }
     this.bridgeMesh.update(this.renderBridges, this.corridor, this.height, this.corridorVersion, this.origin.x, this.origin.z, nearRoute, this.renderServices);
     this.crossingMesh.update(this.crossings, this.corridor, this.height, this.origin.x, this.origin.z, nearRoute);
     this.tunnelMesh.update(this.renderTunnels, this.corridor, this.height, this.corridorVersion, this.origin.x, this.origin.z, nearRoute);
-    this.furniture.update(this.renderSamples, this.renderTunnels, this.renderBridges, this.corridorVersion, this.origin.x, this.origin.z, nearRoute, this.renderServices);
+    this.furniture.update(this.renderSamples, this.renderTunnels, this.renderBridges, this.corridorVersion, this.origin.x, this.origin.z, nearRoute, this.renderServices, position);
     this.roadside.update(this.renderSamples, this.renderBridges, this.renderTunnels, this.renderServices, this.corridor, this.height,
       this.corridorVersion, this.origin.x, this.origin.z, nearRoute, this.chunks.vegetation.enabled && !this.season.extraterrestrial);
     this.serviceMesh.update(this.renderServices, this.corridorVersion, this.origin.x, this.origin.z, this.chunks.vegetation.enabled && !this.season.extraterrestrial, this.corridor);

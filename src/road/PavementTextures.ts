@@ -1,4 +1,5 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, TextureLoader, type MeshStandardMaterial, type Texture } from 'three';
+import type { SunSystem } from '../atmosphere/SunSystem';
+import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, TextureLoader, type MeshStandardMaterial, type Texture } from 'three';
 
 const urls = {
   low: [new URL('./textures/asphalt-256.webp', import.meta.url).href, new URL('./textures/concrete-256.webp', import.meta.url).href],
@@ -12,13 +13,20 @@ const placeholder = (value: number) => {
 export class PavementTextures {
   readonly uniforms = {
     pavementAsphalt: { value: placeholder(79) as Texture }, pavementConcrete: { value: placeholder(137) as Texture },
-    pavementDetail: { value: 0 },
+    pavementDetail: { value: 0 }, pavementWetness: { value: 0 },
+    pavementHorizon: { value: new Color() }, pavementZenith: { value: new Color() },
   };
   private users = 0;
   private quality = '';
   private pending: Texture[] = [];
   private generation = 0;
   private anisotropy = 1;
+
+  updateWeather(wetness: number, sun: SunSystem, cover: number): void {
+    this.uniforms.pavementWetness.value = wetness;
+    this.uniforms.pavementHorizon.value.copy(sun.horizon).lerp(sun.haze, cover).multiplyScalar(1 - cover * 0.32);
+    this.uniforms.pavementZenith.value.copy(sun.zenith).lerp(sun.ambient, cover).multiplyScalar(1 - cover * 0.48);
+  }
 
   attach(material: MeshStandardMaterial): void {
     this.users++;
@@ -68,9 +76,11 @@ export class PavementTextures {
 }
 
 export const pavementPars = `
+  #define WET_PAVEMENT
   uniform sampler2D pavementAsphalt;
   uniform sampler2D pavementConcrete;
-  uniform float pavementDetail;
+  uniform float pavementDetail, pavementWetness;
+  uniform vec3 pavementHorizon, pavementZenith;
   float pavementRelief(vec4 texel, vec2 uv) {
     return (texel.a - 0.5) * 0.004 * (1.0 - smoothstep(0.008, mix(0.035, 0.09, step(1.5, pavementDetail)), length(fwidth(uv))));
   }
@@ -85,9 +95,17 @@ export const pavementNormal = `
     vec3 reliefNormal = abs(det) * normal - sign(det) * (dFdx(surfaceRelief) * rx + dFdy(surfaceRelief) * ry);
     if (dot(reliefNormal, reliefNormal) > 1e-12) normal = normalize(reliefNormal);
   }
+  if (surfaceWet > 0.0) {
+    float incidence = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    float grazing = 1.0 - incidence;
+    vec3 reflectedSky = mix(pavementHorizon, pavementZenith, smoothstep(0.0, 0.65, incidence));
+    totalEmissiveRadiance += reflectedSky * surfaceWet * (0.014 + 0.23 * grazing * grazing * grazing * grazing);
+  }
 `;
 
 export const pavementRoughness = `
   #include <roughnessmap_fragment>
-  roughnessFactor = clamp(roughnessFactor * mix(0.91, 1.04, surfaceTexel.a), 0.12, 1.0);
+  surfaceWet *= clamp(1.15 - surfaceTexel.a * 0.46, 0.0, 1.0);
+  diffuseColor.rgb *= 1.0 - 0.26 * surfaceWet;
+  roughnessFactor = clamp((roughnessFactor - 0.63 * surfaceWet) * mix(0.91, 1.04, surfaceTexel.a), 0.16, 1.0);
 `;

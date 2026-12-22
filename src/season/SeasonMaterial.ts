@@ -11,7 +11,6 @@ export function seasonMaterial(material: MeshStandardMaterial, season: SeasonSta
     shader.uniforms.seasonClimate = season.climate;
     shader.uniforms.seasonOrigin = season.origin;
     shader.vertexShader = `uniform vec2 seasonOrigin; varying vec3 vSeasonPosition; varying float vSeasonUp;
-      ${surface === 'road' ? 'attribute float seasonExposure; varying float vSeasonExposure;' : ''}
       ${shader.vertexShader}`.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
       vec4 seasonPosition = vec4(transformed, 1.0);
       vec3 seasonNormal = normal;
@@ -24,11 +23,9 @@ export function seasonMaterial(material: MeshStandardMaterial, season: SeasonSta
       vSeasonPosition = (modelMatrix * seasonPosition).xyz;
       vSeasonPosition.xz += seasonOrigin;
       vSeasonUp = normalize(mat3(modelMatrix) * seasonNormal).y;
-      ${surface === 'road' ? 'vSeasonExposure = seasonExposure;' : ''}
     `);
     shader.fragmentShader = `uniform vec4 seasonPhase; uniform vec2 seasonClimate;
       varying vec3 vSeasonPosition; varying float vSeasonUp;
-      ${surface === 'road' ? 'varying float vSeasonExposure;' : ''}
       float seasonHash(vec2 p) { return fract(sin(dot(mod(p, 4096.0), vec2(127.1, 311.7))) * 43758.5453); }
       ${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `
       float seasonalCold = clamp((2.0 - seasonClimate.x - seasonPhase.w + vSeasonPosition.y * 0.006) / 8.0, 0.0, 1.0);
@@ -57,6 +54,9 @@ export function seasonMaterial(material: MeshStandardMaterial, season: SeasonSta
       ${surface === 'pavement' ? 'seasonalSnow *= 0.68;' : ''}
       float seasonalCover = smoothstep(${surface === 'foliage' || surface === 'evergreen' ? '0.1, 0.6' : '0.35, 0.85'}, vSeasonUp);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.86, 0.9) * (0.97 + seasonalPatch * 0.03), seasonalSnow * seasonalCover);
+      #ifdef WET_PAVEMENT
+        surfaceWet *= 1.0 - seasonalSnow * seasonalCover;
+      #endif
       #include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, 0.94, seasonalSnow * seasonalCover);
     `);

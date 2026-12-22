@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Scene } from 'three';
+import { MeshStandardMaterial, Raycaster, Scene, Vector3 } from 'three';
+import { createAirportAccess } from '../src/aviation/AirportAccessView';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { AirportWorld } from '../src/aviation/AirportWorld';
 import { AIRCRAFT, createAircraftFlight, updateAircraftFlight } from '../src/aviation/aircraft-flight.js';
@@ -24,6 +25,21 @@ describe('starting airport ground access', () => {
       expect(surface! - site.elevation).toBeGreaterThanOrEqual(.29);
       const body = { x, y: surface!, z: 128 };
       expect(airports.constrain(body, x - 5, 128, 1, surface!, 2)).toBe(false);
+    }
+  });
+
+  it('keeps the airport approach above the highway verge and paint out of the junction', () => {
+    const asphalt = new MeshStandardMaterial();
+    const approach = createAirportAccess(site.elevation, asphalt);
+    approach.updateMatrixWorld(true);
+    for (const distance of [6, 14, 18, 27, 32, 72, 100, 116]) {
+      const x = 128 + distance, z = 118.6;
+      const pavement = airportPavementHeight(site, x, z)!;
+      if (distance <= 27) expect(pavement - site.elevation).toBeGreaterThan(.94);
+      const ray = new Raycaster(new Vector3(x - site.worldX, site.elevation + 10, z - site.worldZ), new Vector3(0, -1, 0));
+      const hits = ray.intersectObject(approach);
+      expect(hits.find(hit => Math.abs(hit.point.y - pavement) < .001)?.object).toHaveProperty('material', asphalt);
+      expect(hits[0].point.y - pavement).toBeCloseTo(distance < 18 ? 0 : .015, 3);
     }
   });
 

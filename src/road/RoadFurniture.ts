@@ -10,7 +10,7 @@ import type { RoadSample } from './RoadSegment';
 import { MAX_ROAD_SEGMENTS } from './RoadSpine';
 import { ROAD_SAMPLES } from './RoadSegment';
 import type { ServiceArea } from '../service/ServicePlanner';
-import { barrierMatrix, guardrailGeometry } from './RoadHardwareGeometry';
+import { BARRIER_RANGE, barrierMatrix, guardrailGeometry, roadDistanceSquared, type RoadFocus } from './RoadHardwareGeometry';
 import { hasRoadBarrier } from './RoadProtection';
 import { LampGlow } from './LampGlow';
 import { reflectiveMaterial } from '../render/ReflectiveMaterial';
@@ -41,6 +41,7 @@ export class RoadFurniture {
       this.glow.halos.material.color.setHex(0xd0e9ff); this.glow.pools.material.color.setHex(0xd0e9ff);
       for (const light of this.localLights) light.color.setHex(0xd7ebff);
     }
+    this.poles.castShadow = this.heads.castShadow = true;
     this.reflectors.name = 'road-reflectors';
     for (const mesh of [this.rails, this.posts, this.poles, this.heads, this.markers, this.reflectors]) {
       mesh.count = 0; mesh.visible = false; mesh.receiveShadow = true;
@@ -51,7 +52,7 @@ export class RoadFurniture {
   }
 
   update(samples: readonly RoadSample[], tunnels: readonly TunnelSpan[], bridges: readonly BridgeSpan[], version: number,
-    originX: number, originZ: number, nearRoute: boolean, services: readonly ServiceArea[] = []): void {
+    originX: number, originZ: number, nearRoute: boolean, services: readonly ServiceArea[] = [], focus?: RoadFocus): void {
     if (version !== this.version) {
       this.version = version;
       this.anchorX = samples[0]?.position.x ?? 0;
@@ -59,37 +60,49 @@ export class RoadFurniture {
       this.rails.count = this.posts.count = this.poles.count = this.heads.count = this.markers.count = this.reflectors.count = 0;
       this.lampPositions.length = 0;
       this.glow.pools.count = 0;
+      const highway = this.options.roadType === 'highway', avenue = this.options.roadType === 'avenue';
+      let routeServices = services.filter(site => site.sample.routeId === samples[0]?.routeId);
       for (let i = 1; i < samples.length; i++) {
         const sample = samples[i], previous = samples[i - 1], distance = sample.distance;
-        if (sample.routeId !== previous.routeId) continue;
-        const highway = this.options.roadType === 'highway';
+        if (sample.routeId !== previous.routeId) {
+          routeServices = services.filter(site => site.sample.routeId === sample.routeId);
+          continue;
+        }
+        const rangeSquared = roadDistanceSquared(sample, focus);
+        const barrier = rangeSquared <= BARRIER_RANGE ** 2, detail = rangeSquared <= 1000 ** 2;
+        const lamp = Math.floor(distance / 40) !== Math.floor(previous.distance / 40);
+        if (!barrier && !lamp) continue;
         if (tunnels.some(span => span.start.routeId === sample.routeId && (highway
           ? previous.distance >= span.start.distance && distance <= span.end.distance
           : distance >= span.start.distance - 8 && distance <= span.end.distance + 8))) continue;
-        const sides = [-this.profile.outerHalfWidth - 0.3, this.profile.outerHalfWidth + 0.3];
-        const routeServices = services.filter(site => site.sample.routeId === sample.routeId);
         const serviceAccess = routeServices.some(site => distance >= Math.min(site.start, site.sample.distance - (site.mergeEnd ?? 0)) && distance <= Math.max(site.end, site.sample.distance + (site.mergeEnd ?? 0)));
         const onBridge = bridges.some(span => span.start.routeId === sample.routeId && previous.distance >= span.start.distance && distance <= span.end.distance);
-        if (Math.floor(distance / 12) !== Math.floor(previous.distance / 12)) {
+        if (detail && Math.floor(distance / 12) !== Math.floor(previous.distance / 12)) {
           for (const center of this.profile.centers) for (const side of [-1, 1]) {
             this.box(this.reflectors, sample, center + side * (this.profile.halfWidth - 0.18), 0.055, 0.12, 0.025, 0.19);
             this.reflectors.setColorAt(this.reflectors.count - 1, this.markerColor.setHex(this.profile.centers.length > 1 && Math.sign(center) !== side ? 0xffbf46 : 0xf6f5de));
           }
         }
-        if (!serviceAccess && sample.opening === undefined && Math.floor(distance / 16) !== Math.floor(previous.distance / 16)) {
-          for (const side of [-1, 1]) if (onBridge || hasRoadBarrier({ seed: this.seed, options: this.options, bridges, tunnels, services: routeServices }, sample, side)) {
-            this.box(this.reflectors, sample, side * (this.profile.outerHalfWidth + 0.18), 0.87, 0.06, 0.13, 0.3);
-            this.reflectors.setColorAt(this.reflectors.count - 1, this.markerColor.setHex(side > 0 ? 0xffbf46 : 0xf6f5de));
-          }
-        }
-        if (!onBridge) {
-          for (const offset of sides) {
-            if (!hasRoadBarrier({ seed: this.seed, options: this.options, bridges, tunnels, services: routeServices }, sample, Math.sign(offset))) continue;
+        if (barrier) {
+          const protection = { seed: this.seed, options: this.options, bridges, tunnels, services: routeServices };
+          const reflector = detail && !serviceAccess && sample.opening === undefined && Math.floor(distance / 16) !== Math.floor(previous.distance / 16);
+          for (const side of [-1, 1]) {
+            if (detail && this.profile.centers.length === 2 && Math.floor(distance / 24) !== Math.floor(previous.distance / 24)) {
+              this.box(this.reflectors, sample, side * 1.89, 0.62, 0.045, 0.13, 0.32);
+              this.reflectors.setColorAt(this.reflectors.count - 1, this.markerColor.setHex(0xffb02e));
+            }
+            if (!onBridge && !hasRoadBarrier(protection, sample, side)) continue;
+            if (reflector) {
+              this.box(this.reflectors, sample, side * (this.profile.outerHalfWidth + 0.18), 0.87, 0.06, 0.13, 0.3);
+              this.reflectors.setColorAt(this.reflectors.count - 1, this.markerColor.setHex(side > 0 ? 0xffbf46 : 0xf6f5de));
+            }
+            if (onBridge) continue;
+            const offset = side * (this.profile.outerHalfWidth + 0.3);
             this.rails.setMatrixAt(this.rails.count++, barrierMatrix(this.matrix, previous, sample, offset, .85, .16, .28, this.anchorX, this.anchorZ));
-            if (Math.floor(distance / 8) !== Math.floor(previous.distance / 8)) this.box(this.posts, sample, offset, 0.48, 0.16, 0.95, 0.16);
+            if (detail && Math.floor(distance / 8) !== Math.floor(previous.distance / 8)) this.box(this.posts, sample, offset, 0.48, 0.16, 0.95, 0.16);
           }
         }
-        if (!onBridge && !serviceAccess && sample.opening === undefined && Math.floor(distance / 32) !== Math.floor(previous.distance / 32)) {
+        if (detail && !onBridge && !serviceAccess && sample.opening === undefined && Math.floor(distance / 32) !== Math.floor(previous.distance / 32)) {
           for (const side of [-1, 1]) for (const [height, tall, width, depth, color] of [
             [0.5, 1, 0.18, 0.18, 0xe3e5dc], [0.82, 0.3, 0.2, 0.22, 0x29383b], [0.83, 0.13, 0.12, 0.24, side > 0 ? 0xe7b14d : 0xe6e7df],
           ]) {
@@ -98,17 +111,17 @@ export class RoadFurniture {
             mesh.setColorAt(mesh.count - 1, this.markerColor.setHex(color));
           }
         }
-        const avenue = this.options.roadType === 'avenue';
+        if (!lamp || serviceAccess || sample.opening !== undefined) continue;
         const portal = tunnels.some(span => span.start.routeId === sample.routeId &&
           (!span.openStart && distance >= span.start.distance - 180 && distance < span.start.distance
             || !span.openEnd && distance > span.end.distance && distance <= span.end.distance + 180));
-        if (serviceAccess || sample.opening !== undefined || Math.floor(distance / 40) === Math.floor(previous.distance / 40) || !portal && !avenue && !sample.junction && hashSeed(`${this.seed}:${sample.routeId ?? ''}:lighting:${Math.floor(distance / 720)}`) % 4 !== 0) continue;
+        if (!portal && !avenue && !sample.junction && hashSeed(`${this.seed}:${sample.routeId ?? ''}:lighting:${Math.floor(distance / 720)}`) % 4 !== 0) continue;
         for (const side of this.profile.centers.length === 2 || avenue ? [-1, 1] : [1]) {
           const offset = side * (this.profile.outerHalfWidth + (onBridge ? 0.15 : 0.9));
           this.box(this.poles, sample, offset, 4.5, 0.17, 9, 0.17);
           this.box(this.poles, sample, offset - side * 1.3, 8.95, 2.7, 0.15, 0.15);
+          if (detail) this.box(this.poles, sample, offset, 0.13, 0.55, 0.26, 0.55);
           if (avenue) {
-            this.box(this.poles, sample, offset, 0.13, 0.55, 0.26, 0.55);
             this.box(this.poles, sample, offset, 0.7, 0.28, 1.2, 0.28);
             this.box(this.poles, sample, offset - side * 2.4, 8.91, 0.72, 0.16, 1.65);
           }
@@ -128,12 +141,17 @@ export class RoadFurniture {
         mesh.instanceMatrix.clearUpdateRanges();
         mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
         mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        if (mesh.instanceColor) {
+          mesh.instanceColor.clearUpdateRanges();
+          mesh.instanceColor.addUpdateRange(0, mesh.count * 3);
+          mesh.instanceColor.needsUpdate = true;
+        }
         if (mesh.count) mesh.computeBoundingSphere();
       }
     }
     for (const mesh of [this.glow.halos, this.glow.pools]) {
-      mesh.position.set(this.anchorX - originX, 0, this.anchorZ - originZ); mesh.visible = nearRoute && this.enabled;
+      mesh.position.set(this.anchorX - originX, 0, this.anchorZ - originZ);
+      mesh.visible = nearRoute && this.enabled && this.heads.count > 0 && mesh.material.opacity > 0;
     }
     for (const mesh of [this.rails, this.posts, this.poles, this.heads, this.markers, this.reflectors]) {
       mesh.position.set(this.anchorX - originX, 0, this.anchorZ - originZ);
@@ -143,8 +161,10 @@ export class RoadFurniture {
 
   illuminate(camera: PerspectiveCamera, night: number, tunnelLamps: readonly TunnelLamp[], originX: number, originZ: number, serviceLamps: readonly TunnelLamp[] = []): void {
     this.heads.material.emissiveIntensity = night * 3;
-    this.glow.halos.material.opacity = this.enabled ? night * 0.85 : 0;
-    this.glow.pools.material.opacity = this.enabled ? night * 0.24 : 0;
+    const lit = this.heads.visible && this.enabled && night > 0;
+    this.glow.halos.visible = this.glow.pools.visible = lit;
+    this.glow.halos.material.opacity = night * 0.85;
+    this.glow.pools.material.opacity = night * 0.24;
     const x = camera.position.x + originX, z = camera.position.z + originZ;
     const nearest: { point: TunnelLamp; distance: number; intensity: number }[] = [];
     const collect = (points: readonly (TunnelLamp & { covered?: boolean })[], intensity: number) => {
@@ -158,7 +178,7 @@ export class RoadFurniture {
         if (nearest.length > this.localLights.length) nearest.pop();
       }
     };
-    collect(this.lampPositions, this.enabled ? night * 180 : 0);
+    if (lit) collect(this.lampPositions, night * 180);
     collect(tunnelLamps, 85);
     collect(serviceLamps, night * 160);
     this.localLights.forEach((light, i) => {

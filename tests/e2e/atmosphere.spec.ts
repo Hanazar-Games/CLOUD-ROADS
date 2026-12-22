@@ -35,6 +35,10 @@ test('changes the sky and lighting continuously without moving terrain or losing
     expect(horizon[0][channel]).toBeGreaterThan(30);
     expect(Math.abs(horizon[0][channel] - horizon[1][channel])).toBeLessThan(5);
   }
+  await (await control(page, page.locator('#daylight'))).fill('150');
+  await expect(metric('Light phase')).toHaveText('夜晚');
+  await expect(metric('Terrain shadows')).toHaveText('on');
+  expect(await sceneShot(page, { clip })).not.toEqual(sunset);
   await expect(metric('Coordinates')).toHaveText(coordinates!);
   await (await control(page, page.locator('#daylight'))).fill('0');
   await expect(metric('Sun elevation')).toHaveText('45.0°');

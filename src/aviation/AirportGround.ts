@@ -9,7 +9,12 @@ export interface AirportGroundSite {
 }
 
 export const AIRPORT_STAND = Object.freeze({ x: -265, z: -295 });
-export const AIRPORT_ACCESS = Object.freeze({ start: -4480, ramp: -4380, end: -610, z: -100, halfWidth: 10 });
+export const AIRPORT_ACCESS = Object.freeze({ start: -4480, verge: -4452, ramp: -4380, end: -610, z: -100, halfWidth: 10 });
+
+export function airportAccessHeight(x: number): number {
+  const { start, verge, ramp } = AIRPORT_ACCESS;
+  return x < verge ? 1 - .03 * (x - start) / (verge - start) : .3 + .67 * Math.max(0, (ramp - x) / (ramp - verge));
+}
 
 export function airportPavementHeight(site: AirportGroundSite, x: number, z: number): number | undefined {
   x -= site.worldX; z -= site.worldZ;
@@ -19,7 +24,7 @@ export function airportPavementHeight(site: AirportGroundSite, x: number, z: num
     surface = Math.max(surface ?? -Infinity, pad.surfaceHeight);
   const access = AIRPORT_ACCESS;
   if (site.id === 'coast' && x >= access.start && x <= access.end && Math.abs(z - access.z) <= access.halfWidth)
-    surface = Math.max(surface ?? -Infinity, .3 + .7 * Math.max(0, (access.ramp - x) / (access.ramp - access.start)));
+    surface = Math.max(surface ?? -Infinity, airportAccessHeight(x));
   return surface === undefined ? undefined : site.elevation + surface;
 }
 

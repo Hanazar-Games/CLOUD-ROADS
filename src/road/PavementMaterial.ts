@@ -14,6 +14,7 @@ export function createPavementMaterial(origin: Vector2, textures = new PavementT
       #include <color_fragment>
       vec4 surfaceTexel = texture2D(pavementAsphalt, vPavementUv * 0.5);
       diffuseColor.rgb = surfaceTexel.rgb;
+      float surfaceWet = pavementWetness;
       float surfaceRelief = pavementRelief(surfaceTexel, vPavementUv);
     `).replace('#include <roughnessmap_fragment>', pavementRoughness).replace('#include <normal_fragment_maps>', pavementNormal);
   };

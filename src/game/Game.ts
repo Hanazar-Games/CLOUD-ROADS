@@ -932,6 +932,14 @@ export class Game {
     if (returnToStation && !this.contextLost) this.placeAtMetroStation(station, onPlatform);
   }
 
+  private updateRoadLighting(): void {
+    const { furniture, pavementTextures, tunnelMesh, origin, serviceMesh } = this.world;
+    const { roadLight, sun } = this.sky;
+    pavementTextures.updateWeather(this.weather.wetness, sun, this.weather.profile.cover);
+    furniture.illuminate(this.camera, roadLight, tunnelMesh.lampPositions, origin.x, origin.z, serviceMesh.lampPositions);
+    serviceMesh.windows.material.emissiveIntensity = roadLight * 0.35;
+  }
+
   private renderMetro(dt: number, session: MetroSession): void {
     const pose = session.update(dt);
     const anchor = pose.observer;
@@ -948,7 +956,8 @@ export class Game {
     this.updateTraffic(elapsed, anchor);
     this.interior.update(this.world.metro.carInterior(pose.interiorCar), this.camera.position);
     this.weather.update(elapsed, this.camera, shelter, this.world.origin);
-    this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season);
+    this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season, true);
+    this.updateRoadLighting();
     this.world.metro.updateWeather(elapsed, this.weather.liquidRain, this.sky.sun.night, this.weather.profile.far);
     this.clouds.update(elapsed, this.camera, this.world.origin, this.weather.profile, shelter, this.viewRadius * CHUNK_SIZE);
     this.world.modelLoads.pump();
@@ -1030,7 +1039,7 @@ export class Game {
               uniforms.fogRange.value.set(distance * .5, distance);
             }
             if (!highAltitude) {
-              this.world.furniture.illuminate(this.camera, this.sky.sun.night, this.world.tunnelMesh.lampPositions, this.world.origin.x, this.world.origin.z, this.world.serviceMesh.lampPositions);
+              this.updateRoadLighting();
               this.world.modelLoads.pump();
             }
             this.renderer.info.reset(); this.clouds.render(this.renderer, this.scene, this.camera);
@@ -1316,13 +1325,10 @@ export class Game {
       service: this.world.services.reduce((level, site) => Math.max(level, ...site.ground.pads.map(pad => Math.max(0, 1 - Math.hypot(pad.x - this.camera.position.x - this.world.origin.x, pad.y - this.camera.position.y, pad.z - this.camera.position.z - this.world.origin.z) / 160))), 0),
       walkingSpeed: !moving ? 0 : this.driving.active && this.driving.cabin.standing && this.driving.cabinWalk.person.grounded
         ? this.driving.cabinWalk.person.speed : this.walking.active && this.walking.person.grounded ? this.walking.person.speed : 0 });
-    this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, this.world.shelter, this.world.season);
+    this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, this.world.shelter, this.world.season, this.driving.active || this.walking.active);
     this.interior.update(this.driving.interior, this.camera.position);
     this.clouds.update(frozen ? 0 : dt, this.camera, this.world.origin, this.weather.profile, this.world.shelter, this.viewRadius * CHUNK_SIZE);
-    this.world.furniture.illuminate(this.camera, this.sky.sun.night, this.world.tunnelMesh.lampPositions, this.world.origin.x, this.world.origin.z, this.world.serviceMesh.lampPositions);
-    this.world.serviceMesh.windows.material.emissiveIntensity = this.sky.sun.night * 0.35;
-    this.world.roadMesh.mesh.material.roughness = 0.95 - this.weather.wetness * 0.58;
-    this.world.serviceMesh.pavement.material.roughness = this.world.interchangeMesh.pavement.material.roughness = this.world.roadMesh.mesh.material.roughness;
+    this.updateRoadLighting();
     if (this.multiplayer.world) {
       const { origin, roadReady, searching } = this.world;
       const car = this.driving.active ? this.driving.car : undefined;

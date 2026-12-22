@@ -15,6 +15,27 @@ it('advects clouds faster in a storm while keeping a paused weather scene statio
   calm.dispose(); storm.dispose();
 });
 
+it('fades projected cloud shade with sunlight and removes it at night and in shelter', () => {
+  const sun = new SunSystem(), camera = new PerspectiveCamera(), clouds = new CloudSystem('shade', sun);
+  const strength = clouds.material.uniforms.cloudShade, origin = { x: 0, z: 0 };
+  sun.setTime(0);
+  clouds.update(0, camera, origin);
+  const clear = strength.value;
+  expect(clear).toBeGreaterThan(0);
+  clouds.update(0, camera, origin, weatherProfiles.storm);
+  expect(strength.value).toBeLessThan(clear);
+  clouds.update(0, camera, origin, weatherProfiles.clear, 1);
+  expect(strength.value).toBe(0);
+  sun.setTime(1.5);
+  clouds.update(0, camera, origin);
+  expect(strength.value).toBe(0);
+  sun.setTime(0);
+  clouds.enabled = false;
+  clouds.update(0, camera, origin);
+  expect(strength.value).toBe(0);
+  clouds.dispose();
+});
+
 it('keeps cloud phase and fog unchanged when the render origin moves', () => {
   const clouds = new CloudSystem('CLOUD-ROAD-001', new SunSystem()), camera = new PerspectiveCamera();
   camera.position.set(10128, 2050, -20000);

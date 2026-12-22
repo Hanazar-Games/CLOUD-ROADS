@@ -80,6 +80,8 @@ export class CloudSystem {
     uniforms.fogRange.value.set(this.fog.near, this.fog.far);
     uniforms.immersion.value = Math.min(1, density / 0.75) * (1 - shelter);
     uniforms.cloudsEnabled.value = this.enabled && earth && shelter < 0.99;
+    uniforms.cloudShade.value = uniforms.cloudsEnabled.value
+      ? Math.min(1, Math.max(0, (this.sun.direction.y - 0.08) * 5)) * weather.sunlight * (1 - shelter) * 0.23 : 0;
     uniforms.planet.value = this.sun.terrain === 'moon' ? 1 : this.sun.terrain === 'mars' ? 2 : 0;
     uniforms.weatherCover.value = weather.cover;
     uniforms.nightAmount.value = this.sun.night;

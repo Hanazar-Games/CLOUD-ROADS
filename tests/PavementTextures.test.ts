@@ -1,8 +1,25 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three';
+import { SunSystem } from '../src/atmosphere/SunSystem';
 import { PavementTextures } from '../src/road/PavementTextures';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('updates the shared wet surface lighting without replacing uniforms or changing the sky', () => {
+  const textures = new PavementTextures(), sun = new SunSystem();
+  const horizon = textures.uniforms.pavementHorizon.value, original = sun.horizon.clone();
+  textures.updateWeather(0.65, sun, 0);
+  expect(textures.uniforms.pavementWetness.value).toBe(0.65);
+  expect(horizon).toEqual(original);
+  textures.updateWeather(1, sun, 1);
+  expect(horizon).not.toEqual(original);
+  expect(sun.horizon).toEqual(original);
+  sun.setTime(1.5);
+  textures.updateWeather(0, sun, 0);
+  expect(textures.uniforms.pavementHorizon.value).toBe(horizon);
+  expect(horizon).toEqual(sun.horizon);
+  expect(textures.uniforms.pavementWetness.value).toBe(0);
+});
 
 it('adjusts relief and filtering independently without reloading texture resolution', () => {
   const pending: (() => void)[] = [];

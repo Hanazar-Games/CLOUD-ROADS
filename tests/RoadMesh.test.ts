@@ -36,6 +36,26 @@ describe('RoadMesh', () => {
     mesh.dispose();
   });
 
+  it('streams the median independently of pavement and preserves tunnel exposure', () => {
+    const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const };
+    const spine = new RoadSpine('median-distance', { sample: () => 0 }, options);
+    spine.segments.push(new RoadSegment(spine.generator.start, 0, 0));
+    const samples = spine.samples, road = new RoadMesh(new Scene(), options);
+    const tunnel = { start: samples[2], end: samples[20], samples: samples.slice(2, 21), openStart: false, openEnd: false };
+    road.update(spine, 0, 0, true, [], [tunnel], { x: 10000, z: 10000 });
+    expect(road.barriers.count).toBe(0);
+    expect(road.mesh.geometry.drawRange.count).toBe(ROAD_SAMPLES * 18);
+    const exposure = road.mesh.geometry.getAttribute('seasonExposure');
+    expect(exposure.getX(0)).toBe(1);
+    expect(exposure.getX(4 * 4)).toBeCloseTo(.5);
+    expect(exposure.getX(10 * 4)).toBe(0);
+    spine.version++;
+    road.update(spine, 0, 0, true, [], [tunnel], samples[0].position);
+    expect(road.barriers.count).toBe(ROAD_SAMPLES * 2);
+    expect(road.barriers.geometry.getAttribute('color').count).toBe(road.barriers.geometry.getAttribute('position').count);
+    road.dispose();
+  });
+
   it('gives highway barriers a wider foot and a narrow crown within the reserved median', () => {
     const scene = new Scene(), road = new RoadMesh(scene, { ...DEFAULT_OPTIONS, roadType: 'highway' });
     const positions = road.barriers.geometry.getAttribute('position');

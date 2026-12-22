@@ -35,6 +35,29 @@ it('carries highway railings through the last section before a bridge and up to 
   furniture.dispose();
 });
 
+it('streams small fixtures around the observer without losing distant lamp locations', () => {
+  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const };
+  const start = new RoadGenerator('lod', { sample: () => 0 }, options).start;
+  const segment = new RoadSegment(start, 0, 0, 6000);
+  const samples = Array.from({ length: 3001 }, (_, i) => segment.sample(i / 3000));
+  const furniture = new RoadFurniture(new Scene(), 'lod', options);
+  furniture.update(samples, [], [], 1, 0, 0, true);
+  const rails = furniture.rails.count, markers = furniture.markers.count, lamps = [...furniture.lampPositions];
+  expect(lamps.length).toBeGreaterThan(0);
+  furniture.update(samples, [], [], 2, 0, 0, true, [], start.position);
+  expect(furniture.rails.count).toBeGreaterThan(0);
+  expect(furniture.rails.count).toBeLessThan(rails / 2);
+  expect(furniture.markers.count).toBeLessThan(markers / 2);
+  expect(furniture.lampPositions).toEqual(lamps);
+  const first = new Matrix4(), last = new Matrix4();
+  furniture.rails.getMatrixAt(0, first);
+  furniture.update(samples, [], [], 3, 0, -4096, true, [], segment.end.position);
+  furniture.rails.getMatrixAt(0, last);
+  expect(first.elements[14] - last.elements[14]).toBeGreaterThan(3000);
+  expect(furniture.lampPositions).toEqual(lamps);
+  furniture.dispose();
+});
+
 it('places reproducible lamp sections with dark gaps and keeps lights out of tunnels', () => {
   const start = new RoadGenerator('lamps', { sample: () => 200 }).start;
   const segment = new RoadSegment(start, 0, 0, 6000);
@@ -62,7 +85,9 @@ it('places reproducible lamp sections with dark gaps and keeps lights out of tun
   camera.position.set(points[0].x, points[0].y - 5, points[0].z);
   furniture.illuminate(camera, 0, [], 0, 0);
   expect(furniture.localLights.every(light => light.intensity === 0)).toBe(true);
+  expect(furniture.glow.halos.visible || furniture.glow.pools.visible).toBe(false);
   furniture.illuminate(camera, 1, [], 0, 0);
+  expect(furniture.glow.halos.visible && furniture.glow.pools.visible).toBe(true);
   expect(furniture.localLights.some(light => light.intensity > 0)).toBe(true);
   furniture.enabled = false;
   furniture.illuminate(camera, 1, [], 0, 0);

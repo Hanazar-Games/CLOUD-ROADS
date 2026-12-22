@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector3 } from 'three';
+import { PerspectiveCamera, Scene, Vector3, WebGLRenderTarget } from 'three';
 import { expect, it, vi } from 'vitest';
 import { SkySystem } from '../src/atmosphere/SkySystem';
 
@@ -18,6 +18,37 @@ it('aligns terrain lighting with the visible sun and keeps shadows stable throug
   sky.update(camera, { x: 10240, z: -19968 });
   expect(sky.light.color).toEqual(sky.sun.sunColor);
   expect(sky.light.intensity).toBe(sky.sun.light.x);
+  sky.dispose();
+});
+
+it('focuses shadows on the road and resumes daylight after sunset, shelter and a quality change', () => {
+  const sky = new SkySystem(new Scene()), camera = new PerspectiveCamera(), shadow = sky.light.shadow;
+  const origin = { x: 2048, z: -512 };
+  camera.position.set(8, 360, -10);
+  sky.sun.setTime(0);
+  sky.update(camera, origin);
+  const radius = shadow.camera.right, bias = shadow.normalBias;
+  sky.update(camera, origin, 1, 0, undefined, true);
+  expect(shadow.camera.right).toBeLessThan(radius / 3);
+  expect(shadow.normalBias).toBeLessThan(bias);
+  expect(sky.light.target.position.distanceTo(camera.position)).toBeLessThan(1);
+  expect(sky.roadLight).toBe(0);
+  shadow.map = new WebGLRenderTarget();
+  sky.sun.setTime(1);
+  sky.update(camera, origin);
+  expect(sky.roadLight).toBeGreaterThan(0);
+  expect(shadow.autoUpdate).toBe(false);
+  expect(shadow.camera.right).toBe(radius);
+  shadow.map.dispose(); shadow.map = null;
+  sky.update(camera, origin);
+  expect(shadow.autoUpdate || shadow.needsUpdate).toBe(true);
+  shadow.map = new WebGLRenderTarget();
+  sky.sun.setTime(0);
+  sky.update(camera, origin, 1, 1);
+  expect(shadow.autoUpdate).toBe(false);
+  sky.update(camera, origin);
+  expect(shadow.autoUpdate).toBe(true);
+  expect(sky.light.castShadow).toBe(true);
   sky.dispose();
 });
 

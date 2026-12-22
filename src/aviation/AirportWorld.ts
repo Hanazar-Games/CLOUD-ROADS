@@ -1,4 +1,6 @@
-import { Group, type Scene } from 'three';
+import { Group, Vector2, type Scene } from 'three';
+import { createPavementMaterial } from '../road/PavementMaterial';
+import type { PavementTextures } from '../road/PavementTextures';
 import type { HeightFunction } from '../terrain/HeightFunction';
 import { AIRPORTS } from './airport.js';
 import { createAirportLod, setAirportDetailDistance } from './airport-view.js';
@@ -11,6 +13,7 @@ import { BiomeSystem } from '../biome/BiomeSystem';
 
 export class AirportWorld {
   readonly sites;
+  readonly accessMaterial;
   readonly roots: Group[];
   aircraftId = 'a380';
   aircraftState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
@@ -20,7 +23,8 @@ export class AirportWorld {
   private detailDistance = -1;
   private disposed = false;
 
-  constructor(scene: Scene, height: HeightFunction, surface: (x: number, z: number) => number) {
+  constructor(scene: Scene, height: HeightFunction, surface: (x: number, z: number) => number, textures?: PavementTextures) {
+    this.accessMaterial = createPavementMaterial(new Vector2(), textures);
     const biomes = new BiomeSystem(height.seed, height.terrain, height.regionSize);
     this.sites = height.airports.map((placement, i) => {
       const site = { ...AIRPORTS[i], name: ['云海国际机场', '远山高原机场', '天际货运机场'][i],
@@ -40,7 +44,7 @@ export class AirportWorld {
     this.roots = this.sites.map(site => {
       const root = new Group(); root.name = `cloud-airport-${site.id}`;
       root.add(createAirportLod(site), createRunway(site)); scene.add(root);
-      if (site.id === 'coast') root.add(createAirportAccess(site.elevation));
+      if (site.id === 'coast') root.add(createAirportAccess(site.elevation, this.accessMaterial));
       return root;
     });
     this.update({ x: 0, z: 0 });

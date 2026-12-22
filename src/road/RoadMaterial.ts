@@ -19,9 +19,9 @@ export function createRoadMaterial(options: Readonly<WorldOptions> = DEFAULT_OPT
     shader.uniforms.roadDirection = direction;
     shader.uniforms.serviceAccess = { value: access };
     shader.uniforms.parkingAccess = { value: parkingAccess };
-    shader.vertexShader = `attribute vec2 roadAccess; varying vec2 vRoadAccess; varying vec2 vRoadUv;\n${shader.vertexShader}`
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRoadUv = uv; vRoadAccess = roadAccess;');
-    shader.fragmentShader = `varying vec2 vRoadAccess; varying vec2 vRoadUv;\nuniform float highway;\nuniform float roadHalfWidth;\nuniform float roadCenter;\nuniform float roadLanes;\nuniform float oneWay;\nuniform float roadDirection;\nuniform vec4 serviceAccess[4];\nuniform vec4 parkingAccess[4];\n${shader.fragmentShader}`.replace('#include <color_fragment>', `
+    shader.vertexShader = `attribute float seasonExposure; varying float vSeasonExposure; attribute vec2 roadAccess; varying vec2 vRoadAccess; varying vec2 vRoadUv;\n${shader.vertexShader}`
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvSeasonExposure = seasonExposure; vRoadUv = uv; vRoadAccess = roadAccess;');
+    shader.fragmentShader = `varying float vSeasonExposure; varying vec2 vRoadAccess; varying vec2 vRoadUv;\nuniform float highway;\nuniform float roadHalfWidth;\nuniform float roadCenter;\nuniform float roadLanes;\nuniform float oneWay;\nuniform float roadDirection;\nuniform vec4 serviceAccess[4];\nuniform vec4 parkingAccess[4];\n${shader.fragmentShader}`.replace('#include <color_fragment>', `
       #include <color_fragment>
       float lateral = abs(abs(vRoadUv.x) - roadCenter);
       float localX = vRoadUv.x - sign(vRoadUv.x) * roadCenter;
@@ -35,12 +35,15 @@ export function createRoadMaterial(options: Readonly<WorldOptions> = DEFAULT_OPT
       vec4 surfaceTexel = mix(asphalt, concrete, shoulder);
       vec3 surface = surfaceTexel.rgb;
       float surfaceRelief = pavementRelief(surfaceTexel, vRoadUv);
-      float wheelTrack = exp(-pow((abs(localX - laneCenter) - 0.72) / 0.22, 2.0));
-      surface *= 1.0 - wheelTrack * 0.065 * (1.0 - shoulder);
+      float trackOffset = (abs(localX - laneCenter) - 0.72) / 0.24;
+      float wheelTrack = exp(-trackOffset * trackOffset) * (1.0 - shoulder);
+      float surfaceWet = pavementWetness * vSeasonExposure * (0.95 - wheelTrack * 0.22 - shoulder * 0.16);
+      surface *= 1.0 - wheelTrack * 0.09;
       float seam = 1.0 - smoothstep(0.018, 0.018 + aa, abs(lateral - roadHalfWidth * 0.96));
       surface *= 1.0 - seam * 0.18 * (1.0 - smoothstep(0.04, 0.4, length(fwidth(vRoadUv))));
       float gutter = smoothstep(roadHalfWidth + 0.85 - aa, roadHalfWidth + 0.85 + aa, lateral) * (1.0 - rampOpening);
-      float joint = 1.0 - smoothstep(0.015, max(0.025, fwidth(vRoadUv.y)), abs(mod(vRoadUv.y + 3.0, 6.0) - 3.0));
+      float fade = max(0.01, fwidth(vRoadUv.y));
+      float joint = (1.0 - smoothstep(0.015, max(0.025, fade), abs(mod(vRoadUv.y + 3.0, 6.0) - 3.0))) * min(1.0, 0.04 / fade);
       surface = mix(surface, concrete.rgb * 1.2 * (1.0 - joint * 0.12), gutter);
       float edge = 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(lateral - roadHalfWidth + 0.35));
       float opening = 0.0;
@@ -64,15 +67,18 @@ export function createRoadMaterial(options: Readonly<WorldOptions> = DEFAULT_OPT
       float center = (1.0 - oneWay) * (1.0 - step(0.01, roadCenter)) * (1.0 - smoothstep(0.055 - aa, 0.055 + aa, abs(abs(localX) - 0.12)));
       float period = mix(12.0, 15.0, highway);
       float along = abs(mod(vRoadUv.y, period) - period * 0.5);
-      float fade = max(0.01, fwidth(vRoadUv.y));
       float dash = 1.0 - smoothstep(2.0 + highway - fade, 2.0 + highway + fade, along);
       float mergeDash = 1.0 - smoothstep(1.25 - fade, 1.25 + fade, abs(mod(vRoadUv.y, 5.0) - 2.5));
       edge *= 1.0 - max(rampOpening, outerAccess) * (1.0 - mergeDash);
+      float lineCoverage = min(1.0, 0.13 / aa);
+      edge *= lineCoverage;
+      center *= lineCoverage;
+      divider *= lineCoverage;
       float yellow = roadCenter > 0.01 ? step(abs(vRoadUv.x), roadCenter) * edge : center;
       vec3 marking = mix(vec3(0.83, 0.82, 0.72), vec3(0.95, 0.61, 0.12), yellow);
       diffuseColor.rgb = mix(surface, marking, max(edge, max(center, divider * dash)));
       float stud = (1.0 - smoothstep(0.045, 0.045 + aa, abs(lateral - roadHalfWidth + 0.65)))
-        * (1.0 - smoothstep(0.07, 0.07 + fwidth(vRoadUv.y), abs(mod(vRoadUv.y + 6.0, 12.0) - 6.0))) * (1.0 - opening) * (1.0 - rampOpening);
+        * (1.0 - smoothstep(0.07, 0.07 + fwidth(vRoadUv.y), abs(mod(vRoadUv.y + 6.0, 12.0) - 6.0))) * (1.0 - opening) * (1.0 - rampOpening) * min(1.0, 0.15 / fade);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.7, 0.44), stud);
       float lane = abs(localX - laneCenter) + 2.0 * step(roadHalfWidth, lateral);
       float arrowDirection = oneWay > 0.5 ? roadDirection : sign(vRoadUv.x);
@@ -84,7 +90,11 @@ export function createRoadMaterial(options: Readonly<WorldOptions> = DEFAULT_OPT
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.83, 0.82, 0.72), max(shaft, head));
       float rumble = step(roadHalfWidth + 0.25, lateral) * step(lateral, roadHalfWidth + 0.8) * step(mod(vRoadUv.y, 1.3), 0.15) * (1.0 - rampOpening);
       diffuseColor.rgb *= 1.0 - rumble * 0.3 * (1.0 - smoothstep(0.2, 1.0, fwidth(vRoadUv.y)));
-      if (roadCenter > 0.01 && abs(vRoadUv.x) < 2.0) diffuseColor.rgb = concrete.rgb * (0.75 - 0.2 * joint);
+      if (roadCenter > 0.01) {
+        float dividerDistance = abs(abs(vRoadUv.x) - 1.8);
+        if (abs(vRoadUv.x) < 2.0) diffuseColor.rgb = concrete.rgb * (0.75 - 0.2 * joint);
+        diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.15, 0.62, dividerDistance);
+      }
       surfaceRelief *= 1.0 - 0.8 * max(max(edge, center), max(divider * dash, max(shaft, head)));
     `).replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
