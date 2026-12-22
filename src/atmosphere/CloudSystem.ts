@@ -49,7 +49,7 @@ export class CloudSystem {
     this.mistX = this.mistZ = 0;
   }
 
-  update(dt: number, camera: PerspectiveCamera, origin: { x: number; z: number }, weather: Readonly<WeatherProfile> = weatherProfiles.clear, shelter = 0, distance = 2048): void {
+  update(dt: number, camera: PerspectiveCamera, origin: { x: number; z: number }, weather: Readonly<WeatherProfile> = weatherProfiles.clear, shelter = 0, distance = 2048, waterLevel?: number): void {
     dt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 1)) : 0;
     const wind = 0.35 + weather.wind * 0.65;
     this.driftX = wrapCloudCoordinate(this.driftX + dt * 4 * wind);
@@ -73,6 +73,9 @@ export class CloudSystem {
     uniforms.phase.value.set(x, z);
     uniforms.mistPhase.value.set(wrapCloudCoordinate(camera.position.x + origin.x + this.mistX), wrapCloudCoordinate(camera.position.z + origin.z + this.mistZ));
     uniforms.mistStrength.value = earth ? weather.cover * (1 - shelter) : 0;
+    const lowSun = Math.max(0, (Math.abs(this.sun.time) - .45) * 1.8) * (1 - this.sun.night);
+    const lowAir = waterLevel === undefined ? 0 : Math.min(1, Math.max(0, (220 - Math.abs(camera.position.y - waterLevel)) / 160));
+    uniforms.shoreMist.value.set(waterLevel ?? 0, earth ? lowAir * (1 - shelter) * (.52 * lowSun + .2 * weather.cover) : 0);
     uniforms.altitude.value = camera.position.y;
     uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
     uniforms.cameraWorld.value.copy(camera.matrixWorld);

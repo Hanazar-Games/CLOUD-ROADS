@@ -32,7 +32,7 @@ export function crossoverShelter(cross: ServiceCrossover | undefined, x: number,
   return 0;
 }
 
-function excavationDistance(hole: NonNullable<ServiceGround['excavation']>, x: number, z: number): number {
+function footprintDistance(hole: Pick<ServicePad, 'x' | 'z' | 'heading' | 'halfWidth' | 'halfLength'>, x: number, z: number): number {
   const dx = x - hole.x, dz = z - hole.z, c = Math.cos(hole.heading), s = Math.sin(hole.heading);
   return Math.hypot(Math.max(0, Math.abs(dx * c + dz * s) - hole.halfWidth), Math.max(0, Math.abs(-dx * s + dz * c) - hole.halfLength));
 }
@@ -71,7 +71,7 @@ export class ServiceTerrain {
     const foundation = ground;
     let excavationLimit = Infinity;
     for (const site of this.sites) if (site.excavation) {
-      const hole = site.excavation, distance = excavationDistance(hole, x, z);
+      const hole = site.excavation, distance = footprintDistance(hole, x, z);
       const rim = hole.y - 0.3;
       if (distance < 28) {
         const target = distance <= 0 ? hole.bottom : hole.bottom + (rim - hole.bottom) * smooth(distance / 8);
@@ -120,8 +120,21 @@ export class ServiceTerrain {
     return Math.min(ground, crossingFloor, excavationLimit);
   }
 
+  shoreClearance(x: number, z: number): number {
+    let clearance = Infinity;
+    for (const pad of this.pads) clearance = Math.min(clearance, footprintDistance(pad, x, z));
+    for (const site of this.sites) if (site.excavation) clearance = Math.min(clearance, footprintDistance(site.excavation, x, z) - 12);
+    const road = this.index.nearest(x, z, 40), crossing = this.crossIndex.nearest(x, z, 40);
+    if (road) {
+      const { a, b } = this.access[road.index];
+      clearance = Math.min(clearance, Math.sqrt(road.distanceSquared) - Math.max(a.halfWidth ?? 3.5, b.halfWidth ?? 3.5));
+    }
+    if (crossing) clearance = Math.min(clearance, Math.sqrt(crossing.distanceSquared) - 4);
+    return clearance;
+  }
+
   contains(x: number, z: number): boolean {
-    return this.sites.some(site => site.excavation && excavationDistance(site.excavation, x, z) < 20)
+    return this.sites.some(site => site.excavation && footprintDistance(site.excavation, x, z) < 20)
       || this.pads.some(pad => { const p = this.local(pad, x, z); return Math.abs(p.x) < pad.halfWidth + 8 && Math.abs(p.along) < pad.halfLength + 8; })
       || this.index.within(x - this.accessReach, z - this.accessReach, x + this.accessReach, z + this.accessReach).some(i => ribbonHeight(this.ribbons[i], x, z) !== undefined)
       || !!this.index.nearest(x, z, 10) || !!this.crossIndex.nearest(x, z, 12);

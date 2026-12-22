@@ -3,7 +3,7 @@ import type { VehiclePhysics, WheelState } from './VehiclePhysics';
 import { suspensionTuning, vehicleOffset, vehicleProfiles, type VehicleProfile, type WheelPoint } from './VehicleConfig';
 import { Windshield } from './Windshield';
 import type { VehicleSystems } from './VehicleSystems';
-import { bodyPanelGeometry, mergeVehicleParts, rimGeometry, suspensionGeometry, tireGeometry, wheelArchPanelGeometry, wheelFenderGeometry } from './VehicleGeometry';
+import { bodyPanelGeometry, mergeVehicleParts, roadsterShellGeometry, rimGeometry, suspensionGeometry, tireGeometry, wheelArchPanelGeometry, wheelFenderGeometry } from './VehicleGeometry';
 import { cabStepZ, flatbedDetails, vehicleDetails, type VehicleBlock as Block, type VehicleDetailKit } from './VehicleDetails';
 import { busBody } from './BusBody';
 import { VehicleFittings } from './VehicleFittings';
@@ -74,6 +74,17 @@ export class VehicleMesh {
     this.interior = { bounds: cabinBounds(profile, this.rideHeight), matrixWorld: this.chassis.matrixWorld };
     const paint = this.paint = this.material(profile.paint, 0.4, 0.25), trim = this.material(0x202b2c), rubber = this.material(0x171c1d);
     paint.name = 'vehicle-paint';
+    paint.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `
+        #include <lights_fragment_end>
+        #if NUM_HEMI_LIGHTS > 0
+          float skyFacing = dot(reflect(-geometryViewDir, normal), hemisphereLights[0].direction);
+          float edge = 1.0 - clamp(dot(normal, geometryViewDir), 0., 1.);
+          vec3 coat = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, smoothstep(-.07, .2, skyFacing));
+          reflectedLight.indirectSpecular += coat * (.018 + .15 * edge * edge * edge) * (1. - roughnessFactor);
+        #endif
+      `);
+    };
     const metal = this.material(0xaeb9b5, 0.35, 0.7), leather = this.material(profile.bus ? 0x294454 : profile.shape === 'supercar' ? 0x283138 : 0x675447);
     const upholstery = this.material(profile.bus ? 0x72959d : profile.shape === 'supercar' ? 0xab593d : 0x9b8c70, 0.95);
     const glass = this.material(profile.shape === 'roadster' ? 0xc3e2e4 : 0x627e88, 0.15, 0.15);
@@ -110,14 +121,17 @@ export class VehicleMesh {
         mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
       } };
     if (profile.shape === 'roadster') {
-    const shape = new Shape();
-    shape.moveTo(-0.74, -2.05); shape.lineTo(0.74, -2.05); shape.lineTo(0.92, -1.65);
-    shape.lineTo(0.92, 1.6); shape.lineTo(0.7, 2.05); shape.lineTo(-0.7, 2.05);
-    shape.lineTo(-0.92, 1.6); shape.lineTo(-0.92, -1.65); shape.closePath();
-    const shell = new Mesh(this.geometry(new ExtrudeGeometry(shape, { depth: 0.34, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.07, bevelSegments: 1, steps: 1 })), paint);
-    shell.rotation.x = -Math.PI / 2; shell.position.y = -0.34; shell.castShadow = shell.receiveShadow = true; this.chassis.add(shell);
+    const shell = new Mesh(this.geometry(roadsterShellGeometry()), paint);
+    shell.castShadow = shell.receiveShadow = true; this.chassis.add(shell);
     panel(1.69, 0.12, 1.25, 0, 0.1, -1.35);
-    panel(1.68, 0.16, 0.63, 0, 0.12, 1.6);
+    panel(1.68, .16, .63, 0, .12, 1.6);
+    panel(1.49, .07, .145, 0, .215, 1.868, trim).rotation.x = -.12;
+    panel(1.51, .034, .14, 0, .251, 1.861).rotation.x = -.12;
+    block(.46, .027, .018, 0, .235, 1.944, this.tail);
+    for (const side of [-1, 1]) {
+      block(.011, .006, .49, side * .57, .2, 1.535, trim);
+      for (let i = 0; i < 4; i++) panel(.22, .013, .035, side * .362, .203, 1.38 + i * .075, trim).rotation.x = -.18;
+    }
     block(1.75, 0.1, 0.1, 0, -0.17, -2.1, trim);
     block(1.55, 0.1, 0.1, 0, -0.2, 2.1, trim);
     for (const side of [-1, 1]) {
@@ -528,6 +542,7 @@ export class VehicleMesh {
   }
 
   sync(car: VehiclePhysics, origin: { x: number; z: number }, systems: VehicleSystems, dt = 0, crane?: CraneSystems, operations?: VehicleOperations): void {
+    this.paint.roughness = .36 - .14 * systems.rain;
     this.root.position.set(car.x - origin.x, car.y, car.z - origin.z);
     this.root.rotation.y = -car.heading;
     this.chassis.rotation.set(car.pitch, 0, car.roll, 'YXZ');

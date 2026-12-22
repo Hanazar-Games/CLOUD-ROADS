@@ -96,6 +96,26 @@ it('resizes the reusable render target and releases every GPU resource', () => {
   for (const dispose of released) expect(dispose).toHaveBeenCalledOnce();
 });
 
+it('lights low mist near water at dawn and clears it at noon, at altitude and in tunnels', () => {
+  const camera = new PerspectiveCamera(), sun = new SunSystem(), clouds = new CloudSystem('coast', sun);
+  const origin = { x: 0, z: 0 };
+  camera.position.y = 305;
+  const mist = (shelter = 0, level?: number) => {
+    clouds.update(0, camera, origin, weatherProfiles.clear, shelter, 2048, level);
+    return clouds.material.uniforms.shoreMist.value.y;
+  };
+  sun.setTime(-.9);
+  expect(mist(0, 300)).toBeGreaterThan(0);
+  expect(mist(1, 300)).toBe(0);
+  expect(mist()).toBe(0);
+  camera.position.y = 900;
+  expect(mist(0, 300)).toBe(0);
+  camera.position.y = 305;
+  sun.setTime(0);
+  expect(mist(0, 300)).toBe(0);
+  clouds.dispose();
+});
+
 it('anchors drifting mist to world coordinates and removes local layers in shelter', () => {
   const clouds = new CloudSystem('mist', new SunSystem()), camera = new PerspectiveCamera();
   camera.position.set(4000, 650, -7000);

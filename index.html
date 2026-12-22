@@ -354,6 +354,8 @@
             <option value="CLOUD-OASIS">绿洲公路 · 混合地貌高速</option>
             <option value="CLOUD-AUTUMN">枫林大道 · 缓坡</option>
             <option value="CLOUD-KARST">峰林山路 · 喀斯特</option>
+            <option value="CLOUD-LAKE">湖畔花径 · 景观大道</option>
+            <option value="CLOUD-COAST">海岸公路 · 高速</option>
             <option value="CLOUD-MESA">红岩台地 · 高速</option>
           </select>
           <div class="actions"><button id="load-seed-preset" type="button">载入种子与道路设置</button></div>
@@ -370,6 +372,8 @@
             <label class="speed-label" for="valley-width">主路谷地半宽 <output id="valley-width-value">1200 m</output></label>
             <input id="valley-width" type="range" min="0" max="3000" step="100" value="1200" />
             <p class="panel-help">谷地越宽，路旁的缓坡越宽。设为 0 保留原始起伏。混合地貌始终可调，其余地貌需开启主路东行。高山雪岭、月球和火星除外。</p>
+            <label for="terrain-water">水岸地形</label>
+            <select id="terrain-water"><option value="off">无水岸</option><option value="lakes">湖泊与花岸</option><option value="coast">海湾与沙滩</option></select>
             <label class="speed-label" for="terrain-relief">地形起伏 <output id="terrain-relief-value">100%</output></label>
             <input id="terrain-relief" type="range" min="25" max="175" step="5" value="100" />
             <p class="panel-help">混合地貌会在同一世界生成森林、草甸、沙丘、雪岭等十种地貌。区块越小，沿途变化越频繁。</p>

@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { World } from '../src/world/World';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
-import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
+import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
 import { DEFAULT_METRO_SETTINGS, readRailGeometry } from '../src/metro/MetroConfig';
 import { RAIL_ROAD_ID } from '../src/metro/RailRoadSpine';
@@ -36,6 +36,23 @@ it('renders the adjacent road at a distant platform while the original main road
   expect(world.network.active.id).toBe('root');
   expect(world['extraRoads'].get(RAIL_ROAD_ID)?.mesh.visible).toBe(true);
   expect(world.roadMesh.mesh.visible).toBe(false);
+  world.dispose();
+});
+
+it('keeps contact at the carved coast even below the original hillside', () => {
+  const seed = 'CLOUD-COAST', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const world = new World(new Scene(), seed, options);
+  const tile = new TerrainGenerator(seed, options).generate(0, -2, 64);
+  const corridor = new RoadCorridor([], options);
+  let checked = 0;
+  for (let i = 0; i < tile.positions.length; i += 3) {
+    const x = tile.positions[i], y = tile.positions[i + 1], z = tile.positions[i + 2] - 512;
+    const shore = world.height.water!.distance(x, z, corridor);
+    if (shore < 0 || shore > 16 || world.height.sample(x, z) < y + 2) continue;
+    expect(world.groundHeight(x, z, y + 1)).toBeCloseTo(y, 4);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(0);
   world.dispose();
 });
 

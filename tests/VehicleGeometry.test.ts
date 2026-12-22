@@ -1,6 +1,21 @@
 import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { bodyPanelGeometry, mergeVehicleParts, rimGeometry, wheelArchPanelGeometry, wheelFenderGeometry } from '../src/vehicle/VehicleGeometry';
+import { roadsterShellGeometry, bodyPanelGeometry, mergeVehicleParts, rimGeometry, wheelArchPanelGeometry, wheelFenderGeometry } from '../src/vehicle/VehicleGeometry';
+
+it('tapers the roadster nose and rounds the shoulders within the original chassis envelope', () => {
+  const shell = roadsterShellGeometry();
+  shell.computeBoundingBox();
+  const box = shell.boundingBox!, vertices = shell.getAttribute('position');
+  expect(box.min.z).toBeCloseTo(-2.12, 2);
+  expect(box.max.z).toBeCloseTo(2.12, 2);
+  expect(box.max.x).toBeLessThanOrEqual(1);
+  const half = (front: boolean) => Math.max(...Array.from({ length: vertices.count }, (_, i) =>
+    (front ? vertices.getZ(i) < -2 : Math.abs(vertices.getZ(i)) < 1) ? Math.abs(vertices.getX(i)) : 0));
+  expect(half(true)).toBeLessThan(half(false) * .92);
+  expect(Array.from(shell.getAttribute('normal').array).every(Number.isFinite)).toBe(true);
+  expect(shell.index!.count).toBeLessThan(2400);
+  shell.dispose();
+});
 
 it.each([0.12, 0.8])('cuts wheel clearance from side panels including arches above a %s m panel', top => {
   const geometry = wheelArchPanelGeometry(-2, 2, -0.4, top, [-0.3, 0.65], -0.2, 0.6);

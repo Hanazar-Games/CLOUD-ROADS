@@ -13,7 +13,7 @@ import { accessQuads, ribbonHeight } from '../road/SurfaceRibbon';
 import { RoadDeckSurface } from '../road/RoadDeckSurface';
 import { collideVehicles } from './VehicleContact';
 
-type DrivingWorld = Pick<World, 'seed' | 'road' | 'options' | 'bridges' | 'services' | 'tunnels' | 'groundHeight'> & Partial<Pick<World, 'network' | 'season' | 'garage' | 'garages' | 'connections' | 'metro'>>
+type DrivingWorld = Pick<World, 'seed' | 'road' | 'options' | 'bridges' | 'services' | 'tunnels' | 'groundHeight'> & Partial<Pick<World, 'network' | 'season' | 'garage' | 'garages' | 'connections' | 'metro' | 'constrainWater'>>
   & { parkedVehicles?: Pick<World['parkedVehicles'], 'fleet'>; traffic?: World['traffic']; airports?: World['airports'] };
 
 export class DrivingSurface {
@@ -253,11 +253,13 @@ export class DrivingSurface {
   };
 
   private constrainBody(car: { x: number; y: number; z: number }, previousX: number, previousZ: number, width: number, ride: number, height: number): boolean {
+    if (this.world.constrainWater?.(car, previousX, previousZ)) return true;
     if (this.constrainService(car, previousX, previousZ, width + 0.08, car.y - ride, height, false)) return true;
     return this.constrainRoad(car, previousX, previousZ, width + 0.06, car.y - ride, height);
   }
 
   constrainWalker(body: { x: number; y: number; z: number }, previousX: number, previousZ: number): boolean {
+    if (this.world.constrainWater?.(body, previousX, previousZ)) return true;
     const parked = this.parkedVehicle && constrainVehicle(body, previousX, previousZ, 0.42, body.y, this.parkedVehicle);
     const world = this.world.metro?.constrainWalker(body, previousZ) || this.constrainService(body, previousX, previousZ, 0.42, body.y)
       || this.constrainRoad(body, previousX, previousZ, 0.32, body.y, 1.75);

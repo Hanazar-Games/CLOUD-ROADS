@@ -3,6 +3,7 @@ export const ROUTE_LEVELS = [0, 1, 2, 3, 4, 5] as const;
 export type RouteStyle = typeof ROUTE_LEVELS[number];
 export interface WorldOptions {
   terrain: TerrainKind;
+  water: 'off' | 'lakes' | 'coast';
   roadType: 'mountain' | 'avenue' | 'highway';
   roadWidth: number;
   roadLanes: number;
@@ -45,7 +46,7 @@ export interface WorldOptions {
   crossroadInterval: number;
 }
 
-export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', roadType: 'mountain', roadWidth: 8, roadLanes: 2, oneWay: false, highwayRadius: 200, routeStyle: 1, maxGrade: 0.06,
+export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', water: 'off', roadType: 'mountain', roadWidth: 8, roadLanes: 2, oneWay: false, highwayRadius: 200, routeStyle: 1, maxGrade: 0.06,
   eastbound: true, roadNorth: 3400, roadSwing: 1400, roadPeriod: 6000, regionSize: 5000, valleyWidth: 1200, terrainRelief: 1,
   elevationMode: 'natural', climbMin: 300, climbMax: 900, altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up',
   mountainHeight: 'natural', mountainMin: 0, mountainMax: 3500, mountainDensity: 1, vegetationDensity: 1,
@@ -54,6 +55,8 @@ export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', road
   crossroads: false, crossroadInterval: 3000 };
 export const absoluteElevation = (options: Readonly<WorldOptions>): boolean => options.elevationMode === 'fixed' || options.elevationMode === 'random';
 export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
+  ['CLOUD-LAKE', { water: 'lakes', terrain: 'meadow', roadType: 'avenue', terrainRelief: .7, maxGrade: .04 }],
+  ['CLOUD-COAST', { water: 'coast', terrain: 'meadow', roadType: 'highway', terrainRelief: .25, terrainFollow: 1, routeStyle: 0, highwayRadius: 800 }],
   ['CLOUD-MOSAIC', { terrain: 'mixed', regionSize: 3500, roadSwing: 1700, maxGrade: .1 }],
   ['CLOUD-RIDGE', { terrain: 'alpine', routeStyle: 3, maxGrade: .15, mountainDensity: 1.25, terrainRelief: 1.2 }],
   ['CLOUD-OASIS', { terrain: 'mixed', roadType: 'highway', highwayRadius: 900, roadPeriod: 9500, terrainRelief: .65 }],
@@ -89,7 +92,7 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
     terrainFollow: 0.05, bridgeHeight: 10, landmarkMin: 10000, landmarkMax: 10000, landmarkLength: 100, landmarkClearance: 10, crossroadInterval: 500 };
   for (const [key, step] of Object.entries(steps)) if (Math.abs((v[key] as number) / step - Math.round((v[key] as number) / step)) > 1e-7) return false;
   const o = value as WorldOptions;
-  return Object.hasOwn(terrainNames, o.terrain) && Object.hasOwn(roadNames, o.roadType)
+  return Object.hasOwn(terrainNames, o.terrain) && ['off', 'lakes', 'coast'].includes(o.water) && Object.hasOwn(roadNames, o.roadType)
     && typeof o.eastbound === 'boolean' && typeof o.oneWay === 'boolean' && (o.roadType === 'highway' ? o.roadLanes <= 3 : o.oneWay || o.roadLanes % 2 === 0)
     && o.roadWidth >= minimumRoadWidth(o.roadType, o.roadLanes)
     && ROUTE_LEVELS.includes(o.routeStyle) && ['natural', 'cycles', 'fixed', 'random'].includes(o.elevationMode)

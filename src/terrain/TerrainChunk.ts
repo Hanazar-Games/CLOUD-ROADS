@@ -1,5 +1,6 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshStandardMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshStandardMaterial, Sphere, Vector3 } from 'three';
 import { CHUNK_SIZE, type ChunkRequest, type TerrainCells } from '../world/ChunkPlanner';
+import type { WaterMaterial } from './WaterMaterial';
 import type { TerrainData } from './TerrainGenerator';
 import { createTerrainLayout } from './TerrainTopology';
 
@@ -8,8 +9,9 @@ export class TerrainChunk {
   x = 0;
   z = 0;
   private excavated = false;
+  private water?: Mesh<BufferGeometry, WaterMaterial>;
 
-  constructor(readonly cells: TerrainCells, material: MeshStandardMaterial) {
+  constructor(readonly cells: TerrainCells, material: MeshStandardMaterial, private readonly waterMaterial?: WaterMaterial) {
     const geometry = new BufferGeometry();
     const layout = createTerrainLayout(cells);
     const length = layout.coordinates.length / 2 * 3;
@@ -40,13 +42,32 @@ export class TerrainChunk {
       attribute.needsUpdate = true;
     }
     this.mesh.geometry.computeBoundingSphere();
+    if (data.water && this.waterMaterial) {
+      if (!this.water) {
+        const geometry = new BufferGeometry();
+        geometry.setAttribute('position', new BufferAttribute(data.water.positions, 3).setUsage(DynamicDrawUsage));
+        geometry.setIndex(new BufferAttribute(createTerrainLayout(this.cells).indices, 1));
+        const half = CHUNK_SIZE / 2;
+        geometry.boundingSphere = new Sphere(new Vector3(half, 0, half), Math.SQRT2 * half);
+        this.water = new Mesh(geometry, this.waterMaterial);
+        this.water.name = 'surface-water';
+        this.mesh.add(this.water);
+      } else {
+        const position = this.water.geometry.getAttribute('position') as BufferAttribute;
+        position.set(data.water.positions); position.needsUpdate = true;
+      }
+      this.water.position.y = data.water.level;
+      this.water.visible = true;
+    } else if (this.water) this.water.visible = false;
     this.setOrigin(originX, originZ);
     this.mesh.visible = true;
   }
+
+  get hasWater(): boolean { return this.water?.visible ?? false; }
 
   setOrigin(x: number, z: number): void {
     this.mesh.position.set(this.x * CHUNK_SIZE - x, 0, this.z * CHUNK_SIZE - z);
   }
 
-  dispose(): void { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); }
+  dispose(): void { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.water?.geometry.dispose(); }
 }

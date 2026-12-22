@@ -932,9 +932,15 @@ export class Game {
     if (returnToStation && !this.contextLost) this.placeAtMetroStation(station, onPlatform);
   }
 
-  private updateRoadLighting(): void {
+  private updateEnvironment(dt: number, shelter: number, distance = this.viewRadius * CHUNK_SIZE, highAltitude = false): void {
     const { furniture, pavementTextures, tunnelMesh, origin, serviceMesh } = this.world;
     const { roadLight, sun } = this.sky;
+    const { chunks } = this.world, p = this.camera.position;
+    const water = this.world.height.water;
+    this.clouds.update(dt, this.camera, origin, this.weather.profile, shelter, distance, water?.level);
+    if (water) chunks.water.update(dt, sun, this.weather.profile.cover, this.weather.liquidRain, origin.x, origin.z, this.clouds);
+    if (highAltitude) return;
+    chunks.vegetation.updateInsects(dt, p.x + origin.x, p.y, p.z + origin.z, origin.x, origin.z, roadLight, Math.max(shelter, this.weather.profile.rain));
     pavementTextures.updateWeather(this.weather.wetness, sun, this.weather.profile.cover);
     furniture.illuminate(this.camera, roadLight, tunnelMesh.lampPositions, origin.x, origin.z, serviceMesh.lampPositions);
     serviceMesh.windows.material.emissiveIntensity = roadLight * 0.35;
@@ -957,9 +963,8 @@ export class Game {
     this.interior.update(this.world.metro.carInterior(pose.interiorCar), this.camera.position);
     this.weather.update(elapsed, this.camera, shelter, this.world.origin);
     this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season, true);
-    this.updateRoadLighting();
+    this.updateEnvironment(elapsed, shelter);
     this.world.metro.updateWeather(elapsed, this.weather.liquidRain, this.sky.sun.night, this.weather.profile.far);
-    this.clouds.update(elapsed, this.camera, this.world.origin, this.weather.profile, shelter, this.viewRadius * CHUNK_SIZE);
     this.world.modelLoads.pump();
     this.multiplayer.update(dt, this.world.origin, this.camera.position, null);
     this.renderer.info.reset();
@@ -1032,16 +1037,14 @@ export class Game {
             this.interior.update(undefined, this.camera.position);
             this.weather.update(running ? dt : 0, this.camera, this.world.shelter, this.world.origin);
             this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, this.world.shelter, this.world.season);
-            this.clouds.update(running ? dt : 0, this.camera, this.world.origin, this.weather.profile, this.world.shelter, distance);
+            this.updateEnvironment(running ? dt : 0, this.world.shelter, distance, highAltitude);
             if (overview) {
               const uniforms = this.clouds.material.uniforms;
               uniforms.cloudsEnabled.value = false; uniforms.immersion.value = uniforms.mistStrength.value = 0;
+              uniforms.shoreMist.value.y = 0;
               uniforms.fogRange.value.set(distance * .5, distance);
             }
-            if (!highAltitude) {
-              this.updateRoadLighting();
-              this.world.modelLoads.pump();
-            }
+            if (!highAltitude) this.world.modelLoads.pump();
             this.renderer.info.reset(); this.clouds.render(this.renderer, this.scene, this.camera);
             this.weather.render(this.renderer, this.camera, this.clouds.target.depthTexture!);
           }, onExit: restore });
@@ -1327,8 +1330,7 @@ export class Game {
         ? this.driving.cabinWalk.person.speed : this.walking.active && this.walking.person.grounded ? this.walking.person.speed : 0 });
     this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, this.world.shelter, this.world.season, this.driving.active || this.walking.active);
     this.interior.update(this.driving.interior, this.camera.position);
-    this.clouds.update(frozen ? 0 : dt, this.camera, this.world.origin, this.weather.profile, this.world.shelter, this.viewRadius * CHUNK_SIZE);
-    this.updateRoadLighting();
+    this.updateEnvironment(frozen ? 0 : dt, this.world.shelter);
     if (this.multiplayer.world) {
       const { origin, roadReady, searching } = this.world;
       const car = this.driving.active ? this.driving.car : undefined;
@@ -1555,6 +1557,7 @@ export class Game {
         'Highway minimum radius': `${this.world.options.highwayRadius} m`,
         'Carriageway width': `${this.world.options.roadWidth} m`,
         'Route style': routeNames[this.world.options.routeStyle], 'Maximum grade': `${Math.round(this.world.options.maxGrade * 100)}%`, 'Route checkpoints': this.world.road.checkpointCount,
+        'Water tiles': stats.water,
         'Roadside grass': chunks.vegetation.meadowCount, 'Wildflowers': chunks.vegetation.flowerCount,
         'Vegetation instances': chunks.vegetation.enabled ? chunks.vegetation.count : 0,
         'Tree canopies': chunks.vegetation.enabled ? chunks.vegetation.canopyCount : 0,

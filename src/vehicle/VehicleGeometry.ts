@@ -10,6 +10,24 @@ export function suspensionGeometry(): BufferGeometry {
   coil.dispose(); damper.dispose(); return geometry;
 }
 
+export function roadsterShellGeometry(): BufferGeometry {
+  const outline = new Shape();
+  outline.moveTo(-.62, -2.05);
+  outline.quadraticCurveTo(0, -2.05, .62, -2.05);
+  outline.bezierCurveTo(.84, -2.04, .91, -1.76, .92, -1.48);
+  outline.bezierCurveTo(.88, -.25, .88, .58, .92, 1.42);
+  outline.quadraticCurveTo(.93, 2.05, .64, 2.05);
+  outline.lineTo(-.64, 2.05);
+  outline.quadraticCurveTo(-.93, 2.05, -.92, 1.42);
+  outline.bezierCurveTo(-.88, .58, -.88, -.25, -.92, -1.48);
+  outline.bezierCurveTo(-.91, -1.76, -.84, -2.04, -.62, -2.05);
+  const raw = new ExtrudeGeometry(outline, { depth: .34, bevelSize: .07, bevelThickness: .07, bevelSegments: 3, curveSegments: 6 });
+  raw.rotateX(-Math.PI / 2).translate(0, -.34, 0); raw.clearGroups();
+  const shell = mergeVertices(raw);
+  raw.dispose();
+  return shell;
+}
+
 export function bodyPanelGeometry(): BufferGeometry {
   const shape = new Shape();
   shape.moveTo(-0.46, -0.46); shape.lineTo(0.46, -0.46); shape.lineTo(0.46, 0.46); shape.lineTo(-0.46, 0.46); shape.closePath();
@@ -51,9 +69,9 @@ export function wheelArchPanelGeometry(from: number, to: number, bottom: number,
 
 export function tireGeometry(radius: number, width: number): BufferGeometry {
   const geometry = new LatheGeometry([
-    [0.56, -0.51], [0.8, -0.53], [0.94, -0.45], [0.99, -0.3], [1, -0.2],
+    [0.56, -0.51], [0.71, -0.53], [0.72, -0.555], [0.74, -0.555], [0.75, -0.53], [0.8, -0.53], [0.94, -0.45], [0.99, -0.3], [1, -0.2],
     [0.975, -0.18], [0.975, -0.12], [1, -0.1], [1, 0.1],
-    [0.975, 0.12], [0.975, 0.18], [1, 0.2], [0.99, 0.3], [0.94, 0.45], [0.8, 0.53], [0.56, 0.51],
+    [0.975, 0.12], [0.975, 0.18], [1, 0.2], [0.99, 0.3], [0.94, 0.45], [0.8, 0.53], [0.75, 0.53], [0.74, 0.555], [0.72, 0.555], [0.71, 0.53], [0.56, 0.51],
   ].map(([r, y]) => new Vector2(r * radius, y * width)), 24);
   geometry.normalizeNormals(); return geometry;
 }

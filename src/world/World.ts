@@ -541,8 +541,11 @@ export class World {
   }
 
   private terrainHeight(x: number, z: number, ceiling = Infinity): number {
-    const natural = this.height.sample(x, z), surface = this.corridor.height(x, z, natural, true);
-    return surface <= ceiling ? surface : this.corridor.height(x, z, natural);
+    return this.height.surface(x, z, this.corridor, undefined, ceiling);
+  }
+
+  constrainWater(body: { x: number; z: number }, previousX: number, previousZ: number): boolean {
+    return this.height.water?.constrain(body, previousX, previousZ, this.corridor) ?? false;
   }
 
   groundHeight(x: number, z: number, ceiling = Infinity): number {

@@ -1,9 +1,11 @@
 import { hashSeed } from '../world/WorldSeed';
 import { Noise } from './Noise';
-import { absoluteElevation, DEFAULT_OPTIONS, supportsRoadValley, type TerrainKind, type WorldOptions } from '../world/WorldOptions';
+import { WaterField } from './WaterField';
+import { isExtraterrestrial, absoluteElevation, DEFAULT_OPTIONS, supportsRoadValley, type TerrainKind, type WorldOptions } from '../world/WorldOptions';
 import { MountainRanges } from './MountainRanges';
 import { TerrainRegions } from './TerrainRegions';
 import { MainRoadCourse } from '../road/MainRoadCourse';
+import type { RoadCorridor } from '../road/RoadCorridor';
 import type { RoadTerrain } from '../road/RoadGenerator';
 import { planetHeight } from './PlanetTerrain';
 import { mountainIncision } from './MountainErosion';
@@ -17,6 +19,7 @@ export class HeightFunction {
   readonly ranges: MountainRanges;
   readonly airports: readonly AirportPlacement[];
   readonly metroLine: MetroLine;
+  readonly water?: WaterField;
   readonly roadTerrain: RoadTerrain;
   readonly regionSize: number;
   private readonly regions?: TerrainRegions;
@@ -36,6 +39,7 @@ export class HeightFunction {
     const ascending = options.elevationDirection === 'random' ? hashSeed(`${seed}:altitude-start`) % 2 === 0 : options.elevationDirection === 'up';
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
     this.airports = createAirportPlacements(seed, natural, z => this.ranges.sample(z).x, start);
+    if (options.water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(seed, options.water, this.airports, this.roadTerrain.course);
     this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options);
   }
 
@@ -52,6 +56,14 @@ export class HeightFunction {
   sample(x: number, z: number): number {
     const ground = this.roadTerrain.sample(x, z);
     return this.metroLine.terrainHeight(x, z, this.airports[0].elevation, ground);
+  }
+
+  surface(x: number, z: number, corridor: RoadCorridor, shore = this.water?.distance(x, z, corridor), ceiling = Infinity): number {
+    if (this.water && shore !== undefined && shore <= 16) return this.water.bed(shore, 0);
+    const natural = this.sample(x, z);
+    let ground = corridor.height(x, z, natural, true);
+    if (ground > ceiling) ground = corridor.height(x, z, natural);
+    return this.water && shore !== undefined ? this.water.bed(shore, ground) : ground;
   }
 
   naturalSample(x: number, z: number): number {

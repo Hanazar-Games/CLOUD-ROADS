@@ -16,6 +16,7 @@ export interface TerrainData {
   colors: Float32Array<ArrayBuffer>;
   vegetation: Float32Array<ArrayBuffer>;
   indices?: Uint32Array<ArrayBuffer>;
+  water?: { level: number; positions: Float32Array<ArrayBuffer> };
 }
 
 const layouts = { 8: createTerrainLayout(8), 16: createTerrainLayout(16), 64: createTerrainLayout(64) };
@@ -37,7 +38,10 @@ export class TerrainGenerator {
     const colors = new Float32Array(length);
     const corridor = new RoadCorridor(road, this.options, services);
     const biome = createBiomeSample();
-    const height = (x: number, z: number) => corridor.height(x, z, this.height.sample(x, z), true);
+    const field = this.height.water;
+    const water = field ? new Float32Array(length) : undefined;
+    let wet = false, land = !field, bank = false;
+    const height = (x: number, z: number, shore?: number) => this.height.surface(x, z, corridor, shore);
     const stride = cells + 1, gridCount = stride * stride, step = CHUNK_SIZE / cells;
     const south = cells === 64 ? new Float64Array(stride) : undefined;
     let midpoint = 0;
@@ -47,7 +51,8 @@ export class TerrainGenerator {
       // The clockwise 4 m ring also supplies the coarse grid's perimeter.
       if (!south && ring < 0 && (!localX || !localZ || localX === CHUNK_SIZE || localZ === CHUNK_SIZE)) continue;
       const x = cx * CHUNK_SIZE + localX, z = cz * CHUNK_SIZE + localZ;
-      const y = height(x, z);
+      const shore = field?.distance(x, z, corridor);
+      const y = height(x, z, shore);
       const col = i % stride, side = ring < 0 ? -1 : Math.floor(ring / 64);
       // Adjacent normals on a 4 m row or ring side share a midpoint.
       const shared = ring >= 0 && ring % 64 !== 0;
@@ -68,22 +73,40 @@ export class TerrainGenerator {
       normals[offset + 2] = nz / magnitude;
       this.biomes.sample(x, z, y, 4 / magnitude, biome);
       colors.set(biome.color, offset);
+      if (field && water && shore !== undefined) {
+        const depth = shore <= 16 ? field.level - y : Math.max(-18, -shore * .105);
+        wet ||= depth > 0;
+        land ||= shore > 0;
+        bank ||= shore > -8 && shore < 46;
+        water[offset] = localX; water[offset + 1] = depth; water[offset + 2] = localZ;
+        if (Math.abs(shore) < 18) {
+          const sand = Math.min(1, (18 - Math.abs(shore)) / 12);
+          const light = .63 + .37 * Math.min(1, Math.max(0, shore / 5));
+          colors[offset] += (.52 * light - colors[offset]) * sand;
+          colors[offset + 1] += (.41 * light - colors[offset + 1]) * sand;
+          colors[offset + 2] += (.24 * light - colors[offset + 2]) * sand;
+        }
+      }
       if (ring >= 0 && ring % (64 / cells) === 0) {
         const gridOffset = (localZ / step * stride + localX / step) * 3;
         positions.copyWithin(gridOffset, offset, offset + 3);
         normals.copyWithin(gridOffset, offset, offset + 3);
         colors.copyWithin(gridOffset, offset, offset + 3);
+        water?.copyWithin(gridOffset, offset, offset + 3);
       }
     }
     const railway = this.height.metroLine;
-    const plants = plantsEnabled ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity, railway) : new Float32Array(0);
+    const plants = plantsEnabled && land ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity, railway, bank ? field : undefined) : new Float32Array(0);
     let count = 0;
     for (let i = 0; i < plants.length; i += 7) {
       const x = cx * CHUNK_SIZE + plants[i], z = cz * CHUNK_SIZE + plants[i + 2];
+      if (field && field.distance(x, z, corridor) < 6) continue;
       if (airportClearance(this.height.airports, x, z) || railway.clearsVegetation(x, z)) continue;
       plants.copyWithin(count, i, i + 7); count += 7;
     }
     const vegetation = count === plants.length ? plants : plants.slice(0, count);
-    return excavateTunnelMouths({ positions, normals, colors, vegetation }, layouts[cells].indices, road, this.options, cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+    const data = excavateTunnelMouths({ positions, normals, colors, vegetation }, layouts[cells].indices, road, this.options, cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+    if (wet && field && water) data.water = { level: field.level, positions: water };
+    return data;
   }
 }

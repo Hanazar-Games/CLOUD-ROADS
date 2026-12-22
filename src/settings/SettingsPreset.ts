@@ -18,6 +18,7 @@ function fillPresetDefaults(value: unknown, rules: SettingRules): unknown {
     if ('defaultIfMissing' in rule && !Object.hasOwn(settings, key)) settings[key] = rule.defaultIfMissing;
   }
   let world = value.world;
+  if (record(world) && !('water' in world)) world = { ...world, water: DEFAULT_OPTIONS.water };
   if (record(world) && !('eastbound' in world || 'roadSwing' in world || 'roadPeriod' in world || 'regionSize' in world || 'terrainRelief' in world)) {
     const { roadNorth, roadSwing, roadPeriod, regionSize, valleyWidth, terrainRelief } = DEFAULT_OPTIONS;
     world = { ...world, eastbound: false, roadNorth, roadSwing, roadPeriod, regionSize, valleyWidth, terrainRelief };

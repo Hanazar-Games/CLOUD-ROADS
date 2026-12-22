@@ -1,4 +1,10 @@
-export const interfaceMessages = `传送机场	Teleport to airport	空港へ移動	공항으로 이동	Ir al aeropuerto
+export const interfaceMessages = `湖畔花径 · 景观大道	Lakeside blooms · Avenue	湖畔の花道 · 並木道	호숫가 꽃길 · 대로	Flores del lago · Avenida
+海岸公路 · 高速	Coastal highway	海岸高速道路	해안 고속도로	Autopista costera
+水岸地形	Shoreline	水辺の地形	수변 지형	Paisaje costero
+无水岸	No shoreline	水辺なし	수변 없음	Sin costa
+湖泊与花岸	Lakes and wildflowers	湖と花岸	호수와 들꽃	Lagos y flores silvestres
+海湾与沙滩	Bays and beaches	入り江と砂浜	만과 해변	Bahías y playas
+传送机场	Teleport to airport	空港へ移動	공항으로 이동	Ir al aeropuerto
 正线回机场	Main line to airport	本線から空港へ	본선에서 공항으로	Vía principal al aeropuerto
 仅生成正线与机场接轨线	Main line and airport links only	本線と空港連絡線のみ	본선과 공항 연결선만 생성	Solo vía principal y enlaces al aeropuerto
 开启后取消站间侧线、会车线、车辆段及沿线车场，保留正线车站和机场总站。	Keeps mainline stations and the airport terminal. Omits sidings, passing loops and depots.	本線の駅と空港駅を残し、側線、交換線、車両基地を省きます。	본선 역과 공항역은 유지하고 측선, 교행선과 차량기지는 제외합니다.	Conserva las estaciones principales y la terminal del aeropuerto. Omite vías auxiliares, apartaderos y depósitos.

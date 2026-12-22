@@ -13,6 +13,12 @@ it('round-trips settings without runtime position, speed, mileage or device cons
   expect(validatePreset({ ...data, settings: { ...data.settings, 'vehicle-trip': 250 } }, rules)).toBe(false);
 });
 
+it('loads dry format 20 worlds and round-trips a coastal preset', () => {
+  const data = preset();
+  expect(parsePreset(JSON.stringify({ ...data, world: { ...data.world, water: undefined } }), rules).world.water).toBe('off');
+  expect(parsePreset(JSON.stringify({ ...data, world: { ...data.world, water: 'coast' } }), rules).world.water).toBe('coast');
+});
+
 it('loads published format 20 roads with the original interchange defaults and round-trips custom ramps', () => {
   const data = preset();
   const world = Object.fromEntries(Object.entries(data.world).filter(([key]) =>

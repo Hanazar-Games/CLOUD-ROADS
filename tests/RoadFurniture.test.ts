@@ -30,6 +30,10 @@ it('carries highway railings through the last section before a bridge and up to 
   const span = { start: samples[10], end: samples[20], samples: samples.slice(10, 21) };
   furniture.update(samples, [span], [], 1, 0, 0, true);
   expect(furniture.rails.count).toBe(80);
+  expect(furniture.posts.geometry.getAttribute('position').count).toBeGreaterThan(24);
+  const position = new Matrix4();
+  furniture.posts.getMatrixAt(0, position);
+  expect(position.elements[13] - Math.abs(position.elements[5]) / 2).toBeLessThanOrEqual(samples[0].position.y - 0.08);
   furniture.update(samples, [], [{ ...span, depth: 2, openStart: false, openEnd: false }], 2, 0, 0, true);
   expect(furniture.rails.count).toBe(80);
   furniture.dispose();

@@ -1,5 +1,6 @@
 import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type Scene } from 'three';
 import { CHUNK_SIZE, VIEW_RADII } from '../world/ChunkPlanner';
+import { FlowerInsects } from './FlowerInsects';
 import { plantGeometry } from './PlantGeometry';
 import { distantPlant, GROUND_DETAIL_RADIUS, MEADOW_DETAIL_RADIUS, MEADOW_GRID, PLANT_GRID, TREE_DETAIL_RADIUS, TREE_FINE_RADIUS } from './VegetationConfig';
 import type { SeasonState } from '../season/SeasonState';
@@ -17,6 +18,8 @@ const deciduous = (layer: number) => KINDS[layer] === 'broadleaf' || KINDS[layer
 interface VegetationSettings { distance: number; density: number; shadows: number; budget: number; trees: number; ground: number; flowers: number; rocks: number }
 
 export class VegetationMesh {
+  readonly insects = new FlowerInsects();
+  private readonly swarm = { x: Infinity, y: 0, z: 0, anchorX: 0, anchorZ: 0 };
   private readonly materials = KINDS.map(() => new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
   private readonly geometries = KINDS.map((kind, layer) => plantGeometry(kind === 'autumn' ? 'broadleaf' : kind, detailLevel(layer)));
   private readonly bare = KINDS.map((_, layer) => deciduous(layer) ? plantGeometry('bare', detailLevel(layer)) : null);
@@ -86,6 +89,7 @@ export class VegetationMesh {
   setSuspended(suspended: boolean): void {
     if (this.suspended === suspended) return;
     this.suspended = suspended;
+    if (suspended) this.insects.visible = false;
     if (suspended) for (const batch of this.batches.values()) batch.mesh.visible = false;
   }
 
@@ -210,6 +214,7 @@ export class VegetationMesh {
       }
     }
     for (const batch of this.changed) {
+      if (batch.layer === 10 || batch.layer === 11) this.swarm.x = Infinity;
       const { mesh } = batch;
       if (!mesh.count) {
         mesh.removeFromParent(); mesh.dispose(); this.batches.delete(batch.key);
@@ -231,7 +236,43 @@ export class VegetationMesh {
     work.length = 0;
   }
 
+  updateInsects(dt: number, x: number, y: number, z: number, originX: number, originZ: number, dusk: number, rain: number): void {
+    const insects = this.insects, swarm = this.swarm;
+    if (!this.visible(10) || this.season?.kind === 'autumn' || this.season?.extraterrestrial || rain >= .5) {
+      insects.visible = false; return;
+    }
+    if (Math.abs(x - swarm.x) + Math.abs(y - swarm.y) + Math.abs(z - swarm.z) > 8) {
+      swarm.x = x; swarm.y = y; swarm.z = z;
+      swarm.anchorX = Math.floor(x / CHUNK_SIZE) * CHUNK_SIZE;
+      swarm.anchorZ = Math.floor(z / CHUNK_SIZE) * CHUNK_SIZE;
+      const positions = insects.geometry.getAttribute('position');
+      let count = 0;
+      for (const batch of this.batches.values()) {
+        if (batch.layer !== 10 && batch.layer !== 11) continue;
+        if (Math.abs(batch.x + 128 - x) > 176 || Math.abs(batch.z + 128 - z) > 176) continue;
+        for (const { chunk, offset } of batch.entries) {
+          const p = chunk.plants, px = batch.x + p[offset], py = p[offset + 1], pz = batch.z + p[offset + 2];
+          if ((px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2 > 48 ** 2 || p[offset + 4] > 3.8) continue;
+          positions.setXYZ(count++, px - swarm.anchorX, py, pz - swarm.anchorZ);
+          if (count === positions.count) break;
+        }
+        if (count === positions.count) break;
+      }
+      insects.geometry.setDrawRange(0, count);
+      positions.needsUpdate = true;
+    }
+    insects.visible = insects.geometry.drawRange.count > 0;
+    if (!insects.visible) return;
+    if (!insects.parent) this.scene.add(insects);
+    insects.position.set(swarm.anchorX - originX, 0, swarm.anchorZ - originZ);
+    const u = insects.material.uniforms;
+    u.time.value += dt;
+    u.dusk.value = dusk;
+    u.exposure.value = 1 - rain * 2;
+  }
+
   dispose(): void {
+    this.insects.dispose();
     this.chunks.clear(); this.dirty.clear(); this.changed.clear();
     this.pendingOrder.length = this.work.length = 0;
     for (const { mesh } of this.batches.values()) { mesh.removeFromParent(); mesh.dispose(); }

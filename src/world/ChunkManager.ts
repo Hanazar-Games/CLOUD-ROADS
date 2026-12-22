@@ -1,4 +1,5 @@
 import { Vector2, type Scene } from 'three';
+import { WaterMaterial } from '../terrain/WaterMaterial';
 import { TerrainChunk } from '../terrain/TerrainChunk';
 import type { TerrainData } from '../terrain/TerrainGenerator';
 import type { TerrainBackend } from '../terrain/TerrainWorkers';
@@ -47,6 +48,7 @@ export class ChunkManager {
   uploadLimit = 2;
   error = '';
   readonly vegetation: VegetationMesh;
+  readonly water = new WaterMaterial();
 
   constructor(private readonly scene: Scene, private readonly seed: string, private readonly backend: TerrainBackend) {
     this.vegetation = new VegetationMesh(scene);
@@ -87,8 +89,9 @@ export class ChunkManager {
   }
 
   get stats() {
-    let high = 0, medium = 0, low = 0;
+    let high = 0, medium = 0, low = 0, water = 0;
     for (const chunk of this.active.values()) {
+      if (chunk.hasWater) water++;
       if (chunk.cells === 64) high++;
       else if (chunk.cells === 16) medium++;
       else low++;
@@ -97,7 +100,7 @@ export class ChunkManager {
     return { active: this.active.size, target: (this.viewRadius * 2 + 1) ** 2, allocated: this.allocated.size, pooled: this.allocated.size - this.active.size,
       pending: visiblePending + this.ready.length, queued: this.plan.filter((request) => !matches(this.applied.get(request.key), request)).length,
       prefetched: this.prefetched.size, preloading: this.pending.size - visiblePending,
-      completed: this.completed, high, medium, low };
+      completed: this.completed, high, medium, low, water };
   }
 
   update(x: number, z: number, forward: { x: number; z: number }, corridor: RoadCorridor | null): void {
@@ -214,7 +217,7 @@ export class ChunkManager {
   private acquire(cells: TerrainCells): TerrainChunk {
     const reusable = this.pooled[cells].pop();
     if (reusable) return reusable;
-    const chunk = new TerrainChunk(cells, this.material);
+    const chunk = new TerrainChunk(cells, this.material, this.water);
     this.allocated.add(chunk);
     this.scene.add(chunk.mesh);
     return chunk;
@@ -258,6 +261,7 @@ export class ChunkManager {
     this.ready.length = 0;
     this.prefetched.clear(); this.ahead.clear();
     for (const chunks of Object.values(this.pooled)) chunks.length = 0;
+    this.water.dispose();
     this.material.dispose();
   }
 }

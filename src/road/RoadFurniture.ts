@@ -10,14 +10,14 @@ import type { RoadSample } from './RoadSegment';
 import { MAX_ROAD_SEGMENTS } from './RoadSpine';
 import { ROAD_SAMPLES } from './RoadSegment';
 import type { ServiceArea } from '../service/ServicePlanner';
-import { BARRIER_RANGE, barrierMatrix, guardrailGeometry, roadDistanceSquared, type RoadFocus } from './RoadHardwareGeometry';
+import { BARRIER_RANGE, barrierMatrix, guardrailGeometry, guardrailPostGeometry, roadDistanceSquared, type RoadFocus } from './RoadHardwareGeometry';
 import { hasRoadBarrier } from './RoadProtection';
 import { LampGlow } from './LampGlow';
 import { reflectiveMaterial } from '../render/ReflectiveMaterial';
 
 export class RoadFurniture {
   readonly rails = new InstancedMesh(guardrailGeometry(), new MeshStandardMaterial({ color: 0xa5b2b8, metalness: 0.55, roughness: 0.46 }), MAX_ROAD_SEGMENTS * ROAD_SAMPLES * 4);
-  readonly posts = new InstancedMesh(new BoxGeometry(), this.rails.material, MAX_ROAD_SEGMENTS * ROAD_SAMPLES);
+  readonly posts = new InstancedMesh(guardrailPostGeometry(), this.rails.material, MAX_ROAD_SEGMENTS * ROAD_SAMPLES);
   readonly poles = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x52636b, metalness: 0.6, roughness: 0.4 }), 8192);
   readonly markers = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 }), 16384);
   readonly reflectors = new InstancedMesh(new BoxGeometry(), reflectiveMaterial(), 32768);
@@ -99,7 +99,7 @@ export class RoadFurniture {
             if (onBridge) continue;
             const offset = side * (this.profile.outerHalfWidth + 0.3);
             this.rails.setMatrixAt(this.rails.count++, barrierMatrix(this.matrix, previous, sample, offset, .85, .16, .28, this.anchorX, this.anchorZ));
-            if (detail && Math.floor(distance / 8) !== Math.floor(previous.distance / 8)) this.box(this.posts, sample, offset, 0.48, 0.16, 0.95, 0.16);
+            if (detail && Math.floor(distance / 8) !== Math.floor(previous.distance / 8)) this.box(this.posts, sample, offset, 0.415, 0.16, 1.13, 0.16);
           }
         }
         if (detail && !onBridge && !serviceAccess && sample.opening === undefined && Math.floor(distance / 32) !== Math.floor(previous.distance / 32)) {

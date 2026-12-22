@@ -7,6 +7,25 @@ import { VehicleSystems } from '../src/vehicle/VehicleSystems';
 
 const flat: SurfaceSampler = () => ({ height: 0, grip: 1 });
 
+it('keeps the raised roadster stop lamp visible from behind and glosses the paint in rain', () => {
+  const car = new VehiclePhysics('roadster'), scene = new Scene(), systems = new VehicleSystems();
+  const mesh = new VehicleMesh(scene, car.profile);
+  car.reset(0, 0, 0, flat);
+  mesh.sync(car, { x: 0, z: 0 }, systems);
+  const dry = mesh['paint'].roughness;
+  systems.update(.1, 0, 1, 0);
+  mesh.sync(car, { x: 0, z: 0 }, systems);
+  expect(mesh['paint'].roughness).toBeLessThan(dry);
+  scene.updateMatrixWorld(true);
+  const ray = new Raycaster(new Vector3(0, car.y + .235, 3), new Vector3(0, 0, -1), 0, 1.3);
+  const visible: Mesh[] = [];
+  mesh.chassis.traverseVisible(part => { if (part instanceof Mesh) visible.push(part); });
+  const hit = ray.intersectObjects(visible, false)[0];
+  expect(hit?.object).toBeInstanceOf(Mesh);
+  expect((hit.object as Mesh).material).toBe(mesh['tail']);
+  mesh.dispose();
+});
+
 it('turns motorcycle handlebars and forks with its front wheel while keeping the chassis separate', () => {
   const scene = new Scene(), car = new VehiclePhysics('motorcycle'), mesh = new VehicleMesh(scene, car.profile), systems = new VehicleSystems();
   car.reset(0, 0, 0, flat);

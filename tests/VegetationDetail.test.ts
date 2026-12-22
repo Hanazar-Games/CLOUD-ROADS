@@ -4,6 +4,31 @@ import { VegetationMesh } from '../src/vegetation/VegetationMesh';
 import { plantGeometry } from '../src/vegetation/PlantGeometry';
 import { SeasonState } from '../src/season/SeasonState';
 
+it('keeps a bounded swarm around nearby flowers and suspends it in rain and winter', () => {
+  const scene = new Scene(), plants = new VegetationMesh(scene), season = new SeasonState('meadow');
+  plants.setSeason(season);
+  plants.setChunk('0,0', 0, 0, new Float32Array(Array.from({ length: 580 }, (_, i) => [i % 24, 20, i % 19, 1, i * .01, 8, 1]).flat()));
+  plants.update(0, 0);
+  const insects = plants.insects;
+  plants.updateInsects(.1, 10, 21, 10, 0, 0, .8, 0);
+  expect(insects.visible).toBe(true);
+  expect(insects.geometry.drawRange.count).toBeGreaterThan(10);
+  expect(insects.geometry.drawRange.count).toBeLessThanOrEqual(180);
+  const time = insects.material.uniforms.time.value;
+  plants.updateInsects(0, 10, 21, 10, 1024, -1024, .8, 0);
+  expect(insects.material.uniforms.time.value).toBe(time);
+  expect(insects.position.x).toBe(-1024);
+  plants.updateInsects(.1, 10, 21, 10, 0, 0, .8, 1);
+  expect(insects.visible).toBe(false);
+  season.set('winter'); plants.setSeason(season);
+  plants.updateInsects(.1, 10, 21, 10, 0, 0, .8, 0);
+  expect(insects.visible).toBe(false);
+  season.set('spring'); plants.setSeason(season);
+  plants.updateInsects(.1, 10, 320, 10, 0, 0, 0, 0);
+  expect(insects.visible).toBe(false);
+  plants.dispose(); expect(scene.children).toHaveLength(0);
+});
+
 it('keeps sculpted pine branches indexed, bounded and cheaper at each distance tier', () => {
   const counts: number[] = [];
   for (const detail of ['near', 'middle', 'distant'] as const) {

@@ -15,7 +15,7 @@ scope.onmessage = ({ data: { id, seed, request, road, services, options, metroLa
       generator = new TerrainGenerator(seed, options, metroLayout);
     }
     const data = generator.generate(request.x, request.z, request.cells, road, services, request.vegetation);
-    scope.postMessage({ id, data }, [data.positions.buffer, data.normals.buffer, data.colors.buffer, data.vegetation.buffer, ...data.indices ? [data.indices.buffer] : []]);
+    scope.postMessage({ id, data }, [data.positions.buffer, data.normals.buffer, data.colors.buffer, data.vegetation.buffer, ...data.indices ? [data.indices.buffer] : [], ...data.water ? [data.water.positions.buffer] : []]);
   } catch (error) {
     scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) }, []);
   }

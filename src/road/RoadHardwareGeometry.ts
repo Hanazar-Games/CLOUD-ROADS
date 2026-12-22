@@ -1,4 +1,5 @@
-import { ExtrudeGeometry, Float32BufferAttribute, type Matrix4, Shape } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BoxGeometry, ExtrudeGeometry, Float32BufferAttribute, type Matrix4, Shape } from 'three';
 import { roadFrame } from './RoadFrame';
 import type { RoadSample } from './RoadSegment';
 
@@ -41,6 +42,18 @@ export function barrierGeometry(): ExtrudeGeometry {
     colors.setXYZ(i, shade, shade * 0.97, shade * 0.9);
   }
   return geometry.setAttribute('color', colors);
+}
+
+export function guardrailPostGeometry() {
+  const pieces = [
+    new BoxGeometry(.34, 1, .86),
+    ...[-1, 1].map(side => new BoxGeometry(1, 1, .14).translate(0, 0, side * .43)),
+    new BoxGeometry(1.55, .11, 1.5).translate(0, -.4, 0),
+    new BoxGeometry(1.08, .035, 1.08).translate(0, .48, 0),
+  ];
+  const geometry = mergeGeometries(pieces)!;
+  for (const piece of pieces) piece.dispose();
+  return geometry;
 }
 
 export const guardrailGeometry = () => profile([

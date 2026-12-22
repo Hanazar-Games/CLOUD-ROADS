@@ -4,12 +4,13 @@ import { createBiomeSample, type BiomeSystem } from '../biome/BiomeSystem';
 import type { RoadCorridor } from '../road/RoadCorridor';
 import { MEADOW_VERGE_MAX_Z, ROAD_EDGE, type MetroLine } from '../metro/MetroLine';
 import { Noise } from '../terrain/Noise';
+import type { WaterField } from '../terrain/WaterField';
 import { TerrainSurface } from '../terrain/TerrainSurface';
 import { distantPlant, MEADOW_GRID, PLANT_GRID, PLANT_SPACING } from './VegetationConfig';
 
 // Local x/y/z, scale, rotation, species, tint; randomness precedes LOD filtering.
 export function generateVegetation(seed: string, cx: number, cz: number, cells: TerrainCells,
-  positions: Float32Array, corridor: RoadCorridor, biomes: BiomeSystem, densityScale = 1, railway?: MetroLine): Float32Array<ArrayBuffer> {
+  positions: Float32Array, corridor: RoadCorridor, biomes: BiomeSystem, densityScale = 1, railway?: MetroLine, water?: WaterField): Float32Array<ArrayBuffer> {
   if (densityScale <= 0) return new Float32Array();
   const rng = createRng(hashSeed(`${seed}:plants:${cx}:${cz}`)), groves = new Noise(hashSeed(`${seed}:groves`));
   const plants: number[] = [], biome = createBiomeSample(), surface = new TerrainSurface(cells, positions);
@@ -51,21 +52,24 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
   }
   const railNearby = railway && (cx + 1) * CHUNK_SIZE >= railway.railStart
     && (cz + 1) * CHUNK_SIZE >= ROAD_EDGE && cz * CHUNK_SIZE <= MEADOW_VERGE_MAX_Z;
-  if (!biomes.barren && cells === 64 && (corridor.edges.length || railNearby)) {
+  if (!biomes.barren && cells === 64 && (corridor.edges.length || railNearby || water)) {
     const meadow = createRng(hashSeed(`${seed}:meadow:${cx}:${cz}`)), spacing = CHUNK_SIZE / MEADOW_GRID;
     for (let row = 0; row < MEADOW_GRID; row++) for (let col = 0; col < MEADOW_GRID; col++) {
       const x = (col + 0.15 + meadow() * 0.7) * spacing, z = (row + 0.15 + meadow() * 0.7) * spacing;
       const chance = meadow(), species = meadow(), size = meadow(), rotation = meadow() * Math.PI * 2;
       const wx = cx * CHUNK_SIZE + x, wz = cz * CHUNK_SIZE + z, distance = corridor.distance(wx, wz, 42, true);
-      if (distance < corridor.roadHalfWidth + 3.2 || distance > 42 && (!railNearby || !railway.hasMeadowVerge(wx, wz))) continue;
+      const shore = water?.distance(wx, wz, corridor) ?? Infinity;
+      const bank = shore > 9 && shore < 38;
+      if (shore <= 9 || distance < corridor.roadHalfWidth + 3.2 || !bank && distance > 42 && (!railNearby || !railway.hasMeadowVerge(wx, wz))) continue;
       const { height, normalY } = surface.sample(x, z);
       if (normalY < 0.75) continue;
       biomes.sample(wx, wz, height, normalY, biome);
       const w = biome.weights, patch = 0.65 + groves.sample(wx / 38, wz / 38) * 0.35;
-      if (w.desert > 0.2 || w.snow > 0.15 || chance > (w.valley + w.forest + w.alpine * 0.25) * patch * densityScale) continue;
+      const cover = bank ? .5 + patch * .55 : (w.valley + w.forest + w.alpine * .25) * patch;
+      if (w.desert > .2 || w.snow > .15 || chance > cover * densityScale) continue;
       if (!clear(wx, wz, 1.1)) continue;
-      const flowers = 0.16 + Math.max(0, groves.sample(wx / 24 + 71, wz / 24)) * 0.4;
-      plants.push(x, height - 0.04, z, 0.7 + size * 0.65, rotation, species < flowers / 2 ? 8 : species < flowers ? 9 : 7, 0.85 + size * 0.25);
+      const flowers = (bank ? .65 : .19) + Math.max(0, groves.sample(wx / 24 + 71, wz / 24)) * .4;
+      plants.push(x, height - 0.04, z, (bank ? 1 : .7) + size * .65, rotation, species < flowers / 2 ? 8 : species < flowers ? 9 : 7, 0.85 + size * 0.25);
     }
   }
   return new Float32Array(plants);
