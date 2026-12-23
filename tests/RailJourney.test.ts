@@ -1,10 +1,10 @@
-import { railLocal } from '../src/metro/RailFrame';
+import { railWorld } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
 import { MetroAutopilot } from '../src/metro/MetroAutopilot';
 import { DEFAULT_RAIL_GEOMETRY, readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine, PLATFORM_HEIGHT } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
-import { RailRoadSpine } from '../src/metro/RailRoadSpine';
+import { HeightFunction } from '../src/terrain/HeightFunction';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 
 const layout = { firstGap: 1100, secondGap: 1350, spacingSeed: 93 };
@@ -53,24 +53,16 @@ test('fixed spacing gives successive bends distinct but repeatable shapes within
   expect(shape(new MetroLine({ ...config, spacingSeed: 17 }), 6)).not.toEqual(a);
 });
 
-test('the road weaves independently, stays clear and reports its own curvature across distant windows', () => {
-  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, highwayRadius: 1600 };
-  const line = new MetroLine({ ...layout, track: { ...DEFAULT_RAIL_GEOMETRY, corridor: 'roadside', roadOffset: 76,
-    roadVariation: 80, curve: 120, radius: 100.1 } }, 0, options);
-  const road = new RailRoadSpine('weave', line, 0, options);
-  const distances = [];
-  for (let x = 9000; x < 68000; x += 17) {
-    const sample = road.atRailX(x), gap = line.centerZ(x) - railLocal(sample.position.x, sample.position.z).z;
-    distances.push(gap);
-    expect(gap).toBeGreaterThanOrEqual(75.999);
-    expect(gap).toBeLessThanOrEqual(156.001);
-    const a = road.atRailX(x - 2.5), b = road.atRailX(x + 2.5);
-    expect(sample.curvature).toBeCloseTo((b.heading - a.heading) / Math.hypot(b.position.x - a.position.x, 5), 5);
-    expect(Math.abs(sample.curvature)).toBeLessThanOrEqual(1 / options.highwayRadius + .000001);
+test('the lateral controls move the railway relative to one straight road and distant visits are repeatable', () => {
+  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, routeStyle: 0 as const };
+  const line = (roadOffset: number) => new HeightFunction('weave', options.terrain, options.roadType, options,
+    { ...layout, track: readRailGeometry({ roadOffset, roadVariation: 0 }) }).metroLine;
+  const near = line(100), far = line(160);
+  for (const x of [20000, 68000, 1_000_000, 20000]) {
+    expect(railWorld(x, near.centerZ(x)).x).toBeCloseTo(128 + 100);
+    expect(far.centerZ(x) - near.centerZ(x)).toBeCloseTo(60);
+    expect(Math.abs(near.curvature(x, 'main', 0))).toBeLessThan(1e-9);
   }
-  expect(Math.max(...distances) - Math.min(...distances)).toBeGreaterThan(40);
-  const far = road.atRailX(2_000_000);
-  expect(road.fork().atRailX(2_000_000)).toEqual(far);
   expect(readRailGeometry({ roadVariation: -1 })).toBeUndefined();
 });
 

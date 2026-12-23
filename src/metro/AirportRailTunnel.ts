@@ -51,8 +51,10 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
       panel(concrete, x, to, ceiling, airportRoof(x), l, r, l2, r2, ceiling, airportRoof(to));
     const ramp = ramps.find(r => x >= r.start && to <= r.end);
     if (ramp) {
-      slab(a.north, ramp.z - ramp.halfWidth, b.north, ramp.z - ramp.halfWidth);
-      slab(ramp.z + ramp.halfWidth, a[right], ramp.z + ramp.halfWidth, b[right]);
+      const center = line.centerZ(ramp.start - 3);
+      const left = ramp.z + line.centerZ(x) - center, rightEdge = ramp.z + line.centerZ(to) - center;
+      slab(a.north, left - ramp.halfWidth, b.north, rightEdge - ramp.halfWidth);
+      slab(left + ramp.halfWidth, a[right], rightEdge + ramp.halfWidth, b[right]);
     } else slab(a.north, a[right], b.north, b[right]);
     panel(concrete, x, to, floor - .3, floor, a.north, a[right], b.north, b[right]);
     if (branch && split) {

@@ -57,7 +57,7 @@ export interface RailGeometry {
   readonly radius: number; readonly grade: number; readonly curve: number; readonly tunnelLength: number;
   readonly depth: number; readonly speed: number; readonly tunnelSpeed: number; readonly yardOffset: number;
   readonly tracks: number; readonly separation: number; readonly bedWidth: number; readonly supply: RailSupply;
-  readonly corridor: 'independent' | 'roadside'; readonly structure: 'ground' | 'surface' | 'underground' | 'viaduct'; readonly bridgeHeight: number;
+  readonly structure: 'ground' | 'surface' | 'underground' | 'viaduct'; readonly bridgeHeight: number;
   readonly platformLength: number;
   readonly curveDirection: 'alternating' | 'away' | 'toward'; readonly curveCoverage: number;
   readonly curveBends: number; readonly downhillGrade: number; readonly rise: number; readonly fall: number;
@@ -82,7 +82,7 @@ export const RAIL_GEOMETRY_RANGES = {
 export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   radius: 300, grade: 4, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 62,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
-  corridor: 'independent', structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, stationCurve: 100,
+  structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, stationCurve: 100,
   platformLength: 0, curveDirection: 'alternating', curveCoverage: 100,
   curveBends: 1, downhillGrade: 4, rise: 0, fall: 0,
   altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500,
@@ -184,8 +184,8 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   const raw = value as Partial<RailGeometry>;
   const supply = raw.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
   if (supply !== 'overhead' && supply !== 'third' && supply !== 'none') return;
-  const corridor = raw.corridor ?? DEFAULT_RAIL_GEOMETRY.corridor, structure = raw.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
-  if (corridor !== 'independent' && corridor !== 'roadside' || !['ground', 'surface', 'underground', 'viaduct'].includes(structure)) return;
+  const structure = raw.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
+  if (!['ground', 'surface', 'underground', 'viaduct'].includes(structure)) return;
   const curveDirection = raw.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
   if (curveDirection !== 'alternating' && curveDirection !== 'away' && curveDirection !== 'toward') return;
   const altitudeMode = raw.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
@@ -193,7 +193,7 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   const cityStyle = raw.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
   if (!['mixed', 'residential', 'commercial', 'industrial'].includes(cityStyle)) return;
   for (const flag of [raw.flyovers, raw.mainOnly]) if (flag !== undefined && typeof flag !== 'boolean') return;
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, corridor, structure, curveDirection, altitudeMode, cityStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, structure, curveDirection, altitudeMode, cityStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];

@@ -25,7 +25,9 @@ export class RoadGenerator {
   private readonly halfWidth: number;
 
   constructor(private readonly seed: string, terrain: RoadTerrain | undefined = undefined, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, origin?: RoadControlPoint) {
-    this.terrain = terrain ?? new HeightFunction(seed, options.terrain, options.roadType, options).roadTerrain;
+    // Rail earthworks are derived from the main road, never the reverse.
+    this.terrain = !origin && terrain instanceof HeightFunction ? terrain.roadTerrain
+      : terrain ?? new HeightFunction(seed, options.terrain, options.roadType, options).roadTerrain;
     this.main = !origin && !!(this.terrain.route || this.terrain.course);
     if (this.main) this.course = this.terrain.course;
     this.noise = new Noise(hashSeed(`${seed}:road`));

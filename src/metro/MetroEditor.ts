@@ -61,7 +61,6 @@ export class MetroEditor {
     locomotives: element<HTMLInputElement>('rail-locomotives'),
   };
   private readonly supply = element<HTMLSelectElement>('rail-supply');
-  private readonly corridor = element<HTMLSelectElement>('rail-corridor');
   private readonly structure = element<HTMLSelectElement>('rail-structure');
   private readonly curveDirection = element<HTMLSelectElement>('rail-curve-direction');
   private readonly altitudeMode = element<HTMLSelectElement>('rail-altitude-mode');
@@ -167,7 +166,7 @@ export class MetroEditor {
     this.fields.firstGap.disabled = this.fields.secondGap.disabled = locked;
     this.spacing.disabled = this.spacingSeed.disabled = locked;
     this.supply.disabled = locked;
-    this.corridor.disabled = this.structure.disabled = this.curveDirection.disabled = this.altitudeMode.disabled = this.flyovers.disabled = locked;
+    this.structure.disabled = this.curveDirection.disabled = this.altitudeMode.disabled = this.flyovers.disabled = locked;
     this.profile.disabled = this.mainOnly.disabled = locked;
     this.cityStyle.disabled = locked;
     for (const [, input] of this.trackFields) input.disabled = locked;
@@ -185,7 +184,7 @@ export class MetroEditor {
       return [key, input.disabled && !(value >= min && value <= max && Math.abs(value * 10 - Math.round(value * 10)) < 1e-7)
         ? existingTrack[key] : value];
     })),
-      supply: this.supply.value, corridor: this.corridor.value, structure: this.structure.value, curveDirection: this.curveDirection.value,
+      supply: this.supply.value, structure: this.structure.value, curveDirection: this.curveDirection.value,
       altitudeMode: this.altitudeMode.value, cityStyle: this.cityStyle.value, mainOnly: this.mainOnly.checked, flyovers: this.flyovers.checked };
     const layout = this.host.layoutLocked() ? current.layout
       : readMetroLayout({ firstGap: firstGap.valueAsNumber, secondGap: this.spacing.value === 'fixed' ? firstGap.valueAsNumber : secondGap.valueAsNumber,
@@ -212,7 +211,6 @@ export class MetroEditor {
     this.spacing.value = settings.layout.spacing ?? 'alternating';
     this.spacingSeed.value = String(settings.layout.spacingSeed ?? 1);
     this.supply.value = settings.layout.track?.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
-    this.corridor.value = settings.layout.track?.corridor ?? DEFAULT_RAIL_GEOMETRY.corridor;
     this.structure.value = settings.layout.track?.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
     this.curveDirection.value = settings.layout.track?.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
     this.altitudeMode.value = settings.layout.track?.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
@@ -252,9 +250,6 @@ export class MetroEditor {
     for (const key of ['sidingInterval', 'depotInterval', 'yardOffset', 'yardSpeed', 'turnoutSpeed'])
       element<HTMLInputElement>(`rail-${key}`).disabled = noBranches;
     element<HTMLInputElement>('rail-sidingOffset').disabled = noBranches || element<HTMLInputElement>('rail-sidingInterval').valueAsNumber === 0;
-    for (const key of ['roadOffset', 'roadVariation']) {
-      element<HTMLInputElement>(`rail-${key}`).disabled = this.host.layoutLocked() || this.corridor.value !== 'roadside';
-    }
     element<HTMLInputElement>('rail-stationCurve').disabled = this.host.layoutLocked() || this.structure.value === 'underground'
       || element<HTMLInputElement>('rail-curve').valueAsNumber === 0;
     this.spacingSeed.disabled = this.host.layoutLocked() || !random;
@@ -295,7 +290,6 @@ export class MetroEditor {
     if (kind === 'freight' && freightModel(freight).supply === 'diesel') this.preview.textContent += ' · 内燃机车 · 无需接触网';
     if (settings.layout.track?.structure === 'viaduct') this.preview.textContent += ` · 高架 ${settings.layout.track.bridgeHeight} m`;
     if (this.mainOnly.checked) this.preview.textContent += ' · 仅正线';
-    if (this.corridor.value === 'roadside') this.preview.textContent += ' · 沿线公路';
   }
 
   dispose(): void {

@@ -28,7 +28,7 @@ test.each(['CLOUD-ROAD-001', 'CLOUD-LAKE', 'CLOUD-ISLES', 'CLOUD-RIDGE', 'CLOUD-
   expect(route(0)).toEqual(route(120));
 });
 
-test('the rail route varies with the world seed and the gap to the road changes in both directions', () => {
+test('the railway follows bends of the actual garage road without sharing its centerline', () => {
   const sample = (seed: string) => {
     const terrain = new HeightFunction(seed);
     const road = new RoadSpine(seed, terrain.roadTerrain), line = terrain.metroLine;
@@ -36,13 +36,15 @@ test('the rail route varies with the world seed and the gap to the road changes 
     const gaps: number[] = [];
     while (p.distance < 32000) {
       p = road.generator.next(p).end;
-      if (p.position.z > -5000) continue;
+      if (p.position.z > -6500) continue;
       const point = railPose(line.track(railLocal(p.position.x, p.position.z).x));
       expect(point.z).toBeCloseTo(p.position.z);
       gaps.push(point.x - p.position.x);
     }
-    expect(Math.min(...gaps)).toBeGreaterThan(150);
-    expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(500);
+    expect(Math.min(...gaps)).toBeGreaterThan(65);
+    expect(gaps.reduce((sum, n) => sum + n, 0) / gaps.length).toBeLessThan(300);
+    expect(Math.max(...gaps)).toBeLessThan(760);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(80);
     expect(gaps.some((v, i) => v < gaps[i - 1] - 5)).toBe(true);
     expect(gaps.some((v, i) => v > gaps[i - 1] + 5)).toBe(true);
     return Array.from({ length: 150 }, (_, i) => line.centerZ(12000 + i * 100));
@@ -50,6 +52,23 @@ test('the rail route varies with the world seed and the gap to the road changes 
   const route = sample('CLOUD-ROAD-001');
   expect(route).toEqual(sample('CLOUD-ROAD-001'));
   expect(route).not.toEqual(sample('CLOUD-ROAD-002'));
+});
+
+test('the northbound railway climbs with the garage road without exceeding the configured grade', () => {
+  const terrain = new HeightFunction('CLOUD-ROAD-001'), line = terrain.metroLine;
+  const road = terrain.mainRoad;
+  let point = road.start;
+  const gaps = [];
+  while (point.position.z > -42000) {
+    point = road.next(point).end;
+    const { x, y, z } = point.position, s = railLocal(x, z).x;
+    if (z < -7000) gaps.push(Math.abs(line.railY(s) + terrain.airports[0].elevation - y));
+  }
+  expect(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length).toBeLessThan(150);
+  for (let s = line.airport.join; s < 45000; s += 7) {
+    expect(line.grade(s)).toBeGreaterThanOrEqual(-line.geometry.downhillGrade / 100 - .0001);
+    expect(line.grade(s)).toBeLessThanOrEqual(line.geometry.grade / 100 + .0001);
+  }
 });
 
 test('the alpine valley follows the turn around the airport without a buried mountainside', () => {
@@ -124,7 +143,7 @@ test('the garage road clears the airport and goes east independently of the rail
   const make = (curve: number, roadSwing: number) => {
     const config = { ...options, roadSwing };
     const terrain = new HeightFunction('GARAGE-EAST', config.terrain, config.roadType, config,
-      { firstGap: 800, secondGap: 900, track: readRailGeometry({ curve, corridor: 'roadside', roadOffset: curve }) });
+      { firstGap: 800, secondGap: 900, track: readRailGeometry({ curve, roadOffset: curve }) });
     const road = new RoadSpine(terrain.seed, terrain.roadTerrain, config);
     const points = [];
     let start = road.generator.start;

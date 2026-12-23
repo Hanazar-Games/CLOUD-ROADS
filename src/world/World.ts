@@ -50,7 +50,6 @@ import { AirportWorld } from '../aviation/AirportWorld';
 import { railLocal } from '../metro/RailFrame';
 import { MetroWorld } from '../metro/MetroWorld';
 import { DEFAULT_METRO_SETTINGS, type MetroSettings } from '../metro/MetroConfig';
-import { RailRoadSpine } from '../metro/RailRoadSpine';
 import { RailDistricts } from './RailDistricts';
 
 export interface GroundSample {
@@ -146,10 +145,8 @@ export class World {
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
     this.biomes = new BiomeSystem(seed, options.terrain, options.regionSize);
     this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, metro.layout));
-    const road = new RoadSpine(seed, this.height.roadTerrain, options);
-    const railRoad = this.metro.line.geometry.corridor === 'roadside'
-      ? new RailRoadSpine(seed, this.metro.line, this.metro.elevation, options, this.height, road.generator.start) : undefined;
-    this.network = new RoadNetwork(seed, this.height, options, road, railRoad);
+    const road = new RoadSpine(this.height.mainRoad);
+    this.network = new RoadNetwork(seed, this.height, options, road);
     for (const route of this.network.routes) route.road.openings.push({ start: 0, end: 24, side: 0 });
     this.roadDebug = new RoadDebug(this.groundScenery);
     this.roadMesh = new RoadMesh(this.groundScenery, options, undefined, this.pavementTextures);
@@ -300,7 +297,7 @@ export class World {
   }
 
   inspectJunction(camera: PerspectiveCamera): { heading: number; pitch: number } | undefined {
-    if (!this.roadReady || this.scout || this.road instanceof RailRoadSpine || !junctionsEnabled(this.options)) return undefined;
+    if (!this.roadReady || this.scout || !junctionsEnabled(this.options)) return undefined;
     this.viewStatus = this.junctionStatus = '';
     const junction = this.nextJunction;
     if (!junction) {
@@ -416,7 +413,7 @@ export class World {
   }
 
   requestServiceView(): void {
-    if (this.scout || !this.roadReady || this.road instanceof RailRoadSpine) return;
+    if (this.scout || !this.roadReady) return;
     let id = Math.max(1, Math.floor((this.roadSample?.distance ?? 0) / 15000));
     while (serviceTarget(this.network.active.seed, id, this.options) < (this.roadSample?.distance ?? 0) + 1000) id++;
     this.viewStatus = '';

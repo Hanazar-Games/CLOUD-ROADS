@@ -5,7 +5,7 @@ import {
 import { disposeAircraftObject } from '../aviation/aircraft-models.js';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { RAIL_ORIGIN, RAIL_ROTATION, railLocal, railPose } from './RailFrame';
-import { AIRPORT_PLATFORM_COUNT, AIRPORT_RAIL_EDGE, CATENARY_MAST_OFFSET, TUNNEL_CEILING, TUNNEL_HALF_WIDTH, TUNNEL_ROOF, type MetroLine, type MetroStation, type RailDepot } from './MetroLine';
+import { AIRPORT_PLATFORM_COUNT, CATENARY_MAST_OFFSET, TUNNEL_CEILING, TUNNEL_HALF_WIDTH, TUNNEL_ROOF, type MetroLine, type MetroStation, type RailDepot } from './MetroLine';
 import { AIRPORT_METRO_MODELS, DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, FREIGHT_MODELS, METRO_MODELS,
   METRO_CABS, METRO_COUPLER_GAP, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, carDoors, freightForSupply,
   type FreightModelId, type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailKind, type RailRoute, type RailTuning } from './MetroConfig';
@@ -96,7 +96,7 @@ export class MetroWorld {
 
   surface(worldX: number, worldZ: number, ceiling = Infinity): number | undefined {
     const { x, z } = railLocal(worldX, worldZ);
-    if (x < this.line.railStart || z < -this.line.geometry.roadVariation || z > AIRPORT_RAIL_EDGE) return;
+    if (x < this.line.railStart) return;
     const limit = ceiling - this.elevation;
     const pedestrian = this.line.pedestrianSurface(x, z, this.train.length, limit);
     const road = this.line.roadSurface(x, z), roof = this.line.roofSurface(x, z);
@@ -263,7 +263,7 @@ export class MetroWorld {
   update(origin: { x: number; z: number }, position: { x: number; y: number; z: number }): void {
     const viewer = { ...railLocal(position.x, position.z), y: position.y };
     const { x, y, z } = viewer, { airport } = this.line;
-    const near = x >= this.line.railStart - 1500 && Math.abs(y - this.elevation) < 1750
+    const near = x >= this.line.railStart - 1500 && Math.abs(y - this.elevation - this.line.datum(x)) < 1750
       && (Math.abs(z - this.line.centerZ(x)) < 1500 || x >= airport.start - 1500 && x <= airport.join + 1500
         && Math.abs(z - this.line.centerZ(x, 'airport')) < 1550);
     if (!this.root && near) this.load();
@@ -479,7 +479,7 @@ export class MetroWorld {
         }
         if (depot.center >= start && depot.center < end) chunk.add(this.createServiceDepot(depot));
       }
-      for (const flyover of this.line.flyoversIn(start, end - .001)) chunk.add(createFlyoverTracks(this.line, flyover.x, flyover.lowerY));
+      for (const flyover of this.line.flyoversIn(start, end - .001)) chunk.add(createFlyoverTracks(this.line, flyover.x, this.line.datum(flyover.x) + flyover.lowerY));
       const tunnel = airportRailTunnel(this.line, start, end);
       if (tunnel) chunk.add(tunnel);
       this.chunks.set(id, chunk);
@@ -752,7 +752,7 @@ export class MetroWorld {
     }
     if (poles && hangers) for (let i = 0; i < poleCount; i++) {
       const x = start + (i + .5) * (end - start) / poleCount;
-      const point = pointAt(x), ceiling = TUNNEL_CEILING - point.y;
+      const point = pointAt(x), ceiling = TUNNEL_CEILING + this.line.datum(x) - point.y;
       if (this.line.roofSurface(x, point.z) !== undefined) {
         if (ceiling > 4.36) {
           put(hangers, hangers.count++, x, 0, (ceiling + 4.34) / 2, .062, ceiling - 4.34, .062);
@@ -882,12 +882,12 @@ export class MetroWorld {
     const lamps = new MeshBasicMaterial({ color: 0xffeac2 });
     const length = 144;
     for (const side of [-1, 1]) {
-      this.box(shed, cladding, 0, 6.81, side * 2.96, length + 2, .22, 5.86).rotation.x = side * .13;
-      this.box(shed, steel, 0, 6.3, side * 5.78, length + 1, .34, .25);
-      this.box(shed, concrete, 0, -.17, side * 4.6, length + 24, .32, 2.55);
-      this.box(shed, marker, 0, .001, side * 3.48, length + 24, .015, .11);
+      this.box(shed, cladding, 0, 6.81, side * 2.96, length + 2, .22, 5.86, 38).rotation.x = side * .13;
+      this.box(shed, steel, 0, 6.3, side * 5.78, length + 1, .34, .25, 38);
+      this.box(shed, concrete, 0, -.17, side * 4.6, length + 24, .32, 2.55, 42);
+      this.box(shed, marker, 0, .001, side * 3.48, length + 24, .015, .11, 42);
     }
-    this.box(shed, steel, 0, 7.32, 0, length + 2.1, .15, .32);
+    this.box(shed, steel, 0, 7.32, 0, length + 2.1, .15, .32, 38);
     for (let x = -length / 2; x <= length / 2; x += 12) {
       for (const side of [-1, 1]) {
         this.box(shed, steel, x, 3.09, side * 5.36, .38, 6.47, .44);
@@ -904,7 +904,10 @@ export class MetroWorld {
       this.box(shed, steel, side * (length / 2 + .2), 5.45, 0, .16, .53, 6.4);
       for (const z of [-2.6, 2.6]) this.box(shed, marker, side * (length / 2 + .3), 5.46, z, .05, .18, .65);
     }
-    root.add(batchMeshes(shed));
+    batchMeshes(shed);
+    if (this.line.guide) bendPlatformMeshes(shed, dx => this.line.centerZ(point.x + dx, 'depot', this.line.trackCount - 1) - point.z,
+      dx => this.line.railY(point.x + dx, 'depot', this.line.trackCount - 1) - point.y);
+    root.add(shed);
     return root;
   }
 
@@ -953,20 +956,23 @@ export class MetroWorld {
     const length = this.line.geometry.tunnelLength, middle = 0, tunnelStart = -length / 2, tunnelEnd = length / 2;
     root.position.x = station.x;
     const { y, z } = this.line.track(station.x);
-    const ceiling = TUNNEL_CEILING, wallHeight = TUNNEL_ROOF - y + .68;
+    const level = this.line.datum(station.x);
+    const ceiling = TUNNEL_CEILING + level, wallHeight = TUNNEL_ROOF + level - y + .68;
+    const bend = this.line.platformBend(station);
+    const segments = bend ? Math.ceil(length / 4) : 1;
     const access = this.line.stationRamp(station);
     const ramp = { ...access, start: access.start - station.x, end: access.end - station.x };
     const north = z - TUNNEL_HALF_WIDTH, south = z + TUNNEL_HALF_WIDTH + this.line.extraWidth;
     const roof = (west: number, east: number, left: number, right: number) =>
-      this.box(root, concrete, (west + east) / 2, TUNNEL_ROOF - .625, (left + right) / 2, east - west, 1.25, right - left);
+      this.box(root, concrete, (west + east) / 2, TUNNEL_ROOF + level - .625, (left + right) / 2, east - west, 1.25, right - left, bend ? Math.ceil((east - west) / 4) : 1);
     roof(tunnelStart, ramp.start, north, south);
     roof(ramp.end, tunnelEnd, north, south);
     roof(ramp.start, ramp.end, north, ramp.z - ramp.halfWidth);
     roof(ramp.start, ramp.end, ramp.z + ramp.halfWidth, south);
-    this.box(root, trackside, middle, y - .72, (north + south) / 2, length, .22, south - north - 2);
+    this.box(root, trackside, middle, y - .72, (north + south) / 2, length, .22, south - north - 2, segments);
     for (const [edge, side] of [[north + 1.05, -1], [south - 1.05, 1]] as const) {
-      this.box(root, concrete, middle, y - .68 + wallHeight / 2, edge, length, wallHeight, 1.2);
-      this.box(root, conduit, middle, y + 1.66, edge - side * .67, length, .16, .17);
+      this.box(root, concrete, middle, y - .68 + wallHeight / 2, edge, length, wallHeight, 1.2, segments);
+      this.box(root, conduit, middle, y + 1.66, edge - side * .67, length, .16, .17, segments);
       for (let x = tunnelStart + 9; x < tunnelEnd; x += 13) {
         this.box(root, tunnelLight, x, ceiling - .25, (north + south) / 2 + side * (south - north) * .22, 2.75, .085, .24);
       }
@@ -975,7 +981,9 @@ export class MetroWorld {
       this.box(root, concrete, x, ceiling + .55, (north + south) / 2, 1.8, 1.1, south - north + .3);
       for (const edge of [north + 1.05, south - 1.05]) this.box(root, concrete, x, y - .68 + wallHeight / 2, edge, 3, wallHeight, 1.5);
     }
-    return batchMeshes(root);
+    batchMeshes(root);
+    if (bend) bendPlatformMeshes(root, bend, dx => this.line.datum(station.x + dx) - level);
+    return root;
   }
 
   private createTrackside(): Group {
@@ -1027,6 +1035,8 @@ export class MetroWorld {
     const platformLength = this.line.platformLength(station, this.train.length), canopyLength = platformLength - 24;
     const platformWidth = this.line.platformWidth(station), near = this.line.platform(station);
     const bend = this.line.platformBend(station);
+    const level = this.line.datum(station.x);
+    const rise = (dx: number) => this.line.datum(station.x + dx) - level;
     const platform = new MeshStandardMaterial({ color: 0xa4abaa, roughness: .8, emissive: 0x253137, emissiveIntensity: .42 });
     const canopy = new MeshStandardMaterial({ color: 0x273c47, roughness: .69 });
     const trim = new MeshStandardMaterial({ color: [0x167e85, 0xa76b42, 0x416e9d][station.id % 3], roughness: .55, emissive: 0x103b3d, emissiveIntensity: .28 });
@@ -1087,8 +1097,8 @@ export class MetroWorld {
         const trackX = station.x + along;
         if (!this.line.inTunnel(trackX - 2.5) || !this.line.inTunnel(trackX + 2.5) ||
           this.line.inRampOpening(trackX - 2.5, center) || this.line.inRampOpening(trackX + 2.5, center)) continue;
-        this.box(group, canopy, along, TUNNEL_ROOF - 1.28, center, 4.9, .08, .55);
-        this.box(group, streetLight, along, TUNNEL_ROOF - 1.325, center, 4.65, .025, .41);
+        this.box(group, canopy, along, TUNNEL_ROOF + this.line.datum(trackX) - 1.28, center, 4.9, .08, .55);
+        this.box(group, streetLight, along, TUNNEL_ROOF + this.line.datum(trackX) - 1.325, center, 4.65, .025, .41);
       }
     };
     const buildPlatform = (parent: Group, center: number, side: number, lane: number) => {
@@ -1116,13 +1126,13 @@ export class MetroWorld {
           parent.add(sign);
           this.box(structure, canopy, along, height, back, 4.62, .94, .14);
           this.box(structure, streetLight, along, height - .445, back, 4.5, .026, .16);
-          const top = underground ? TUNNEL_CEILING : height + 1.15;
+          const top = underground ? TUNNEL_CEILING + this.line.datum(station.x + along) : height + 1.15;
           for (const dx of [-1.68, 1.68]) this.box(structure, canopy, along + dx, (height + top) / 2, back, .055, top - height, .055);
         }
       }
       if (this.stationKit) {
         const details = this.stationKit.build(sloped ? Math.min(platformLength, 96) : platformLength, platformWidth,
-          underground, station.id, bend && (along => side * bend(along)), sloped ? platformSupports(platformLength) : undefined);
+          underground, station.id, bend && (along => side * bend(along)), sloped ? platformSupports(platformLength) : undefined, bend && rise);
         details.position.set(0, y + 1.041, center);
         details.scale.z = side;
         parent.add(details);
@@ -1151,27 +1161,31 @@ export class MetroWorld {
       }
     }
     if (underground) {
+      const stairs = new Group();
       const ramp = this.line.stationRamp(station);
       const { z: center, halfWidth, highY, lowY } = ramp;
       const start = ramp.start - station.x, end = ramp.end - station.x;
-      this.walkway(staticParts, platform, center, start, end, lowY, highY, halfWidth * 2, true);
-      this.box(staticParts, asphalt, (start + end) / 2, highY + .009, center - halfWidth - 1.15, end - start + 5, .008, 2.05);
+      this.walkway(stairs, platform, center, start, end, lowY, highY, halfWidth * 2, true);
+      this.box(stairs, asphalt, (start + end) / 2, highY + .009, center - halfWidth - 1.15, end - start + 5, .008, 2.05);
       for (const [label, signX, signY, signZ] of [
         ['地面出口 →', start + 1, lowY, center - 1.98], ['← 地下站台', end + 1, highY, center - 2.9],
       ] as const) {
-        this.box(staticParts, trim, signX, signY + .86, signZ, .12, 1.72, .12);
+        this.box(stairs, trim, signX, signY + .86, signZ, .12, 1.72, .12);
         const direction = this.sign(label, 2.2, .47);
-        if (direction) { direction.position.set(signX - .075, signY + 1.73, signZ); direction.rotation.y = -Math.PI / 2; root.add(direction); }
+        if (direction) { direction.position.set(signX - .075, signY + 1.73 + rise(signX), signZ + (bend?.(signX) ?? 0)); direction.rotation.y = -Math.PI / 2; root.add(direction); }
       }
       for (const side of [-1, 1]) {
         const edge = center + side * (halfWidth - .06);
-        this.walkway(staticParts, trim, edge, start, end, lowY + .98, highY + .98, .1, true);
-        this.box(staticParts, trim, (start + end) / 2, highY + .89, edge, end - start, .12, .1);
+        this.walkway(stairs, trim, edge, start, end, lowY + .98, highY + .98, .1, true);
+        this.box(stairs, trim, (start + end) / 2, highY + .89, edge, end - start, .12, .1);
         for (let along = start + .5; along < end; along += 2.8) {
-          this.box(staticParts, trim, along, highY + .43, edge, .095, .86, .095);
-          this.box(staticParts, trim, along, this.line.rampHeight(along + station.x, ramp) + .43, edge, .095, .86, .095);
+          this.box(stairs, trim, along, highY + .43, edge, .095, .86, .095);
+          this.box(stairs, trim, along, this.line.rampHeight(along + station.x, ramp) + .43, edge, .095, .86, .095);
         }
       }
+      batchMeshes(stairs);
+      if (bend) bendPlatformMeshes(stairs, bend, rise);
+      root.add(stairs);
     }
     const court = this.line.stationForecourt(station), entrance = access.startY - .3;
     this.walkway(staticParts, asphalt, x, court.startZ, court.endZ, court.startY, court.endY, 12, false);
@@ -1182,8 +1196,8 @@ export class MetroWorld {
     for (let roadZ = court.startZ + 3; roadZ < court.endZ - 5; roadZ += 6) {
       const height = court.startY + (court.endY - court.startY) * (roadZ - court.startZ) / (court.endZ - court.startZ);
       this.box(staticParts, yellow, x, height + .018, roadZ, .21, .019, 1.55);
-      if (height > 3 && Math.round((roadZ - court.startZ - 3) / 6) % 3 === 0) {
-        for (const side of [-1, 1]) this.box(staticParts, platform, side * 4.6, height / 2 - .3, roadZ, .85, height + .1, 1.08);
+      if (height - level > 3 && Math.round((roadZ - court.startZ - 3) / 6) % 3 === 0) {
+        for (const side of [-1, 1]) this.box(staticParts, platform, side * 4.6, (height + level) / 2 - .3, roadZ, .85, height - level + .1, 1.08);
       }
     }
     for (const side of [-1, 1]) this.box(staticParts, canopy, x + side * 4.1, entrance + 1.86, station.roadEnd - 1.55, .22, 3, .22);

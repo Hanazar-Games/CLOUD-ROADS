@@ -6,7 +6,7 @@ import { MountainRanges } from './MountainRanges';
 import { TerrainRegions } from './TerrainRegions';
 import { MainRoadCourse } from '../road/MainRoadCourse';
 import type { RoadCorridor } from '../road/RoadCorridor';
-import type { RoadTerrain } from '../road/RoadGenerator';
+import { RoadGenerator, type RoadTerrain } from '../road/RoadGenerator';
 import { planetHeight } from './PlanetTerrain';
 import { mountainIncision } from './MountainErosion';
 import { stratifiedHeight } from './RockStrata';
@@ -25,6 +25,7 @@ export class HeightFunction {
   readonly ranges: MountainRanges;
   readonly airports: readonly AirportPlacement[];
   readonly metroLine: MetroLine;
+  readonly mainRoad: RoadGenerator;
   readonly water?: WaterField;
   readonly roadTerrain: RoadTerrain;
   readonly regionSize: number;
@@ -46,7 +47,8 @@ export class HeightFunction {
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
     this.airports = createAirportPlacements(seed, natural, z => this.ranges.sample(z).x, start);
     const water = terrain === 'ocean' ? 'ocean' : options.water;
-    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options, hashSeed(`${seed}:rail`) ^ (metroLayout?.spacingSeed ?? 1));
+    this.mainRoad = new RoadGenerator(seed, this.roadTerrain, options);
+    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options, hashSeed(`${seed}:rail`) ^ (metroLayout?.spacingSeed ?? 1), this.mainRoad);
     if (water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(this, water, options);
   }
 

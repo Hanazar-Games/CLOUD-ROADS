@@ -17,12 +17,13 @@ export function platformSupports(length: number): number[] {
   return posts;
 }
 
-export function bendPlatformMeshes(group: Group, bend: (x: number) => number): void {
+export function bendPlatformMeshes(group: Group, bend: (x: number) => number, rise?: (x: number) => number): void {
   group.traverse(mesh => {
     if (!(mesh instanceof Mesh) || mesh instanceof InstancedMesh) return;
     const points = mesh.geometry.attributes.position;
     for (let i = 0; i < points.count; i++) {
       const x = mesh.position.x + points.getX(i) * mesh.scale.x;
+      if (rise) points.setY(i, points.getY(i) + rise(x) / mesh.scale.y);
       points.setZ(i, points.getZ(i) + bend(x) / mesh.scale.z);
     }
     mesh.geometry.computeVertexNormals();
@@ -52,7 +53,7 @@ export class MetroStationKit {
     return new MetroStationKit(scene, parts);
   }
 
-  build(length: number, width: number, underground: boolean, station: number, bend?: (x: number) => number, partialPosts?: readonly number[]): Group {
+  build(length: number, width: number, underground: boolean, station: number, bend?: (x: number) => number, partialPosts?: readonly number[], rise?: (x: number) => number): Group {
     const root = new Group(), fixtures = new Group();
     root.name = 'metro-station-details';
     fixtures.name = 'metro-station-fittings';
@@ -69,7 +70,7 @@ export class MetroStationKit {
         materials.set(source.material, material);
       }
       let geometry: BufferGeometry;
-      if (bend && name.startsWith('platform-')) {
+      if (bend && (name.startsWith('platform-') || name === 'wall-panel')) {
         source.geometry.computeBoundingBox();
         const { min, max } = source.geometry.boundingBox!;
         geometry = new BoxGeometry(max.x - min.x, max.y - min.y, max.z - min.z, Math.ceil(length / 4))
@@ -94,7 +95,7 @@ export class MetroStationKit {
     for (const name of ['bench-seat', 'bench-frame'] as const) {
       const benches = part(name, offsets.length) as InstancedMesh;
       for (const [index, x] of offsets.entries()) {
-        transform.position.set(x, 0, -width / 2 + .68 + (bend?.(x) ?? 0));
+        transform.position.set(x, rise?.(x) ?? 0, -width / 2 + .68 + (bend?.(x) ?? 0));
         if (bend) transform.rotation.y = -Math.atan(bend(x + .5) - bend(x - .5));
         transform.updateMatrix(); benches.setMatrixAt(index, transform.matrix);
       }
@@ -160,12 +161,12 @@ export class MetroStationKit {
     transform.rotation.y = 0;
     for (let index = 0; index < count; index++) for (let row = 0; row < 2; row++) {
       const x = -length / 2 + (index + .5) * length / count;
-      transform.position.set(x, .012, width / 2 - .46 - row * .25 + (bend?.(x) ?? 0));
+      transform.position.set(x, .012 + (rise?.(x) ?? 0), width / 2 - .46 - row * .25 + (bend?.(x) ?? 0));
       transform.updateMatrix(); bumps.setMatrixAt(index * 2 + row, transform.matrix);
     }
     bumps.receiveShadow = true; bumps.computeBoundingSphere(); root.add(bumps);
     root.add(batchMeshes(fixtures));
-    if (bend) bendPlatformMeshes(root, bend);
+    if (bend) bendPlatformMeshes(root, bend, rise);
     return root;
   }
 

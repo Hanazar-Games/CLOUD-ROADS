@@ -5,7 +5,7 @@ import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { MetroWorld } from '../src/metro/MetroWorld';
-import { RailRoadSpine } from '../src/metro/RailRoadSpine';
+import { RoadSpine } from '../src/road/RoadSpine';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { CHUNK_SIZE } from '../src/world/ChunkPlanner';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
@@ -72,7 +72,7 @@ test('depot tracks and yard scenery stream in a bounded railway window', () => {
 });
 
 test('airport service reaches a depot beside a continuous road and a clear planted verge', () => {
-  const layout = { firstGap: 700, secondGap: 700, track: readRailGeometry({ depotInterval: 5, corridor: 'roadside', structure: 'surface' }) };
+  const layout = { firstGap: 700, secondGap: 700, track: readRailGeometry({ depotInterval: 5, structure: 'surface' }) };
   const terrain = new TerrainGenerator('rail-verge', { ...DEFAULT_OPTIONS, terrain: 'forest' }, layout), line = terrain.height.metroLine;
   const train = new MetroPhysics(line), departure = line.departure('airport', undefined, 1, 2, train.length);
   train.lane = 2;
@@ -85,13 +85,13 @@ test('airport service reaches a depot beside a continuous road and a clear plant
   expect(train.lane).toBe(line.airportMainLane(2));
   expect(train.depot?.id).toBe(depot.id);
 
-  const road = new RailRoadSpine('rail-verge', line, 200);
-  road.update(depot.center, 4, depot.end - depot.start);
+  const road = new RoadSpine('rail-verge', terrain.height.roadTerrain, { ...DEFAULT_OPTIONS, terrain: 'forest' });
+  const center = railWorld(depot.center, line.centerZ(depot.center));
+  for (let i = 0; i < 500 && !road.update(center.z); i++) { /* stream */ }
   for (const x of [depot.start - 10, depot.start, depot.center, depot.end, depot.end + 10]) {
-    const p = road.atRailX(x).position, sample = road.nearest(p.x, p.z)!;
-    expect(sample.position.x).toBeCloseTo(p.x, 3);
-    expect(sample.position.z).toBeCloseTo(p.z, 3);
-    expect(line.centerZ(x, 'depot') - railLocal(p.x, p.z).z).toBeGreaterThanOrEqual(road.offset - .001);
+    const point = railWorld(x, line.centerZ(x, 'depot'));
+    const p = road.nearest(point.x, point.z)!.position;
+    expect(Math.hypot(p.x - point.x, p.z - point.z)).toBeGreaterThan(60);
   }
   for (let i = 1; i < road.segments.length; i++) expect(road.segments[i].start.position).toEqual(road.segments[i - 1].end.position);
 

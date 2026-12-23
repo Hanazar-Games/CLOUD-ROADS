@@ -12,7 +12,6 @@ import { highwayInterchange, type HighwayInterchange } from './HighwayInterchang
 import { crossroadSite } from './CrossroadSite';
 import { junctionProtection } from './JunctionProtection';
 import type { ServiceGround } from '../service/ServiceTerrain';
-import { RAIL_ROAD_ID, RailRoadSpine } from '../metro/RailRoadSpine';
 
 export interface JunctionRamp { id: string; sample: RoadSample; direction: 'left' | 'right' | 'return' }
 export interface Junction { id: string; route: string; distance: number; sample: RoadSample; kind: 'fork' | 'stack' | 'crossroads'; exits: string[]; ramps: JunctionRamp[]; interchange?: HighwayInterchange; protection?: ServiceGround }
@@ -30,12 +29,11 @@ export class RoadNetwork {
   active: NetworkRoute;
   version = 0;
 
-  constructor(seed: string, private readonly terrain: RoadTerrain, private readonly options: Readonly<WorldOptions>, road: RoadSpine, railRoad?: RoadSpine) {
+  constructor(seed: string, private readonly terrain: RoadTerrain, private readonly options: Readonly<WorldOptions>, road: RoadSpine) {
     road.openStart = true;
     this.active = this.add({ id: 'root', seed, prefix: [] }, road);
     const origin = { ...road.generator.start, heading: Math.PI, grade: -road.generator.start.grade, routeId: 'back' };
     this.add({ id: 'back', seed: `${seed}:back`, origin, prefix: [] });
-    if (railRoad) this.add({ id: RAIL_ROAD_ID, seed: `${seed}:rail-road`, prefix: [] }, railRoad);
   }
 
   get routes(): NetworkRoute[] { return [...this.cache.values()]; }
@@ -84,7 +82,7 @@ export class RoadNetwork {
     });
     for (const route of candidates) {
       if (this.cache.size <= 11) break;
-      if (route === this.active || route.id === parent?.id || route.id === 'root' || route.id === 'back' || route.id === RAIL_ROAD_ID) continue;
+      if (route === this.active || route.id === parent?.id || route.id === 'root' || route.id === 'back') continue;
       if (this.junctions.some(j => (j.route === this.active.id || j.route === parent?.id) && j.exits.includes(route.id)
         && Math.hypot(j.sample.position.x - x, j.sample.position.z - z) < 4000)) continue;
       this.cache.delete(route.id); this.version++;
@@ -110,7 +108,6 @@ export class RoadNetwork {
   }
 
   private nearby(road: RoadSpine, x: number, z: number, halo: number): boolean {
-    if (road instanceof RailRoadSpine) return road.nearby(x, z, halo);
     const close = road.nearest(x, z);
     return !close || Math.hypot(close.position.x - x, close.position.z - z) < halo;
   }
@@ -129,12 +126,12 @@ export class RoadNetwork {
   private refresh(route: NetworkRoute): void {
     route.bridges = route.bridgeDetector.detect(route.road.samples);
     route.tunnels = route.tunnelDetector.detect(route.road.samples, route.bridges);
-    route.services = route.id === RAIL_ROAD_ID ? [] : route.servicePlanner.detect(route.road.samples, route.tunnels);
+    route.services = route.servicePlanner.detect(route.road.samples, route.tunnels);
     route.version = route.road.version; this.version++;
   }
 
   private planJunctions(x: number, z: number, route = this.active): void {
-    if (route.id === RAIL_ROAD_ID || !junctionsEnabled(this.options)) return;
+    if (!junctionsEnabled(this.options)) return;
     const current = route.road.nearest(x, z)!;
     const interval = junctionInterval(this.options);
     const first = Math.max(1, Math.floor((current.distance - junctionTail(this.options) - 200) / interval));

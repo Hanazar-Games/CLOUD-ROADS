@@ -1,4 +1,4 @@
-import { railLocal } from '../metro/RailFrame';
+import { railLocal, RAIL_ORIGIN } from '../metro/RailFrame';
 import { AIRPORT_PLATFORM_COUNT } from '../metro/MetroLine';
 import { ROAD_START } from '../road/RoadSegment';
 import type { HeightFunction } from './HeightFunction';
@@ -37,7 +37,6 @@ export class WaterField {
     if (d < 96 && this.inland) {
       const access = Math.max(ROAD_START.x - x, x - this.terrain.airports[0].x, Math.abs(z - ROAD_START.z) - 12);
       d = Math.max(d, 128 - access);
-      if (this.kind === 'lakes') d = Math.max(d, 150 - this.railDistance(x, z));
       // Let inland shores recede before a fixed water level cuts a ridge or raises a deep valley.
       if (d < 96) {
         const ground = natural ?? this.terrain.sample(x, z);
@@ -45,6 +44,7 @@ export class WaterField {
       }
     }
     if (d >= 96) return d;
+    if (this.kind !== 'ocean') d = Math.max(d, 75 - this.railDistance(x, z));
     for (const site of this.terrain.airports) {
       const dx = Math.max(0, Math.abs(x - site.x - site.terrainOffsetX) - site.halfWidth);
       const dz = Math.max(0, Math.abs(z - site.z + 400) - site.halfLength);
@@ -72,7 +72,7 @@ export class WaterField {
   private railDistance(x: number, z: number): number {
     const rail = railLocal(x, z), line = this.terrain.metroLine;
     let edge = Infinity;
-    if (rail.x > line.railStart - 400 && rail.z > -400 && rail.z < 2400) {
+    if (rail.x > line.railStart - 400) {
       const main = line.centerZ(rail.x);
       edge = Math.max(line.railStart - rail.x, main - rail.z - 60, rail.z - line.outerTrackZ(rail.x, main) - 90);
       if (rail.x >= line.airport.start - 400 && rail.x <= line.airport.join + 400) {
@@ -90,7 +90,11 @@ export class WaterField {
     const across = east ? z - east.center(x) : x;
     const n = this.noise;
     const sweep = Math.min(1, Math.abs(along + 420) / 2000);
-    const axis = -245 + (110 + 320 * sweep) * n.sample(along / 1480, 13) + 64 * n.sample(along / 475, 17);
+    let axis = -245 + (110 + 320 * sweep) * n.sample(along / 1480, 13) + 64 * n.sample(along / 475, 17);
+    if (!east) {
+      const track = RAIL_ORIGIN.x + this.terrain.metroLine.centerZ(RAIL_ORIGIN.z - z);
+      axis = Math.min(axis, Math.max(-970, track - 270));
+    }
     const width = Math.max(50, 67 + this.coverage * 1.43 + this.tide * .52 + 39 * n.sample(along / 730, 41));
     const u = across - axis;
     const bank = Math.abs(u) - width + 12 * n.sample(across / 130, along / 158) + 3 * n.sample(across / 42, along / 55);

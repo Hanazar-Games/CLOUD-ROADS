@@ -46,7 +46,6 @@ import { AIRPORT_METRO_MODELS, DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODEL
   type FreightModelId, type MetroSettings, type RailDeparture } from '../metro/MetroConfig';
 import { MetroEditor, loadMetroSettings, saveMetroSettings } from '../metro/MetroEditor';
 import { railPose } from '../metro/RailFrame';
-import { RAIL_ROAD_ID, RailRoadSpine } from '../metro/RailRoadSpine';
 
 const biomeNames = { valley: '山谷', forest: '森林', rock: '岩石', alpine: '高山', snow: '雪区', desert: '沙漠' };
 const cloudNames = { below: '云下', inside: '云中', above: '云上', between: '云间空隙' };
@@ -100,6 +99,7 @@ export class Game {
   private metroPreference = loadMetroSettings();
   private railDeparture: RailDeparture = 'airport';
   private railDepartureStation = 0;
+  private railTarget?: { station: MetroStation; prepare?: (deadline: number) => boolean };
   private resumeGround?: () => void;
   private readonly airportDock: AirportDock;
   private readonly multiplayer: Multiplayer;
@@ -355,13 +355,12 @@ export class Game {
     }, { signal: this.events.signal });
     element('rail-road').addEventListener('click', () => {
       if (this.metro || !this.input.enabled || this.world.searching) return;
-      const route = this.world.network.routes.find(route => route.id === RAIL_ROAD_ID);
-      if (!(route?.road instanceof RailRoadSpine)) return;
       this.stopTravel();
-      const road = route.road, { x: startX, z: startZ } = road.generator.start.position;
-      const x = Math.max(this.world.metro.train.x, road.coordinate(startX, startZ) + 100);
-      road.update(x);
-      const point = road.atRailX(x);
+      this.world.network.reset();
+      const road = this.world.road, { train } = this.world.metro;
+      const station = railPose(train.line.track(train.x));
+      const sample = road.nearest(station.x, station.z);
+      const point = sample && Math.abs(sample.position.z - station.z) < 1000 ? sample : road.generator.start;
       this.placeAtRailPoint({ ...point.position, heading: point.heading });
     }, { signal: this.events.signal });
     const metroDeparture = element<HTMLSelectElement>('metro-departure');
@@ -386,11 +385,9 @@ export class Game {
     element<HTMLFormElement>('rail-jump').addEventListener('submit', event => {
       event.preventDefault();
       if (this.metro || !this.input.enabled || this.world.searching) return;
-      const station = this.world.metro.line.stationByNumber(element<HTMLInputElement>('rail-station-number').valueAsNumber);
-      if (!station) return;
-      this.stopTravel();
-      this.railDeparture = 'station';
-      this.placeAtRailDeparture(station);
+      const target = this.world.metro.line.stationByNumber(element<HTMLInputElement>('rail-station-number').valueAsNumber);
+      this.railTarget = !target || this.railTarget ? undefined : { station: target, prepare: this.world.metro.line.guide?.jump(target.x + 8000) };
+      element<HTMLButtonElement>('metro-board').disabled = !!this.railTarget || !this.railDepartureReady();
     }, { signal: this.events.signal });
     element('drive-toggle').addEventListener('click', () => {
       if (this.driving.active) this.stopDriving();
@@ -753,7 +750,10 @@ export class Game {
     this.flight.reset(-this.camera.rotation.y, this.camera.rotation.x);
   }
 
-  private stopTravel(): void { this.stopMetro(false); this.cabinDialogs.close(); this.stopDriving(); this.stopWalking(); }
+  private stopTravel(): void {
+    this.railTarget = undefined;
+    this.stopMetro(false); this.cabinDialogs.close(); this.stopDriving(); this.stopWalking();
+  }
 
   private currentMetroSettings(): MetroSettings {
     const { metro } = this.world;
@@ -801,7 +801,6 @@ export class Game {
         : lane === metro.line.trackCount - 1 ? '外侧站台' : '直通线'}`, String(lane))));
     }
     if (lanes.includes(metro.train.lane)) tracks.value = String(metro.train.lane);
-    element('rail-road').hidden = this.world.metro.line.geometry.corridor !== 'roadside';
     element<HTMLSelectElement>('rail-freight-model').value = metro.freight.model ?? 'atlas';
     element<HTMLSelectElement>('rail-platform').value = String(metro.train.route === 'airport' ? metro.train.lane : metro.train.airportLane);
     modelSelect.disabled = metro.kind === 'freight';
@@ -834,6 +833,7 @@ export class Game {
 
   private placeAtRailDeparture(station: MetroStation, airportLane = this.world.metro.train.airportLane): void {
     const { line, train, elevation } = this.world.metro;
+    if (this.world.network.active.id !== 'root') this.world.network.reset();
     if (this.railDeparture === 'yard' && !this.fitsRailYard()) this.railDeparture = 'airport';
     this.railDepartureStation = station.id;
     const lane = train.mainLane;
@@ -877,7 +877,7 @@ export class Game {
 
   private boardMetro(): void {
     if (this.metro || this.aviation || this.contextLost || this.aviationLoading || !this.input.enabled) return;
-    if (!this.railDepartureReady() || !this.nearRailDeparture()) return;
+    if (this.railTarget || !this.railDepartureReady() || !this.nearRailDeparture()) return;
     this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
     element<HTMLDialogElement>('roadbook-dialog').close();
     this.resumeGround = undefined;
@@ -1211,13 +1211,25 @@ export class Game {
   private update(dt: number): void {
     if (this.aviation) { this.aviation.update(dt); return; }
     if (this.metro) { this.renderMetro(dt, this.metro); return; }
+    if (this.railTarget && this.input.enabled && !this.world.searching) {
+      if (!this.nearRailDeparture()) this.railTarget = undefined;
+      else if (!this.railTarget.prepare || this.railTarget.prepare(performance.now() + 4)) {
+        const target = this.railTarget.station;
+        this.stopTravel();
+        this.railDeparture = 'station';
+        this.placeAtRailDeparture(target);
+      }
+    }
     const station = this.world.metro.train.station;
     const dock = element('metro-dock');
     const nearDeparture = this.input.enabled && !this.world.searching && this.nearRailDeparture();
     if (dock.hidden === nearDeparture) dock.hidden = !nearDeparture;
     if (nearDeparture) {
       this.syncMetroModel();
-      element<HTMLButtonElement>('metro-board').disabled = !this.railDepartureReady();
+      const jump = element('rail-jump-submit');
+      const label = this.railTarget ? '取消定位' : '前往车站';
+      if (sourceText(jump) !== label) jump.textContent = label;
+      element<HTMLButtonElement>('metro-board').disabled = !!this.railTarget || !this.railDepartureReady();
       const stationSelect = element<HTMLSelectElement>('metro-departure');
       const id = station?.id ?? this.railDepartureStation;
       const start = Math.max(0, id - 2);
@@ -1412,8 +1424,7 @@ export class Game {
       element<HTMLButtonElement>('tunnel-view').disabled = !this.world.roadReady || !this.world.tunnels.length;
       element<HTMLButtonElement>('lights-view').disabled = !this.world.roadReady || !this.world.furniture.lampPositions.length;
       const searching = this.world.serviceSearchProgress;
-      const railRoad = this.world.road instanceof RailRoadSpine;
-      element<HTMLButtonElement>('service-view').disabled = railRoad || this.world.searching || !this.world.roadReady;
+      element<HTMLButtonElement>('service-view').disabled = this.world.searching || !this.world.roadReady;
       element('service-view').textContent = searching === null ? '下一服务区' : `定位中 · ${Math.round(searching * 100)}%`;
       const landmarkSearch = this.world.landmarkSearchProgress;
       element<HTMLButtonElement>('landmark-view').disabled = !this.world.options.landmarkBridges || !this.world.roadReady || this.world.searching && landmarkSearch === null;
@@ -1424,8 +1435,8 @@ export class Game {
       element('pass-view').textContent = passSearch === null ? '下一垭口' : `定位中 · ${Math.round(passSearch * 100)}%`;
       element('route-stage').textContent = this.world.routeStage;
       const junction = this.world.nextJunction;
-      const signalRoad = !railRoad && crossroadsEnabled(this.world.options);
-      const junctions = !railRoad && (signalRoad || (this.world.options.roadType === 'highway' ? this.world.options.interchanges : this.world.options.junctions));
+      const signalRoad = crossroadsEnabled(this.world.options);
+      const junctions = signalRoad || (this.world.options.roadType === 'highway' ? this.world.options.interchanges : this.world.options.junctions);
       const junctionSearch = this.world.junctionSearchProgress;
       element<HTMLButtonElement>('junction-view').disabled = !this.world.roadReady || this.world.searching || !junctions;
       element('junction-view').textContent = junctionSearch === null ? signalRoad ? '下一信号路口' : '下一匝道' : `定位中 · ${Math.round(junctionSearch * 100)}%`;

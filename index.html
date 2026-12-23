@@ -31,14 +31,14 @@
           <span id="metro-model-status" role="status"></span>
         </div>
         <label for="rail-freight-model" id="rail-freight-model-label" hidden>货运机车 <select id="rail-freight-model"></select></label>
-        <form id="rail-jump"><label for="rail-station-number">站号</label><input id="rail-station-number" type="number" min="1" step="1" inputmode="numeric" placeholder="001" required /><button type="submit">前往车站</button></form>
+        <form id="rail-jump"><label for="rail-station-number">站号</label><input id="rail-station-number" type="number" min="1" step="1" inputmode="numeric" placeholder="001" required /><button id="rail-jump-submit" type="submit">前往车站</button></form>
         <details class="rail-driving-guide"><summary>如何驾驶列车</summary>
           <ol><li>登车后关门，确认动力接通、制动已缓解。</li><li>全真模式按 W / S 调整挡位，X 滑行；货运按 B / N 施闸与缓解。</li><li>Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自动驾驶。</li></ol>
           <p>选择「正线回机场」可沿接入线返回所选站台。驾驶中点「直达机场」自动进站，必要时先停车换向。</p>
           <p>车型上限与无限速可在「行车与外观」中调整。</p>
           <p>驾驶时输入目的站号并点击直达。列车会越过中间站，到站停车。按 A 可取消直达。本趟限速填 0 可解除电子限速，留空调速可恢复原设置。</p>
         </details>
-        <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="explorer">编组与站距</button><button id="metro-board" type="button">登车驾驶</button><button id="rail-road" type="button" hidden>前往沿线公路</button></div>
+        <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="explorer">编组与站距</button><button id="metro-board" type="button">登车驾驶</button><button id="rail-road" type="button">返回停车场主路</button></div>
       </section>
       <dialog id="multiplayer-dialog" aria-labelledby="multiplayer-title">
         <header><h2 id="multiplayer-title">世界联机</h2><form method="dialog"><button aria-label="关闭联机面板">返回</button></form></header>
@@ -510,9 +510,8 @@
               <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
               <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
-              <label for="rail-corridor">线路走廊</label><select id="rail-corridor"><option value="independent">独立铁路</option><option value="roadside">沿公路并行 · 共用走廊</option></select>
-              <label for="rail-roadOffset">伴行公路横向偏移 <span>m</span></label><input id="rail-roadOffset" type="number" required />
-              <label for="rail-roadVariation">公路额外偏移幅度 <span>m</span></label><input id="rail-roadVariation" type="number" required />
+              <label for="rail-roadOffset">铁路与主路横向间距 <span>m</span></label><input id="rail-roadOffset" type="number" required />
+              <label for="rail-roadVariation">铁路间距变化幅度 <span>m</span></label><input id="rail-roadVariation" type="number" required />
               <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="viaduct">高架站</option></select>
               <label for="rail-platformLength">站台目标长度 <span>m</span></label><input id="rail-platformLength" type="number" required />
               <label for="rail-stationCurve">站台弯曲强度 <span>%</span></label><input id="rail-stationCurve" type="number" required />
@@ -555,8 +554,8 @@
             <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
             <p class="panel-help">侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。</p>
             <p class="panel-help">机场接轨后每隔 5–20 站设置一座通过式车场。站间空间不足时，车场所在区段自动加长。驾驶时按 G 选择前方车场。</p>
-            <p class="panel-help">仅在共用走廊模式下生成伴行公路。它从机场接驳路接入，沿铁路向北延伸。共用走廊采用公路的弯道档位和高速最小半径。偏移填 0 会自动留出净空，偏移过小也会自动加宽。</p>
-            <p class="panel-help">沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
+            <p class="panel-help">铁路出机场后沿停车场主路向北延伸，过弯时自动调整间距。偏移填 0 自动留出净空。开启主路东行时，铁路仍向北。</p>
+            <p class="panel-help">高架保留机场下穿净空。站距不足时保持正线。无接触网的货运自动使用内燃机车。</p>
           </details>
           <details class="rail-settings"><summary>货运编组</summary>
             <fieldset aria-label="货运编组">

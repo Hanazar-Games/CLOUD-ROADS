@@ -4,14 +4,14 @@ import { ignite } from './settings';
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
-test('configures a shared viaduct corridor, operates points and reaches its drivable road', async ({ page }, info) => {
+test('configures a shared viaduct corridor, operates points and returns to the garage main road', async ({ page }, info) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=RAIL-CORRIDOR-1322');
   await expect(page.locator('#release-open')).toContainText(version);
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
   await page.getByText('轨道生成', { exact: true }).first().click();
-  await page.locator('#rail-corridor').selectOption('roadside');
+  await expect(page.locator('#rail-roadOffset')).toBeEnabled();
   await page.locator('#rail-roadOffset').fill('94');
   await page.locator('#rail-structure').selectOption('viaduct');
   await page.locator('#rail-bridgeHeight').fill('64');
@@ -50,17 +50,17 @@ test('configures a shared viaduct corridor, operates points and reaches its driv
   await page.screenshot({ path: info.outputPath('rail-viaduct-roadside.png') });
   await hud.locator('[data-metro-action="return"]').click();
   await page.locator('#rail-road').click();
-  await expect(page.locator('[data-metric="Active route"]')).toHaveText('rail-corridor');
+  await expect(page.locator('[data-metric="Active route"]')).toHaveText('root');
   await expect(page.locator('#drive-toggle')).toBeEnabled({ timeout: 30000 });
   await page.locator('#drive-toggle').click(); await ignite(page);
   await expect(page.locator('[data-metric="Travel mode"]')).toHaveText('driving');
   await page.keyboard.down('KeyW');
   await expect.poll(async () => Number(await page.locator('#vehicle-speed').textContent())).toBeGreaterThan(5);
   await page.keyboard.up('KeyW');
-  await expect(page.locator('[data-metric="Active route"]')).toHaveText('rail-corridor');
+  await expect(page.locator('[data-metric="Active route"]')).toHaveText('root');
   await page.screenshot({ path: info.outputPath('shared-road-corridor.png') });
   await page.reload(); await page.locator('#metro-toggle').click(); await page.locator('#metro-config').click();
-  for (const [id, value] of [['rail-corridor', 'roadside'], ['rail-roadOffset', '94'], ['rail-structure', 'viaduct'], ['rail-bridgeHeight', '64'],
+  for (const [id, value] of [['rail-roadOffset', '94'], ['rail-structure', 'viaduct'], ['rail-bridgeHeight', '64'],
     ['rail-sidingInterval', '3'], ['rail-sidingOffset', '14.5'], ['rail-depotInterval', '5'], ['rail-radius', '100.1'], ['rail-supply', 'third']]) {
     await expect(page.locator(`#${id}`)).toHaveValue(value);
   }

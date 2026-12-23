@@ -130,8 +130,7 @@ test('configures a curved station, selects a destination and changes the speed c
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
   await page.getByText('轨道生成', { exact: true }).first().click();
-  await expect(page.locator('#rail-roadVariation')).toBeDisabled();
-  await page.locator('#rail-corridor').selectOption('roadside');
+  await expect(page.locator('#rail-roadVariation')).toBeEnabled();
   await page.locator('#rail-roadVariation').fill('72');
   await page.locator('#rail-structure').selectOption('surface');
   await page.locator('#rail-stationCurve').fill('95');

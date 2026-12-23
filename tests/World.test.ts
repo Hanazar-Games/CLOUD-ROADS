@@ -7,7 +7,6 @@ import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
 import { DEFAULT_METRO_SETTINGS, readRailGeometry } from '../src/metro/MetroConfig';
 import { railPose } from '../src/metro/RailFrame';
-import { RAIL_ROAD_ID } from '../src/metro/RailRoadSpine';
 
 vi.mock('../src/terrain/TerrainWorkers', () => ({
   TerrainWorkers: class {
@@ -44,14 +43,18 @@ it('turns out of the airport toward the longitudinal garage road without laying 
   expect(start.x - turn.x).toBeGreaterThan(160);
   expect(start.x - exit.x).toBeGreaterThan(1300);
   expect(far.z - exit.z).toBeLessThan(-15000);
-  expect(Math.abs(far.x - exit.x)).toBeLessThan(800);
-  expect(world.network.routes.some(r => r.id === RAIL_ROAD_ID)).toBe(false);
+  const road = world.road;
+  while (!road.update(exit.z)) { /* stream the airport end of the road */ }
+  const main = road.nearest(exit.x, exit.z)!.position;
+  expect(Math.hypot(exit.x - main.x, exit.z - main.z)).toBeLessThan(450);
+  expect(Math.abs(far.x - exit.x)).toBeLessThan(900);
+  expect(world.network.routes.map(r => r.id)).toEqual(['root', 'back']);
   expect(world.metro.surface(spawn.x, spawn.z, spawn.y + .1)).toBeCloseTo(spawn.y);
   world.dispose();
 });
 
-it('renders the adjacent road at a distant platform while the original main road remains active', () => {
-  const track = readRailGeometry({ corridor: 'roadside', structure: 'viaduct', roadOffset: 90, roadVariation: 70 });
+it('streams the original garage road at a distant station without an additional road', () => {
+  const track = readRailGeometry({ structure: 'viaduct', roadOffset: 90, roadVariation: 70 });
   const world = new World(new Scene(), 'DISTANT-PLATFORM', DEFAULT_OPTIONS, {
     ...DEFAULT_METRO_SETTINGS, layout: { ...DEFAULT_METRO_SETTINGS.layout, track },
   });
@@ -62,10 +65,12 @@ it('renders the adjacent road at a distant platform while the original main road
   load(world, camera, 2500);
   expect(world.road.generated).toBeLessThanOrEqual(2500);
   expect(world.network.active.id).toBe('root');
-  expect(world['extraRoads'].get(RAIL_ROAD_ID)?.mesh.visible).toBe(true);
+  expect(world.network.routes.some(route => route.id === 'rail-corridor')).toBe(false);
+  expect(world.roadMesh.mesh.visible).toBe(true);
   const garage = world.road.nearest(point.x, point.z)!.position;
-  expect(Math.abs(garage.x - point.x)).toBeGreaterThan(200);
-  expect(world.roadMesh.mesh.visible).toBe(Math.hypot(garage.x - point.x, garage.z - point.z) < world.chunks.viewRadius * 256 + 1500);
+  expect(Math.hypot(garage.x - point.x, garage.z - point.z)).toBeLessThan(500);
+  const platform = world.metro.platform(station);
+  expect(world.metro.surface(platform.x, platform.z, platform.y + .1)).toBeCloseTo(platform.y);
   world.dispose();
 }, 30000);
 

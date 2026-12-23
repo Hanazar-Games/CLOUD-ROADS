@@ -3,7 +3,6 @@ import { setAttribute, setStyle, setText as writeText } from '../aviation/hud.js
 import { sourceText } from '../i18n/DomLocalizer';
 import { METRO_MODELS, freightModel, type RailControls, type RailTuning } from './MetroConfig';
 import { railLocal, railPose, RAIL_ROTATION } from './RailFrame';
-import { TUNNEL_ROOF } from './MetroLine';
 import { MetroAutopilot } from './MetroAutopilot';
 import { MetroCameraControls, sideView } from './MetroCamera';
 import { MetroAudio, railAudioChannels, type RailAudioChannel } from './MetroAudio';
@@ -599,12 +598,12 @@ export class MetroSession {
     if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     if (free) this.moveFreeCamera(dt);
     else {
-      const tunnel = line.roofSurface(eye.x, eye.z) !== undefined;
+      const roof = line.roofSurface(eye.x, eye.z);
       const canopy = train.route === 'airport' ? Math.max(0, Math.min(1, (line.airport.platformEnd + 120 - eye.x) / 90)) : 0;
       const lateral = cab ? -.22 * train.direction : inside ? .43 : side ? side.lateral
         : this.view === 'top' ? .15 : (this.view === 'front' ? 4.3 : 6.4) * (1 - canopy) - 3.45 * canopy;
       const height = cab ? cabFit.eyeHeight : inside ? 2.40 : this.view === 'top' ? 23 : side?.height ?? 6.1 - 2 * canopy;
-      const cameraY = tunnel ? Math.min(eye.y + height, TUNNEL_ROOF - 1.43) : eye.y + height;
+      const cameraY = Math.min(eye.y + height, (roof ?? Infinity) - 1.43);
       this.camera.position.set(eye.x - x, elevation + cameraY, eye.z - z + lateral);
       if (inside) this.camera.rotation.set(eye.pitch * train.direction - (cab ? .17 : .06) + this.viewControls.pitch - train.acceleration * .009,
         -eye.heading + (train.direction < 0 ? Math.PI : 0) + this.viewControls.yaw, 0, 'YXZ');

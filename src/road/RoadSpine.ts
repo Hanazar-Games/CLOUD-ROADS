@@ -1,6 +1,5 @@
 import { RoadGenerator, type RoadTerrain } from './RoadGenerator';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
-import { HeightFunction } from '../terrain/HeightFunction';
 import { ROAD_SAMPLES, type RoadControlPoint, type RoadSample, type RoadSegment } from './RoadSegment';
 import { RoadIndex } from './RoadIndex';
 
@@ -17,14 +16,12 @@ export class RoadSpine {
   private index = new RoadIndex([]);
   private readonly checkpoints = new Map<number, RoadControlPoint>();
   private resume: RoadControlPoint;
-  private readonly terrain;
   openStart = false;
   readonly openings: { start: number; end: number; side: number; interchange?: string }[] = [];
 
-  constructor(private readonly seed: string, terrain: RoadTerrain | undefined = undefined, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS,
-    private readonly origin?: RoadControlPoint, private readonly prefix: readonly RoadSegment[] = []) {
-    this.terrain = terrain ?? new HeightFunction(seed, options.terrain, options.roadType, options);
-    this.generator = new RoadGenerator(seed, this.terrain, options, origin);
+  constructor(seed: string | RoadGenerator, terrain?: RoadTerrain, options: Readonly<WorldOptions> = DEFAULT_OPTIONS,
+    origin?: RoadControlPoint, private readonly prefix: readonly RoadSegment[] = []) {
+    this.generator = typeof seed === 'string' ? new RoadGenerator(seed, terrain, options, origin) : seed;
     this.resume = this.generator.start;
     this.segments.push(...prefix);
   }
@@ -38,7 +35,7 @@ export class RoadSpine {
   get checkpointCount(): number { return this.checkpoints.size; }
 
   fork(): RoadSpine {
-    const road = new RoadSpine(this.seed, this.terrain, this.options, this.origin, this.prefix);
+    const road = new RoadSpine(this.generator, undefined, undefined, undefined, this.prefix);
     for (const [key, point] of this.checkpoints) road.checkpoints.set(key, point);
     return road;
   }

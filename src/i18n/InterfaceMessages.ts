@@ -357,8 +357,9 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 调速	Set cap	設定	설정	Ajustar
 驾驶时输入目的站号并点击直达。列车会越过中间站，到站停车。按 A 可取消直达。本趟限速填 0 可解除电子限速，留空调速可恢复原设置。	Enter a station number and select Direct to skip intermediate stops and halt at the destination. Press A to cancel. Set the trip cap to 0 for no electronic limit or apply a blank value to restore your settings.	駅番号を入力し直行を選ぶと、途中駅を通過して目的駅で停車します。A で解除。今回の上限は 0 で電子制限を解除し、空欄で設定すると元の設定に戻ります。	역 번호를 입력하고 직행을 누르면 중간 역을 지나 목적지에 정차합니다. A로 취소합니다. 이번 운행 제한을 0으로 설정하면 전자 제한을 해제하고 빈칸을 적용하면 원래 설정으로 돌아갑니다.	Introduce el número y pulsa Directo para omitir paradas intermedias y detenerte en destino. Pulsa A para cancelar. Usa 0 para quitar el límite electrónico o aplica un valor en blanco para restaurar los ajustes.
 站台弯曲强度	Platform curvature	ホームの曲がり具合	승강장 곡률	Curvatura del andén
-公路额外偏移幅度	Extra road offset	道路の追加オフセット	도로 추가 이격 거리	Separación adicional de la carretera
+铁路间距变化幅度	Rail separation variation	線路の離隔の変動幅	철도 간격 변동 폭	Variación de la separación ferroviaria
 地面站和高架站可随轨道转弯。站台弯曲强度填 0 保持直线。公路在基础偏移之外逐渐远离或靠近铁路，额外偏移填 0 保持固定间距。	Surface and elevated platforms can follow track curves. Set curvature to 0 for straight platforms. The road moves away from and back toward the base offset. Set extra offset to 0 for constant spacing.	地上駅と高架駅は線路に沿って曲がります。ホームの曲がり具合を 0 にすると直線になります。道路は基本の間隔から離れたり戻ったりします。追加オフセットが 0 の場合は間隔が一定です。	지상역과 고가역은 선로를 따라 휘어집니다. 곡률이 0이면 승강장이 직선입니다. 도로는 기본 간격에서 멀어졌다가 가까워집니다. 추가 이격 거리가 0이면 간격이 일정합니다.	Los andenes de superficie y elevados siguen las curvas. Usa 0 para mantenerlos rectos. La carretera se aleja y vuelve a la separación base. Usa 0 en separación adicional para mantener la distancia fija.
+取消定位	Cancel search	検索を取り消す	검색 취소	Cancelar búsqueda
 前往车站	Go to station	駅へ移動	역으로 이동	Ir a la estación
 奇数站至偶数站	Odd to even station	奇数駅から偶数駅	홀수 역에서 짝수 역	De estación impar a par
 偶数站至下一站	Even to next station	偶数駅から次の駅	짝수 역에서 다음 역	De estación par a la siguiente
@@ -449,8 +450,8 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。	Grades alternate toward high and low targets between stations. Available distance and maximum grades limit the actual altitude. Enter 0 to clear a speed limit or disable major stations.	駅間の勾配は高低の目標に交互に近づき、実際の標高は駅間距離と最大勾配で制限されます。制限速度に 0 を入力すると解除され、大規模駅の間隔に 0 を入力すると生成されません。	역 사이 경사는 높은 목표와 낮은 목표에 번갈아 접근하며 실제 고도는 역 간 거리와 최대 경사의 영향을 받습니다. 속도 제한이나 대형역 배치 간격에 0을 입력하면 해당 기능이 해제됩니다.	Las pendientes alternan entre objetivos altos y bajos. La distancia disponible y las pendientes máximas limitan la altitud real. Usa 0 para eliminar un límite de velocidad o desactivar las estaciones principales.
 车场与正线间距	Depot offset from main line	車両基地と本線の間隔	차량기지와 본선 간격	Separación entre depósito y vía principal
 车场间隔	Depot interval	車両基地の設置間隔	차량기지 배치 간격	Intervalo entre depósitos
-伴行公路横向偏移	Parallel road offset	並行道路の横方向オフセット	병행 도로 횡방향 오프셋	Separación lateral de la vía paralela
-仅在共用走廊模式下生成伴行公路。它从机场接驳路接入，沿铁路向北延伸。共用走廊采用公路的弯道档位和高速最小半径。偏移填 0 会自动留出净空，偏移过小也会自动加宽。	Only shared corridor mode adds a parallel road. It branches off the airport access road and follows the railway north. The shared corridor uses the road curve setting and the highway minimum radius. Set the offset to 0 for automatic clearance. Small offsets are increased to provide clearance.	並行道路は共通回廊モードでのみ生成されます。空港アクセス道路から分岐し、鉄道に沿って北へ延びます。共用区間には道路のカーブ設定と高速道路の最小半径が適用されます。オフセットを 0 にすると自動設定になり、間隔が不足する場合は拡大されます。	병행 도로는 공용 회랑 모드에서만 생성됩니다. 공항 진입 도로에서 갈라져 철도를 따라 북쪽으로 이어집니다. 공유 구간에는 도로의 곡선 단계와 고속도로 최소 반경이 적용됩니다. 오프셋을 0으로 설정하거나 간격이 부족하면 자동으로 여유 공간을 확보합니다.	Solo el modo de corredor compartido añade una carretera paralela. Parte del acceso al aeropuerto y sigue la vía férrea hacia el norte. El corredor compartido usa el ajuste de curvas de la carretera y el radio mínimo de autopista. Usa 0 para calcular la separación automáticamente. Los valores bajos se amplían para mantener el gálibo.
+铁路与主路横向间距	Rail offset from main road	幹線道路からの線路の距離	간선 도로와 철도의 간격	Distancia entre el tren y la carretera principal
+铁路出机场后沿停车场主路向北延伸，过弯时自动调整间距。偏移填 0 自动留出净空。开启主路东行时，铁路仍向北。	From the airport the railway follows the garage main road north, adjusting separation on bends. Set the offset to 0 for automatic clearance. The railway still heads north if the road turns east.	空港を出ると駐車場の幹線道路に沿って北上し、カーブで間隔を調整します。0 で自動設定します。道路が東に曲がっても線路は北上します。	공항에서 주차장 간선 도로를 따라 북쪽으로 가며 곡선에서 간격을 조절합니다. 0이면 자동으로 간격을 확보합니다. 도로가 동쪽으로 가도 철도는 북쪽으로 갑니다.	Desde el aeropuerto el tren sigue la vía principal del aparcamiento hacia el norte y ajusta la distancia en las curvas. Usa 0 para el ajuste automático. Si la vía gira al este, el tren sigue hacia el norte.
 站	stations	駅	역	estaciones
 机场接轨后每隔 5–20 站设置一座通过式车场。站间空间不足时，车场所在区段自动加长。驾驶时按 G 选择前方车场。	Beyond the airport junction, a through depot is placed every 5–20 stations. Its section is extended when more space is needed. Press G while driving to select the next depot.	空港の合流点を過ぎると5～20駅ごとに通り抜けできる車両基地が設置されます。空間が不足する場合は駅間が延長されます。運転中に G を押すと次の車両基地を選択できます。	공항 합류점 이후 5~20개 역마다 통과형 차량기지가 배치됩니다. 공간이 부족하면 차량기지가 위치한 구간이 연장됩니다. 운전 중 G를 눌러 다음 차량기지를 선택하세요.	Tras el enlace con el aeropuerto se instala un depósito de paso cada 5–20 estaciones. El tramo se amplía si hace falta espacio. Pulsa G durante la conducción para elegir el siguiente depósito.
 货运编组	Freight formation	貨物列車の編成	화물 열차 편성	Composición de mercancías
@@ -529,16 +530,13 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 车门提示音量	Door chime volume	ドアチャイムの音量	출입문 알림음 음량	Volumen del aviso de puertas
 铁路鸣笛音量	Train horn volume	列車の警笛音量	열차 경적 음량	Volumen de la bocina del tren
 铁路音乐音量	Railway music volume	鉄道 BGM の音量	철도 음악 음량	Volumen de música ferroviaria
-前往沿线公路	Go to the roadside road	沿線道路へ移動	철도 병행 도로로 이동	Ir a la carretera paralela
-线路走廊	Route corridor	路線回廊	노선 회랑	Corredor de la línea
-独立铁路	Independent railway	独立した鉄道	독립 철도	Ferrocarril independiente
-沿公路并行 · 共用走廊	Alongside the road · Shared corridor	道路と並行・共通回廊	도로와 병행 · 공용 회랑	Junto a la carretera · Corredor compartido
+返回停车场主路	Return to the garage main road	駐車場の幹線道路に戻る	주차장 간선 도로로 돌아가기	Volver a la vía principal del aparcamiento
 线路结构	Track structure	線路構造	선로 구조	Estructura de la vía
 地面路基	Ground-level track	地上路盤	지상 노반	Vía a nivel del suelo
 连续高架桥	Continuous viaduct	連続高架橋	연속 고가교	Viaducto continuo
 桥面抬升	Deck elevation	橋面の高さ	교량 상판 높이	Elevación del tablero
 无接触网 · 内燃货运	No contact wires · Diesel freight	架線なし・ディーゼル貨物	가선 없음 · 디젤 화물	Sin catenaria · Carga diésel
-沿线公路可实际驾驶，并复用道路、桥隧、交通与地形生成。高架保留机场下穿净空。道岔随站距和曲线半径生成；站距不足时保持正线。无接触网的货运自动使用内燃机车。	The parallel road is drivable and shares road, bridge, tunnel, traffic and terrain systems. Viaducts preserve airport underpass clearance. Turnouts depend on station spacing and curve radius; short gaps retain the main line. Freight without contact wires automatically uses diesel locomotives.	沿線道路は走行でき、道路・橋・トンネル・交通・地形生成を共有します。高架でも空港地下の建築限界を確保します。分岐は駅間隔と曲線半径に合わせて生成し、短い区間は本線を維持します。架線なしの貨物はディーゼル機関車を使用します。	병행 도로는 주행할 수 있으며 도로, 교량, 터널, 교통과 지형 시스템을 공유합니다. 고가교도 공항 지하 통과 여유를 확보합니다. 분기기는 역 간격과 곡선 반경에 맞춰 생성하며 간격이 짧으면 본선을 유지합니다. 가선 없는 화물은 디젤 기관차를 사용합니다.	La carretera paralela permite conducir y comparte los sistemas de carreteras, puentes, túneles, tráfico y terreno. Los viaductos conservan el gálibo bajo el aeropuerto. Los desvíos dependen de la separación entre estaciones y del radio; los tramos cortos conservan la vía principal. La carga sin catenaria usa locomotoras diésel.
+高架保留机场下穿净空。站距不足时保持正线。无接触网的货运自动使用内燃机车。	Viaducts keep the airport underpass clear. Short station gaps retain only the main line. Freight trains use diesel without overhead wires.	高架でも空港の地下道を確保します。駅間が短いと本線のみになります。架線のない貨物列車はディーゼル機関車を使用します。	고가선은 공항 지하 통로를 확보합니다. 역 간격이 짧으면 본선만 유지합니다. 전차선이 없으면 화물 열차는 디젤 기관차를 사용합니다.	Los viaductos dejan libre el paso inferior del aeropuerto. Con estaciones cercanas solo se mantiene la vía principal. Sin catenaria los trenes de carga usan diésel.
 道岔：正线 · T	Points: main line · T	分岐：本線 · T	분기기: 본선 · T	Desvío: vía principal · T
 道岔：侧线 · T	Points: siding · T	分岐：側線 · T	분기기: 측선 · T	Desvío: vía secundaria · T
 驶入车场 · G	Enter next depot · G	車両基地に進入 · G	차량기지 진입 · G	Entrar al próximo depósito · G
@@ -550,7 +548,6 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 下次道岔选择正线，全列通过后切换。	Main line selected for the next turnout. The route changes after the whole train clears the points.	次の分岐は本線です。編成全体が分岐を通過してから切り替えます。	다음 분기에서 본선을 선택합니다. 열차 전체가 분기기를 통과한 후 전환합니다.	Vía principal seleccionada para el próximo desvío. Cambia cuando todo el tren haya pasado.
 内燃机车	Diesel locomotive	ディーゼル機関車	디젤 기관차	Locomotora diésel
 无需接触网	No contact wires needed	架線不要	가선 불필요	Sin necesidad de catenaria
-沿线公路	Parallel road	沿線道路	병행 도로	Carretera paralela
 高架	Viaduct	高架	고가교	Viaducto
 铁路走廊 · 高架桥与道岔	Rail corridors · Viaducts and points	鉄道回廊・高架橋と分岐	철도 회랑 · 고가교와 분기기	Corredores ferroviarios · Viaductos y desvíos
 车站站台	Station platform	駅のホーム	역 승강장	Andén de la estación
