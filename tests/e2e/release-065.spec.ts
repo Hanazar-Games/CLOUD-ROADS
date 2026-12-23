@@ -43,7 +43,7 @@ test('suspends native audio in the roadbook and recovers after graphics loss', a
   });
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=ROADBOOK-AUDIO');
-  await (await control(page, page.locator('#audio-toggle'))).click();
+  await control(page, page.locator('#audio-toggle'));
   const state = page.locator('[data-metric="Audio state"]'); await expect(state).toHaveText('running');
   const voices = await page.evaluate(() => Reflect.get(window, 'auditVoices'));
   await closeSettings(page);

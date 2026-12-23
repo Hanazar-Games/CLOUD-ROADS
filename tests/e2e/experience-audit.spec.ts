@@ -3,7 +3,7 @@ import { closeSettings, control, openSettings } from './settings';
 
 test('reports muted preview groups and clears completed and interrupted previews', async ({ page }) => {
   await page.goto('/?seed=FLEET-FLAT');
-  await (await control(page, page.locator('#audio-toggle'))).click();
+  await control(page, page.locator('#audio-toggle'));
   await expect(page.locator('[data-metric="Audio state"]')).toHaveText('running');
   const status = page.locator('#audio-preview-status');
   await page.locator('#engine-volume').fill('0');
@@ -56,7 +56,7 @@ test('keeps ten radio channels audible and bounded through rapid tuning and paus
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/?seed=FLEET-FLAT');
   await (await control(page, page.locator('#sfx-volume'))).fill('0');
-  await page.locator('#music-volume').fill('100'); await page.locator('#audio-toggle').click();
+  await page.locator('#music-volume').fill('100');
   const state = page.locator('[data-metric="Audio state"]'); await expect(state).toHaveText('running');
   const voices = await page.evaluate(() => Reflect.get(window, 'voiceCount'));
   const level = () => page.evaluate(() => {

@@ -10,13 +10,15 @@ test('keeps silent presets from creating an audio graph during apply and startup
     };
   });
   await page.goto('/?seed=RELEASE-063');
+  await (await control(page, page.locator('#audio-toggle'))).click();
+  const created = await page.evaluate(() => Reflect.get(window, 'audioCreations'));
   await (await control(page, page.locator('#preset-name'))).fill('静音旅程');
   await page.locator('#preset-save').click(); await page.locator('#startup-save').click();
   await expect(page.locator('#startup-status')).toContainText('已保存');
   await page.locator('#preset-apply').click();
   await expect(page.locator('#preset-status')).toContainText('已应用');
   await expect(page.locator('#audio-toggle')).toHaveAttribute('aria-pressed', 'false');
-  expect(await page.evaluate(() => Reflect.get(window, 'audioCreations'))).toBe(0);
+  expect(await page.evaluate(() => Reflect.get(window, 'audioCreations'))).toBe(created);
   await page.reload();
   await expect(page.locator('#startup-status')).toContainText('已恢复');
   expect(await page.evaluate(() => Reflect.get(window, 'audioCreations'))).toBe(0);

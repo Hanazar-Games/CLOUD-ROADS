@@ -83,11 +83,13 @@ export class MetroEditor {
   }));
   private readonly speedMode = element<HTMLSelectElement>('rail-speed-mode');
   private readonly derailment = element<HTMLInputElement>('rail-derailment');
+  private readonly dynamics = (['minSpeed', 'acceleration', 'deceleration'] as const)
+    .map(key => [key, element<HTMLInputElement>(`rail-${key}`)] as const);
   private readonly speedCap = element<HTMLInputElement>('rail-speed-cap');
   private readonly freightSpeed = element<HTMLInputElement>('rail-freight-speed');
   private readonly metroSpeeds = new Map((Object.keys(METRO_MODELS) as (keyof typeof METRO_MODELS)[]).map(id => {
     const input = document.createElement('input');
-    input.id = `metro-speed-${id}`; input.type = 'number'; input.min = '0'; input.max = '320'; input.step = '1'; input.required = true;
+    input.id = `metro-speed-${id}`; input.type = 'number'; input.min = '0'; input.step = 'any'; input.required = true;
     const label = document.createElement('label');
     label.htmlFor = input.id; label.textContent = `${METRO_MODELS[id].name} · km/h`;
     element('metro-model-speeds').append(label, input);
@@ -112,6 +114,7 @@ export class MetroEditor {
       [firstGap, METRO_GAP_MIN, METRO_GAP_MAX, 1], [secondGap, METRO_GAP_MIN, METRO_GAP_MAX, 1],
       ...this.trackFields.map(([key, input]) => [input, ...RAIL_GEOMETRY_RANGES[key], integerRailGeometry(key) ? 1 : .1] as const)] as const;
     for (const [input, min, max, step] of ranges) {
+      if (!Number.isFinite(max)) { input.min = '0'; input.step = 'any'; continue; }
       input.min = String(min); input.max = String(max); input.step = String(step);
       const unit = input.labels?.[0].querySelector('span:last-child');
       if (unit) unit.textContent = [`${min}–${max}`, unit.textContent].filter(Boolean).join(' ');
@@ -181,7 +184,7 @@ export class MetroEditor {
     const existingTrack = current.layout.track ?? DEFAULT_RAIL_GEOMETRY;
     const track = { ...Object.fromEntries(this.trackFields.map(([key, input]) => {
       const value = input.valueAsNumber, [min, max] = RAIL_GEOMETRY_RANGES[key];
-      return [key, input.disabled && !(value >= min && value <= max && Math.abs(value * 10 - Math.round(value * 10)) < 1e-7)
+      return [key, input.disabled && !(value >= min && value <= max && (!Number.isFinite(max) || Math.abs(value * 10 - Math.round(value * 10)) < 1e-7))
         ? existingTrack[key] : value];
     })),
       supply: this.supply.value, structure: this.structure.value, curveDirection: this.curveDirection.value,
@@ -196,6 +199,7 @@ export class MetroEditor {
     const cap = this.speedCap.valueAsNumber;
     const tuning = readRailTuning({ speedMode: this.speedMode.value, maxSpeed: this.speedCap.disabled && !Number.isFinite(cap)
       ? current.tuning.maxSpeed : cap,
+      ...Object.fromEntries(this.dynamics.map(([key, input]) => [key, input.valueAsNumber])),
       freightSpeed: this.freightSpeed.valueAsNumber, derailment: this.derailment.checked,
       metroSpeeds: Object.fromEntries([...this.metroSpeeds].map(([id, input]) => [id, input.valueAsNumber])),
       color: this.customColor.checked ? this.color.value : '', bodyColor: this.customBody.checked ? this.bodyColor.value : '',
@@ -225,6 +229,7 @@ export class MetroEditor {
     this.speedMode.value = settings.tuning.speedMode;
     this.derailment.checked = settings.tuning.derailment;
     this.speedCap.value = String(settings.tuning.maxSpeed);
+    for (const [key, input] of this.dynamics) input.value = String(settings.tuning[key]);
     this.freightSpeed.value = String(settings.tuning.freightSpeed ?? DEFAULT_METRO_SETTINGS.tuning.freightSpeed);
     for (const [id, input] of this.metroSpeeds) input.value = String(settings.tuning.metroSpeeds[id]);
     this.customColor.checked = !!settings.tuning.color;

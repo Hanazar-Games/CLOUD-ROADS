@@ -1,6 +1,6 @@
 import { railPose, railWorld } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
-import { Box3, Group, Matrix4, Raycaster, Scene, Vector3, type InstancedMesh } from 'three';
+import { Box3, Group, Matrix4, Raycaster, Scene, Vector3, type InstancedMesh, type Mesh, type MeshBasicMaterial, type PointLight } from 'three';
 import { readFile } from 'node:fs/promises';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, DEFAULT_RAIL_TUNING, METRO_GAP_MAX,
   RAIL_CARGO_TYPES, carDoors, freightCount, freightLength, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout,
@@ -53,7 +53,7 @@ test('train responds to throttle and brakes, protects open doors and can reverse
   expect(train.toggleDoors()).toBe(true);
   train.setNotch(4);
   expect(train.notch).toBe(0);
-  advance(train, 2);
+  advance(train, 3.2);
   train.setNotch(4);
   advance(train, 14);
   expect(train.speed).toBeGreaterThan(12);
@@ -197,6 +197,36 @@ test('the longest train fits every station and renders the selected door count',
   expect(scene.getObjectByName('metro-car-1')?.children.filter(child => child.name === 'metro-cab-lever')).toHaveLength(2);
   subway.dispose();
   expect(scene.children).toHaveLength(0);
+});
+
+test('platform lamps and sliding panels switch sides together and one light follows the viewer', () => {
+  const scene = new Scene(), line = new MetroLine(), world = new MetroWorld(scene, 0, line);
+  const { train } = world;
+  const stop = line.stations.find(station => line.platformLanesAt(station.id).length > 1)!;
+  const update = () => world.update({ x: 0, z: 0 }, railPose(line.track(stop.x, 'main', train.lane)));
+  for (const lane of line.platformLanesAt(stop.id)) {
+    train.lane = lane;
+    train.resetAt(stop.x);
+    update();
+    const bank = scene.getObjectByName('metro-door-bank')!;
+    const lamp = bank.getObjectByName('metro-door-lights')!.children[0] as Mesh;
+    const color = () => (lamp.material as MeshBasicMaterial).color.getHex();
+    expect(bank.scale.x).toBe(lane ? -1 : 1);
+    expect(bank.getObjectByName('metro-sliding-doors')).toBeDefined();
+    expect(train.toggleDoors()).toBe(true);
+    advance(train, .5); update(); expect(color()).toBe(0xffa529);
+    advance(train, 1.5); update(); expect(color()).toBe(0x57ffd0);
+    train.toggleDoors(); update(); expect(color()).toBe(0xffa529);
+    advance(train, 3.2); update(); expect(color()).toBe(0x33484b);
+  }
+  world.carInterior(0);
+  const light = scene.getObjectByProperty('isPointLight', true) as PointLight;
+  expect(light.parent?.name).toBe('metro-car-1');
+  world.carInterior(1, true);
+  expect(light.parent?.name).toBe('metro-car-2');
+  world.carInterior(undefined);
+  expect(light.visible).toBe(false);
+  world.dispose();
 });
 
 test('configuration protects the road corridor and leaves room for adjacent doors to slide', () => {

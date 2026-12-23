@@ -18,7 +18,7 @@ test('applies muted SFX and BGM channels before the native audio context resumes
     };
   });
   await page.goto('/?seed=FLEET-FLAT');
-  await (await control(page, page.locator('[data-settings-target="audio"]'))).click(); await (await control(page, page.locator('#audio-toggle'))).click();
+  await (await control(page, page.locator('[data-settings-target="audio"]'))).click();
   const state = page.locator('[data-metric="Audio state"]');
   await expect(state).toHaveText('running');
   for (const [sfx, music] of [['0', '80'], ['60', '0']]) {

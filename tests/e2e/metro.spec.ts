@@ -37,8 +37,11 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await expect(value('permitted')).toHaveText('∞');
   await expect(hud.locator('.metro-consist')).toContainText('15 节货车 · 4 台机车');
   await page.screenshot({ path: info.outputPath('airport-freight-cab.png') });
-  await action('sound').click();
   await expect(action('sound')).toHaveAttribute('aria-pressed', 'true');
+  await expect(action('music')).toHaveAttribute('aria-pressed', 'false');
+  await action('sound').click();
+  await expect(action('sound')).toHaveAttribute('aria-pressed', 'false');
+  await action('sound').click();
   await action('mix').click();
   const mix = page.locator('#rail-audio-mix');
   await expect(mix.getByRole('slider')).toHaveCount(6);
@@ -52,6 +55,7 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await expect(mix).toBeHidden();
   await expect(action('pause')).toHaveText('暂停 · P');
   await action('horn').click();
+  await page.keyboard.press('KeyM');
   await expect(action('music')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('KeyM');
   await expect(action('music')).toHaveAttribute('aria-pressed', 'false');
@@ -233,6 +237,8 @@ test('boards the metro from the road, drives, then boards beneath the city at an
   await expect(action('up')).toBeDisabled();
   await expect(action('exit')).toBeEnabled();
   await action('doors').click();
+  await expect(value('status')).toContainText('联锁确认', { timeout: 10000 });
+  await expect(action('up')).toBeDisabled();
   await expect(action('up')).toBeEnabled();
   await page.keyboard.press('KeyW');
   await page.keyboard.press('KeyW');
@@ -523,4 +529,24 @@ test('station asset failure leaves train controls available', async ({ page }) =
   await page.keyboard.press('KeyW');
   await expect.poll(async () => Number(await page.locator('[data-metro-value="speed"]').textContent())).toBeGreaterThan(0);
   expect(errors).toEqual([]);
+});
+
+test('reboards at the airport with doors open and waits for the interlock before driving', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-BOARDING');
+  await page.locator('#metro-toggle').click();
+  const board = page.locator('#metro-board'), hud = page.locator('#metro-hud');
+  const action = (name: string) => hud.locator(`[data-metro-action="${name}"]`);
+  await board.click();
+  await action('doors').click();
+  await action('exit').click();
+  await expect(hud).toHaveCount(0);
+  await board.click();
+  await expect(action('doors')).toHaveText('关门 · D');
+  await expect(action('up')).toBeDisabled();
+  await action('doors').click();
+  await expect(action('exit')).toBeDisabled();
+  await expect(action('up')).toBeEnabled({ timeout: 10000 });
+  await page.locator('#metro-trip-speed').fill('0.25');
+  await page.locator('#metro-trip-speed').press('Enter');
+  await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText('0.25');
 });

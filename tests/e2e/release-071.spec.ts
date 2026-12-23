@@ -4,7 +4,7 @@ import { closeSettings, control } from './settings';
 test('keeps localized audio status quiet until the actual state changes', async ({ page }) => {
   await page.goto('/?seed=AUDIT-071-AUDIO');
   await (await control(page, page.locator('#interface-language'))).selectOption('en');
-  await control(page, page.locator('#audio-toggle'));
+  await (await control(page, page.locator('#audio-toggle'))).click();
   const status = page.locator('#audio-status');
   await expect(status).toHaveText('Sound off');
   const changes = await status.evaluate(async node => {
@@ -40,7 +40,8 @@ test('cancels a native shift envelope when SFX are muted while music keeps playi
     };
   });
   await page.goto('/?seed=AUDIT-071-SFX');
-  await (await control(page, page.locator('#engine-volume'))).fill('100');
+  await (await control(page, page.locator('#music-volume'))).fill('30');
+  await page.locator('#engine-volume').fill('100');
   await page.locator('#preview-shift').click();
   await expect.poll(() => page.evaluate(() => (Reflect.get(window, 'shiftEnvelope') as AudioParam)?.value)).toBeGreaterThan(0.001);
   await page.locator('#sfx-volume').fill('0');

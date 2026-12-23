@@ -49,7 +49,6 @@ test('keeps a running engine audible after exiting, unloads RPM, and silences it
   await page.locator('#terrain-kind').selectOption('meadow'); await page.locator('#world-options button[type="submit"]').click();
   await (await control(page, page.locator('#traffic-density'))).fill('0');
   await (await control(page, page.locator('#vehicle-kind'))).selectOption('sedan');
-  await (await control(page, page.locator('#audio-toggle'))).click();
   await closeSettings(page); await expect(page.locator('#drive-toggle')).toBeEnabled({ timeout: 30_000 });
   await page.locator('#drive-toggle').click(); await ignite(page);
   await page.keyboard.down('KeyW');

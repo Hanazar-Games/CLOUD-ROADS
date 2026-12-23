@@ -99,7 +99,8 @@ test('previews layered audio and suspends when the master is muted', async ({ pa
   await page.locator('#settings-audio [data-settings-expand]').click();
   await expect(page.locator('#audio-channels input[type=range]')).toHaveCount(26);
   await expect(page.locator('#audio-channels input[type=number]')).toHaveCount(26);
-  await page.locator('#audio-toggle').click();
+  await expect(page.locator('#audio-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#music-volume')).toHaveValue('0');
   const state = page.locator('[data-metric="Audio state"]'); await expect(state).toHaveText('running');
   for (const style of ['night', 'motion', 'ambient']) await page.locator('#music-style').selectOption(style);
   for (const id of ['engine', 'shift', 'horn']) { await page.locator(`#preview-${id}`).click(); await expect(page.locator('#audio-preview-status')).toContainText('正在试听'); }

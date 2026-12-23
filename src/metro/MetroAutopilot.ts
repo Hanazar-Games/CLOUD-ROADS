@@ -138,8 +138,9 @@ export class MetroAutopilot {
     }
     if (distance < -3.5) this.target = this.nextStop;
 
-    const decel = Math.max(.27, Math.min(.91, (train.freight ? .53 : .74) + train.grade * 9.81));
-    const delay = .9 * decel;
+    const service = Math.min(train.freight ? .53 : .74, train.serviceDecel * .65);
+    const decel = Math.max(Math.min(.27, service * .5), Math.min(.91, service + train.grade * 9.81));
+    const delay = 1.1 * decel;
     const stationSpeed = Math.sqrt(2 * decel * Math.max(.12, distance - .55) + delay ** 2) - delay;
     const cap = train.permittedSpeed;
     const target = Math.min(cap - Math.min(.55, cap * .1), stationSpeed);

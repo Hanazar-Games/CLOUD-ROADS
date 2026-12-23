@@ -34,11 +34,16 @@ function label(ctx: CanvasRenderingContext2D, value: string | number, x: number,
   ctx.fillText(String(value), x, y);
 }
 
+export function railReadout(train: MetroPhysics) {
+  const kmh = (value: number) => value < 1 ? Number((value * 3.6).toPrecision(3)) : Math.round(value * 3.6);
+  return { speed: kmh(train.speed), limit: kmh(train.speedLimit), permitted: kmh(train.permittedSpeed) };
+}
+
 export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void {
   const ctx = display.context;
-  const speed = Math.round(train.speed * 3.6), limit = Math.round(train.speedLimit * 3.6), permitted = Math.round(train.permittedSpeed * 3.6);
-  const gaugeMax = Math.max(160, Math.ceil(Math.max(speed, Number.isFinite(permitted) ? permitted : 0) / 40) * 40);
   if (display.kind === 'speed') {
+    const { speed, limit, permitted } = railReadout(train);
+    const gaugeMax = Math.max(160, Math.ceil(Math.max(speed, Number.isFinite(permitted) ? permitted : 0) / 40) * 40);
     const key = `${speed}/${limit}/${permitted}`;
     if (display.key === key) return;
     display.key = key;

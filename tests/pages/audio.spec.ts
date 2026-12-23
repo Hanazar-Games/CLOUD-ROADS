@@ -60,6 +60,8 @@ test('built audio previews, recovery and the independent test tone emit sound', 
   const peak = () => page.evaluate(() => Reflect.get(window, 'pagesAudioPeak') as number);
   const resetPeak = () => page.evaluate(() => { (Reflect.get(window, 'resetPagesAudio') as () => void)(); });
   await control(page, page.locator('#preview-engine'));
+  await expect(page.locator('#audio-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#audio-toggle').click();
   for (const kind of ['engine', 'shift', 'horn']) {
     await expect(page.locator('#audio-toggle')).toHaveAttribute('aria-pressed', 'false');
     await resetPeak();
@@ -112,7 +114,9 @@ test('rail horn and music independently produce sound and stop when the page is 
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-board').click();
   const action = (name: string) => page.locator(`[data-metro-action="${name}"]`);
-  if (await action('sound').getAttribute('aria-pressed') === 'false') await action('sound').click();
+  await expect(action('sound')).toHaveAttribute('aria-pressed', 'true');
+  await expect(action('music')).toHaveAttribute('aria-pressed', 'false');
+  await action('music').click();
   const peak = () => page.evaluate(() => (Reflect.get(window, 'railAudioPeak') as () => number)());
   await expect.poll(peak).toBeGreaterThan(.0005);
   await action('music').click();

@@ -1,5 +1,6 @@
 body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-hud { position: fixed; inset: 0; z-index: 30; pointer-events: none; color: #ecf9f7; outline: none; font-family: system-ui, sans-serif; }
+#metro-hud::after { content: ""; position: absolute; inset: 0; background: #081821; opacity: var(--metro-transfer, 0); pointer-events: none; }
 #metro-hud header, .metro-route, .metro-console, .metro-telemetry, #metro-dock {
   border: 1px solid #6ec8d34f;
   border-radius: 12px;

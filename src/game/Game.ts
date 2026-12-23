@@ -700,6 +700,11 @@ export class Game {
   private tuneRadio(channel: number, enable = true): void {
     this.audio.tune(channel);
     if (enable && !this.audio.enabled) this.audio.toggle();
+    if (enable && !this.audio.musicVolume) {
+      const volume = element<HTMLInputElement>('music-volume');
+      volume.value = '30';
+      volume.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     this.driving.systems.radioChannel = this.audio.station;
     element<HTMLSelectElement>('radio-station').value = String(this.audio.station);
     element<HTMLSelectElement>('music-style').value = this.audio.musicStyle;
@@ -888,7 +893,7 @@ export class Game {
     this.world.metro.load();
     this.world.metro.resetTraffic();
     this.metroSceneryAnchor.x = -Infinity;
-    this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, onPlatform => this.stopMetro(true, onPlatform), (controls, tuning) => {
+    this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, () => this.stopMetro(true), (controls, tuning) => {
       this.metroPreference = { ...this.metroPreference, controls, tuning };
       return saveMetroSettings(this.metroPreference);
     }, this.audio, element<HTMLFieldSetElement>('weather-kind'));
@@ -911,26 +916,34 @@ export class Game {
     return roadReady || chunks.readyAt(position.x + origin.x, position.z + origin.z).ready;
   }
 
-  private stopMetro(returnToStation: boolean, onPlatform = false): void {
+  private stopMetro(returnToStation: boolean): void {
     if (!this.metro) return;
+    const onPlatform = returnToStation && this.metro.disembarked && !this.contextLost;
+    this.world.metro.carInterior(undefined);
     this.metro.dispose(); this.metro = undefined;
     document.body.classList.remove('metro-driving');
     element('app').inert = false;
     this.input.enabled = !this.contextLost;
-    if (returnToStation && this.world.metro.train.route === 'airport'
-      && this.world.metro.train.x - this.world.metro.train.length / 2 < this.world.metro.line.airportJoin(this.world.metro.train.lane) && !this.contextLost) {
+    const { train, line, elevation } = this.world.metro;
+    if (returnToStation && !this.contextLost && train.route === 'airport' && train.x - train.length / 2 < line.airportJoin(train.lane)) {
       this.railDeparture = 'airport';
-      this.placeAtRailDeparture(this.nearestMetroStation(), this.world.metro.train.lane);
-      this.world.metro.resetTraffic();
+      if (onPlatform) {
+        const point = line.departure('airport', undefined, train.direction, train.lane, train.length);
+        this.placeAtRailPoint(railPose({ ...point, x: point.accessX, y: elevation + point.y }));
+      } else {
+        this.placeAtRailDeparture(this.nearestMetroStation(), train.lane);
+        this.world.metro.resetTraffic();
+      }
       return;
     }
     const station = this.nearestMetroStation();
     this.railDepartureStation = station.id;
     this.railDeparture = 'station';
-    const { train, line } = this.world.metro;
-    train.lane = line.platformLanesAt(station.id).includes(train.mainLane) ? train.mainLane : 0;
-    train.resetAt(station.x, 'main');
-    this.world.metro.resetTraffic();
+    if (!onPlatform) {
+      train.lane = line.platformLanesAt(station.id).includes(train.mainLane) ? train.mainLane : 0;
+      train.resetAt(station.x, 'main');
+      this.world.metro.resetTraffic();
+    }
     if (returnToStation && !this.contextLost) this.placeAtMetroStation(station, onPlatform);
   }
 
@@ -951,6 +964,7 @@ export class Game {
 
   private renderMetro(dt: number, session: MetroSession): void {
     const pose = session.update(dt);
+    if (session.disembarked) { this.stopMetro(true); return; }
     const anchor = pose.observer;
     const cached = this.metroSceneryAnchor;
     const refreshScenery = !this.world.roadReady || Math.hypot(anchor.x - cached.x, anchor.z - cached.z) >= 64;
@@ -963,7 +977,7 @@ export class Game {
     const elapsed = session.running ? dt : 0;
     this.world.signals.tick(elapsed);
     this.updateTraffic(elapsed, anchor);
-    this.interior.update(this.world.metro.carInterior(pose.interiorCar), this.camera.position);
+    this.interior.update(this.world.metro.carInterior(pose.interiorCar, pose.cab), this.camera.position);
     this.weather.update(elapsed, this.camera, shelter, this.world.origin);
     this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season, true);
     this.updateEnvironment(elapsed, shelter);

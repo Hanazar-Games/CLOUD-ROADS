@@ -572,8 +572,11 @@
           <details class="rail-settings"><summary>行车与外观</summary>
             <fieldset aria-label="行车与外观">
               <label for="rail-speed-mode">速度模式</label><select id="rail-speed-mode"><option value="line">遵守线路限速</option><option value="model">按车型速度驾驶</option><option value="custom">自定义速度上限</option><option value="unrestricted">无电子限速</option></select>
-              <label for="rail-speed-cap">自定义上限 <span>km/h</span></label><input id="rail-speed-cap" type="number" min="0" max="320" value="130" required />
-              <label for="rail-freight-speed">货运速度上限 <span>km/h</span></label><input id="rail-freight-speed" type="number" min="0" max="320" value="130" required />
+              <label for="rail-speed-cap">自定义上限 <span>km/h</span></label><input id="rail-speed-cap" type="number" min="0" step="any" value="130" required />
+              <label for="rail-minSpeed">最低牵引目标 <span>km/h</span></label><input id="rail-minSpeed" type="number" min="0" step="any" value="0" required />
+              <label for="rail-acceleration">牵引加速度 <span>m/s²</span></label><input id="rail-acceleration" type="number" min="0" step="any" value="0" required />
+              <label for="rail-deceleration">常用减速度 <span>m/s²</span></label><input id="rail-deceleration" type="number" min="0" step="any" value="0" required />
+              <label for="rail-freight-speed">货运速度上限 <span>km/h</span></label><input id="rail-freight-speed" type="number" min="0" step="any" value="130" required />
               <label class="rail-npc-choice"><input id="rail-custom-color" type="checkbox" /> 自定义饰带颜色</label><input id="rail-color" type="color" value="#16888a" aria-label="饰带颜色" />
               <label class="rail-npc-choice"><input id="rail-custom-body" type="checkbox" /> 自定义车身主色</label><input id="rail-body-color" type="color" value="#c8d5d5" aria-label="车身主色" />
               <label class="rail-npc-choice"><input id="rail-custom-roof" type="checkbox" /> 自定义车顶颜色</label><input id="rail-roof-color" type="color" value="#5c6268" aria-label="车顶颜色" />
@@ -581,6 +584,7 @@
             </fieldset>
             <fieldset id="metro-model-speeds"><legend>各车型速度上限</legend></fieldset>
             <label class="rail-npc-choice"><input id="rail-derailment" type="checkbox" autocomplete="off" /> 允许弯道超速脱轨</label>
+            <p class="rail-speed-help">加减速度填 0 使用车型默认值。最低牵引目标仅在加挡时生效，受当前限速约束。</p>
             <p class="rail-speed-help">脱轨默认关闭。车型与货运速度可独立设置，填 0 取消该项上限。无电子限速适用于手动和自动驾驶，终端缓冲保护仍然生效。</p>
           </details>
           <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>
@@ -713,11 +717,11 @@
         <div class="audio-diagnostics">
           <p id="audio-status" class="panel-help" role="status">声音未开启</p>
           <div class="actions"><button id="audio-test" type="button">声音测试 · 左 / 中 / 右</button><button id="audio-recover" type="button">强制开启声音</button></div>
-          <p id="audio-test-status" class="panel-help" role="status">测试音经过总音量，独立于音乐和音效。强制开启会重建音频，并恢复被静音的总音量、音乐和音效；系统或浏览器站点静音需手动解除。</p>
+          <p id="audio-test-status" class="panel-help" role="status">音效默认开启，背景音乐默认关闭。强制开启会重建音频并恢复总音量和音效，保留音乐设置。系统或浏览器站点静音需手动解除。</p>
         </div>
         <details class="world-options" open>
           <summary>音量与声道</summary>
-          <button id="audio-toggle" type="button" aria-pressed="false">开启声音</button>
+          <button id="audio-toggle" type="button" aria-pressed="true">静音</button>
           <div class="audio-grid" id="audio-channels"></div>
           </details><details class="world-options"><summary>环境隔音与鸣笛</summary>
           <p class="panel-help">按住鸣笛键（默认 V）持续鸣笛。本车与 NPC 喇叭支持 0–300%，默认增强；小车双音、摩托高音、重卡气喇叭随车型变化。鸣笛时可压低音乐与环境声，让喇叭更突出。</p>

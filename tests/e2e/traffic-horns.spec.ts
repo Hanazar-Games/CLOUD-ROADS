@@ -34,7 +34,7 @@ test('plays loud vehicle-specific horns, mutes independently, pauses and restore
   test.setTimeout(90_000);
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=HORN-AUDIT');
-  await (await control(page, page.locator('#audio-toggle'))).click();
+  await control(page, page.locator('#audio-toggle'));
   await expect(page.locator('[data-metric="Audio state"]')).toHaveText('running');
   const read = () => page.evaluate(() => Reflect.get(window, 'readHorns')() as { voices: { rms: number; peak: number; pitch: number }[]; peak: number });
   const pitches: number[] = [];
@@ -88,7 +88,7 @@ test('hears nearby NPC queue horns and freezes their simulation in settings', as
   await (await control(page, page.locator('#traffic-density'))).fill('100');
   await page.locator('#traffic-limit').fill('84'); await page.locator('#traffic-scenario').selectOption('queue');
   await (await control(page, page.locator('#graphics-preset'))).selectOption('economy');
-  await (await control(page, page.locator('#audio-toggle'))).click(); await closeSettings(page);
+  await control(page, page.locator('#audio-toggle')); await closeSettings(page);
   await expect(page.locator('#drive-toggle')).toBeEnabled({ timeout: 30_000 }); await page.locator('#drive-toggle').click(); await ignite(page);
   await page.keyboard.down('KeyW');
   await expect.poll(async () => parseFloat((await page.locator('#vehicle-trip').textContent())!), { timeout: 20_000 }).toBeGreaterThan(0.16);

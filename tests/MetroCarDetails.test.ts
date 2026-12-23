@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
-import { Box3, Group, Mesh, MeshStandardMaterial } from 'three';
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from 'three';
 import { MetroCarKit } from '../src/metro/MetroCarKit';
-import { carDoors } from '../src/metro/MetroConfig';
+import { cabPartitionDepth, carDoors } from '../src/metro/MetroConfig';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 
 test.each([14, 24])('fits detailed passenger fittings into a %i m car and batches repeated interior parts', async length => {
@@ -27,6 +27,9 @@ test.each([14, 24])('fits detailed passenger fittings into a %i m car and batche
   expect(bounds.max.y).toBeLessThan(3.4);
   expect(Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z))).toBeLessThan(length / 2);
   expect(details.doors.panels[0].mesh.count).toBe(10);
+  expect(root.getObjectsByProperty('name', 'metro-cab-partition')).toHaveLength(2);
+  expect(root.getObjectByName('metro-door-lights')).toBeDefined();
+  expect(root.getObjectByName('metro-saloon-lighting')).toBeDefined();
   disposeAircraftObject(root);
 });
 
@@ -35,6 +38,19 @@ test('uses independent body, stripe and roof colors on the detailed carriage', a
   const kit = await MetroCarKit.parse(Uint8Array.from(file).buffer);
   const root = new Group(), { centers, width } = carDoors({ carLength: 20, cars: 1, doors: 3 });
   const details = kit.buildCar(root, 20, centers, width, [-1, 1], { color: '#da532b', bodyColor: '#4467af', roofColor: '#c3bf46', stripeStyle: 'double' });
+  const seating = root.getObjectByName('metro-moulded-seats') as InstancedMesh;
+  expect(seating).toBeInstanceOf(InstancedMesh);
+  expect(seating.count).toBeGreaterThan(12);
+  expect(seating.instanceColor).not.toBeNull();
+  seating.geometry.computeBoundingBox();
+  const transform = new Matrix4();
+  for (let i = 0; i < seating.count; i++) {
+    seating.getMatrixAt(i, transform);
+    const seat = seating.geometry.boundingBox!.clone().applyMatrix4(transform);
+    expect(Math.max(Math.abs(seat.min.z), Math.abs(seat.max.z))).toBeLessThan(10 - cabPartitionDepth('standard'));
+    expect(Math.min(Math.abs(seat.min.x), Math.abs(seat.max.x))).toBeGreaterThan(.8);
+    for (const z of centers) expect(seat.max.z < z - width / 2 || seat.min.z > z + width / 2).toBe(true);
+  }
   const colors = new Set<number>();
   root.traverse(node => {
     if (node instanceof Mesh && node.material instanceof MeshStandardMaterial) colors.add(node.material.color.getHex());

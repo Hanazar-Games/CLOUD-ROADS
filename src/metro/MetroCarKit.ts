@@ -1,10 +1,11 @@
 import {
-  BoxGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry,
+  BoxGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Group, InstancedMesh,
+  Matrix4, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, PlaneGeometry, Shape, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
-import { DEFAULT_METRO_MODEL, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, type MetroModelId, type RailAppearance } from './MetroConfig';
+import { cabPartitionDepth, DEFAULT_METRO_MODEL, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, type MetroModelId, type RailAppearance } from './MetroConfig';
 import { vintageWindshield } from './MetroWindshield';
 import { createMetroNose, hasMetroNose, vintageLamps, type MetroLamps } from './MetroNose';
 
@@ -34,7 +35,7 @@ export const metroCarProfiles = {
     sill: 1.87, windowTop: 3.02, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .96 },
 } as const;
 const partNames = ['roof', 'door-frame', 'window', 'door-window', 'sill',
-  'bogie', 'wheelset', 'floor', 'roof-equipment', 'seat-bay', 'grab-pole', 'gangway'] as const;
+  'bogie', 'wheelset', 'floor', 'roof-equipment', 'gangway'] as const;
 type PartMesh = Mesh<BufferGeometry, MeshStandardMaterial>;
 
 export interface MetroDoors {
@@ -42,6 +43,28 @@ export interface MetroDoors {
   centers: number[];
   halfWidth: number;
   position: number;
+  bank?: Group;
+  indicator?: MeshBasicMaterial;
+}
+
+export function doorBank(root: Group, centers: number[], width: number, header: number) {
+  const bank = new Group(), lamps = new Group();
+  bank.name = 'metro-door-bank';
+  lamps.name = 'metro-door-lights';
+  const indicator = new MeshBasicMaterial({ color: 0x33484b, toneMapped: false });
+  for (const z of centers) {
+    for (const x of [-1.505, -1.35]) {
+      const strip = new Mesh(new BoxGeometry(.032, .041, width * .68), indicator);
+      strip.position.set(x, x < -1.4 ? header : header - .132, z);
+      lamps.add(strip);
+    }
+    const step = new Mesh(new BoxGeometry(.06, .025, width * .88), indicator);
+    step.position.set(-1.525, 1.152, z);
+    lamps.add(step);
+  }
+  bank.add(batchMeshes(lamps));
+  root.add(bank);
+  return { bank, indicator };
 }
 
 export interface MetroCarDetails {
@@ -50,7 +73,23 @@ export interface MetroCarDetails {
   lamps: MetroLamps[];
 }
 
+function seatShell() {
+  const contour = new Shape();
+  contour.moveTo(.885, 1.515);
+  contour.quadraticCurveTo(.866, 1.63, .985, 1.604);
+  contour.lineTo(1.17, 1.572);
+  contour.quadraticCurveTo(1.246, 1.567, 1.251, 1.677);
+  contour.lineTo(1.292, 2.008);
+  contour.quadraticCurveTo(1.309, 2.063, 1.356, 2.012);
+  contour.lineTo(1.305, 1.601);
+  contour.quadraticCurveTo(1.29, 1.49, 1.167, 1.495);
+  contour.closePath();
+  return new ExtrudeGeometry(contour, { depth: 1, curveSegments: 4, bevelSegments: 2, bevelSize: .008, bevelThickness: .017 })
+    .translate(0, 0, -.5);
+}
+
 export class MetroCarKit {
+  private seatGeometry?: BufferGeometry;
   private readonly materials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
   private readonly movingGeometry = new Map<string, BufferGeometry>();
   private headsign?: MeshBasicMaterial;
@@ -85,6 +124,7 @@ export class MetroCarKit {
   beginFormation(): void {
     this.materials.clear();
     this.movingGeometry.clear();
+    this.seatGeometry = undefined;
     this.headsign = undefined;
     this.routeSign = undefined;
   }
@@ -136,6 +176,8 @@ export class MetroCarKit {
 
   buildCar(root: Group, length: number, centers: number[], width: number, cabEnds: readonly number[], appearance: RailAppearance = { color: '' }): MetroCarDetails {
     const opaque = new Group(), glass = new Group(), fittings = new Group();
+    const lights = new Group(), fixedDoors = new Group();
+    lights.name = 'metro-saloon-lighting';
     fittings.name = 'metro-passenger-fittings';
     opaque.name = 'metro-glb-body';
     glass.name = 'metro-glb-glazing';
@@ -150,13 +192,11 @@ export class MetroCarKit {
     const gasket = new MeshStandardMaterial({ color: 0x203239, roughness: .78 });
     const serviceMetal = new MeshStandardMaterial({ color: 0x7c8d92, roughness: .52, metalness: .54 });
     const band = stripeStyle === 'plain' ? paint : new MeshStandardMaterial({ color: color || profile.band, roughness: .38, metalness: .2 });
-    const cabinLight = new MeshStandardMaterial({ color: 0xd2e6dc, emissive: 0xc3e0cd, emissiveIntensity: .48 });
+    const warm = this.model === 'vintage';
+    const cabinLight = new MeshStandardMaterial({ color: 0xf3f5ec, emissive: warm ? 0xffcb80 : 0xd2f4ff, emissiveIntensity: 1.65 });
     const lining = new MeshStandardMaterial({ color: profile.interior, roughness: .55, emissive: 0x6e8986, emissiveIntensity: .43 });
-    const cushions = new MeshStandardMaterial({ color: profile.seats, roughness: .69, emissive: 0x192a30, emissiveIntensity: .4 });
+    const seating: { z: number; width: number; priority: boolean }[] = [];
     this.material('door-frame').color.set(bodyColor || (standard ? this.parts.get('door-frame')!.material.color : profile.body));
-    if (!standard) {
-      this.material('seat-bay').color.copy(cushions.color).multiplyScalar(.65);
-    }
     const westCab = cabEnds.includes(1), eastCab = cabEnds.includes(-1);
     const lo = -length / 2, hi = length / 2;
     const depth = METRO_NOSE_DEPTH[this.model];
@@ -279,16 +319,40 @@ export class MetroCarKit {
       }
     }
     this.box(opaque, lining, 0, profile.ceiling, midpoint, profile.ceilingWidth, .055, span);
-    for (const side of [-1, 1]) this.box(opaque, cabinLight, side * .48, profile.ceiling - .041, midpoint, .074, .029, span - cabEnds.length * 1.7);
+    const partition = cabPartitionDepth(this.model);
+    for (const end of cabEnds) {
+      const wall = new Group();
+      wall.name = 'metro-cab-partition';
+      wall.position.z = end * (length / 2 - partition);
+      const h = profile.ceiling - 1.12;
+      for (const side of [-1, 1]) {
+        this.box(wall, lining, side * .935, 1.12 + h / 2, 0, .88, h, .083);
+        this.box(wall, serviceMetal, side * .484, 1.12 + h / 2, 0, .052, h, .114);
+        this.box(wall, gasket, side * .406, 2.505, 0, .10, .83, .072);
+        this.box(wall, serviceMetal, .34, 2.005, side * .065, .17, .032, .07);
+        this.box(wall, gasket, .408, 1.98, side * .045, .086, .19, .03);
+      }
+      this.box(wall, gasket, 0, 1.606, 0, .912, .97, .074);
+      this.box(wall, lining, 0, 1.61, 0, .87, .91, .08);
+      this.box(wall, gasket, 0, (profile.ceiling + 2.91) / 2, 0, .912, profile.ceiling - 2.91, .086);
+      this.box(wall, cabinLight, 0, 3.008, -end * .046, .32, .024, .016);
+      for (let row = 0; row < 5; row++) this.box(wall, serviceMetal, 0, 1.34 + row * .042, -end * .044, .53, .015, .017);
+      this.box(glass, this.material('window'), 0, 2.502, wall.position.z, .72, .83, .022).geometry.deleteAttribute('uv');
+      root.add(batchMeshes(wall));
+    }
+    const left = eastCab ? lo + partition : lo, right = westCab ? hi - partition : hi;
+    const bays = Math.ceil((right - left) / 1.85), bayLength = (right - left) / bays;
     for (const side of [-1, 1]) {
       this.rod(opaque, gasket, [side * 1.08, .72, -length * .23], [side * 1.08, .72, length * .23], .031);
-      for (const end of cabEnds) {
-        const z = end * (length / 2 - 2.28);
-        this.box(fittings, lining, side * 1.03, 1.48, z, .64, .60, .045);
-        this.box(fittings, serviceMetal, side * .70, 2.19, z, .038, 2.05, .05);
-        this.box(glass, this.material('window'), side * 1.01, 2.39, z, .59, 1.20, .018).geometry.deleteAttribute('uv');
+      this.rod(fittings, serviceMetal, [side * .48, profile.ceiling - .105, left], [side * .48, profile.ceiling - .105, right], .019);
+      for (let i = 0; i < bays; i++) {
+        const z = left + (i + .5) * bayLength;
+        this.box(lights, serviceMetal, side * .71, profile.ceiling - .047, z, .19, .044, bayLength - .04);
+        this.box(lights, cabinLight, side * .71, profile.ceiling - .075, z, .135, .024, bayLength - .103);
+        for (const vent of [.94, 1, 1.06]) this.box(lights, gasket, side * vent, profile.ceiling - .034, z, .024, .014, bayLength - .18);
       }
     }
+    root.add(batchMeshes(lights));
     const halfWidth = width / 2;
     for (let i = 0; i <= centers.length; i++) {
       const start = i === 0 ? first : centers[i - 1] + halfWidth, end = i === centers.length ? last : centers[i] - halfWidth;
@@ -319,48 +383,66 @@ export class MetroCarKit {
           this.box(opaque, serviceMetal, side * 1.46, 2.44, center, .021, .026, bay - .14);
         }
       }
-      const seatStart = Math.max(start + .16, eastCab ? lo + 2.25 : lo);
-      const seatEnd = Math.min(end - .16, westCab ? hi - 2.25 : hi);
+      const seatStart = Math.max(start + .16, left + .1);
+      const seatEnd = Math.min(end - .16, right - .1);
       const seatLength = seatEnd - seatStart;
       if (seatLength > .75) {
-        this.place(opaque, 'seat-bay', (seatStart + seatEnd) / 2, seatLength);
         const rackY = profile.ceiling - .43, middle = (seatStart + seatEnd) / 2;
         for (const side of [-1, 1]) {
+          this.box(fittings, serviceMetal, side * 1.157, 1.461, middle, .304, .08, seatLength);
           for (const x of [.92, 1.30]) this.rod(fittings, serviceMetal, [side * x, rackY, seatStart], [side * x, rackY, seatEnd], .017);
           for (let z = seatStart + .12; z < seatEnd; z += .34) {
             this.rod(fittings, serviceMetal, [side * .92, rackY, z], [side * 1.30, rackY, z], .009);
           }
           for (const z of [seatStart + .045, seatEnd - .045]) {
             this.rod(fittings, serviceMetal, [side * 1.32, rackY - .19, z], [side * .91, rackY + .05, z], .016);
-            this.box(fittings, gasket, side * 1.10, 1.79, z, .40, .055, .072);
+            this.box(fittings, gasket, side * 1.10, 1.79, z, .40, .055, .054);
+            this.rod(fittings, serviceMetal, [side * .91, 1.14, z], [side * .91, rackY + .05, z], .018);
+            this.rod(fittings, serviceMetal, [side * 1.25, 1.14, z], [side * 1.04, 1.46, z], .034);
           }
           this.box(fittings, cabinLight, side * 1.355, rackY - .14, middle, .014, .027, seatLength);
         }
-        const seats = Math.max(1, Math.round(seatLength / .49)), pitch = seatLength / seats;
+        const seats = Math.max(1, Math.round((seatLength - .14) / .49)), pitch = (seatLength - .14) / seats;
         for (let seat = 0; seat < seats; seat++) {
-          const z = seatStart + (seat + .5) * pitch;
-          for (const side of [-1, 1]) {
-            this.box(opaque, cushions, side * 1.123, 1.595, z, .361, .053, pitch - .028);
-            this.box(opaque, cushions, side * 1.306, 1.807, z, .058, .399, pitch - .027);
-          }
+          seating.push({ z: seatStart + .07 + (seat + .5) * pitch, width: pitch - .034, priority: i === 1 && seat < 2 });
         }
       }
     }
+    if (seating.length) {
+      const cushions = new MeshStandardMaterial({ roughness: .62, emissive: 0x192a30, emissiveIntensity: .36 });
+      const seats = new InstancedMesh(this.seatGeometry ??= seatShell(), cushions, seating.length * 2);
+      seats.name = 'metro-moulded-seats';
+      const matrix = new Matrix4(), regular = new Color(profile.seats), priority = new Color(warm ? 0xbb845b : 0xc47254);
+      let index = 0;
+      for (const seat of seating) for (const side of [-1, 1]) {
+        matrix.makeScale(side, 1, side * seat.width).setPosition(0, 0, seat.z);
+        seats.setMatrixAt(index, matrix);
+        seats.setColorAt(index++, seat.priority ? priority : regular);
+      }
+      seats.receiveShadow = true;
+      root.add(seats);
+    }
     const doorFloor = 1.12 * (1 - profile.doorScale), doorTop = doorFloor + 3.05 * profile.doorScale;
     const header = (doorTop + profile.wallTop) / 2;
+    const { bank, indicator } = doorBank(root, centers, width, header);
     for (const center of centers) {
-      this.place(opaque, 'grab-pole', center);
+      this.rod(fittings, serviceMetal, [0, 1.14, center], [0, profile.ceiling, center], .022);
       for (const side of [-1, 1]) {
-        this.rod(fittings, serviceMetal, [side * .48, profile.ceiling - .10, center], [side * .48, profile.ceiling - .36, center], .012);
-        const handle = new Mesh(new TorusGeometry(.077, .013, 5, 12), serviceMetal);
-        handle.position.set(side * .48, profile.ceiling - .43, center);
-        fittings.add(handle);
+        this.box(fittings, gasket, side * 1.294, 1.152, center, .068, .005, width);
+        this.box(fittings, serviceMetal, side * 1.347, 1.154, center, .029, .008, width);
+        for (const offset of [-.62, 0, .62]) {
+          const z = center + halfWidth * offset;
+          this.rod(fittings, serviceMetal, [side * .48, profile.ceiling - .10, z], [side * .48, profile.ceiling - .36, z], .012);
+          const handle = new Mesh(new TorusGeometry(.077, .013, 5, 12), serviceMetal);
+          handle.position.set(side * .48, profile.ceiling - .43, z);
+          fittings.add(handle);
+        }
         this.box(opaque, cabinLight, side * 1.464, 1.98, center + halfWidth + .055, .028, .07, .045);
         this.box(fittings, gasket, side * 1.37, 2.14, center - halfWidth - .055, .024, .14, .07);
       }
       for (const side of [-1, 1]) {
         this.box(opaque, gasket, side * 1.42, header, center, .097, profile.wallTop - doorTop + .01, width);
-        this.box(opaque, cabinLight, side * 1.45, header, center, .025, .034, Math.min(.38, width * .5));
+        this.box(opaque, gasket, side * 1.47, header, center, .044, .078, width * .75);
         this.box(opaque, serviceMetal, side * 1.462, 1.10, center, .15, .053, width + .07);
         this.box(opaque, gasket, side * 1.501, 1.13, center, .053, .010, width - .07);
         for (const mark of [-.33, -.11, .11, .33]) this.box(opaque, serviceMetal, side * 1.50, 1.139, center + width * mark, .047, .008, .032);
@@ -369,8 +451,8 @@ export class MetroCarKit {
       }
       for (const offset of [-1, 1]) {
         const z = center + offset * halfWidth / 2;
-        for (const [part, group] of [['door-frame', opaque], ['door-window', glass]] as const) {
-          const panel = this.place(group, part, z, halfWidth - .008, true);
+        for (const part of ['door-frame', 'door-window']) {
+          const panel = this.place(fixedDoors, part, z, halfWidth - .008, true);
           panel.position.set(1.48, doorFloor, z);
           panel.scale.y = profile.doorScale;
         }
@@ -382,12 +464,14 @@ export class MetroCarKit {
       mesh.name = index === 0 ? 'metro-sliding-doors' : 'metro-door-windows';
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.receiveShadow = true;
-      root.add(mesh);
+      bank.add(mesh);
       return { mesh, x: -1.48, y: doorFloor, width: 1, height: profile.doorScale, depth: halfWidth - .008 };
     });
+    bank.add(batchMeshes(fixedDoors));
+    for (const panel of fixedDoors.children as PartMesh[]) panel.castShadow = !panel.material.transparent;
     root.add(batchMeshes(opaque), batchMeshes(glass), batchMeshes(fittings));
     for (const panel of glass.children) panel.castShadow = false;
-    return { doors: { panels, centers, halfWidth, position: -1 }, wheelsets, lamps };
+    return { doors: { bank, indicator, panels, centers, halfWidth, position: -1 }, wheelsets, lamps };
   }
 
   private vintageFront(nose: Group, end: number, side: number, trim: MeshStandardMaterial, steel: MeshStandardMaterial): void {

@@ -147,12 +147,22 @@ test('rail ambience separates traction, rolling, brake and music channels', asyn
     rail: { diesel: false, braking: 0, covered: false }, mission: { music: { root: 53, bpm: 96, mode: 'major' } } };
   audio.update(frame);
   assert.equal(audio.engine.type, 'triangle');
+  const drive = audio.railLayers.drive;
+  assert.equal(drive.gain.connections[0], audio.engineGain);
+  const inverter = drive.source.frequency.value;
+  audio.update({ ...frame, speed: 22 });
+  assert.ok(drive.source.frequency.value > inverter);
   assert.ok(audio.runway.gain.gain.value > 0);
   assert.equal(audio.gearMotor.gain.gain.value, 0);
   assert.ok([...audio.voices].some(voice => voice.bus === 'music'));
   audio.update({ ...frame, rail: { diesel: true, braking: .8, covered: true } });
   assert.equal(audio.engine.type, 'sawtooth');
   assert.equal(audio.exteriorFilter.frequency.value, 1350);
+  assert.ok(drive.source.frequency.value < inverter / 2);
+  audio.setLayerVolume('engine', 0);
+  audio.update(frame);
+  assert.equal(audio.engineGain.gain.value, 0);
+  audio.update({ ...frame, rail: { diesel: true, braking: .8, covered: true } });
   assert.ok(audio.gearMotor.gain.gain.value > 0);
   audio.setVolume('music', 0);
   assert.equal(audio.music.gain.value, 0);
@@ -749,4 +759,28 @@ test('traffic impacts sound distinct while retaining alert headroom, music ducki
   audio.event('impact', 'traffic');
   assert.equal(audio.voices.size, 0);
   assert.equal(audio.music.gain.value, audio.volumes.music);
+});
+
+test('curve squeal and door motor use fixed voices, respond to motion and retire with the rail mixer', async () => {
+  const audio = new AudioEngine(() => new Context(), undefined, { railDoor: 1 });
+  await audio.unlock();
+  audio.setVolume('music', 0);
+  const frame = { ...running, maxSpeed: 56, rail: { squeal: .9, doorMotion: .7 } };
+  audio.update(frame);
+  const { flange, scrape, motor } = audio.railLayers;
+  assert.ok(flange.gain.gain.value > 0 && scrape.gain.gain.value > 0 && motor.gain.gain.value > 0);
+  assert.equal(flange.gain.connections[0], audio.layerBuses.runway);
+  assert.equal(motor.gain.connections[0], audio.layerBuses.railDoor);
+  const voices = audio.context.oscillators.length;
+  for (let i = 0; i < 100; i++) { audio.context.currentTime += .025; audio.update(frame); }
+  assert.equal(audio.context.oscillators.length, voices);
+  audio.setState('paused');
+  assert.equal(flange.gain.gain.value, 0);
+  assert.equal(motor.gain.gain.value, 0);
+  audio.update(frame);
+  audio.update({ ...frame, rail: {} });
+  assert.equal(scrape.gain.gain.value, 0);
+  audio.dispose();
+  assert.equal(flange.source.stopped, 0);
+  assert.equal(motor.gain.connections.length, 0);
 });

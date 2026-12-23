@@ -71,7 +71,7 @@ test('localizes audio failures and invalid preset imports, then recovers sound w
     };
   });
   await page.goto('/?seed=AUDIT-066-ERRORS');
-  await (await control(page, page.locator('#audio-toggle'))).click();
+  await control(page, page.locator('#audio-toggle'));
   for (const [language, audio, preset] of [
     ['en', 'This browser cannot start audio.', 'The file is not valid JSON.'],
     ['ja', 'このブラウザーでは音声を開始できません。', '有効な JSON ファイルではありません。'],

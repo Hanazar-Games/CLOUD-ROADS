@@ -440,7 +440,7 @@ NPC 与停车车辆共用加载预算，附近基础模型优先，精模分步�
 声音未开启	Sound off	サウンド無効
 声音测试 · 左 / 中 / 右	Sound test · left / center / right	サウンドテスト · 左 / 中央 / 右
 强制开启声音	Force audio recovery	サウンドを強制復旧
-测试音经过总音量，独立于音乐和音效。强制开启会重建音频，并恢复被静音的总音量、音乐和音效；系统或浏览器站点静音需手动解除。	The test uses master volume independently of music and effects. Recovery rebuilds audio and restores muted main buses. System or browser-site muting must be disabled manually.	テストは音楽・効果音とは独立してマスター音量を通ります。復旧は音声を再構築し、ミュート中の主要音量を戻します。OS やサイトのミュートは手動で解除してください。
+音效默认开启，背景音乐默认关闭。强制开启会重建音频并恢复总音量和音效，保留音乐设置。系统或浏览器站点静音需手动解除。	Effects start on and music starts off. Recovery restores master volume and effects while keeping your music setting. System or browser-site muting must be disabled manually.	初期状態では効果音がオン、音楽はオフです。復旧は音楽の設定を維持し、マスター音量と効果音を戻します。OS やサイトのミュートは手動で解除してください。
 音量与声道	Volume & channels	音量とチャンネル
 开启声音	Enable sound	サウンドを有効化
 环境隔音与鸣笛	Cabin isolation & horns	車内遮音と警笛

@@ -19,7 +19,7 @@ test('recovers a failed audio device, emits a test signal with muted buses and e
   });
   await page.goto('/?seed=AUDIO-RECOVERY');
   const states = () => page.evaluate(() => (Reflect.get(window, 'testContexts') as AudioContext[]).map(c => c.state));
-  await (await control(page, page.locator('#audio-toggle'))).click();
+  await control(page, page.locator('#audio-toggle'));
   await expect.poll(states).toEqual(['running']);
   await page.locator('#audio-toggle').click(); await expect.poll(states).toEqual(['suspended']);
   await (await control(page, page.locator('#audio-toggle'))).click();

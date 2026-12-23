@@ -19,13 +19,18 @@ test('configures rail alignment and independent speed limits and restores them a
   await page.locator('.rail-settings summary').filter({ hasText: '行车与外观' }).click();
   await page.locator('#rail-speed-mode').selectOption('model');
   await page.locator('#rail-freight-speed').fill('87');
-  await page.locator('#metro-speed-standard').fill('145');
+  await page.locator('#metro-speed-standard').fill('445');
+  const dynamics = { minSpeed: '23.5', acceleration: '2.15', deceleration: '1.75' };
+  for (const [field, value] of Object.entries(dynamics)) await page.locator('#rail-' + field).fill(value);
   await page.locator('#metro-editor-apply').click();
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
   await expect(hud).toHaveAttribute('data-rail-route', 'airport');
   await expect(hud.locator('[data-metro-value="limit"]')).toHaveText('∞');
-  await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText('145');
+  await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText('445');
+  await page.locator('#metro-trip-speed').fill('815');
+  await page.locator('#metro-trip-speed').press('Enter');
+  await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText('815');
   await page.reload();
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
@@ -34,7 +39,8 @@ test('configures rail alignment and independent speed limits and restores them a
   await expect(page.locator('#rail-flyovers')).toBeChecked();
   await expect(page.locator('#rail-speed-mode')).toHaveValue('model');
   await expect(page.locator('#rail-freight-speed')).toHaveValue('87');
-  await expect(page.locator('#metro-speed-standard')).toHaveValue('145');
+  await expect(page.locator('#metro-speed-standard')).toHaveValue('445');
+  for (const [field, value] of Object.entries(dynamics)) await expect(page.locator('#rail-' + field)).toHaveValue(value);
   expect(errors).toEqual([]);
 });
 

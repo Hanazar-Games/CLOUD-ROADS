@@ -35,10 +35,10 @@ export const audioChannels = [
 export type MusicStyle = 'ambient' | 'night' | 'motion';
 
 export class AudioSystem {
-  enabled = false;
+  enabled = true;
   masterVolume = 0.85;
   sfxVolume = 0.8;
-  musicVolume = 0.3;
+  musicVolume = 0;
   engineVolume = 1.1;
   tireVolume = 0.85;
   wetTireVolume = 0.75;
@@ -211,8 +211,7 @@ export class AudioSystem {
     this.releaseContext(); this.enabled = true; this.error = '';
     if (this.masterVolume <= 0) this.masterVolume = 0.85;
     if (this.sfxVolume <= 0) this.sfxVolume = 0.8;
-    if (this.musicVolume <= 0) this.musicVolume = 0.3;
-    this.onDiagnostic?.('info', 'User requested audio recovery; muted main buses restored.');
+    this.onDiagnostic?.('info', 'User requested audio recovery with the current music mix.');
     this.unlock();
   }
 

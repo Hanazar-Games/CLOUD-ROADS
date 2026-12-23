@@ -6,6 +6,8 @@ const MAX_NOTCH = 4;
 const MAX_BRAKE = -3;
 const STOPPED = .08;
 const STEP = 1 / 120;
+// Bound jerk, not the requested speed or peak effort, even for extreme custom settings.
+const MAX_EFFORT_CHANGE = 120 * STEP;
 const SERVICE_BRAKES = [0, .45, .85, 1.35];
 const EMERGENCY_BRAKE = 2.15;
 const approachDeceleration = .82;
@@ -31,7 +33,10 @@ export class MetroPhysics {
   private pathX = NaN;
   private pathRoute: RailRoute = 'main';
   private pathLane = 0;
-  private readonly serviceDecel: number;
+  private readonly modelDecel: number;
+  private doorTravel = 0;
+  private doorWarning = 0;
+  private departureHold = 0;
   private readonly tractionForce: number;
   private readonly tractionPower: number;
   private curvatureCell = NaN;
@@ -90,7 +95,7 @@ export class MetroPhysics {
     this.driveMass = freight ? this.massTonnes : DEFAULT_METRO_CONSIST.carLength / consist.carLength;
     this.tractionForce = locomotive ? locomotive.force * this.locomotives : 0;
     this.tractionPower = locomotive ? locomotive.power * this.locomotives : 0;
-    this.serviceDecel = freight ? .96 - .20 * freight.load / 75 : SERVICE_BRAKES[3];
+    this.modelDecel = freight ? .96 - .20 * freight.load / 75 : SERVICE_BRAKES[3];
     this.maxNotch = freight ? 8 : MAX_NOTCH;
   }
 
@@ -185,7 +190,10 @@ export class MetroPhysics {
   }
 
   get stopped(): boolean { return this.speed <= STOPPED; }
-  get locked(): boolean { return this.doors || this.doorPosition > 0; }
+  get locked(): boolean { return this.doors || this.doorPosition > 0 || this.departureHold > 0; }
+  get doorMoving(): boolean { return this.doorWarning === 0 && this.doorTravel !== Number(this.doors); }
+  get serviceDecel(): number { return this.tuning.deceleration || this.modelDecel; }
+  private get brakeRate(): number { return this.serviceDecel * 1.12; }
   get mainLane(): number { return this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane; }
   get stoppingLane(): boolean {
     const lane = this.mainLane;
@@ -288,9 +296,9 @@ export class MetroPhysics {
   get modelSpeed(): number { return railSpeed(this.freight ? this.tuning.freightSpeed ?? 130 : this.tuning.metroSpeeds[this.model]); }
 
   get stoppingDistance(): number {
-    const netBraking = Math.max(.35, this.serviceDecel + this.grade * 9.81);
+    const netBraking = Math.max(.001, this.serviceDecel + this.grade * 9.81);
     const buildup = this.freight && this.controls === 'simulation'
-      ? Math.max(0, this.pipePressure - 280) / this.pipeRate : Math.max(0, this.serviceDecel - this.brake) / 2.15;
+      ? Math.max(0, this.pipePressure - 280) / this.pipeRate : Math.max(0, this.serviceDecel - this.brake) / this.brakeRate;
     return this.speed ** 2 / (2 * netBraking) + this.speed * buildup * .5;
   }
 
@@ -309,6 +317,7 @@ export class MetroPhysics {
     this.powered = true;
     this.x = Number.isFinite(x) ? Math.max(x, this.minX) : this.minX;
     this.accumulator = this.speed = this.notch = this.traction = this.doorPosition = this.brake = this.regenerative = this.acceleration = 0;
+    this.doorTravel = this.doorWarning = this.departureHold = 0;
     this.doors = this.emergency = this.protectionBrake = false;
   }
 
@@ -355,6 +364,8 @@ export class MetroPhysics {
   toggleDoors(): boolean {
     if (this.freight || this.derailed || !this.station && !this.airportPlatform) return false;
     this.doors = !this.doors;
+    this.doorWarning = this.doors ? 0 : .36;
+    this.departureHold = this.doors ? 0 : 1;
     this.speed = 0;
     this.notch = 0;
     this.traction = 0;
@@ -455,8 +466,11 @@ export class MetroPhysics {
 
   private integrate(): void {
     if (this.derailed) return;
-    const doorTarget = Number(this.doors);
-    this.doorPosition += clamp(doorTarget - this.doorPosition, -STEP / 1.1, STEP / 1.1);
+    if (this.doorWarning > 0) this.doorWarning = Math.max(0, this.doorWarning - STEP);
+    else if (this.doorMoving) {
+      this.doorTravel = clamp(this.doorTravel + (this.doors ? STEP / 1.72 : -STEP / 1.64), 0, 1);
+      this.doorPosition = this.doorTravel ** 2 * (3 - 2 * this.doorTravel);
+    } else if (this.departureHold > 0) this.departureHold = Math.max(0, this.departureHold - STEP);
     const speed = this.speed, grade = this.grade * 9.81;
     const profile = METRO_MODELS[this.model];
     const resistance = .032 + speed * .0021 + speed ** 2 * (this.freight ? .00030 : profile.drag);
@@ -468,20 +482,24 @@ export class MetroPhysics {
     const pipeRate = this.pipeRate;
     this.pipePressure += clamp(pipeTarget - this.pipePressure, -STEP * pipeRate, STEP * pipeRate * .65);
     const airDemand = clamp((500 - this.pipePressure) / 220, 0, 1) * this.serviceDecel;
-    const leverDemand = SERVICE_BRAKES[Math.max(0, -this.notch)] * this.serviceDecel / SERVICE_BRAKES[3];
+    const leverDemand = SERVICE_BRAKES[Math.max(0, -this.notch)] / SERVICE_BRAKES[3] * this.serviceDecel;
     const service = Math.max(leverDemand, airDemand);
     this.protectionBrake = protection > Math.max(.14, service) && !this.emergency && !this.locked;
-    const demand = this.emergency ? EMERGENCY_BRAKE : this.locked ? SERVICE_BRAKES[3] : Math.max(service, protection);
-    this.brake += clamp(demand - this.brake, -2.8 * STEP, (this.emergency ? 6.5 : 2.15) * STEP);
+    const demand = this.emergency ? Math.max(EMERGENCY_BRAKE, this.serviceDecel * 1.25)
+      : this.locked ? SERVICE_BRAKES[3] : Math.max(service, protection);
+    const brakeRate = this.emergency ? demand * 3 : this.locked || protection > service ? Math.max(2.15, this.brakeRate) : this.brakeRate;
+    this.brake += clamp(demand - this.brake, -Math.max(2, this.brake * 3) * STEP, Math.min(MAX_EFFORT_CHANGE, brakeRate * STEP));
     this.regenerative = this.emergency || this.locked || this.freight ? 0
       : Math.min(this.brake, Math.max(leverDemand, protection), .91) * clamp((speed - .8) / 4, 0, 1);
 
     if (this.controls === 'simple' && this.simpleInput !== 0) this.holdDrive(this.simpleInput);
-    const available = this.freight ? Math.min(this.tractionForce, this.tractionPower / Math.max(1, speed)) / this.driveMass
-      : Math.min(profile.acceleration, profile.power / Math.max(1, speed)) * this.driveMass;
-    const taper = clamp((speedError + .09) / 1.25, 0, 1);
-    const request = demand > .02 || this.notch <= 0 || !this.powered ? 0 : available * this.notch / this.maxNotch * taper;
-    this.traction += clamp(request - this.traction, -2.5 * STEP, 1.55 * STEP);
+    const available = this.tuning.acceleration || (this.freight ? Math.min(this.tractionForce, this.tractionPower / Math.max(1, speed)) / this.driveMass
+      : Math.min(profile.acceleration, profile.power / Math.max(1, speed)) * this.driveMass);
+    const taper = clamp((speedError + .09) / Math.max(1.25, available * .65), 0, 1);
+    const boost = clamp(this.tuning.minSpeed / 3.6 - speed, 0, 1);
+    const request = demand > .02 || this.notch <= 0 || !this.powered ? 0 : available * Math.max(boost, this.notch / this.maxNotch) * taper;
+    const ramp = this.tuning.acceleration ? available * .75 : this.freight ? Math.min(.72, available * .65) : .94;
+    this.traction += clamp(request - this.traction, -Math.max(1.85, this.traction * 4) * STEP, Math.min(MAX_EFFORT_CHANGE, ramp * STEP));
     const net = this.traction - this.brake;
     const next = this.locked || (speed <= STOPPED && (request <= 0 || net <= grade + resistance)) ? 0 : Math.max(0, speed + (net - grade - resistance) * STEP);
     const rail = this.line.track(this.x, this.route, this.lane);

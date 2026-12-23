@@ -22,6 +22,7 @@ for (const kind of ['engine', 'shift', 'horn']) test(`starts ${kind} preview dir
   });
   await page.goto('./?seed=AUDIO-PREVIEW');
   for (const id of ['music', 'weather', 'nature']) await (await control(page, page.locator(`#${id}-volume`))).fill('0');
+  await page.locator('#audio-toggle').click();
   await expect(page.locator('#audio-toggle')).toHaveAttribute('aria-pressed', 'false');
   const level = () => page.evaluate(() => {
     const meter = Reflect.get(window, 'previewMeter') as AnalyserNode | undefined;
@@ -42,7 +43,7 @@ for (const kind of ['engine', 'shift', 'horn']) test(`starts ${kind} preview dir
 
 for (const gesture of ['keyboard', 'click']) test(`restores startup audio after a real ${gesture} gesture and emits sound`, async ({ page, browser }) => {
   await page.goto('./?seed=AUDIO-ACTIVATION');
-  await (await control(page, page.locator('#audio-toggle'))).click();
+  await (await control(page, page.locator('#music-volume'))).fill('30');
   await (await control(page, page.locator('#preset-name'))).fill('Audio startup');
   await page.locator('#startup-save').click();
   const context = await browser.newContext({ storageState: await page.context().storageState() });

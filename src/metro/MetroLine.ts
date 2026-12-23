@@ -701,7 +701,7 @@ export class MetroLine {
     if (x < this.railStart - TERRAIN_START_BLEND || Math.abs(z) > 8192) return ground;
     const airport = x >= this.airport.start - 130 && x <= this.airport.join;
     const main = this.centerZ(x);
-    if (z < main - 510 || z > (airport ? AIRPORT_RAIL_EDGE + 120 : main + 1100)) return ground;
+    if (z < main - 510 || z > (airport ? AIRPORT_RAIL_EDGE + 360 : main + 1100)) return ground;
     const inset = this.branchOffset(x);
     const shoulder = main - Math.max(12, inset + this.geometry.bedWidth / 2 + 1);
     const depot = this.depotOffset(x, this.trackCount - 1);
@@ -745,8 +745,9 @@ export class MetroLine {
     if (x >= this.airport.start - 130 && x <= this.airport.join && z > main) {
       const left = this.centerZ(x, 'airport'), right = this.centerZ(x, 'airport', AIRPORT_PLATFORM_COUNT - 1);
       const edge = Math.max(left - z - 12, z - right - 12);
-      if (edge < 120) {
-        const strength = (1 - smooth(edge / 120)) * smooth((x - this.airport.start + 130) / 130);
+      const apron = Math.min(360, 120 + relief * .28);
+      if (edge < apron) {
+        const strength = (1 - smooth(edge / apron)) * smooth((x - this.airport.start + 130) / 130);
         height += (elevation + this.railY(x, 'airport') - .65 - height) * strength;
       }
     }

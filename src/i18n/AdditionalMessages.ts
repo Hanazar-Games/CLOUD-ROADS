@@ -438,7 +438,7 @@ Readouts update while dragging; expensive graphics changes apply together on rel
 Sound off	소리 꺼짐	Sonido desactivado
 Sound test · left / center / right	소리 테스트 · 왼쪽 / 중앙 / 오른쪽	Prueba de sonido · izquierda / centro / derecha
 Force audio recovery	오디오 강제 복구	Forzar recuperación de audio
-The test uses master volume independently of music and effects. Recovery rebuilds audio and restores muted main buses. System or browser-site muting must be disabled manually.	테스트는 음악·효과와 별개로 전체 음량을 사용합니다. 복구는 오디오를 재구성하고 음소거된 주 버스를 복원합니다. 시스템이나 사이트 음소거는 직접 해제해야 합니다.	La prueba usa volumen maestro, independiente de música y efectos. Recuperar reconstruye audio y restaura buses silenciados. El silencio del sistema o sitio debe quitarse manualmente.
+Effects start on and music starts off. Recovery restores master volume and effects while keeping your music setting. System or browser-site muting must be disabled manually.	기본적으로 효과음은 켜지고 음악은 꺼집니다. 복구 시 음악 설정을 유지하면서 전체 음량과 효과음을 복원합니다. 시스템이나 사이트 음소거는 직접 해제해야 합니다.	Los efectos se activan y la música se desactiva por defecto. La recuperación restablece el volumen maestro y los efectos sin cambiar la música. El silencio del sistema o sitio debe quitarse manualmente.
 Volume & channels	음량과 채널	Volumen y canales
 Enable sound	소리 켜기	Activar sonido
 Cabin isolation & horns	실내 방음과 경적	Aislamiento y bocinas

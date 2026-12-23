@@ -212,3 +212,16 @@ test('viaduct tracks contain bridge decks, bearings, piers and foundations with 
   world.dispose();
   expect(scene.children).toHaveLength(0);
 });
+
+test('walking forward after alighting follows the curved ramp beneath the airport', () => {
+  const height = new HeightFunction('CLOUD-METRO-AIRPORT-EXIT', 'alpine');
+  const line = height.metroLine, world = new MetroWorld(new Scene(), height.airports[0].elevation, line);
+  const station = line.stationAt(4), pose = world.platform(station), ramp = line.stationRamp(station);
+  for (let step = 4; step < 33; step++) {
+    const x = pose.x + step * Math.tan(pose.heading), z = pose.z - step;
+    const local = railLocal(x, z);
+    expect(line.inRampOpening(local.x, local.z)).toBe(true);
+    expect(world.surface(x, z)).toBeCloseTo(world.elevation + line.rampHeight(station.x + step, ramp));
+  }
+  world.dispose();
+});

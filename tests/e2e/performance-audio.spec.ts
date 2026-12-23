@@ -52,7 +52,7 @@ test('unlocks audio explicitly, pauses in announcements, and mutes without creat
   const state = () => page.evaluate(() => (Reflect.get(window, 'auditAudioContexts') as AudioContext[]).map(c => c.state));
   expect(await state()).toEqual([]);
   await (await control(page, page.locator('[data-settings-target="audio"]'))).click();
-  await (await control(page, page.locator('#audio-toggle'))).click();
+  await expect(page.locator('#music-volume')).toHaveValue('0');
   await expect(page.locator('#audio-toggle')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(state).toEqual(['running']);
   const level = () => page.evaluate(() => {
@@ -93,7 +93,7 @@ test('keeps exploration available when audio initialization fails', async ({ pag
     Reflect.set(window, 'AudioContext', class { constructor() { throw new Error('Injected audio failure'); } });
   });
   await page.goto('/?seed=CLOUD-ROAD-001');
-  await (await control(page, page.locator('[data-settings-target="audio"]'))).click(); await (await control(page, page.locator('#audio-toggle'))).click();
+  await (await control(page, page.locator('[data-settings-target="audio"]'))).click();
   await expect(page.locator('#audio-status')).toContainText('当前浏览器无法开启音频');
   await expect(page.locator('#audio-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#error')).toBeHidden();
@@ -101,9 +101,9 @@ test('keeps exploration available when audio initialization fails', async ({ pag
 });
 
 test('shows bridge and railway scenery while retaining the active route', async ({ page }) => {
-  await page.goto('/?seed=VALLEY-4');
+  await page.goto('/?seed=VALLEY-33');
   await (await control(page, page.locator('#terrain-kind'))).selectOption('forest');
-  // Preserve the original ravine at 3.6 km so the lower rail line has clearance.
+  // Keep the ravine at 3.6 km deep enough for the lower rail line.
   await (await control(page, page.locator('#valley-width'))).fill('0');
   await (await control(page, page.getByRole('button', { includeHidden: true, name: '应用并返回起点' }))).click();
   await expect(page.locator('[data-metric="Landscape"]')).toHaveText('森林山谷');

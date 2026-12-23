@@ -5,7 +5,7 @@ import { MetroLine } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { updateCabDisplay, type CabDisplay } from '../src/metro/MetroCabDisplay';
 
-test.each([65, 130, 160])('cab speed arc meets the limit marker when travelling at %i km/h', limit => {
+test.each([.25, 65, 130, 160])('cab speed arc meets the limit marker when travelling at %s km/h', limit => {
   const arc = vi.fn<(...values: number[]) => void>(), moveTo = vi.fn<(x: number, y: number) => void>();
   const context = { arc, moveTo, fillRect: vi.fn(), fillText: vi.fn(), beginPath: vi.fn(), stroke: vi.fn(), lineTo: vi.fn() };
   const display: CabDisplay = {
@@ -16,6 +16,7 @@ test.each([65, 130, 160])('cab speed arc meets the limit marker when travelling 
   const train = new MetroPhysics(line);
   train.speed = limit / 3.6;
   updateCabDisplay(display, train);
+  expect(context.fillText.mock.calls.some(([text]) => text === String(limit))).toBe(true);
   const angle = arc.mock.calls[1][4], [x, y] = moveTo.mock.calls[0];
   expect(Math.cos(angle) * (y - 111) - Math.sin(angle) * (x - 100)).toBeCloseTo(0, 6);
   expect(Math.cos(angle) * (x - 100) + Math.sin(angle) * (y - 111)).toBeGreaterThan(0);

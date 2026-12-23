@@ -1,6 +1,6 @@
 import {
   Box3, BoxGeometry, CanvasTexture, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, SpotLight, SRGBColorSpace, type Material, type Scene,
+  MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, Quaternion, SpotLight, SRGBColorSpace, type Material, type Scene,
 } from 'three';
 import { disposeAircraftObject } from '../aviation/aircraft-models.js';
 import { batchMeshes } from '../aviation/model-utils.js';
@@ -15,7 +15,7 @@ import { createBallastProfile, createConcreteSleeper, createRailProfile } from '
 import { airportRailTunnel } from './AirportRailTunnel';
 import { MetroAutopilot } from './MetroAutopilot';
 import { createCabDisplay, updateCabDisplay, type CabDisplay } from './MetroCabDisplay';
-import { MetroCarKit, metroCarProfiles, type MetroCarDetails, type MetroDoors } from './MetroCarKit';
+import { doorBank, MetroCarKit, metroCarProfiles, type MetroCarDetails, type MetroDoors } from './MetroCarKit';
 import { createMetroNose, setMetroLampDirection, type MetroLamps } from './MetroNose';
 import { addRailPantograph, createLocomotiveModel, createStagedMetroCar, createWagonModel, type LocomotiveAppearance } from './RailVehicleModel';
 import { runtimeLog } from '../debug/RuntimeLog';
@@ -58,6 +58,7 @@ export class MetroWorld {
   private readonly panelMatrix = new Matrix4();
   private readonly inverseBody = new Quaternion();
   private readonly cabin = new Box3();
+  private readonly interiorLight = new PointLight(0xe5f6ff, 0, 7, 1.6);
   private readonly beam = new SpotLight(0xfff1d8, 0, 115, .32, .72, 1.55);
   private kit?: MetroCarKit;
   private stationKit?: MetroStationKit;
@@ -111,8 +112,12 @@ export class MetroWorld {
 
   platform(station: MetroStation, lane = 0) {
     const platform = this.line.platform(station, lane);
-    return railPose({ x: station.x, y: this.elevation + platform.y, z: platform.z,
-      heading: lane > 0 ? Math.PI : this.line.inTunnel(station.x) ? Math.PI / 2 : 0 });
+    let heading = lane > 0 ? Math.PI : 0;
+    if (lane === 0 && this.line.inTunnel(station.x)) {
+      const { end } = this.line.stationRamp(station);
+      heading = Math.PI / 2 + Math.atan2(this.line.platform(station, lane, end).z - platform.z, end - station.x);
+    }
+    return railPose({ x: station.x, y: this.elevation + platform.y, z: platform.z, heading });
   }
 
   sheltered(worldX: number, y: number, worldZ: number): boolean {
@@ -232,6 +237,7 @@ export class MetroWorld {
   }
 
   private buildFormation(root: Group): void {
+    this.interiorLight.removeFromParent();
     this.beam.removeFromParent();
     this.beam.target.removeFromParent();
     if (this.formation) disposeAircraftObject(this.formation);
@@ -325,6 +331,11 @@ export class MetroWorld {
         for (const wheel of car.details.wheelsets) wheel.rotation.x = -this.train.x / .42;
         setMetroLampDirection(car.details.lamps, this.train.direction);
       }
+      if (car.doors.bank && car.doors.indicator) {
+        car.doors.bank.scale.x = this.train.route === 'airport' || this.train.mainLane === 0 ? 1 : -1;
+        const open = this.train.doors && this.train.doorPosition === 1;
+        car.doors.indicator.color.setHex(open ? 0x57ffd0 : this.train.locked ? 0xffa529 : 0x33484b);
+      }
       if (car.doors.position !== this.train.doorPosition) this.updateDoors(car.doors, this.train.doorPosition);
     }
     for (let i = 0; i < this.couplers.length; i++) {
@@ -339,11 +350,18 @@ export class MetroWorld {
     }
   }
 
-  carInterior(index: number | undefined) {
+  carInterior(index: number | undefined, cab = false) {
+    const light = this.interiorLight;
+    light.visible = false;
     if (index === undefined) return;
     const car = this.cars[index];
     if (!car?.root.visible) return;
     const half = this.train.vehicleLengths[index] / 2 - .12;
+    if (light.parent !== car.root) car.root.add(light);
+    light.visible = true;
+    light.color.setHex(this.model === 'vintage' ? 0xffdbaf : 0xe3f5ff);
+    light.position.set(0, 3.045, cab ? -this.train.direction * (half - this.cabProfile.eyeDepth) : 0);
+    light.intensity = cab ? 1.25 : 4.1;
     this.cabin.min.set(-1.42, 1.1, -half);
     this.cabin.max.set(1.42, 3.32, half);
     car.root.updateWorldMatrix(true, false);
@@ -1328,21 +1346,23 @@ export class MetroWorld {
       { name: 'metro-door-windows', x: 1.505, y: 2.64, width: .035, height: .74, depth: halfWidth * .64, material: window },
       { name: 'metro-door-trim', x: 1.51, y: 1.82, width: .03, height: .12, depth: halfWidth - .02, material: teal },
     ];
-    const doorGeometry = new BoxGeometry();
+    const { bank, indicator } = doorBank(root, centers, halfWidth * 2, 3.29);
+    const fixedDoors = new Group(), doorGeometry = new BoxGeometry();
     const panels = doorParts.map(({ name, material, x, ...size }) => {
       const mesh = new InstancedMesh(doorGeometry, material, centers.length * 2);
       mesh.name = name;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.receiveShadow = true;
-      root.add(mesh);
+      bank.add(mesh);
       return { mesh, x: -x, ...size };
     });
-    const doors: MetroDoors = { panels, centers, halfWidth, position: 0 };
+    const doors: MetroDoors = { bank, indicator, panels, centers, halfWidth, position: 0 };
     this.prepareDoors(doors);
     for (const z of centers) for (const direction of [-1, 1]) {
       const center = z + direction * halfWidth / 2;
-      for (const part of doorParts) this.box(body, part.material, part.x, part.y, center, part.width, part.height, part.depth);
+      for (const part of doorParts) this.box(fixedDoors, part.material, part.x, part.y, center, part.width, part.height, part.depth);
     }
+    bank.add(batchMeshes(fixedDoors));
     for (const side of [-1, 1]) {
       for (let i = 0; i <= centers.length; i++) {
         const start = i === 0 ? first : centers[i - 1] + halfWidth;
@@ -1389,14 +1409,31 @@ export class MetroWorld {
     this.box(body, ribs, side * .23, 1.35, seatZ, .29, .38, .3);
     this.box(body, bezel, side * .23, 1.59, seatZ, .53, .16, .53);
     this.box(body, desk, side * .23, 1.97, seatZ - side * .24, .50, .72, .11);
+    this.box(body, bezel, side * .23, 2.39, seatZ - side * .25, .39, .16, .115);
+    for (const arm of [-1, 1]) {
+      this.box(body, ribs, side * .23 + arm * .31, 1.74, seatZ, .047, .3, .065);
+      this.box(body, bezel, side * .23 + arm * .31, 1.9, seatZ, .082, .063, .35);
+    }
+    for (let i = 0; i < 4; i++) {
+      const x = -side * (.78 + i * .085);
+      this.box(body, bezel, x, 2.09, deskZ - side * .18, .069, .04, .16);
+      this.box(body, ribs, x, 2.12, deskZ - side * .19, .049, .04, .08).rotation.x = (i % 2 ? 1 : -1) * .19;
+    }
     this.box(body, desk, 0, 1.91, deskZ, 2.63, .32, .77);
     this.box(body, ribs, 0, 2.035, deskZ - side * .385, 2.6, .08, .055);
     this.box(body, bezel, 0, 2.115, deskZ + side * .07, 1.49, .12, .46);
     this.instruments.forEach(({ material }, index) => {
       const screen = new Mesh(new PlaneGeometry(.64, .32), material);
-      screen.rotation.set(-Math.PI / 2 + .17, side > 0 ? Math.PI : 0, 0, 'YXZ');
-      screen.position.set((index ? -.37 : .37) * side, 2.205, deskZ + side * .07);
+      const x = (index ? -.37 : .37) * side;
+      const frame = this.box(body, bezel, x, 2.239, deskZ + side * .07, .701, .366, .085);
+      frame.rotation.set(-Math.PI / 2 + .54, side > 0 ? Math.PI : 0, 0, 'YXZ');
+      screen.rotation.copy(frame.rotation);
+      screen.position.copy(frame.position);
+      screen.translateZ(.044);
       body.add(screen);
+      for (let i = -3; i <= 3; i++) {
+        this.box(body, ribs, x + i * .092, 2.18, deskZ - side * .128, .072, .021, .045);
+      }
     });
     if (profile === METRO_CABS.standard) {
       for (const across of [-1, 1]) {
@@ -1441,9 +1478,11 @@ export class MetroWorld {
     this.stationKit = undefined;
     this.modelRequest?.abort();
     this.modelRequest = undefined;
+    this.interiorLight.removeFromParent();
     this.beam.removeFromParent();
     this.beam.target.removeFromParent();
     this.beam.dispose();
+    this.interiorLight.dispose();
     if (this.root) disposeAircraftObject(this.root);
     this.kit = undefined;
     this.root = undefined;

@@ -31,6 +31,9 @@ export interface RailAppearance {
 export interface RailTuning extends RailAppearance {
   readonly speedMode: RailSpeedMode;
   readonly maxSpeed: number;
+  readonly minSpeed: number;
+  readonly acceleration: number;
+  readonly deceleration: number;
   readonly metroSpeeds: Readonly<Record<MetroModelId, number>>;
   readonly freightSpeed?: number;
   readonly derailment: boolean;
@@ -74,8 +77,8 @@ export const RAIL_GEOMETRY_RANGES = {
   radius: [100.1, 1600], grade: [1, 40], downhillGrade: [1, 40], curve: [0, 120], curveBends: [1, 6], curveCoverage: [10, 100], rise: [0, 45], fall: [0, 45],
   altitudeMin: [0, 6000], altitudeMax: [0, 6000],
   airportMergeSpacing: [80, 200], tunnelMargin: [3.6, 7], tunnelLightSpacing: [6, 24],
-  tunnelLength: [360, 620], depth: [6, 10], speed: [0, 320], tunnelSpeed: [0, 320], airportSpeed: [0, 320],
-  yardSpeed: [0, 320], turnoutSpeed: [0, 320], yardOffset: [48, 85], tracks: [1, 4], hubInterval: [0, 20],
+  tunnelLength: [360, 620], depth: [6, 10], speed: [0, Infinity], tunnelSpeed: [0, Infinity], airportSpeed: [0, Infinity],
+  yardSpeed: [0, Infinity], turnoutSpeed: [0, Infinity], yardOffset: [48, 85], tracks: [1, 4], hubInterval: [0, 20],
   separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 80], platformLength: [0, 650], cityDensity: [0, 100],
   sidingInterval: [0, 20], sidingOffset: [5.4, 20], depotInterval: [5, 20], roadOffset: [0, 160], roadVariation: [0, 100], stationCurve: [0, 100],
 } as const;
@@ -129,7 +132,7 @@ export function metroAirportLane(model: MetroModelId): number {
 }
 export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
 export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({
-  speedMode: 'line', maxSpeed: 130, freightSpeed: 130, color: '', derailment: false,
+  speedMode: 'line', maxSpeed: 130, minSpeed: 0, acceleration: 0, deceleration: 0, freightSpeed: 130, color: '', derailment: false,
   metroSpeeds: Object.freeze(Object.fromEntries(Object.entries(METRO_MODELS).map(([id, model]) => [id, model.maxSpeed])) as Record<MetroModelId, number>),
 });
 
@@ -162,6 +165,7 @@ export const DEFAULT_METRO_CONSIST: MetroConsist = Object.freeze({ carLength: 18
 export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: DEFAULT_METRO_LAYOUT, consist: DEFAULT_METRO_CONSIST,
   model: DEFAULT_METRO_MODEL, kind: 'metro', freight: DEFAULT_RAIL_FREIGHT, controls: 'simulation', npcTraffic: true, tuning: DEFAULT_RAIL_TUNING });
 
+const nonnegative = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const integer = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
@@ -198,6 +202,11 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];
     const [min, max] = RAIL_GEOMETRY_RANGES[key];
+    if (!Number.isFinite(max)) {
+      if (!nonnegative(n)) return;
+      geometry[key] = n;
+      continue;
+    }
     if (integerRailGeometry(key) && !integer(n, min, max)) return;
     if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max || Math.abs(n * 10 - Math.round(n * 10)) > 1e-7) return;
     geometry[key] = Math.round(n * 10) / 10;
@@ -219,21 +228,21 @@ export function readRailFreight(value: unknown): RailFreight | undefined {
 
 export function readRailTuning(value: unknown): RailTuning | undefined {
   if (!value || typeof value !== 'object') return;
-  const { speedMode, maxSpeed, metroSpeeds, color, bodyColor = '', roofColor = '', stripeStyle = 'single',
+  const { speedMode, maxSpeed, minSpeed = 0, acceleration = 0, deceleration = 0, metroSpeeds, color, bodyColor = '', roofColor = '', stripeStyle = 'single',
     freightSpeed = DEFAULT_RAIL_TUNING.freightSpeed!, derailment = DEFAULT_RAIL_TUNING.derailment } = value as Partial<RailTuning>;
-  const validCap = (n: unknown): n is number => integer(n, 0, 320);
+  if (!nonnegative(minSpeed) || !nonnegative(acceleration) || !nonnegative(deceleration)) return;
   const validColor = (color: unknown): color is string => typeof color === 'string' && (color === '' || /^#[0-9a-f]{6}$/i.test(color));
   if ((speedMode === 'line' || speedMode === 'model' || speedMode === 'custom' || speedMode === 'unrestricted')
-    && typeof derailment === 'boolean' && validCap(maxSpeed) && validCap(freightSpeed) && metroSpeeds && typeof metroSpeeds === 'object'
+    && typeof derailment === 'boolean' && nonnegative(maxSpeed) && nonnegative(freightSpeed) && metroSpeeds && typeof metroSpeeds === 'object'
     && validColor(color) && validColor(bodyColor) && validColor(roofColor) && ['single', 'double', 'plain'].includes(stripeStyle)) {
     const speeds = { ...DEFAULT_RAIL_TUNING.metroSpeeds };
     for (const id of Object.keys(METRO_MODELS) as MetroModelId[]) {
       if (!Object.hasOwn(metroSpeeds, id)) continue;
       const speed = metroSpeeds[id];
-      if (!validCap(speed)) return;
+      if (!nonnegative(speed)) return;
       speeds[id] = speed;
     }
-    return { speedMode, maxSpeed, freightSpeed, metroSpeeds: speeds, color, derailment,
+    return { speedMode, maxSpeed, minSpeed, acceleration, deceleration, freightSpeed, metroSpeeds: speeds, color, derailment,
       ...(bodyColor ? { bodyColor } : {}), ...(roofColor ? { roofColor } : {}), ...(stripeStyle !== 'single' ? { stripeStyle } : {}) };
   }
 }
@@ -265,8 +274,10 @@ export const consistLength = ({ carLength, cars }: MetroConsist): number => cars
 export const carOffset = ({ carLength, cars }: MetroConsist, index: number): number =>
   (index - (cars - 1) / 2) * (carLength + METRO_COUPLER_GAP);
 
+export const cabPartitionDepth = (model: MetroModelId) => METRO_CABS[model].deskDepth + 2.02;
+
 export function carDoors({ carLength, doors }: MetroConsist, model: MetroModelId = DEFAULT_METRO_MODEL, cabEnds: readonly number[] = []) {
-  const clearance = Math.max(1.9, METRO_NOSE_DEPTH[model] + .18);
+  const clearance = cabPartitionDepth(model) + .08;
   const start = cabEnds.includes(-1) ? clearance : 1.9, end = cabEnds.includes(1) ? clearance : 1.9;
   const spacing = (carLength - start - end) / doors;
   const width = Math.min(1.96, (spacing - .14) / 2);

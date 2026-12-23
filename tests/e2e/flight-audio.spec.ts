@@ -16,8 +16,8 @@ test('backgrounding the ready panel silences music even after the game loop stop
   await expect(page.locator('.av-panel')).toBeHidden();
   await page.locator('[data-action="pause"]').click();
   await page.locator('[data-action="hangar"]').click();
-  await page.locator('[data-action="sound"]').click();
   await page.locator('.av-audio-settings summary').click();
+  await expect(page.locator('[data-volume="music"]')).toHaveValue('0');
   await page.locator('[data-volume="music"]').fill('100');
   await page.locator('[data-volume="sfx"]').fill('0');
   const level = () => page.evaluate(() => {
@@ -63,7 +63,6 @@ test('flight mixer emits sound, isolates layers, pauses and releases its continu
   await page.locator('#aircraft-toggle').click();
   await expect(page.locator('#airport-board')).toBeEnabled(); await page.locator('#airport-board').click();
   await expect(page.locator('.av-panel')).toBeHidden();
-  await page.locator('[data-action="sound"]').click();
   await expect(page.locator('[data-action="sound"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-action="pause"]').click(); await page.locator('[data-action="hangar"]').click();
   await page.locator('[data-settings-section="av-audio"]').click();
@@ -79,7 +78,7 @@ test('flight mixer emits sound, isolates layers, pauses and releases its continu
     meter.getFloatTimeDomainData(samples);
     return Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
   });
-  const loops = () => page.evaluate(() => (Reflect.get(window, 'flightAudioSources') as { node: AudioBufferSourceNode; stopped: boolean }[]).filter(s => s.node.loop && !s.stopped).length);
+  const loops = () => page.evaluate(() => (Reflect.get(window, 'flightAudioSources') as { node: AudioBufferSourceNode; stopped: boolean }[]).filter(s => s.node.loop && !s.stopped && s.node.context.state === 'running').length);
   await page.locator('[data-action="airborne"]').click();
   await expect(page.locator('.av-panel')).toBeHidden();
   await expect.poll(level).toBeGreaterThan(.001); expect(await level()).toBeLessThan(.3);
@@ -93,14 +92,15 @@ test('flight mixer emits sound, isolates layers, pauses and releases its continu
   await page.locator('[data-action="pause"]').click();
   await expect(page.locator('[data-setting="music-style"]')).toHaveValue('calm');
   await page.locator('[data-volume="music"]').fill('100');
-  await page.evaluate(() => (Reflect.get(window, 'flightAudioContexts') as AudioContext[])[0].suspend());
+  await page.evaluate(() => (Reflect.get(window, 'flightAudioContexts') as AudioContext[]).at(-1)!.suspend());
   await page.locator('[data-action="pause"]').click();
   await expect.poll(level).toBeGreaterThan(.001);
   expect(await loops()).toBe(1);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await expect(page.locator('.av-panel')).toBeVisible(); await expect.poll(level).toBeLessThan(.00001);
   await page.locator('[data-action="exit"]').click();
-  expect(await page.evaluate(() => (Reflect.get(window, 'flightAudioContexts') as AudioContext[])[0].state)).toBe('closed');
-  expect(await loops()).toBe(1); // The resumed road mixer owns its own noise source.
+  expect(await page.evaluate(() => (Reflect.get(window, 'flightAudioContexts') as AudioContext[]).at(-1)!.state)).toBe('closed');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(loops).toBe(1); // The resumed road mixer owns its own noise source.
   expect(errors).toEqual([]);
 });

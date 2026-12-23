@@ -86,7 +86,7 @@ test('a numbered destination starts direct service, passes intermediate stops an
   expect(train.station?.id).toBe(3);
   expect(train.doors).toBe(true);
   train.toggleDoors();
-  for (let i = 0; i < 25; i++) train.step(.05);
+  for (let i = 0; i < 65; i++) train.step(.05);
   expect(driver.directTo(2)).toBeUndefined();
   expect(train.direction).toBe(-1);
   expect(driver.nextStop?.id).toBe(1);

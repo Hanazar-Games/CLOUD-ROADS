@@ -323,6 +323,11 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 按 S 减挡至制动区，停车后按 D 开门。	Press S down into braking notches, then D to open doors when stopped.	S で制動ノッチまで下げ、停止後 D でドアを開きます。	S로 제동 단계까지 내리고 정차 후 D로 문을 여세요.	Pulsa S hasta los puntos de freno y D al detenerte para abrir las puertas.
 遵守线路限速	Enforce line speed limits	路線制限速度に従う	노선 제한 속도 준수	Aplicar los límites de la vía
 无电子限速	No electronic speed cap	電子速度制限なし	전자 속도 제한 없음	Sin límite electrónico
+最低牵引目标	Minimum traction target	力行時の最低目標速度	견인 최저 목표 속도	Velocidad mínima en tracción
+牵引加速度	Traction acceleration	力行加速度	견인 가속도	Aceleración de tracción
+常用减速度	Service deceleration	常用減速度	상용 감속도	Deceleración de servicio
+加减速度填 0 使用车型默认值。最低牵引目标仅在加挡时生效，受当前限速约束。	Set acceleration or deceleration to 0 for model defaults. The minimum target applies under power and respects the speed cap.	加減速度は 0 で車種の既定値になります。最低目標は力行時のみ有効で、制限速度を守ります。	가감속도 0은 차량 기본값입니다. 최저 목표는 견인 중에만 적용되며 제한 속도를 넘지 않습니다.	Usa 0 para la aceleración o deceleración del modelo. El objetivo mínimo solo se aplica en tracción y respeta el límite de velocidad.
+车门已关闭 · 联锁确认中	Doors closed · Checking interlock	ドア閉 · 鎖錠確認中	문 닫힘 · 잠금 확인 중	Puertas cerradas · Verificando bloqueo
 自定义上限	Custom cap	任意の上限	사용자 지정 상한	Límite personalizado
 自定义涂装	Custom livery	塗装をカスタマイズ	사용자 지정 도장	Pintura personalizada
 列车颜色	Train color	列車色	열차 색상	Color del tren
