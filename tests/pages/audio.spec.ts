@@ -1,15 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { control } from '../e2e/settings';
 
-test('built audio previews, recovery and the independent test tone emit sound', async ({ page }) => {
-  const errors: string[] = [], warnings: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.text().includes('AudioContext was not allowed')) warnings.push(message.text()); });
-  await page.addInitScript(() => {
+function installAudioMeter(page: Page, rail: boolean) {
+  return page.addInitScript(rail => {
     // Audio checks need a live game loop, but not GPU-heavy scenery on a CPU-only runner.
     document.addEventListener('DOMContentLoaded', () => {
       const preset = document.querySelector<HTMLSelectElement>('#graphics-preset')!;
       preset.value = 'minimal'; preset.dispatchEvent(new Event('change', { bubbles: true }));
+      if (rail) return;
       for (const id of ['music', 'weather', 'nature', 'cabin', 'npc-horn', 'nearby-engine']) {
         const input = document.querySelector<HTMLInputElement>(`#${id}-volume`)!;
         input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -25,14 +23,15 @@ test('built audio previews, recovery and the independent test tone emit sound', 
     const module = URL.createObjectURL(new Blob([`
       registerProcessor('pages-audio-meter', class extends AudioWorkletProcessor {
         constructor(options) {
-          super(); this.generation = options.processorOptions.generation; this.peak = 0;
+          super(); this.generation = options.processorOptions.generation; this.rail = options.processorOptions.rail; this.peak = 0;
           this.port.onmessage = event => { this.generation = event.data; this.peak = 0; };
         }
         process(inputs) {
           const samples = inputs[0][0];
           if (samples) {
-            const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
-            if (rms > this.peak) { this.peak = rms; this.port.postMessage({ generation: this.generation, peak: rms }); }
+            const peak = this.rail ? samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0)
+              : Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+            if (peak > this.peak) { this.peak = peak; this.port.postMessage({ generation: this.generation, peak }); }
           }
           return true;
         }
@@ -42,9 +41,18 @@ test('built audio previews, recovery and the independent test tone emit sound', 
       constructor() { super(); contexts.push(this); }
       createDynamicsCompressor() {
         const limiter = super.createDynamicsCompressor();
+        if (rail) {
+          const analyser = this.createAnalyser();
+          limiter.connect(analyser);
+          Reflect.set(window, 'railAudioPeak', () => {
+            const samples = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(samples);
+            return Math.max(...samples.map(Math.abs));
+          });
+        }
         Reflect.set(window, 'pagesAudioMeterReady', this.audioWorklet.addModule(module).then(() => {
           if (this.state === 'closed') return;
-          meter = new AudioWorkletNode(this, 'pages-audio-meter', { processorOptions: { generation } });
+          meter = new AudioWorkletNode(this, 'pages-audio-meter', { processorOptions: { generation, rail } });
           meter.port.onmessage = event => {
             if (event.data.generation === generation) Reflect.set(window, 'pagesAudioPeak', event.data.peak);
           };
@@ -53,7 +61,14 @@ test('built audio previews, recovery and the independent test tone emit sound', 
         return limiter;
       }
     };
-  });
+  }, rail);
+}
+
+test('built audio previews, recovery and the independent test tone emit sound', async ({ page }) => {
+  const errors: string[] = [], warnings: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.text().includes('AudioContext was not allowed')) warnings.push(message.text()); });
+  await installAudioMeter(page, false);
   await page.goto('./?seed=PAGES-AUDIO');
   await expect(page.locator('#graphics-preset')).toHaveValue('minimal');
   const states = () => page.evaluate(() => (Reflect.get(window, 'pagesAudioContexts') as AudioContext[]).map(c => c.state));
@@ -90,26 +105,7 @@ test('built audio previews, recovery and the independent test tone emit sound', 
 test('rail horn and music independently produce sound and stop when the page is hidden', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const preset = document.querySelector<HTMLSelectElement>('#graphics-preset')!;
-      preset.value = 'minimal'; preset.dispatchEvent(new Event('change', { bubbles: true }));
-    }, { once: true });
-    const Native = AudioContext;
-    let meter: AnalyserNode | undefined;
-    window.AudioContext = class extends Native {
-      createDynamicsCompressor() {
-        const limiter = super.createDynamicsCompressor();
-        meter = this.createAnalyser(); limiter.connect(meter);
-        return limiter;
-      }
-    };
-    Reflect.set(window, 'railAudioPeak', () => {
-      if (!meter) return 0;
-      const samples = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(samples);
-      return Math.max(...samples.map(Math.abs));
-    });
-  });
+  await installAudioMeter(page, true);
   await page.goto('./?seed=PAGES-RAIL-AUDIO');
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-board').click();
@@ -121,8 +117,13 @@ test('rail horn and music independently produce sound and stop when the page is 
   await expect.poll(peak).toBeGreaterThan(.0005);
   await action('music').click();
   await expect.poll(peak).toBeLessThan(.00015);
+  // A slow renderer can return from click after the entire horn has played.
+  await page.evaluate(async () => {
+    await Reflect.get(window, 'pagesAudioMeterReady');
+    (Reflect.get(window, 'resetPagesAudio') as () => void)();
+  });
   await action('horn').click();
-  await expect.poll(peak).toBeGreaterThan(.004);
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'pagesAudioPeak') as number)).toBeGreaterThan(.004);
   await action('pause').click();
   await expect(action('horn')).toBeDisabled();
   await expect.poll(peak).toBeLessThan(.00015);
