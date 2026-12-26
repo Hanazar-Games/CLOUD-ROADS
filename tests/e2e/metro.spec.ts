@@ -61,6 +61,10 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await expect(action('music')).toHaveAttribute('aria-pressed', 'false');
   for (let notch = 0; notch < 8; notch++) await page.keyboard.press('KeyW');
   await expect.poll(async () => Number(await value('speed').textContent()), { timeout: 10000 }).toBeGreaterThan(1);
+  const next = hud.locator('[data-metro-station]').nth(1);
+  await expect(value('next')).toHaveText(`下一站 ${await next.innerText()}`);
+  await expect(value('distance')).toHaveText(/^\d+ m$/);
+  await expect(next).toHaveAttribute('aria-current', 'step');
   await page.keyboard.press('KeyZ');
   await page.keyboard.press('KeyZ');
   await page.keyboard.press('KeyZ');

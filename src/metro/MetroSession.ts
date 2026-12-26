@@ -449,9 +449,10 @@ export class MetroSession {
     const skip = this.autopilot.skippedStation;
     const simple = train.controls === 'simple';
     const inYard = train.route === 'yard' && train.x < line.turnout;
-    const inAirport = train.route === 'airport' && train.x - train.length / 2 < line.airportJoin(train.lane);
+    const inAirport = train.route === 'airport' && train.x < train.mainEntryX;
+    const atTerminal = inAirport && (train.airportPlatform || !next);
     const inbound = train.route === 'airport' && train.direction < 0;
-    const direction = train.direction > 0 ? inAirport || train.x >= line.airport.tunnelEnd ? '沿线方向' : '机场方向'
+    const direction = train.direction > 0 ? inAirport || train.x >= line.airport.firstJoin ? '沿线方向' : '机场方向'
       : inYard ? '车辆段方向' : inbound || train.x >= line.airport.join ? '机场方向' : '山路方向';
     const { speed, limit, permitted } = railReadout(train);
     setText(this.values.speed, speed);
@@ -470,11 +471,10 @@ export class MetroSession {
     this.dial.classList.toggle('metro-overspeed', speed > permitted + 1);
     setText(this.values.notch, simple && train.notch ? train.notch > 0 ? '加速' : '制动' : notchLabel(train.notch));
     setText(this.values.direction, direction);
-    setText(this.values.next, inbound && !train.airportPlatform && next?.id === -1 ? '下一站 机场总站' : inAirport ? '云海国际机场铁路总站' : inYard ? '云海车辆段'
+    setText(this.values.next, atTerminal ? '云海国际机场铁路总站' : inYard ? '云海车辆段'
       : station ? `${station.name}站` : next ? `下一站 ${next.name}` : train.stoppingLane ? '线路终点' : '直通线');
     setText(this.values.distance, inYard ? `距接轨 ${Math.round(line.turnout - train.x)} m`
-      : inbound && !train.airportPlatform && next?.id === -1 ? `${Math.round(Math.abs(next.x - train.x))} m`
-      : inAirport || station ? `${train.route === 'airport' && !inAirport ? line.airportMainLane(train.lane) + 1 : train.lane + 1} 号站台` : !train.stoppingLane ? `${train.lane + 1} 号股道`
+      : atTerminal || station ? `${(atTerminal ? train.lane : train.mainLane) + 1} 号站台` : !train.stoppingLane ? `${train.lane + 1} 号股道`
         : `${Math.round(next ? Math.abs(next.x - train.x) : train.endDistance)} m`);
     this.values.skip.hidden = !skip;
     if (skip) setText(this.values.skip, `自动驾驶直通 · ${skip.name}`);
@@ -580,7 +580,7 @@ export class MetroSession {
       node.classList.toggle('metro-stop-skipped', stop.id === skip?.id || !!destination && !!next && stop.id >= 0
         && (stop.x - train.x) * train.direction > 4 && (next.x - stop.x) * train.direction > 0);
       setStyle(node, '--stop-position', `${100 * (stop.x - from) / (to - from)}%`);
-      if (stop.id === (inAirport ? -1 : (station ?? next)?.id)) setAttribute(node, 'aria-current', 'step');
+      if (stop.id === (atTerminal ? -1 : (station ?? next)?.id)) setAttribute(node, 'aria-current', 'step');
       else if (node.hasAttribute('aria-current')) node.removeAttribute('aria-current');
     });
   }

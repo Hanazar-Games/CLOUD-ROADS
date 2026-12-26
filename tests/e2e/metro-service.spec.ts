@@ -21,6 +21,8 @@ test('starts a direct airport return, disables sidings and saves the narrowed tu
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
   await expect(hud.locator('[data-metro-value=direction]')).toHaveText('机场方向');
+  await expect(hud.locator('[data-metro-value=next]')).toHaveText('下一站 机场总站');
+  await expect(hud.locator('[data-metro-value=distance]')).toHaveText(/^\d+ m$/);
   await expect(hud.locator('[data-metro-action=depot]')).toBeHidden();
   await expect(hud.locator('[data-metro-action=points]')).toBeHidden();
   await hud.locator('[data-metro-action=airport]').click();
