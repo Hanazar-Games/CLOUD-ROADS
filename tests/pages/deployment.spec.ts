@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
 test('loads built scripts, styles, workers and the world under the Pages project path', async ({ page }) => {
+  // CI renders the 289-chunk scene in software before testing the compact controls.
+  if (process.env.CI) test.setTimeout(300_000);
   const errors: string[] = [], assets: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
