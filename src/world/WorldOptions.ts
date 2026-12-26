@@ -58,6 +58,9 @@ export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', wate
   crossroads: false, crossroadInterval: 3000 };
 export const absoluteElevation = (options: Readonly<WorldOptions>): boolean => options.elevationMode === 'fixed' || options.elevationMode === 'random';
 export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
+  ['CLOUD-PINES', { terrain: 'forest', water: 'river', waterCoverage: 75, valleyWidth: 1500, vegetationDensity: 1.45, shoreCityDensity: 10, routeStyle: 2 }],
+  ['CLOUD-CALDERA', { terrain: 'volcanic', water: 'off', valleyWidth: 700, mountainDensity: 1.2, routeStyle: 3, maxGrade: .12 }],
+  ['CLOUD-STEPPE', { terrain: 'tundra', water: 'lakes', waterCoverage: 85, highwayRadius: 600, roadType: 'highway', terrainRelief: .6, shoreCityDensity: 0 }],
   ['CLOUD-RIVER', { terrain: 'terraces', water: 'river', waterCoverage: 70, roadType: 'avenue', valleyWidth: 1100, vegetationDensity: 1.2 }],
   ['CLOUD-GLACIER', { terrain: 'glacial', water: 'river', waterLevel: -9, waterCoverage: 85, shoreCityDensity: 0, valleyWidth: 500, maxGrade: .1 }],
   ['CLOUD-WILDS', { terrain: 'mixed', water: 'lakes', waterCoverage: 75, shoreCityDensity: 0, regionSize: 2500, valleyWidth: 800, routeStyle: 2 }],

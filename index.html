@@ -350,6 +350,9 @@
           <label for="world-seed-preset">预设旅程</label>
           <select id="world-seed-preset">
             <option value="CLOUD-MOSAIC">万象山河 · 混合地貌</option>
+            <option value="CLOUD-PINES">松林河谷 · 蜿蜒山路</option>
+            <option value="CLOUD-CALDERA">火山高地 · 盘山公路</option>
+            <option value="CLOUD-STEPPE">苔原湖群 · 高速</option>
             <option value="CLOUD-RIVER">曲流阶地 · 景观大道</option>
             <option value="CLOUD-GLACIER">冰川峡谷 · 山路</option>
             <option value="CLOUD-WILDS">千湖原野 · 混合地貌</option>
@@ -364,8 +367,11 @@
             <option value="CLOUD-COAST">海岸公路 · 高速</option>
             <option value="CLOUD-MESA">红岩台地 · 高速</option>
           </select>
-          <div class="actions"><button id="load-seed-preset" type="button">载入种子与道路设置</button></div>
-          <p class="panel-help">单独更换种子会保留当前地形和道路设置。要重现同一条路线，请在「我的预设」保存种子和设置。</p>
+          <label for="trip-seed-mode">预设使用的种子</label>
+          <select id="trip-seed-mode"><option value="preset">预设原始种子</option><option value="custom">使用上方输入的种子</option><option value="random">每次随机生成</option></select>
+          <div class="actions"><button id="load-seed-preset" type="button">载入种子与道路设置</button><button id="copy-world-link" type="button">复制当前地图链接</button></div>
+          <p class="panel-help">可输入文字或数字。地图链接包含已应用的种子、地形、道路和铁路设置，从起点重新生成。</p>
+          <textarea id="world-link-text" aria-label="地图链接" readonly hidden></textarea><p id="world-link-status" class="panel-help" role="status"></p>
         </form>
         <details class="world-options" open>
           <summary>地貌与道路</summary>
@@ -882,15 +888,6 @@
       </section>
       <p id="traffic-warning" role="status" aria-live="polite" hidden></p>
       <section id="walk-hud" aria-label="步行状态" hidden><strong id="walking-status">站立</strong><span id="walking-speed">0.0 km/h</span><small>Shift 跑步 · E 疾跑 · Space 跳跃 · R 回到道路</small><small id="boarding-help" hidden>F 上车</small></section>
-      <section id="debug" aria-label="调试信息" hidden>
-        <h2>WORLD TELEMETRY <button id="debug-close" type="button" aria-label="关闭调试面板">关闭调试 · {Debug}</button></h2>
-        <details open><summary>世界与性能指标</summary><dl id="debug-values"></dl></details>
-        <section class="debug-log" aria-labelledby="log-heading"><h3 id="log-heading">运行日志 / LOG</h3>
-          <label for="log-filter">筛选级别</label><select id="log-filter"><option value="all">全部</option><option value="info">信息</option><option value="warn">警告</option><option value="error">错误</option></select>
-          <p id="log-status" role="status"></p><ol id="log-entries"></ol>
-          <div class="actions"><button id="log-clear" type="button">清空日志</button><button id="log-export" type="button">导出日志 JSON</button></div>
-        </section>
-      </section>
       <footer>
         <section id="shortcut-dock" aria-label="当前可用快捷键" hidden><p id="shortcut-context"></p><div id="shortcut-items" tabindex="0" aria-label="滚动查看全部可用快捷键"></div></section>
         <div class="telemetry"><span><small>海拔 ALTITUDE</small><b id="altitude">0</b> <em>m</em></span><span><small>坐标 POSITION</small><b id="position">0 / 0</b></span><span><small>渲染 FRAME RATE</small><b id="fps">—</b> <em>fps</em></span></div>
@@ -905,6 +902,22 @@
         <details><summary>历史公告</summary><section id="release-history" data-release="history" aria-label="历史版本" lang="zh-CN" translate="no"></section></details>
       </dialog>
     </main>
+    <section id="debug" aria-label="调试信息" hidden>
+      <h2>WORLD TELEMETRY <button id="debug-close" type="button" aria-label="关闭调试面板">关闭调试 · {Debug}</button></h2>
+      <section class="debug-position">
+        <h3>问题定位</h3>
+        <p>将圆点对准地形。XYZ 是相机坐标，Terrain XYZ 是视线与地形网格的交点。</p>
+        <pre id="debug-location" translate="no"></pre>
+        <button type="button" id="copy-location">复制定位和地图链接</button>
+        <textarea id="location-text" aria-label="问题定位信息" readonly hidden></textarea><p id="location-status" role="status"></p>
+      </section>
+      <details open><summary>世界与性能指标</summary><dl id="debug-values"></dl></details>
+      <section class="debug-log" aria-labelledby="log-heading"><h3 id="log-heading">运行日志 / LOG</h3>
+        <label for="log-filter">筛选级别</label><select id="log-filter"><option value="all">全部</option><option value="info">信息</option><option value="warn">警告</option><option value="error">错误</option></select>
+        <p id="log-status" role="status"></p><ol id="log-entries"></ol>
+        <div class="actions"><button id="log-clear" type="button">清空日志</button><button id="log-export" type="button">导出日志 JSON</button></div>
+      </section>
+    </section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

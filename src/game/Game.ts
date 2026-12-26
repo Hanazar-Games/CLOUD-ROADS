@@ -4,7 +4,8 @@ import { CloudSystem } from '../atmosphere/CloudSystem';
 import { SkySystem } from '../atmosphere/SkySystem';
 import { WeatherSystem, weatherNames, type WeatherKind } from '../atmosphere/WeatherSystem';
 import { FreeCamera } from '../camera/FreeCamera';
-import { DebugUI, element } from '../debug/DebugUI';
+import { copyText, DebugUI, element } from '../debug/DebugUI';
+import { worldLocation } from '../debug/WorldLocation';
 import { runtimeLog } from '../debug/RuntimeLog';
 import { InputManager } from '../input/InputManager';
 import { GameLoop } from './GameLoop';
@@ -12,6 +13,7 @@ import { World } from '../world/World';
 import { AirportDock } from '../aviation/AirportDock';
 import { airportSpawn } from '../aviation/AirportGround';
 import { randomSeed, startingSeed } from '../world/WorldSeed';
+import { readWorldLink, worldLink } from '../world/WorldLink';
 import { CHUNK_SIZE, VIEW_RADIUS } from '../world/ChunkPlanner';
 import { absoluteElevation, DEFAULT_OPTIONS, roadNames, routeNames, terrainNames, WORLD_TRIPS, type WorldOptions } from '../world/WorldOptions';
 import { roadLayout } from '../road/RoadProfile';
@@ -51,7 +53,8 @@ const biomeNames = { valley: '山谷', forest: '森林', rock: '岩石', alpine:
 const cloudNames = { below: '云下', inside: '云中', above: '云上', between: '云间空隙' };
 
 export class Game {
-  private readonly initialSeed = startingSeed(location.search);
+  private readonly sharedMap = readWorldLink(new URL(location.href));
+  private readonly initialSeed = this.sharedMap?.seed ?? startingSeed(location.search);
   private readonly canvas = element<HTMLCanvasElement>('world');
   private readonly shortcutDock: ShortcutDock;
   private readonly renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
@@ -66,7 +69,8 @@ export class Game {
   private readonly worldSettings = new WorldSettings();
   private readonly presets: PresetPanel;
   private readonly flight = new FreeCamera(this.camera, this.input);
-  private readonly debug = new DebugUI();
+  private readonly debug = new DebugUI(() => worldLocation(this.world, this.camera, this.travelMode,
+    this.driving.active ? this.driving.car : this.walking.active ? this.walking.person : undefined), () => this.mapLink());
   private readonly releaseNotes = element<HTMLDialogElement>('release-notes');
   private readonly events = new AbortController();
   private readonly loop = new GameLoop(dt => this.update(dt), () => this.aviation || this.metro ? .1 : .05);
@@ -106,7 +110,9 @@ export class Game {
 
   constructor() {
     this.scene.background = this.sky.sun.haze;
-    this.world = new World(this.scene, this.initialSeed, undefined, this.metroPreference);
+    this.world = new World(this.scene, this.initialSeed, this.sharedMap?.options,
+      this.sharedMap?.metroLayout ? { ...this.metroPreference, layout: this.sharedMap.metroLayout } : this.metroPreference);
+    if (this.sharedMap) this.worldSettings.write(this.sharedMap.options);
     this.trafficControls = new TrafficControlPanel(() => this.world);
     this.weather.setSeason(this.world.season);
     this.sky.sun.setTerrain(this.world.options.terrain);
@@ -404,6 +410,12 @@ export class Game {
     for (const id of ['sun-view', 'road-view', 'hairpin-view', 'bridge-view', 'junction-view', 'crossing-view', 'tunnel-view', 'lights-view', 'service-view', 'pass-view', 'landmark-view', 'cloud-view']) {
       element(id).addEventListener('click', () => { this.settings.close(); this.stopTravel(); }, { signal: this.events.signal });
     }
+    window.addEventListener('keydown', event => {
+      if (!(this.metro || this.aviation) || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey
+        || event.target instanceof HTMLElement && event.target.closest('input, textarea, select, dialog, [contenteditable]')) return;
+      if (this.input.bindings.resolve(event.code, event.shiftKey) !== 'Debug') return;
+      event.preventDefault(); event.stopImmediatePropagation(); this.debug.toggle();
+    }, { capture: true, signal: this.events.signal });
     element('debug-close').addEventListener('click', () => {
       this.debug.hide();
       if (this.input.enabled) this.canvas.focus();
@@ -462,8 +474,19 @@ export class Game {
     element('retry-world').addEventListener('click', () => this.loadSeed(this.world.seed), { signal: this.events.signal });
     element('random-world').addEventListener('click', () => this.loadSeed(randomSeed()), { signal: this.events.signal });
     element('load-seed-preset').addEventListener('click', () => {
-      const seed = element<HTMLSelectElement>('world-seed-preset').value, preset = WORLD_TRIPS.get(seed);
+      const id = element<HTMLSelectElement>('world-seed-preset').value, preset = WORLD_TRIPS.get(id);
+      const mode = element<HTMLSelectElement>('trip-seed-mode').value;
+      const input = element<HTMLInputElement>('seed');
+      const seed = mode === 'custom' ? input.value.trim() : mode === 'random' ? randomSeed() : id;
+      if (!seed) { input.focus(); element('world-link-status').textContent = '请先输入世界种子。'; return; }
       if (preset) this.loadSeed(seed, { ...DEFAULT_OPTIONS, ...preset });
+    }, { signal: this.events.signal });
+    element('copy-world-link').addEventListener('click', () => {
+      void copyText(this.mapLink(), 'world-link');
+    }, { signal: this.events.signal });
+    window.addEventListener('hashchange', () => {
+      const map = readWorldLink(new URL(location.href));
+      if (map?.metroLayout) this.loadSeed(map.seed, map.options, { ...this.currentMetroSettings(), layout: map.metroLayout });
     }, { signal: this.events.signal });
     element('world-options').addEventListener('submit', (event) => {
       event.preventDefault();
@@ -631,9 +654,14 @@ export class Game {
       if (preset.factorySpeed) this.driving.car.setSpeedLimit();
       this.driving.describeTuning(); this.applyGraphics(); this.customGraphics(); this.syncAudioUI();
     });
-    if (this.presets.restoreStartup(new URLSearchParams(location.search).has('seed') ? this.initialSeed : undefined)) this.settings.close();
+    if (!this.sharedMap && this.presets.restoreStartup(new URLSearchParams(location.search).has('seed') ? this.initialSeed : undefined)) this.settings.close();
     this.applyGraphics();
     this.loop.start();
+  }
+
+  private mapLink(): string {
+    const { seed, options, metro } = this.world;
+    return worldLink(location.href, { seed, options, metroLayout: metro.line.layout });
   }
 
   private loadSeed(seed: string, options: Readonly<WorldOptions> = this.world.options, metro = this.currentMetroSettings()): boolean {
@@ -673,6 +701,8 @@ export class Game {
       this.world.roadDebug.enabled = element('road-debug').getAttribute('aria-pressed') === 'true';
       this.world.furniture.enabled = element('lights-toggle').getAttribute('aria-pressed') === 'true';
       element<HTMLInputElement>('seed').value = seed;
+      element('world-link-status').textContent = '';
+      element('world-link-text').hidden = true;
       this.worldSettings.write(options);
       const elevation = absoluteElevation(options) ? ` · ${options.elevationMode === 'fixed' ? '固定往返' : '随机升降'} ${options.altitudeMin}–${options.altitudeMax} 米`
         : options.elevationMode === 'cycles' ? ` · 目标爬升 ${options.climbMin}–${options.climbMax} 米` : '';
@@ -1223,8 +1253,12 @@ export class Game {
   }
 
   private update(dt: number): void {
-    if (this.aviation) { this.aviation.update(dt); return; }
-    if (this.metro) { this.renderMetro(dt, this.metro); return; }
+    if (this.aviation || this.metro) {
+      if (this.aviation) this.aviation.update(dt);
+      else this.renderMetro(dt, this.metro!);
+      if (this.debug.visible) this.updateDebug();
+      return;
+    }
     if (this.railTarget && this.input.enabled && !this.world.searching) {
       if (!this.nearRailDeparture()) this.railTarget = undefined;
       else if (!this.railTarget.prepare || this.railTarget.prepare(performance.now() + 4)) {
@@ -1470,7 +1504,17 @@ export class Game {
       element<HTMLButtonElement>('cloud-view').disabled = !this.world.roadReady;
       element('cloud-region').textContent = this.clouds.enabled ? cloudNames[this.clouds.sample.region] : '云层关闭';
     }
+    this.updateDebug(trafficHorns.length, nearbyEngines.length);
+  }
+
+  private get travelMode() {
+    return this.aviation ? 'aviation' : this.metro ? 'rail' : this.driving.active ? 'driving' : this.walking.active ? 'walking' : 'flight';
+  }
+
+  private updateDebug(horns = 0, engines = 0) {
     this.debug.update(() => {
+      const { chunks, origin } = this.world, p = this.camera.position;
+      const x = p.x + origin.x, y = p.y, z = p.z + origin.z;
       const stats = chunks.stats;
       const ground = this.world.roadReady ? this.world.sampleGround(x, z) : undefined;
       return {
@@ -1516,8 +1560,8 @@ export class Game {
         'Garage vehicles': this.world.parkedVehicles.fleet.entries.filter(e => e.id.startsWith('garage:main:')).length,
         'Service garages': this.world.garages.length - 1,
         'NPC motion': this.world.traffic.entries.map(e => `${e.id}:${e.distance.toFixed(1)}`).join(', '),
-        'NPC horns nearby': trafficHorns.length,
-        'Nearby engine voices': Math.min(6, nearbyEngines.length),
+        'NPC horns nearby': horns,
+        'Nearby engine voices': Math.min(6, engines),
         'NPC cruise range': `${this.world.traffic.tuning.minSpeed}–${this.world.traffic.tuning.maxSpeed} km/h`,
         'NPC lane changes': this.world.traffic.entries.filter(e => e.change).length,
         'Signal intersections': this.world.signals.junctions.length,
@@ -1596,7 +1640,7 @@ export class Game {
         'Distant canopies': chunks.vegetation.enabled ? chunks.vegetation.distantCount : 0,
         'Ground cover': chunks.vegetation.enabled ? chunks.vegetation.groundCount : 0,
         'Origin rebases': origin.count, 'Flight speed': `${this.flight.speed} m/s`, Seed: this.world.seed,
-        'Travel mode': this.driving.active ? 'driving' : this.walking.active ? 'walking' : 'flight',
+        'Travel mode': this.travelMode,
         'Walking speed': `${(this.walking.person.speed * 3.6).toFixed(1)} km/h`,
         'Walking grounded': this.walking.person.grounded ? 'yes' : 'no',
         'Walking position': `${this.walking.person.x.toFixed(2)}, ${this.walking.person.y.toFixed(2)}, ${this.walking.person.z.toFixed(2)}`,

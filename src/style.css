@@ -64,7 +64,14 @@ footer { position: absolute; bottom: 0; left: 0; right: 0; padding: 25px 36px; d
 .telemetry em { font: 10px ui-monospace, monospace; opacity: .55; }
 .controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; font-size: 9px; color: #ffffffb0; max-width: 580px; }
 kbd { font: 9px ui-monospace, monospace; padding: 3px 5px; border: 1px solid #ffffff35; border-radius: 3px; margin-right: 4px; }
-#debug { position: absolute; top: 110px; right: 36px; width: 290px; max-height: calc(100vh - 220px); overflow: auto; padding: 20px; background: #102029df; border: 1px solid #ffffff25; font: 10px ui-monospace, monospace; }
+#debug { position: fixed; z-index: 50; top: 96px; right: 28px; width: 350px; max-height: calc(100dvh - 152px); overflow: auto; padding: 20px; background: #0e202bf5; border: 1px solid #79e5ed42; border-radius: 12px; font: 11px ui-monospace, monospace; }
+#debug:not([hidden])::after { content: ''; position: fixed; top: 50%; left: 50%; width: 6px; height: 6px; border: 1px solid white; border-radius: 50%; box-shadow: 0 0 2px 1px #061320; transform: translate(-50%, -50%); pointer-events: none; }
+.debug-position { padding: 12px; margin-bottom: 10px; border-radius: 7px; background: #79e5ed0d; border: 1px solid #79e5ed2b; }
+.debug-position h3 { color: var(--accent); font-size: 12px; margin: 0; }
+#debug-location { font: inherit; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+#copy-location { background: #16414c; border: 1px solid #79e5ed75; color: #e7ffff; padding: 9px; border-radius: 6px; width: 100%; }
+#location-text, #world-link-text { width: 100%; height: 84px; margin-top: 8px; font: 11px monospace; overflow-wrap: anywhere; }
+#location-status:empty, #world-link-status:empty { display: none; }
 #debug h2 { position: sticky; top: -20px; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; background: #102029; font-size: 10px; font-weight: 400; letter-spacing: 1px; margin: 0 0 17px; color: #d6e6c1; }
 #debug-close { min-height: 28px; padding: 4px 8px; border: 1px solid #ffffff50; border-radius: 3px; background: #14232a; color: inherit; white-space: nowrap; }
 #debug summary { cursor: pointer; padding: 8px 0; color: #b4d9e3; }
@@ -133,6 +140,10 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 4px 6px 4px 0; vertica
   .header-actions button { padding-inline: 7px; }
 }
 @media (max-height: 650px) { #debug { top: 80px; max-height: calc(100dvh - 190px); } #notice { right: 22px; left: auto; bottom: 105px; transform: none; max-width: calc(100vw - 330px); white-space: normal; } }
+@media (max-width: 768px) {
+  #debug { top: calc(50dvh + 16px); max-width: calc(100vw - 44px); max-height: calc(50dvh - 28px); padding: 12px; }
+  #debug h2 { top: -12px; margin-bottom: 8px; }
+}
 @media (max-width: 620px) {
   :root { --dock-top: 112px; --dock-bottom: 86px; }
   .masthead { inset: max(12px, env(safe-area-inset-top)) 12px auto; gap: 9px; }
@@ -143,7 +154,6 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 4px 6px 4px 0; vertica
   .header-actions button { min-width: 0; min-height: 38px; }
   .controls { display: none; } .telemetry { gap: 16px; } .telemetry b { font-size: 14px; } .telemetry small { font-size: 7px; }
   #notice { right: 16px; left: 16px; bottom: 90px; max-width: none; transform: none; white-space: normal; text-align: center; }
-  #debug { top: 105px; z-index: 1; max-width: calc(100vw - 44px); }
   #drive-hud { left: 50%; right: auto; bottom: 26px; } #walk-hud { bottom: 74px; }
 }
 @media (max-height: 650px) and (min-width: 621px) { .driving #drive-hud { left: auto; right: 26px; bottom: 70px; transform: none; } }

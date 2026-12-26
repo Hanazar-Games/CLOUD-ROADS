@@ -5,6 +5,7 @@ import { MeshStandardMaterial, PerspectiveCamera } from 'three';
 import { buildFlightHorizon } from '../src/aviation/FlightHorizonData';
 import { TerrainGenerator, type TerrainData } from '../src/terrain/TerrainGenerator';
 import { TerrainChunk } from '../src/terrain/TerrainChunk';
+import { TerrainSurface } from '../src/terrain/TerrainSurface';
 import { WaterMaterial } from '../src/terrain/WaterMaterial';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { DEFAULT_OPTIONS, validWorldOptions, WORLD_TRIPS } from '../src/world/WorldOptions';
@@ -20,6 +21,40 @@ function edge(tile: TerrainData, x: number) {
 }
 
 describe('shoreline generation', () => {
+  it('keeps mountain headlands above the sea when coast is selected on an alpine map', () => {
+    const h = new TerrainGenerator('CLOUD-ROAD-001', { ...DEFAULT_OPTIONS, water: 'coast' }).height;
+    const corridor = new RoadCorridor([]);
+    for (const [x, z] of [[-1500, -420], [-830, -3000], [-3000, -12000]]) {
+      expect(h.water!.distance(x, z)).toBeGreaterThanOrEqual(96);
+      expect(h.surface(x, z, corridor)).toBe(h.sample(x, z));
+    }
+  });
+
+  it.each(['CLOUD-ROAD-001', 'CLOUD-GLACIER', 'CLOUD-WILDS'])('preserves hills and avoids deep channels on %s', seed => {
+    const h = trip(seed).height, water = h.water!, corridor = new RoadCorridor([]);
+    let hills = 0, cuts = 0;
+    for (let z = -80; z > -46000; z -= 160) for (let x = -700; x <= 100; x += 36) {
+      const y = h.sample(x, z), cut = y - h.surface(x, z, corridor);
+      if (y - water.level >= 40) { hills++; if (cut) throw new Error(`Hill cut by ${cut} m at ${x},${z}`); }
+      if (cut > 0) cuts++;
+      if (cut > 21) throw new Error(`Deep channel at ${x},${z}: ${cut} m`);
+    }
+    expect(hills).toBeGreaterThan(100);
+    expect(cuts).toBeGreaterThan(5);
+  });
+
+  it.each([8, 16, 64] as const)('keeps plants out of the rendered shoreline on a %i-cell tile', cells => {
+    for (const [seed, cz] of [['CLOUD-RIVER', -6], ['CLOUD-ROAD-001', -2], ['CLOUD-GLACIER', -2]] as const) {
+      const g = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed), vegetationDensity: 2 });
+      const tile = g.generate(-2, cz, cells), p = tile.vegetation;
+      if (!tile.water) continue;
+      const surface = new TerrainSurface(cells, tile.water.positions);
+      for (let i = 0; i < p.length; i += 7) {
+        if (p[i + 1] <= tile.water.level) expect(surface.sample(p[i], p[i + 2]).height).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+
   it('offers repeatable lake and coast trips, keeping dry worlds and other planets dry', () => {
     expect(WORLD_TRIPS.get('CLOUD-LAKE')?.water).toBe('lakes');
     expect(WORLD_TRIPS.get('CLOUD-COAST')?.water).toBe('coast');
@@ -65,6 +100,14 @@ describe('shoreline generation', () => {
     expect(extra).toBeGreaterThan(2000);
     expect(changed).toBeGreaterThan(2000);
     expect(islands).toBeGreaterThan(5);
+  });
+
+  it('keeps the long terrace river from cutting deep into the uplands', () => {
+    const h = trip('CLOUD-RIVER').height, corridor = new RoadCorridor([]);
+    let deepest = 0;
+    for (let z = -50000; z >= -52000; z -= 40) for (let x = -1000; x < 0; x += 24)
+      deepest = Math.max(deepest, h.sample(x, z) - h.surface(x, z, corridor));
+    expect(deepest).toBeLessThan(31);
   });
 
   it('keeps a long river valley on the terrace trip, including on the optional eastern route', () => {
@@ -127,13 +170,24 @@ describe('shoreline generation', () => {
     }
   });
 
-  it('blends the river bank into raised road shoulders without a vertical drop', () => {
+  it('joins the river bed continuously at the edge of the road sampling radius', () => {
+    const h = new TerrainGenerator('CLOUD-RIVER', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-RIVER'),
+      mountainHeight: 'range', mountainMin: 400, mountainMax: 400, waterCoverage: 95 }).height;
+    const road = { x: -440, y: 400, z: -1400, nx: 0, ny: 1, nz: 0, ground: 1 };
+    const c = new RoadCorridor([{ a: road, b: { ...road, z: -300 } }]);
+    const bed = (distance: number) => h.surface(road.x + distance, -950, c);
+    expect(bed(64.01)).toBeLessThan(h.water!.level - 10);
+    expect(Math.abs(bed(63.99) - bed(64.01))).toBeLessThan(.1);
+  });
+
+  it.each([0, .25])('blends raised road shoulders into a bank with downhill grade %s without a vertical drop', grade => {
     const g = trip('CLOUD-RIVER'), h = g.height, level = h.water!.level;
     const p = { x: -265, y: level + 40, z: -1100, nx: 0, ny: 1, nz: 0, ground: 1 };
     const corridor = new RoadCorridor([{ a: p, b: { ...p, z: -200 } }]);
-    const bank = (offset: number) => h.surface(p.x + offset, -540, corridor, undefined, Infinity, p.y);
+    const bank = (offset: number) => h.surface(p.x + offset, -540, corridor, undefined, Infinity, p.y - Math.max(0, offset - 12) * grade);
     expect(bank(10)).toBeCloseTo(p.y - .08);
-    expect(bank(80)).toBeLessThan(level);
+    if (grade) expect(bank(80)).toBeLessThan(level);
+    else expect(bank(80)).toBeGreaterThan(level + 10);
     for (let offset = 10; offset <= 80; offset++) {
       expect(Math.abs(bank(offset + 1) - bank(offset))).toBeLessThan(2.5);
     }

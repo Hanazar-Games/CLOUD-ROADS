@@ -13,6 +13,8 @@ export class WaterField {
   private readonly coverage: number;
   private readonly tide: number;
   private readonly islandThreshold: number;
+  private readonly bends = new Map<number, number>();
+  private readonly basins = new Map<string, { x: number; z: number }>();
 
   constructor(private readonly terrain: HeightFunction, readonly kind: Exclude<WorldOptions['water'], 'off'> | 'ocean', options: Readonly<WorldOptions>) {
     this.noise = new Noise(hashSeed(terrain.seed + ':water'));
@@ -37,11 +39,13 @@ export class WaterField {
     if (d < 96 && this.inland) {
       const access = Math.max(ROAD_START.x - x, x - this.terrain.airports[0].x, Math.abs(z - ROAD_START.z) - 12);
       d = Math.max(d, 128 - access);
-      // Let inland shores recede before a fixed water level cuts a ridge or raises a deep valley.
-      if (d < 96) {
-        const ground = natural ?? this.terrain.sample(x, z);
-        d = Math.max(d, (ground - this.level - 54) * 2, (this.terrain.airports[0].elevation - ground - 48) * 2);
-      }
+    }
+    if (d < 96 && this.kind !== 'ocean') {
+      const relief = (natural ?? this.terrain.sample(x, z)) - this.level;
+      // Terraces have broad, level shelves. On hills, taper to untouched ground within 38 m of the waterline.
+      const shelf = this.terrain.terrain === 'terraces' ? 28 : 14;
+      d = Math.max(d, (relief - shelf) * 4);
+      if (this.inland) d = Math.max(d, (-relief - 25) * 4);
     }
     if (d >= 96) return d;
     if (this.kind !== 'ocean') d = Math.max(d, 75 - this.railDistance(x, z));
@@ -53,8 +57,12 @@ export class WaterField {
     if (!corridor) return d;
     if (corridor.services.sites.length) d = Math.max(d, (20 - corridor.services.shoreClearance(x, z)) * 8);
     if (!corridor.edges.length) return d;
-    const clearance = corridor.distance(x, z, 64) - corridor.roadHalfWidth;
-    return Math.max(d, this.inland ? (44 - clearance) * 3 : (28 - clearance) * 6);
+    const distance = corridor.distance(x, z, 64);
+    if (distance >= 64) return d;
+    const clearance = distance - corridor.roadHalfWidth;
+    const bank = this.inland ? (44 - clearance) * 3 : (28 - clearance) * 6;
+    // Reach the full 18 m bed depth before the road drops out of the tile query.
+    return Math.max(d, bank - .5 * Math.max(0, distance - 48) ** 2);
   }
 
   private ocean(x: number, z: number): number {
@@ -83,17 +91,42 @@ export class WaterField {
     return edge;
   }
 
+  private riverAxis(along: number): number {
+    const sweep = Math.min(1, Math.abs(along + 420) / 2000);
+    return -245 + (110 + 320 * sweep) * this.noise.sample(along / 1480, 13) + 64 * this.noise.sample(along / 475, 17);
+  }
+
+  // Search across the valley for a low, gently sloping bed independent of tile order and road streaming.
+  private valleyOffset(z: number): number {
+    const cached = this.bends.get(z);
+    if (cached !== undefined) return cached;
+    const axis = this.riverAxis(z);
+    const delta = (dx: number) => Math.abs(this.terrain.roadTerrain.sample(axis + dx, z) - this.level);
+    let best = Infinity, shift = 0, left = delta(-288), center = delta(-240);
+    for (let dx = -240; dx <= 240; dx += 48) {
+      const right = delta(dx + 48);
+      const cost = center + (left + right) * .5 + Math.abs(dx) * .045;
+      if (cost < best) { best = cost; shift = dx; }
+      left = center; center = right;
+    }
+    if (this.bends.size >= 512) this.bends.delete(this.bends.keys().next().value!);
+    this.bends.set(z, shift);
+    return shift;
+  }
+
   private river(x: number, z: number): number {
     const east = x > 8192 && this.terrain.roadTerrain.course;
     if (!this.reaches(x, x)) return 128;
     const along = east ? x - 9600 : z;
     const across = east ? z - east.center(x) : x;
     const n = this.noise;
-    const sweep = Math.min(1, Math.abs(along + 420) / 2000);
-    let axis = -245 + (110 + 320 * sweep) * n.sample(along / 1480, 13) + 64 * n.sample(along / 475, 17);
+    let axis = this.riverAxis(along);
     if (!east) {
+      const base = Math.round(z / 256) * 256, t = (z - base) / 256;
+      axis += this.valleyOffset(base - 256) * .5 * (.5 - t) ** 2 + this.valleyOffset(base) * (.75 - t * t)
+        + this.valleyOffset(base + 256) * .5 * (.5 + t) ** 2;
       const track = RAIL_ORIGIN.x + this.terrain.metroLine.centerZ(RAIL_ORIGIN.z - z);
-      axis = Math.min(axis, Math.max(-970, track - 270));
+      axis = Math.max(-970, Math.min(320, axis, track - 270));
     }
     const width = Math.max(50, 67 + this.coverage * 1.43 + this.tide * .52 + 39 * n.sample(along / 730, 41));
     const u = across - axis;
@@ -101,6 +134,23 @@ export class WaterField {
     // Elongated gravel bars divide the current into two channels in wider reaches.
     const bar = Math.min(32, 65 * n.sample(along / 540, 65) - 6 - this.tide) - Math.abs(u + 39 * n.sample(along / 340, 93));
     return Math.max(bank, Math.min(18, bar), east ? 8750 - x : -Infinity);
+  }
+
+  private basin(i: number, j: number) {
+    const key = `${i},${j}`;
+    const cached = this.basins.get(key);
+    if (cached) return cached;
+    const u = 355 * this.noise.sample(i + 17, j), v = 180 * this.noise.sample(i, j + 91);
+    let best = Infinity, center = { x: u, z: v };
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const x = u + a * 172, z = v + b * 155;
+      const delta = this.terrain.roadTerrain.sample(i * 2520 - 265 + x, j * 2160 - 535 + z) - this.level;
+      const cost = Math.abs(delta) + (a * a + b * b) * 1.5;
+      if (cost < best) { best = cost; center = { x, z }; }
+    }
+    if (this.basins.size >= 256) this.basins.delete(this.basins.keys().next().value!);
+    this.basins.set(key, center);
+    return center;
   }
 
   private lake(x: number, z: number): number {
@@ -111,9 +161,10 @@ export class WaterField {
     const dx = across - i * 2520, dz = along - j * 2160;
     if (Math.abs(dx) > 1190 || Math.abs(dz) > 1060) return 128;
     const n = this.noise, first = i === 0 && j === 0;
-    const u = dx - (first ? 0 : 355 * n.sample(i + 17, j));
-    const v = dz - (first ? 0 : 180 * n.sample(i, j + 91));
-    const radius = 330 + 80 * n.sample(i + 86, j) + (this.coverage - 50) * 1.65 + this.tide;
+    const center = first || east ? undefined : this.basin(i, j);
+    const u = dx - (first ? 0 : center?.x ?? 355 * n.sample(i + 17, j));
+    const v = dz - (first ? 0 : center?.z ?? 180 * n.sample(i, j + 91));
+    const radius = 330 + 80 * n.sample(i + 86, j) + (this.coverage - 50) * 1.65 + this.tide + (center ? this.coverage * 1.25 : 0);
     const bend = n.sample(x / 250, z / 265) * 55 + n.sample(x / 98, z / 125) * 16 + n.sample(x / 38, z / 43) * 4;
     const basin = Math.hypot(u + v * .23 * n.sample(i, j + 7), v * (.92 + .12 * n.sample(i + 54, j))) - radius + bend;
     const d = Math.max(basin, Math.abs(dx) - 1090, Math.abs(dz) - 960);

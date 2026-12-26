@@ -69,7 +69,7 @@ export class HeightFunction {
   }
 
   surface(x: number, z: number, corridor: RoadCorridor, shore?: number, ceiling = Infinity, natural?: number): number {
-    if (this.water?.inland) natural ??= this.sample(x, z);
+    if (this.water && this.water.kind !== 'ocean') natural ??= this.sample(x, z);
     shore ??= this.water?.distance(x, z, corridor, natural);
     if (this.water && shore !== undefined && shore <= 16) return this.water.bed(shore, 0);
     natural ??= this.sample(x, z);

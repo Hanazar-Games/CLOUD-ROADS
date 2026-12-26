@@ -53,6 +53,23 @@ export const interfaceMessages = `水面	Water surface	水面	수면	Superficie 
 双向高速的三向互通固定 4 条匝道。四向互通先建 4 条右转匝道，选 6 条增加主线左转，选 8 条可全向通行。匝道坡度不超过 6%，立交高度可超出海拔范围。	Three-way junctions have 4 ramps. Four-way junctions start with 4 right turns. Choose 6 for mainline left turns or 8 for all turns. Ramp grades stay below 6%. Decks may exceed the elevation range.	三方向はランプ4本。四方向は右折4本、6本で本線左折、8本で全方向に接続。勾配は6%以下で、高度範囲を超える場合があります。	3방향은 램프 4개입니다. 4방향은 우회전 4개에 6개면 본선 좌회전, 8개면 모든 회전이 가능합니다. 경사는 6% 이하이며 고도 범위를 넘을 수 있습니다.	Tres vías usan 4 ramales. En cuatro vías, 4 permiten giros a la derecha, 6 añaden giros a la izquierda desde la vía principal y 8 permiten todos los giros. Pendiente máxima del 6%. Los tableros pueden exceder la altitud.
 高速按设定间隔寻找互通，隧道等不合适的路段会跳过。山路和单向高速使用分支匝道。点击「下一匝道」定位，再次点击可俯瞰双向高速互通。	Highways use the chosen spacing and skip unsuitable sites such as tunnels. Mountain and one-way roads use branches. Select Next ramp to locate it and again for an overhead view on two-way highways.	高速では設定間隔でトンネルなどを避けて接続します。山道と一方通行は支道を使用。「次のランプ」で移動し、双方向高速では再度押すと俯瞰できます。	설정한 간격을 따르며 터널은 건너뜁니다. 산길과 일방통행은 분기를 사용합니다. 다음 램프를 눌러 이동하고 양방향 고속도로에서는 다시 눌러 내려다보세요.	Las autopistas usan el intervalo elegido y omiten túneles y lugares inadecuados. Las vías de montaña y de sentido único usan desvíos. Pulsa Siguiente ramal para localizarlo y de nuevo para verlo desde arriba en autopistas de doble sentido.
 预设旅程	Featured journeys	おすすめの旅	추천 여행	Viajes destacados
+松林河谷 · 蜿蜒山路	Pine valley · Winding road	松林の谷 · 曲がりくねった山道	솔숲 계곡 · 굽은 산길	Valle de pinos · Carretera sinuosa
+火山高地 · 盘山公路	Volcanic uplands · Switchbacks	火山高地 · つづら折り	화산 고원 · 구불구불한 산길	Tierras volcánicas · Curvas cerradas
+苔原湖群 · 高速	Tundra lakes · Highway	ツンドラ湖群 · 高速道路	툰드라 호수 · 고속도로	Lagos de la tundra · Autopista
+预设使用的种子	Seed for this journey	旅に使うシード	여정에 사용할 시드	Semilla para este viaje
+预设原始种子	Original seed	元のシード	기본 시드	Semilla original
+使用上方输入的种子	Use the seed entered above	上に入力したシード	위에 입력한 시드 사용	Usar la semilla de arriba
+每次随机生成	New random seed each time	毎回ランダム	매번 무작위로 생성	Nueva semilla aleatoria cada vez
+复制当前地图链接	Copy current map link	現在のマップのリンクをコピー	현재 지도 링크 복사	Copiar enlace del mapa actual
+可输入文字或数字。地图链接包含已应用的种子、地形、道路和铁路设置，从起点重新生成。	Enter text or numbers. Map links rebuild the world from the start using the active seed, terrain, roads and railway.	文字や数字を入力できます。リンクを開くと現在のシード、地形、道路、鉄道の設定で出発点から再生成します。	문자나 숫자를 입력하세요. 지도 링크는 적용된 시드, 지형, 도로, 철도 설정으로 출발점부터 세계를 다시 만듭니다.	Usa texto o números. El enlace recrea el mundo desde el inicio con la semilla, el terreno, las carreteras y las vías actuales.
+地图链接	Map link	マップのリンク	지도 링크	Enlace del mapa
+问题定位	Issue location	問題の場所	문제 위치	Ubicación del problema
+将圆点对准地形。XYZ 是相机坐标，Terrain XYZ 是视线与地形网格的交点。	Aim the dot at the terrain. XYZ is the camera position. Terrain XYZ is where the view meets the terrain mesh.	地形に点を合わせます。XYZ はカメラの座標、Terrain XYZ は視線と地形メッシュの交点です。	지형에 점을 맞추세요. XYZ는 카메라 위치이고 Terrain XYZ는 시선이 지형 메시와 만나는 좌표입니다.	Apunta al terreno. XYZ indica la posición de la cámara y Terrain XYZ el punto de intersección con la malla del terreno.
+问题定位信息	Location details	位置情報	위치 정보	Detalles de la ubicación
+复制定位和地图链接	Copy location and map link	位置情報とマップのリンクをコピー	위치와 지도 링크 복사	Copiar ubicación y enlace del mapa
+已复制到剪贴板。	Copied to clipboard.	クリップボードにコピーしました。	클립보드에 복사했습니다.	Copiado al portapapeles.
+已选中文字，请手动复制。	Text selected. Copy it manually.	選択したテキストを手動でコピーしてください。	선택된 텍스트를 직접 복사하세요.	Texto seleccionado. Cópialo manualmente.
+请先输入世界种子。	Enter a world seed first.	先にワールドシードを入力してください。	먼저 월드 시드를 입력하세요.	Introduce primero una semilla.
 前方未找到合适的露天路段，请继续行驶或调整地形与海拔。	No suitable open stretch found ahead. Keep driving or adjust the terrain and elevation.	この先に適した地上区間が見つかりません。走行を続けるか、地形と標高を調整してください。	앞쪽에 적합한 지상 구간이 없습니다. 계속 주행하거나 지형과 고도를 조정하세요.	No hay un tramo adecuado al aire libre más adelante. Sigue conduciendo o ajusta el terreno y la altitud.
 万象山河 · 混合地貌	Wild landscapes · Mixed terrain	山河の旅 · 複合地形	다채로운 산하 · 혼합 지형	Paisajes variados · Terreno mixto
 云岭折返 · 盘山公路	Cloud Ridge · Switchbacks	雲の尾根 · つづら折り	구름 능선 · 산악 도로	Cresta de nubes · Curvas de montaña

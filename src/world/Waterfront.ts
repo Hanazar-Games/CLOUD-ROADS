@@ -44,7 +44,7 @@ export class Waterfront {
 
   set(key: string, cx: number, cz: number, plots: WaterfrontPlot[], parent: Object3D): void {
     this.remove(key);
-    const mesh = new InstancedMesh(this.box, this.material, plots.length * 20);
+    const mesh = new InstancedMesh(this.box, this.material, plots.length * 22);
     mesh.name = 'waterfront-block';
     mesh.count = 0;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -63,11 +63,15 @@ export class Waterfront {
       put(w + 1.1, .48, l + 1.1, body, tower ? 0x526773 : 0xb2b3ab);
       put(w * .42, .35, 3.1, 3.3, 0xf2dfbb, 0, l / 2 + 1.2);
       put(w * .32, 3.3, .25, 0, 0x2a4451, 0, l / 2);
+      for (const side of [-1, 1]) put(.32, 3.3, .32, 0, 0xbec7c7, side * w * .18, l / 2 + 2.05);
+      put(.1, 3.3, .16, 0, 0x9eaeb3, 0, l / 2 + .15);
       if (tower) {
         put(w * .76, h - body, l * .78, body, 0x91b8c8);
         put(w * .79, .8, l * .81, h, 0xe6e7dc);
-        put(.32, 6.4, .32, h + .75, 0x51616b);
+        put(.32, 4.3, .32, h + 2.85, 0x51616b);
         for (const side of [-1, 1]) {
+          put(w * .79, .64, .2, h + .8, 0x879aa3, 0, side * (l * .405 - .1));
+          put(.2, .64, l * .81 - .4, h + .8, 0x879aa3, side * (w * .395 - .1));
           for (const edge of [-1, 1]) put(1.15, body + .6, 1.15, 0, 0x405565, side * (w / 2 - .38), edge * (l / 2 - .38));
           put(w + 1.2, .55, l + 1.2, Math.round(body / 6.8) * 3.4 + side * 3.4, 0xc7c5b8);
         }
@@ -80,7 +84,8 @@ export class Waterfront {
         put(w + 2.6, .45, l + 2.6, h + .1, b.color === 0xe2ceac || b.color === 0xe7dfc9 ? 0xab6242 : 0x56868c);
         put(w * .43, .25, l * .75, h + .55, 0x476471, -w * .21);
       }
-      put(w * .21, 2.4, l * .26, h + .45, 0x899394, tower ? 0 : w * .24);
+      const roof = tower ? .8 : style === 'villa' ? .55 : .48;
+      put(w * .21, 2.85 - roof, l * .26, h + roof, 0x899394, tower ? 0 : w * .34);
     }
     mesh.computeBoundingSphere();
     parent.add(mesh);
@@ -112,6 +117,15 @@ export class Waterfront {
     if (!tile) return false;
     for (const b of tile.plots) {
       if (p.y < b.base || p.y > b.grade + b.height + 3) continue;
+      if (p.y >= b.grade && p.y < b.grade + 3.3) {
+        const x = b.x + (p.x < b.x ? -1 : 1) * b.width * .18, z = b.z + b.length / 2 + 2.05;
+        const reach = radius + .16;
+        if (Math.abs(p.x - x) < reach && Math.abs(p.z - z) < reach) {
+          if (Math.abs(px - x) > Math.abs(pz - z)) p.x = x + (px < x ? -reach : reach);
+          else p.z = z + (pz < z ? -reach : reach);
+          return true;
+        }
+      }
       const reach = radius + (p.y < b.grade ? 2.5 : 0);
       const dx = b.width / 2 + reach, dz = b.length / 2 + reach;
       const overlapX = dx - Math.abs(p.x - b.x), overlapZ = dz - Math.abs(p.z - b.z);

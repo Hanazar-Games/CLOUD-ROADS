@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+import { control } from './settings';
+
+test('keeps the terrain target visible on mobile and offers a selectable report without clipboard access', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await expect(page.locator('[data-metric="Road ready"]')).toHaveText('yes', { timeout: 25000 });
+  await page.keyboard.press('Backslash');
+  await expect(page.locator('#debug-location')).toContainText(/Terrain XYZ\s+-?\d+\.\d{2}/, { timeout: 15000 });
+  expect(await page.locator('#debug').evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(422);
+  await page.locator('#copy-location').click();
+  const field = page.locator('#location-text');
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue(/Terrain XYZ[\s\S]+seed=CLOUD-ROAD-001#map=/);
+  expect(await field.evaluate(el => el instanceof HTMLTextAreaElement && !el.selectionStart && el.selectionEnd === el.value.length)).toBe(true);
+});
+
+test('combines a typed seed with a landscape and reopens its copied world link', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/?seed=START');
+  await (await control(page, page.locator('#seed'))).fill('河谷 #42');
+  await page.locator('#world-seed-preset').selectOption('CLOUD-PINES');
+  await page.locator('#trip-seed-mode').selectOption('custom', { timeout: 3000 });
+  await page.locator('#load-seed-preset').click();
+  await expect(page.locator('[data-metric="Seed"]')).toHaveText('河谷 #42');
+  await (await control(page, page.locator('#copy-world-link'))).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  await page.goto(link);
+  await expect(page.locator('#seed')).toHaveValue('河谷 #42');
+  await expect(page.locator('#terrain-kind')).toHaveValue('forest');
+  await expect(page.locator('#terrain-water')).toHaveValue('river');
+  await expect(page.locator('[data-metric="Road ready"]')).toHaveText('yes', { timeout: 25000 });
+  await page.keyboard.press('Backslash');
+  await expect(page.locator('#debug-location')).toContainText('河谷 #42');
+  await page.locator('#copy-location').click();
+  const report = await page.evaluate(() => navigator.clipboard.readText());
+  expect(report).toContain(link);
+  expect(report).toMatch(/XYZ .*\d+\.\d{2}/);
+  expect(report).toContain('Chunk');
+  await page.locator('#debug-close').click();
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-board').click();
+  await page.keyboard.press('Backslash');
+  await expect(page.locator('#debug')).toBeVisible();
+  await expect(page.locator('#debug-location')).toContainText('airport');
+  await page.locator('#copy-location').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Rail');
+  await page.keyboard.press('Backslash');
+  await expect(page.locator('#debug')).toBeHidden();
+});

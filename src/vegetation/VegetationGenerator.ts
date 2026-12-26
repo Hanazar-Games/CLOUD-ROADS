@@ -63,6 +63,13 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
       const chance = meadow(), species = meadow(), size = meadow(), rotation = meadow() * Math.PI * 2;
       const wx = cx * CHUNK_SIZE + x, wz = cz * CHUNK_SIZE + z, distance = corridor.distance(wx, wz, 42, true);
       const shore = water?.distance(wx, wz, corridor) ?? Infinity;
+      if (water?.inland && shore > 6.5 && shore < 17 && chance < .28 * densityScale && clear(wx, wz, 1.2)) {
+        const { height, normalY } = surface.sample(x, z);
+        if (normalY > .83 && height > water.level + .25) {
+          plants.push(x, height - .045, z, .13 + size * .32, rotation, 5, .66 + species * .32);
+          continue;
+        }
+      }
       const bank = shore > 9 && shore < 38;
       const rail = railLocal(wx, wz);
       if (shore <= 9 || distance < corridor.roadHalfWidth + 3.2 || !bank && distance > 42 && (!railNearby || !railway.hasMeadowVerge(rail.x, rail.z))) continue;

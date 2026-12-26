@@ -3,6 +3,7 @@ import { waterfrontPlots, type WaterfrontPlot } from './WaterfrontPlots';
 import { railLocal } from '../metro/RailFrame';
 import { HeightFunction } from './HeightFunction';
 import { createTerrainLayout } from './TerrainTopology';
+import { TerrainSurface } from './TerrainSurface';
 import { RoadCorridor, type CorridorEdge } from '../road/RoadCorridor';
 import { BiomeSystem, createBiomeSample } from '../biome/BiomeSystem';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
@@ -55,7 +56,7 @@ export class TerrainGenerator {
       // The clockwise 4 m ring also supplies the coarse grid's perimeter.
       if (!south && ring < 0 && (!localX || !localZ || localX === CHUNK_SIZE || localZ === CHUNK_SIZE)) continue;
       const x = cx * CHUNK_SIZE + localX, z = cz * CHUNK_SIZE + localZ;
-      const natural = field?.inland ? this.height.sample(x, z) : undefined;
+      const natural = field && field.kind !== 'ocean' ? this.height.sample(x, z) : undefined;
       const shore = field?.distance(x, z, corridor, natural) ?? Infinity;
       const y = this.height.surface(x, z, corridor, shore, Infinity, natural);
       const col = i % stride, side = ring < 0 ? -1 : Math.floor(ring / 64);
@@ -104,11 +105,13 @@ export class TerrainGenerator {
     }
     const buildings = field && land && cells !== 8 ? waterfrontPlots(this.height, corridor, cx, cz, this.options.shoreCityDensity) : undefined;
     const railway = this.height.metroLine;
+    const waterMesh = wet && land && water && plantsEnabled ? new TerrainSurface(cells, water) : undefined;
     const plants = plantsEnabled && land ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity, railway, bank ? field : undefined) : new Float32Array(0);
     let count = 0;
     for (let i = 0; i < plants.length; i += 7) {
       const x = cx * CHUNK_SIZE + plants[i], z = cz * CHUNK_SIZE + plants[i + 2];
       if (field && field.distance(x, z, corridor) < 6) continue;
+      if (field && waterMesh && plants[i + 1] < field.level + .25 && waterMesh.sample(plants[i], plants[i + 2]).height > -.2) continue;
       if (buildings?.length) {
         const margin = plants[i + 5] <= 2 || plants[i + 5] >= 10 ? 10 : 5;
         if (buildings.some(b => Math.abs(x - b.x) < b.width / 2 + margin && Math.abs(z - b.z) < b.length / 2 + margin)) continue;

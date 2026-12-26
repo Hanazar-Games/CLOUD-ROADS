@@ -12,6 +12,24 @@ const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed), shoreCityDensity
 const road = [-900, -120].map(z => ({ x: 128, z, y: 72, ground: 1, nx: 0, ny: 1, nz: 0 }));
 const edges = [{ a: road[0], b: road[1] }];
 
+it('places small stones on exposed inland banks above the waterline', () => {
+  const seed = 'CLOUD-RIVER', g = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
+  const water = g.height.water!;
+  let stones = 0;
+  for (const cx of [-2, -1]) {
+    const p = g.generate(cx, -2, 64).vegetation;
+    for (let i = 0; i < p.length; i += 7) {
+      if (p[i + 5] !== 5 || p[i + 3] >= .5) continue;
+      const shore = water.distance(cx * 256 + p[i], p[i + 2] - 512);
+      expect(shore).toBeGreaterThan(6);
+      expect(shore).toBeLessThan(18);
+      expect(p[i + 1]).toBeGreaterThan(water.level);
+      stones++;
+    }
+  }
+  expect(stones).toBeGreaterThan(2);
+});
+
 it('places varied waterfront blocks on dry plots and reserves room for streets, beaches and trees', () => {
   const g = new TerrainGenerator(seed, options), c = new RoadCorridor(edges, options);
   const empty = new TerrainGenerator(seed, { ...options, shoreCityDensity: 0 });
@@ -60,6 +78,13 @@ it('batches a city tile, blocks solid walls and releases its instances with the 
   expect(city.count).toBe(1);
   const mesh = parent.children[0] as InstancedMesh;
   expect(mesh.count).toBeGreaterThan(4);
+  const m = mesh.instanceMatrix.array;
+  const supports = Array.from({ length: mesh.count }, (_, i) => i * 16).filter(i => m[i + 14] > 256 + b.z + b.length / 2 + 1
+    && m[i] < .5 && Math.abs(m[i + 5] - 3.3) < .01);
+  expect(supports).toHaveLength(2);
+  const post = { x: b.x + b.width * .18, y: b.grade, z: b.z + b.length / 2 + 2 };
+  expect(city.constrain(post, post.x, post.z + 1, .35)).toBe(true);
+  expect(city.constrain({ ...post, x: b.x }, b.x, post.z + 1, .35)).toBe(false);
   const dispose = vi.spyOn(mesh, 'dispose');
   const p = { x: 50, z: -76, y: 5 };
   expect(city.constrain(p, 46, -76, .4)).toBe(true);

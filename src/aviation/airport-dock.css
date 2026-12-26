@@ -12,7 +12,6 @@
 #airport-dock #airport-board { background: #24665b; border-color: #83c9b6; font-weight: 650; }
 #app > .masthead { z-index: 4; }
 #airport-rail { grid-column: 1 / -1; }
-#app > #debug { z-index: 5; }
 @media (max-width: 620px) { #airport-dock { right: 12px; } }
 @media (max-height: 500px) {
   #airport-dock { padding: 10px 12px; }

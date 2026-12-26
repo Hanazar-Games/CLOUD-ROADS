@@ -8,6 +8,18 @@ export function element<T extends HTMLElement>(id: string): T {
   return node as T;
 }
 
+export async function copyText(text: string, id: 'world-link' | 'location'): Promise<void> {
+  const field = element<HTMLTextAreaElement>(id + '-text'), status = element(id + '-status');
+  field.hidden = true;
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = '已复制到剪贴板。';
+  } catch {
+    field.value = text; field.hidden = false; field.select();
+    status.textContent = '已选中文字，请手动复制。';
+  }
+}
+
 export function exportRuntimeLog(metrics: Record<string, string | number> = {}): void {
   const url = URL.createObjectURL(new Blob([runtimeLog.export({ version, metrics })], { type: 'application/json' }));
   const link = document.createElement('a'); link.href = url; link.download = `cloud-roads-log-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
@@ -26,11 +38,15 @@ export class DebugUI {
   private metrics: Record<string, string | number> = {};
   fps = 0;
 
-  constructor() {
+  constructor(private readonly locate: () => string, mapLink: () => string) {
     const options = { signal: this.events.signal };
     element('log-filter').addEventListener('change', () => { this.logRevision = -1; this.renderLogs(); }, options);
     element('log-clear').addEventListener('click', () => { runtimeLog.clear(); this.renderLogs(); }, options);
-    for (const id of ['log-export', 'diagnostics-export']) element(id).addEventListener('click', () => exportRuntimeLog(this.metrics), options);
+    for (const id of ['log-export', 'diagnostics-export']) element(id).addEventListener('click', () =>
+      exportRuntimeLog({ ...this.metrics, Location: locate(), 'World link': mapLink() }), options);
+    element('copy-location').addEventListener('click', () => {
+      void copyText(locate() + '\n' + mapLink(), 'location');
+    }, options);
     element('log-recording').addEventListener('change', () => {
       runtimeLog.recording = element<HTMLInputElement>('log-recording').checked; this.renderLogs();
     }, options);
@@ -39,8 +55,17 @@ export class DebugUI {
       element('log-capacity-value').textContent = `${runtimeLog.capacity} 条`; this.renderLogs();
     }, options);
   }
-  toggle(): void { this.panel.hidden = !this.panel.hidden; this.renderLogs(); }
-  show(): void { this.panel.hidden = false; this.renderLogs(); element('log-filter').focus(); }
+  get visible(): boolean { return !this.panel.hidden; }
+  toggle(): void { if (this.visible) this.hide(); else this.show(false); }
+  show(focusLogs = true): void {
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.panel.hidden = false;
+    element('location-status').textContent = ''; element('location-text').hidden = true;
+    element('debug-location').textContent = this.locate();
+    this.renderLogs();
+    if (focusLogs) element('log-filter').focus();
+    else this.panel.scrollTop = 0;
+  }
   hide(): void { this.panel.hidden = true; }
 
   private renderLogs(): void {
@@ -72,6 +97,7 @@ export class DebugUI {
     this.lastUpdate = now;
     element('fps').textContent = String(this.fps);
     this.metrics = { FPS: this.fps, ...sample() };
+    if (this.visible) element('debug-location').textContent = this.locate();
     this.renderLogs();
     for (const [key, value] of Object.entries(this.metrics)) {
       let field = this.fields.get(key);
