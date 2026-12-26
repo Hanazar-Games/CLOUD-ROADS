@@ -54,6 +54,31 @@ test('the railway follows bends of the actual garage road without sharing its ce
   expect(route).not.toEqual(sample('CLOUD-ROAD-002'));
 });
 
+test('northbound station and open-line bends can turn both ways alongside the garage road', () => {
+  const route = (curveDirection: 'away' | 'toward') => new HeightFunction('CLOUD-ROAD-001', 'alpine', 'mountain', DEFAULT_OPTIONS,
+    { firstGap: 2600, secondGap: 2600, track: readRailGeometry({ curveDirection, structure: 'surface', sidingInterval: 0 }) }).metroLine;
+  const inward = route('toward'), outward = route('away');
+  for (const id of [3, 4, 5]) {
+    const station = inward.stationX(id);
+    for (const x of [station, (station + inward.stationX(id + 1)) / 2]) {
+      const axis = inward.guide!.lateral(x);
+      expect(axis - inward.centerZ(x)).toBeGreaterThan(8);
+      expect(axis - inward.centerZ(x)).toBeCloseTo(outward.centerZ(x) - axis);
+    }
+  }
+});
+
+test('maximum separation variation keeps the through route pointing forward on mountain bends', () => {
+  const line = new HeightFunction('CLOUD-ROAD-001', 'alpine', 'mountain', DEFAULT_OPTIONS,
+    { firstGap: 2600, secondGap: 2600, track: readRailGeometry({ roadVariation: 100, curve: 0 }) }).metroLine;
+  let turn = 0;
+  for (let x = line.airport.tunnelEnd; x < 32000; x += 16) {
+    turn = Math.max(turn, Math.abs(railPose(line.track(x)).heading));
+  }
+  expect(turn).toBeGreaterThan(.15);
+  expect(turn).toBeLessThan(20 * Math.PI / 180);
+});
+
 test('the northbound railway climbs with the garage road without exceeding the configured grade', () => {
   const terrain = new HeightFunction('CLOUD-ROAD-001'), line = terrain.metroLine;
   const road = terrain.mainRoad;

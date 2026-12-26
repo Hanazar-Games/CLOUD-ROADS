@@ -10,6 +10,7 @@ const emptyCorridor = new RoadCorridor([]);
 
 class DeferredTerrain implements TerrainBackend {
   readonly capacity = 2;
+  private readonly terrain = new TerrainGenerator('test');
   disposed = false;
   jobs: { request: ChunkRequest; resolve: (data: TerrainData) => void; reject: (error: Error) => void }[] = [];
   generate(request: ChunkRequest): Promise<TerrainData> {
@@ -18,7 +19,7 @@ class DeferredTerrain implements TerrainBackend {
   dispose(): void { this.disposed = true; }
   async complete(): Promise<void> {
     const jobs = this.jobs.splice(0);
-    for (const job of jobs) job.resolve(new TerrainGenerator('test').generate(job.request.x, job.request.z, job.request.cells, [], [], job.request.vegetation));
+    for (const job of jobs) job.resolve(this.terrain.generate(job.request.x, job.request.z, job.request.cells, [], [], job.request.vegetation));
     await Promise.resolve();
     await Promise.resolve();
   }

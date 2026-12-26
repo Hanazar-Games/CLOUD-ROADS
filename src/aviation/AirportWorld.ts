@@ -9,6 +9,7 @@ import { disposeAircraftObject, loadAircraftModel, updateAircraftControlSurfaces
 import { AIRCRAFT } from './aircraft-flight.js';
 import { AIRPORT_STAND, airportPavementHeight, constrainAirport } from './AirportGround';
 import { createAirportAccess } from './AirportAccessView';
+import { airportUnderpass } from './AirportAccess';
 import { BiomeSystem } from '../biome/BiomeSystem';
 
 interface WaterfrontSurface {
@@ -108,6 +109,10 @@ export class AirportWorld {
       if (controller.signal.aborted) { disposeAircraftObject(model); return; }
       if (!this.parkAircraft(aircraft.id, model)) disposeAircraftObject(model);
     } catch { if (!controller.signal.aborted) this.aircraftState = 'error'; }
+  }
+
+  underpass(x: number, z: number) {
+    return airportUnderpass(x, z, this.sites[0].elevation);
   }
 
   surface(x: number, z: number, ceiling = Infinity): number | undefined {

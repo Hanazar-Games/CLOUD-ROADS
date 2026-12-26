@@ -1,4 +1,8 @@
 import { Vector3 } from 'three';
+import { AIRPORT_ACCESS } from '../aviation/AirportAccess';
+import { HUB_LAYOUT } from '../aviation/airport-layout.js';
+import { ROAD_START } from '../road/RoadSegment';
+import { CHUNK_SIZE } from '../world/ChunkPlanner';
 import type { CorridorEdge } from '../road/RoadCorridor';
 import { RoadIndex } from '../road/RoadIndex';
 import { roadProfile } from '../road/RoadProfile';
@@ -7,11 +11,26 @@ import type { TerrainData } from './TerrainGenerator';
 
 type Plane = [number, number, number, number];
 
+function airportRamps(originX: number, originZ: number): Plane[][] {
+  const { west, east, portal, halfWidth } = AIRPORT_ACCESS;
+  const z = ROAD_START.z - originZ;
+  if (z < -halfWidth || z > CHUNK_SIZE + halfWidth) return [];
+  const cuts: Plane[][] = [];
+  for (const start of [west, east - portal]) {
+    const x = HUB_LAYOUT.worldX + start - originX;
+    if (x < CHUNK_SIZE && x + portal > 0) cuts.push([
+      [-1, 0, 0, -x], [1, 0, 0, x + portal], [0, 0, -1, halfWidth - z], [0, 0, 1, z + halfWidth],
+    ]);
+  }
+  return cuts;
+}
+
 // Subtract only the bore from surface triangles at its mouths; the mountain stays intact.
 export function excavateTunnelMouths(data: TerrainData, topology: Uint16Array, road: readonly CorridorEdge[],
   options: Readonly<WorldOptions>, originX: number, originZ: number): TerrainData {
   const edges = road.filter(({ a, b }) => a.tunnel && b.tunnel);
-  if (!edges.length) return data;
+  const ramps = airportRamps(originX, originZ);
+  if (!edges.length && !ramps.length) return data;
   const index = new RoadIndex(edges), profile = roadProfile(options), reach = profile.outerHalfWidth + 8;
   const volumes = new Map<number, Plane[][]>();
   const cutters = (id: number): Plane[][] => {
@@ -77,6 +96,7 @@ export function excavateTunnelMouths(data: TerrainData, topology: Uint16Array, r
     const xs = triangle.map(v => positions[v * 3] + originX), zs = triangle.map(v => positions[v * 3 + 2] + originZ);
     const ys = triangle.map(v => positions[v * 3 + 1]);
     let polygons = [triangle];
+    for (const ramp of ramps) polygons = polygons.flatMap(polygon => subtract(polygon, ramp));
     for (const id of index.within(Math.min(...xs) - reach, Math.min(...zs) - reach, Math.max(...xs) + reach, Math.max(...zs) + reach)) {
       const { a, b } = edges[id];
       if (Math.min(...ys) > Math.max(a.y, b.y) + reach + 10 || Math.max(...ys) < Math.min(a.y, b.y) - reach) continue;

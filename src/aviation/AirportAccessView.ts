@@ -1,23 +1,51 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
-import { AIRPORT_ACCESS, airportAccessHeight } from './AirportGround';
+import { AIRPORT_ACCESS, airportAccessHeight } from './AirportAccess';
 import { batchMeshes } from './model-utils.js';
 
 export function createAirportAccess(elevation: number, material: MeshStandardMaterial): Group {
   const root = new Group(); root.name = 'airport-road-access'; root.position.y = elevation;
-  const marking = new MeshStandardMaterial({ color: 0xe9ebdf, roughness: .9 });
-  const { start, verge, ramp, end, z, halfWidth } = AIRPORT_ACCESS;
-  const strip = (a: number, b: number, offset: number, width: number, line = false) => {
-    const geometry = line ? new PlaneGeometry(b - a, width).rotateX(-Math.PI / 2) : new BoxGeometry(b - a, .16, width);
+  const marking = new MeshStandardMaterial({ color: 0xe9ebdf, emissive: 0x303430, roughness: .9,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const concrete = new MeshStandardMaterial({ color: 0x849097, emissive: 0x252932, roughness: .88 });
+  const lamp = new MeshStandardMaterial({ color: 0xfff5de, emissive: 0xffebca, emissiveIntensity: 1.6 });
+  const guide = new MeshStandardMaterial({ color: 0x449eab, emissive: 0x176875 });
+  const { start, verge, ramp, end, z, halfWidth, west, east, portal, clearance } = AIRPORT_ACCESS;
+  const strip = (a: number, b: number, offset: number, width: number, finish: MeshStandardMaterial,
+    bottom: number, top = bottom, levelTop = false) => {
+    const geometry = bottom === top ? new PlaneGeometry(b - a, width).rotateX(-Math.PI / 2) : new BoxGeometry(b - a, 1, width);
     const positions = geometry.attributes.position;
-    for (let i = 0; i < positions.count; i++) positions.setY(i, positions.getY(i) + airportAccessHeight((a + b) / 2 + positions.getX(i)) + (line ? .015 : -.08));
+    for (let i = 0; i < positions.count; i++) {
+      const floor = airportAccessHeight((a + b) / 2 + positions.getX(i));
+      positions.setY(i, positions.getY(i) < 0 ? floor + bottom : (levelTop ? 0 : floor) + top);
+    }
     geometry.computeVertexNormals();
-    const mesh = new Mesh(geometry, line ? marking : material);
+    const mesh = new Mesh(geometry, finish);
     mesh.position.set((a + b) / 2, 0, z + offset); mesh.receiveShadow = true; root.add(mesh);
   };
-  for (const [a, b] of [[start, verge], [verge, ramp], [ramp, end]]) {
-    strip(a, b, 0, halfWidth * 2);
-    for (const side of [-1, 1]) strip(Math.max(a, start + 17), b, side * (halfWidth - .6), .15, true);
+  const cuts = [start, verge, ramp, west, east, end];
+  for (let d = 8; d <= 2 * portal; d += 8) cuts.push(west + d, east - d);
+  cuts.sort((a, b) => a - b);
+  const entry = west + portal, exit = east - portal;
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i], covered = a >= entry && b <= exit;
+    strip(a, b, 0, halfWidth * 2, material, -.16, 0);
+    if (covered) strip(a, b, 0, halfWidth * 2, concrete, clearance, clearance + .5);
+    for (const side of [-1, 1]) {
+      strip(Math.max(a, start + 17), b, side * (halfWidth - .6), .15, marking, .015);
+      if (a < west || b > east) continue;
+      strip(a, b, side * (halfWidth + .25), .5, concrete, -.16, covered ? clearance + .5 : .95, !covered);
+      strip(a, b, side * (halfWidth - .02), .05, guide, .39, .58);
+    }
   }
-  for (let x = start + 18; x < end; x += 18) strip(x, Math.min(end, x + 8), 0, .2, true);
+  for (const x of [entry, exit]) strip(x - .6, x + .6, 0, halfWidth * 2 + 1, concrete, clearance, .95, true);
+  for (let x = entry + 8; x < exit - 4; x += 25) {
+    strip(x, x + 1, 0, halfWidth * 2, concrete, clearance - .3, clearance);
+    strip(x, x + 1, 0, halfWidth * 1.2, lamp, clearance - .4, clearance - .3);
+    for (const side of [-1, 1]) {
+      strip(x, x + 1, side * (halfWidth - .1), .2, concrete, .58, clearance);
+      strip(x, x + .7, side * (halfWidth - .22), .05, lamp, .75, .95);
+    }
+  }
+  for (let x = start + 18; x < end; x += 18) strip(x, Math.min(end, x + 8), 0, .2, marking, .015);
   return batchMeshes(root);
 }

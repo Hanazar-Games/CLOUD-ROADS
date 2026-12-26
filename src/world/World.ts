@@ -139,7 +139,7 @@ export class World {
     this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine,
       metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning);
     this.railDistricts = new RailDistricts(this.groundScenery, seed, this.metro.line, this.height.airports);
-    this.garage = new Garage(seed, { x: 640, y: this.height.sample(640, 128), z: 128 });
+    this.garage = new Garage(seed, { x: 640, y: this.height.sample(640, 384), z: 384 });
     this.garages = [this.garage];
     this.garageMesh = new GarageMesh(this.groundScenery, this.garage);
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
@@ -503,6 +503,8 @@ export class World {
   }
 
   private tunnelShelter(x: number, y: number, z: number): number {
+    const access = this.airports.underpass(x, z);
+    if (access && Number.isFinite(access.ceiling) && y >= access.floor && y < access.ceiling) return 1;
     if (this.metro.sheltered(x, y, z) || this.garages.some(garage => garage.shelter(x, y, z))) return 1;
     const service = this.renderServices.reduce((best, site) => Math.max(best, crossoverShelter(site.ground.crossover, x, y, z)), 0);
     if (service) return service;
@@ -553,6 +555,9 @@ export class World {
   }
 
   groundHeight(x: number, z: number, ceiling = Infinity): number {
+    // Unbounded probes measure clearance for flight and overview cameras.
+    const access = Number.isFinite(ceiling) && this.airports?.underpass(x, z);
+    if (access && ceiling >= access.floor && ceiling <= access.ceiling) return access.floor;
     return Math.max(this.terrainHeight(x, z, ceiling), this.airports?.surface(x, z, ceiling) ?? -Infinity,
       this.metro?.surface(x, z, ceiling) ?? -Infinity);
   }

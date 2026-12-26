@@ -1,4 +1,5 @@
 import { constrainObstacle } from '../service/ServiceCollision';
+import { AIRPORT_ACCESS, airportAccessHeight, overAirportAccess } from './AirportAccess';
 
 export interface AirportGroundSite {
   id: string; worldX: number; worldZ: number; elevation: number;
@@ -9,12 +10,6 @@ export interface AirportGroundSite {
 }
 
 export const AIRPORT_STAND = Object.freeze({ x: -265, z: -295 });
-export const AIRPORT_ACCESS = Object.freeze({ start: -4480, verge: -4452, ramp: -4380, end: -610, z: -100, halfWidth: 10 });
-
-export function airportAccessHeight(x: number): number {
-  const { start, verge, ramp } = AIRPORT_ACCESS;
-  return x < verge ? 1 - .03 * (x - start) / (verge - start) : .3 + .67 * Math.max(0, (ramp - x) / (ramp - verge));
-}
 
 export function airportPavementHeight(site: AirportGroundSite, x: number, z: number): number | undefined {
   x -= site.worldX; z -= site.worldZ;
@@ -34,9 +29,20 @@ export function airportSpawn(site: AirportGroundSite) {
 
 export function constrainAirport(site: AirportGroundSite, body: { x: number; z: number }, previousX: number, previousZ: number,
   radius: number, feet: number, height: number): boolean {
-  if (Math.max(body.x, previousX) < site.worldX - site.bounds.x || Math.min(body.x, previousX) > site.worldX + site.bounds.x
-    || Math.max(body.z, previousZ) < site.worldZ - site.bounds.z || Math.min(body.z, previousZ) > site.worldZ + site.bounds.z) return false;
   let hit = false;
+  if (site.id === 'coast' && overAirportAccess(body.x, body.z, radius + 1 + Math.hypot(body.x - previousX, body.z - previousZ))) {
+    const { west, east, z, halfWidth, portal, clearance } = AIRPORT_ACCESS;
+    const x = body.x - site.worldX, floor = site.elevation + airportAccessHeight(x);
+    const top = x < west + portal || x > east - portal ? site.elevation + 1 : floor + clearance;
+    if (feet < top && feet + height > floor) {
+      for (const side of [-1, 1]) hit = constrainObstacle(body, previousX, previousZ, radius, {
+        x: site.worldX, z: site.worldZ + z + side * (halfWidth + .25), heading: Math.PI / 2,
+        width: .5, front: east, rear: west,
+      }) || hit;
+    }
+  }
+  if (Math.max(body.x, previousX) < site.worldX - site.bounds.x || Math.min(body.x, previousX) > site.worldX + site.bounds.x
+    || Math.max(body.z, previousZ) < site.worldZ - site.bounds.z || Math.min(body.z, previousZ) > site.worldZ + site.bounds.z) return hit;
   for (const building of site.buildings) {
     if (feet >= site.elevation + building.height || feet + height <= site.elevation + building.base) continue;
     hit = constrainObstacle(body, previousX, previousZ, radius, { x: site.worldX + building.x, z: site.worldZ + building.z,

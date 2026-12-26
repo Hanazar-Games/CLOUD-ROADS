@@ -1,5 +1,5 @@
 import { AIRPORT_METRO_MODELS, FREIGHT_MODELS, RAIL_GEOMETRY_RANGES, DEFAULT_METRO_LAYOUT, DEFAULT_RAIL_GEOMETRY, type MetroLayout, type RailDeparture, type RailRoute } from './MetroConfig';
-import { AIRPORT_ACCESS } from '../aviation/AirportGround';
+import { AIRPORT_ACCESS } from '../aviation/AirportAccess';
 import { RAIL_ORIGIN } from './RailFrame';
 import { createRng } from '../world/WorldSeed';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
@@ -45,11 +45,6 @@ export const AIRPORT_RAIL_OFFSET = 1770;
 export const AIRPORT_RAIL_EDGE = 173 + RAIL_GEOMETRY_RANGES.curve[1] + AIRPORT_RAIL_OFFSET + AIRPORT_PLATFORM_COUNT * AIRPORT_PLATFORM_SPACING + 30;
 const AIRPORT_FAN_OFFSET = 48;
 const ACCESS_CROSSING = RAIL_ORIGIN.z - ROAD_START.z;
-
-export function airportRoof(x: number): number {
-  const edge = Math.abs(x - ACCESS_CROSSING) - AIRPORT_ACCESS.halfWidth;
-  return TUNNEL_ROOF - .25 * (1 - smooth((edge - 6) / 18));
-}
 
 export interface MetroStation {
   readonly id: number;
@@ -116,7 +111,7 @@ export class MetroLine {
     this.tunnelRampRun = extendedRamp ? geometry.depth * 1.5 / this.rampGrade : 0;
     this.exitRun = Math.min(370, shortestGap - mixedLength / 2 - 150);
     this.tunnelDepth = extendedRamp ? geometry.depth : Math.max(6, Math.min(geometry.depth, this.rampGrade / 1.5 * Math.min(320, this.exitRun)));
-    // Both lines pass below the airport access road, even at a 1% grade.
+    // Keep both rail lines in the upper tunnel at the airport crossing.
     const tunnelStart = ACCESS_CROSSING - 96, lastLane = AIRPORT_PLATFORM_COUNT - 1;
     const descent = Math.max(440, this.tunnelDepth * 1.875 / this.rampGrade);
     const platformEnd = tunnelStart - descent;
@@ -309,6 +304,11 @@ export class MetroLine {
     return this.isCoveredStation(id) ? this.stationX(id) : Infinity;
   }
 
+  private bendLimit(toward: boolean, x: number, baseline: number): number {
+    if (!toward) return Infinity;
+    return this.guide && x > this.guide.start ? this.guide.inwardLimit : Math.max(0, baseline - ROAD_EDGE - 31);
+  }
+
   private stationBend(id: number, center: number): number {
     if (center - PLATFORM_CLEARANCE < this.turnout
       || center + PLATFORM_CLEARANCE > this.airport.platformStart && center - PLATFORM_CLEARANCE < this.airport.tunnelEnd + 400
@@ -319,7 +319,7 @@ export class MetroLine {
     // cos⁴ has zero slope and curvature at the ends. Limit car overhang at the platform edge.
     const cap = PLATFORM_CLEARANCE ** 2 / (Math.PI ** 2 * Math.max(800, this.mainRadius));
     const baseline = 173 + (id >= 2 ? this.curveOffset : 0);
-    const amplitude = Math.min(curve, cap, toward ? baseline - ROAD_EDGE - 31 : Infinity);
+    const amplitude = Math.min(curve, cap, this.bendLimit(toward, center, baseline));
     return (toward ? -1 : 1) * amplitude * stationCurve / 100 * (.72 + .28 * createRng(seed)());
   }
 
@@ -342,7 +342,7 @@ export class MetroLine {
       if (x <= to) {
         const run = to - start;
         const toward = curveDirection === 'toward' || curveDirection === 'alternating' && (id + i) % 2 !== 0;
-        const clearance = toward ? Math.max(0, baseline - ROAD_EDGE - 31) : Infinity;
+        const clearance = this.bendLimit(toward, x, baseline);
         const amplitude = Math.min(clearance, curve, run ** 2 / (4 * Math.PI ** 2 * this.mainRadius));
         return (toward ? -1 : 1) * amplitude * strength * Math.sin(Math.PI * (x - start) / run) ** 4;
       }
@@ -796,7 +796,7 @@ export class MetroLine {
   roofSurface(x: number, z: number): number | undefined {
     if (x >= this.underpass.start && x <= this.underpass.end) {
       const { north, south, inner, outer } = this.airportTunnelSection(x);
-      if ((z >= north && z <= south || x >= this.airport.tunnelStart && z >= inner && z <= outer) && !this.inRampOpening(x, z)) return airportRoof(x);
+      if ((z >= north && z <= south || x >= this.airport.tunnelStart && z >= inner && z <= outer) && !this.inRampOpening(x, z)) return TUNNEL_ROOF;
       return;
     }
     if (!this.inTunnel(x)) return;

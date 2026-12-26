@@ -1,4 +1,5 @@
 import { Garage, GARAGE_APRON } from './Garage';
+import { overAirportAccess } from '../aviation/AirportAccess';
 import type { RoadSample } from '../road/RoadSegment';
 import { RoadIndex } from '../road/RoadIndex';
 import type { ServiceAccessPoint, ServicePoint } from '../service/ServiceTerrain';
@@ -38,7 +39,8 @@ export function placeRoadGarage(garage: Garage, samples: readonly RoadSample[], 
     if (corridor.some(p => p.structure || p.junction || Math.abs(p.grade) > 0.08 || Math.abs(p.bank) > 0.14
       || Math.abs((p.position.x - sample.position.x) * c + (p.position.z - sample.position.z) * s) > 100)) continue;
     const position = { x: sample.position.x + c * 560 - s * 64, y: sample.position.y, z: sample.position.z + s * 560 + c * 64 };
-    if (index.nearest(position.x, position.z, GARAGE_APRON + halfWidth + 24)
+    if (overAirportAccess(position.x, position.z, GARAGE_APRON)
+      || index.nearest(position.x, position.z, GARAGE_APRON + halfWidth + 24)
       || crossings.some(p => Math.hypot(p.x - position.x, p.z - position.z) < GARAGE_APRON + 40 || Math.hypot(p.x - sample.position.x, p.z - sample.position.z) < 330)
       || reserved.some(site => Math.abs(site.sample.distance - sample.distance) < 1000 || site.ground.pads.some(p => Math.hypot(p.x - position.x, p.z - position.z) < 300))) continue;
     let score = Math.abs(sample.distance) * 0.005;

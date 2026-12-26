@@ -62,8 +62,9 @@ export class DrivingSurface {
       if (height <= ceiling && (this.level === undefined || Number.isFinite(ceiling) || height < this.level + 9))
         surfaces.push({ height, grip: (1 - this.wet * 0.38) * (this.world.season?.grip(height, sheltered) ?? 1) });
     };
+    const access = this.world.airports?.underpass(x, z);
     const airport = this.world.airports?.surface(x, z, ceiling);
-    if (airport !== undefined) add(airport);
+    if (airport !== undefined && (!access || (reference ?? Infinity) <= access.ceiling)) add(airport, !!access && Number.isFinite(access.ceiling));
     const metro = this.world.metro?.surface(x, z, ceiling);
     if (metro !== undefined) add(metro);
     for (const garage of this.garages) {
@@ -165,6 +166,8 @@ export class DrivingSurface {
   }
 
   inTunnel(x: number, z: number, margin = 0): boolean {
+    const access = this.world.airports?.underpass(x, z);
+    if (access && (this.level ?? Infinity) < access.ceiling && Number.isFinite(access.ceiling)) return true;
     if (this.garages.some(g => g.shelter(x, (this.level ?? Infinity) + 1.5, z))) return true;
     if (this.level !== undefined && this.world.services.some(site => crossoverShelter(site.ground.crossover, x, this.level!, z) > 0.5)) return true;
     const route = this.route(x, z), sample = route.road.nearest(x, z);
@@ -307,7 +310,8 @@ export class DrivingSurface {
 
   ceiling(x: number, z: number, feet: number): number {
     this.refreshServices();
-    let ceiling = Math.min(Infinity, ...this.garages.map(g => g.ceiling(x, z, feet)));
+    const access = this.world.airports?.underpass(x, z);
+    let ceiling = Math.min(access && feet < access.ceiling ? access.ceiling : Infinity, ...this.garages.map(g => g.ceiling(x, z, feet)));
     const metro = this.world.metro;
     const rail = railLocal(x, z);
     const roof = metro?.line.roofSurface(rail.x, rail.z);

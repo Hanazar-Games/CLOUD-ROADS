@@ -139,6 +139,28 @@ it('measures flight clearance to the ocean surface and keeps the seabed separate
   world.dispose();
 });
 
+it('drives through the buried airport link without snapping to terrain or the railway above', () => {
+  const world = new World(new Scene(), 'CLOUD-ROAD-001');
+  const surface = new DrivingSurface(world), z = 128;
+  const initial = world.airports.surface(640, z)!;
+  expect(surface.ceiling(640, z, initial) - initial).toBeGreaterThan(6);
+  const camera = new PerspectiveCamera();
+  world.resetCamera(camera);
+  load(world, camera);
+  for (let x = 180; x <= 3980; x += 4) {
+    const road = world.airports.surface(x, z)!;
+    expect(surface.sample(x, z, road + .5).height).toBeCloseTo(road);
+    expect(world.groundHeight(x, z, road + 2)).toBeCloseTo(road);
+    if (x < 460 || x > 3456) continue;
+    surface.level = road;
+    expect(surface.sample(x, z).height).toBeCloseTo(road);
+    expect(surface.inTunnel(x, z)).toBe(true);
+    expect(surface.ceiling(x, z, road) - road, `headroom at x=${x}`).toBeGreaterThan(6);
+    expect(world.groundHeight(x, z)).toBeGreaterThan(road + 8);
+  }
+  world.dispose();
+}, 30000);
+
 it('starts above the original road and shares airport pavement with ground vehicles', () => {
   const world = new World(new Scene(), 'STARTING-HUB'), camera = new PerspectiveCamera();
   world.resetCamera(camera);

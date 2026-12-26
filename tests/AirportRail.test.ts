@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Raycaster, Scene, Vector3 } from 'three';
 import { ROAD_START } from '../src/road/RoadSegment';
-import { AIRPORT_ACCESS, airportAccessHeight } from '../src/aviation/AirportGround';
+import { AIRPORT_ACCESS, airportAccessHeight } from '../src/aviation/AirportAccess';
 import { HUB_LAYOUT } from '../src/aviation/airport-layout.js';
 import { DEFAULT_RAIL_FREIGHT, readRailGeometry } from '../src/metro/MetroConfig';
 import { AIRPORT_PLATFORM_COUNT, MetroLine, TUNNEL_ROOF } from '../src/metro/MetroLine';
@@ -194,7 +194,7 @@ test.each([100.1, 300, 1600])('airport curves respect a %f m radius and leave ro
   }
 });
 
-test.each([1, 4, 40])('the airport approach passes below the airport access road with a grade limit of %i percent', grade => {
+test.each([1, 4, 40])('the airport tracks clear the road tunnel below at a grade limit of %i percent', grade => {
   const line = new MetroLine({ ...layout, track: readRailGeometry({ grade, depth: 10, tracks: 4, separation: 10 }) });
   for (const z of [-AIRPORT_ACCESS.halfWidth, 0, AIRPORT_ACCESS.halfWidth]) {
     const x = railLocal(0, ROAD_START.z + z).x;
@@ -204,7 +204,7 @@ test.each([1, 4, 40])('the airport approach passes below the airport access road
       expect(offset).toBeGreaterThan(AIRPORT_ACCESS.start);
       expect(offset).toBeLessThan(AIRPORT_ACCESS.end);
       const roof = line.roofSurface(x, point.z)!;
-      expect(roof).toBeLessThan(airportAccessHeight(offset) - .16);
+      expect(airportAccessHeight(offset) + 9).toBeLessThan(point.y - 1);
       expect(point.y + 4.5).toBeLessThan(roof - 1.25);
     }
   }

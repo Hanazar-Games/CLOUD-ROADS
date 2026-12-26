@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
-import { airportRoof, AIRPORT_PLATFORM_COUNT, TUNNEL_CEILING, TUNNEL_ROOF, type MetroLine } from './MetroLine';
+import { AIRPORT_PLATFORM_COUNT, TUNNEL_CEILING, TUNNEL_ROOF, type MetroLine } from './MetroLine';
 
 type Section = ReturnType<MetroLine['airportTunnelSection']>;
 
@@ -48,7 +48,7 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
     const split = !branch || a.inner > a.south && b.inner > b.south;
     const right = branch && !split ? 'outer' : 'south';
     const slab = (l: number, r: number, l2: number, r2: number) =>
-      panel(concrete, x, to, ceiling, airportRoof(x), l, r, l2, r2, ceiling, airportRoof(to));
+      panel(concrete, x, to, ceiling, TUNNEL_ROOF, l, r, l2, r2);
     const ramp = ramps.find(r => x >= r.start && to <= r.end);
     if (ramp) {
       const center = line.centerZ(ramp.start - 3);

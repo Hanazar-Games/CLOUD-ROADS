@@ -1,5 +1,6 @@
 import { createRng, hashSeed } from '../world/WorldSeed';
 import { HUB_LAYOUT } from './airport-layout.js';
+import { AIRPORT_ACCESS } from './AirportAccess';
 
 export interface AirportPlacement {
   id: string;
@@ -38,11 +39,16 @@ export function airportTerrainHeight(airports: readonly AirportPlacement[], x: n
     const distance = Math.max(Math.abs(x - site.x - site.terrainOffsetX) - site.halfWidth, Math.abs(z - site.z + 400) - site.halfLength);
     if (distance <= 0) return site.elevation;
     if (site.id === 'coast') {
-      const access = Math.max(128 - x, x - (site.x - 610), Math.abs(z - 128) - 16);
-      if (access <= 0) return site.elevation;
+      const access = Math.max(128 - x, x - (site.x + AIRPORT_ACCESS.end), Math.abs(z - 128) - 32);
       if (access < 100) {
-        const t = access / 100, blend = t * t * (3 - 2 * t);
-        height = site.elevation + (natural(x, z) - site.elevation) * blend;
+        const { west, east, portal } = AIRPORT_ACCESS, local = x - site.x;
+        const inside = Math.min(local - west, east - local) - portal;
+        const cover = Math.max(0, Math.min(1, inside / 300));
+        const t = Math.max(0, access / 100);
+        if (!t && !cover) return site.elevation;
+        const ground = natural(x, z);
+        const top = site.elevation + Math.max(-4, ground - site.elevation) * cover * cover * (3 - 2 * cover);
+        height = top + (ground - top) * t * t * (3 - 2 * t);
       }
     }
     if (distance >= 1200) continue;
@@ -54,5 +60,7 @@ export function airportTerrainHeight(airports: readonly AirportPlacement[], x: n
 
 export function airportClearance(airports: readonly AirportPlacement[], x: number, z: number, halfX = 0, halfZ = 0): boolean {
   return airports.some(site => Math.abs(x - site.x - site.terrainOffsetX) < site.halfWidth + halfX && Math.abs(z - site.z + 400) < site.halfLength + halfZ
-    || site.id === 'coast' && x + halfX >= 118 && x - halfX <= site.x - 600 && Math.abs(z - 128) < 22 + halfZ);
+    || site.id === 'coast' && x + halfX >= 118 && x - halfX <= site.x - 600 && Math.abs(z - 128) < 22 + halfZ
+      && (x - halfX <= site.x + AIRPORT_ACCESS.west + AIRPORT_ACCESS.portal + 20
+        || x + halfX >= site.x + AIRPORT_ACCESS.east - AIRPORT_ACCESS.portal - 20));
 }

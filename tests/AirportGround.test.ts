@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MeshStandardMaterial, Raycaster, Scene, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Raycaster, Scene, Vector3 } from 'three';
 import { createAirportAccess } from '../src/aviation/AirportAccessView';
 import { HeightFunction } from '../src/terrain/HeightFunction';
+import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { AirportWorld } from '../src/aviation/AirportWorld';
 import { AIRCRAFT, createAircraftFlight, updateAircraftFlight } from '../src/aviation/aircraft-flight.js';
 import { airportPavementHeight, airportSpawn } from '../src/aviation/AirportGround';
@@ -19,13 +20,47 @@ describe('starting airport ground access', () => {
     expect(site.runway.length).toBeGreaterThanOrEqual(4000);
     expect(height.sample(128, 128)).toBe(site.elevation);
     expect(airportPavementHeight(site, 128, 128)).toBeCloseTo(site.elevation + 1);
+    let previous = site.elevation + 1;
     for (let x = 128; x <= site.worldX - 610; x += 5) {
       const surface = airportPavementHeight(site, x, 128);
       expect(surface).toBeDefined();
-      expect(surface! - site.elevation).toBeGreaterThanOrEqual(.29);
+      expect(Math.abs(surface! - previous)).toBeLessThan(.5);
+      if (x >= 450 && x <= 3456) expect(surface!).toBeLessThan(site.elevation - 10);
+      previous = surface!;
       const body = { x, y: surface!, z: 128 };
       expect(airports.constrain(body, x - 5, 128, 1, surface!, 2)).toBe(false);
     }
+    expect(previous).toBeCloseTo(site.elevation + .3);
+  });
+
+  it.each([8, 16, 64] as const)('cuts only the two access ramps into the %i-cell terrain', cells => {
+    const generator = new TerrainGenerator('STARTING-AIRPORT');
+    for (const [cx, open, covered] of [[1, 350, 473], [13, 3490, 3392]]) {
+      const data = generator.generate(cx, 0, cells);
+      const mesh = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(data.positions, 3)));
+      mesh.geometry.setIndex(new BufferAttribute(data.indices!, 1));
+      const hits = (x: number, z: number) => new Raycaster(new Vector3(x - cx * 256, site.elevation + 200, z), new Vector3(0, -1, 0)).intersectObject(mesh);
+      expect(hits(open, 128)).toHaveLength(0);
+      expect(hits(open, 144).length).toBeGreaterThan(0);
+      expect(hits(covered, 128).length).toBeGreaterThan(0);
+      mesh.geometry.dispose();
+    }
+  });
+
+  it('encloses the airport link with a solid roof and walls without blocking the land above', () => {
+    const approach = createAirportAccess(site.elevation, new MeshStandardMaterial());
+    approach.updateMatrixWorld(true);
+    const x = 2000, floor = airportPavementHeight(site, x, 128)!;
+    const eye = new Vector3(x - site.worldX, floor + 1.6, 128 - site.worldZ);
+    const ray = (dy: number, dz: number) => new Raycaster(eye, new Vector3(0, dy, dz)).intersectObject(approach)[0]?.distance;
+    expect(ray(-1, 0)).toBeCloseTo(1.6, 1);
+    expect(ray(1, 0)).toBeGreaterThan(5);
+    expect(ray(1, 0)).toBeLessThan(8);
+    expect(ray(0, 1)).toBeCloseTo(10);
+    const body = { x, z: 144 };
+    expect(airports.constrain(body, x, 128, 1, floor, 2)).toBe(true);
+    expect(body.z).toBeCloseTo(137);
+    expect(airports.constrain({ x, z: 144 }, x, 128, 1, site.elevation, 2)).toBe(false);
   });
 
   it('keeps the airport approach above the highway verge and paint out of the junction', () => {

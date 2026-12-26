@@ -18,7 +18,7 @@ function spline(t: number, a: number, b: number, c: number, d: number): number {
 // Project the driving route onto the railway's northbound axis. Keep the outer
 // edge of each switchback, not the chord joining its two ends.
 export class MainRoadGuide {
-  private cursor: { cells: Map<number, { east: number; y: number }>; point: RoadControlPoint };
+  private cursor: { cells: Map<number, { east: number; variation: number; y: number }>; point: RoadControlPoint };
   private get cells() { return this.cursor.cells; }
   private readonly followHeight: boolean;
   private readonly knots = new Map<number, number>();
@@ -27,6 +27,7 @@ export class MainRoadGuide {
   private readonly straight: boolean;
   private readonly home = 173;
   readonly radius: number;
+  readonly inwardLimit: number;
 
   constructor(private readonly road: RoadGenerator, options: Readonly<WorldOptions>, private readonly track: RailGeometry,
     readonly start: number, private readonly heightStart: number, private readonly seed: number,
@@ -34,7 +35,10 @@ export class MainRoadGuide {
     this.cursor = { point: road.start, cells: new Map() };
     this.straight = !options.routeStyle;
     this.followHeight = track.altitudeMode === 'relative' && !track.rise && !track.fall;
-    this.offset = Math.max(track.roadOffset, roadProfile(options).outerHalfWidth + 78);
+    const shoulder = roadProfile(options).outerHalfWidth;
+    this.offset = Math.max(track.roadOffset, shoulder + 78);
+    // Leave room for the station forecourt and road shoulder on the inside of a bend.
+    this.inwardLimit = this.offset - shoulder - 56;
     const radius = options.roadType === 'highway' ? Math.max(track.radius, options.highwayRadius) : track.radius;
     this.step = Math.max(320, Math.ceil(radius / CELL) * CELL);
     // Reserve curvature for the guide before adding local rail bends.
@@ -84,7 +88,10 @@ export class MainRoadGuide {
         if (current) current.east = Math.max(current.east, p.x);
         else {
           const y = this.nextHeight(cell * CELL, cells.get(cell - 1)?.y ?? 0, p.y - this.elevation - 1);
-          cells.set(cell, { east: p.x, y });
+          const u = (cell * CELL - this.start) / this.step;
+          const variation = this.straight ? 0 : this.track.roadVariation *
+            (.5 + .32 * Math.sin(.67 * u + this.seed) + .18 * Math.sin(.31 * u - this.seed));
+          cells.set(cell, { east: p.x, variation, y });
         }
       }
       while (cells.size > CACHE_SIZE) cells.delete(cells.keys().next().value!);
@@ -102,17 +109,15 @@ export class MainRoadGuide {
     if (!this.straight) {
       this.prepare(x);
       east = -Infinity;
-      // An envelope with a bounded slope lets the train cut across hairpins
-      // while keeping the cubic spline on the outside of the road.
+      // Bound the combined offset and road bends so the two cannot steepen each other.
       for (let j = Math.ceil((x - LOOKAHEAD) / CELL); j <= (x + LOOKAHEAD) / CELL; j++) {
         const edge = this.cells.get(j);
         if (edge === undefined) continue;
-        east = Math.max(east, edge.east - SLOPE * Math.max(0, Math.abs(j * CELL - x) - this.step / 2 - CELL / 2));
+        east = Math.max(east, edge.east + edge.variation - SLOPE * Math.max(0, Math.abs(j * CELL - x) - this.step / 2 - CELL / 2));
       }
       east += SLOPE * this.step / 6 + 9;
     }
-    const wave = this.straight ? 0 : this.track.roadVariation * (.5 + .5 * Math.sin(i * .67 + this.seed));
-    const target = east + this.offset + wave - RAIL_ORIGIN.x;
+    const target = east + this.offset - RAIL_ORIGIN.x;
     const value = Math.max(target, this.home - SLOPE * this.step * (i - 1));
     if (this.knots.size >= 512) this.knots.delete(this.knots.keys().next().value!);
     this.knots.set(i, value);
