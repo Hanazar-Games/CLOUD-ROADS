@@ -66,7 +66,7 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
       if (water?.inland && shore > 6.5 && shore < 17 && chance < .28 * densityScale && clear(wx, wz, 1.2)) {
         const { height, normalY } = surface.sample(x, z);
         if (normalY > .83 && height > water.level + .25) {
-          plants.push(x, height - .045, z, .13 + size * .32, rotation, 5, .66 + species * .32);
+          plants.push(x, height - .15, z, .17 + size * .28, rotation, 5, .66 + species * .32);
           continue;
         }
       }

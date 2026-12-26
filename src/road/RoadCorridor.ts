@@ -84,6 +84,13 @@ export class RoadCorridor {
     return nearest ? Math.sqrt(nearest.distanceSquared) : Infinity;
   }
 
+  shoreDistance(x: number, z: number): number {
+    const surface = this.distance(x, z, RADIUS, true);
+    if (this.surfaceIndex === this.index) return surface;
+    // Only the bore needs clearance underground. Portals retain the full surface buffer.
+    return Math.min(surface, this.distance(x, z, RADIUS - 20) + 20);
+  }
+
   crossesBelow(sample: RoadSample, radius: number): boolean {
     const { x, y, z } = sample.position;
     if (this.railBelow?.(sample.position, radius) || this.services.crossesBelow(sample.position, radius)) return true;

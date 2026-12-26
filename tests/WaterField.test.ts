@@ -170,6 +170,14 @@ describe('shoreline generation', () => {
     }
   });
 
+  it('keeps a dry tunnel bore without giving it the full width of a surface embankment', () => {
+    const h = trip('CLOUD-RIVER').height;
+    const a = { x: -265, y: h.water!.level - 6, z: -1100, nx: 0, ny: 1, nz: 0, ground: 1, tunnel: true };
+    const c = new RoadCorridor([{ a, b: { ...a, z: -120 } }]);
+    expect(h.water!.distance(a.x, -540, c)).toBeGreaterThan(0);
+    expect(h.water!.distance(a.x + 38, -540, c)).toBeLessThan(0);
+  });
+
   it('joins the river bed continuously at the edge of the road sampling radius', () => {
     const h = new TerrainGenerator('CLOUD-RIVER', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-RIVER'),
       mountainHeight: 'range', mountainMin: 400, mountainMax: 400, waterCoverage: 95 }).height;

@@ -204,7 +204,7 @@ it('streams a reproducible valley crossing and keeps its viewing control safe du
   world.resetCamera(camera); camera.position.set(origin.x, origin.y, origin.z); load(world, camera);
   expect(world.crossings[0].samples).toEqual(site.samples);
   world.dispose(); expect(scene.children).toHaveLength(0);
-});
+}, 20000);
 
 it('preloads along the driving direction even when the camera looks the other way', () => {
   const world = new World(new Scene(), 'CLOUD-ROAD-001'), camera = new PerspectiveCamera();

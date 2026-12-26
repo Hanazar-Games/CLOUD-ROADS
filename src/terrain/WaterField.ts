@@ -43,8 +43,7 @@ export class WaterField {
     if (d < 96 && this.kind !== 'ocean') {
       const relief = (natural ?? this.terrain.sample(x, z)) - this.level;
       // Terraces have broad, level shelves. On hills, taper to untouched ground within 38 m of the waterline.
-      const shelf = this.terrain.terrain === 'terraces' ? 28 : 14;
-      d = Math.max(d, (relief - shelf) * 4);
+      d = Math.max(d, this.terrain.terrain === 'terraces' ? (relief - 28) * 5 : (relief - 14) * 4);
       if (this.inland) d = Math.max(d, (-relief - 25) * 4);
     }
     if (d >= 96) return d;
@@ -57,7 +56,7 @@ export class WaterField {
     if (!corridor) return d;
     if (corridor.services.sites.length) d = Math.max(d, (20 - corridor.services.shoreClearance(x, z)) * 8);
     if (!corridor.edges.length) return d;
-    const distance = corridor.distance(x, z, 64);
+    const distance = corridor.shoreDistance(x, z);
     if (distance >= 64) return d;
     const clearance = distance - corridor.roadHalfWidth;
     const bank = this.inland ? (44 - clearance) * 3 : (28 - clearance) * 6;
