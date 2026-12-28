@@ -176,7 +176,8 @@ export class MetroAudio {
       : Math.abs(station.x - railPosition) < (link ? 325 : train.line.platformLength(station, train.length) / 2);
     const reflection = covered ? .91 - .42 * portal : platform ? .44 : .07 + .42 * portal;
     const bore = covered && !link ? train.line.railBore(railPosition, train.length) : undefined;
-    const reflectionDelay = bore ? Math.min(.13, (bore.south - bore.north + 2 * bore.margin) / 343) : .087;
+    const reflectionDelay = bore ? Math.min(.13, (bore.south - bore.north + 2 * bore.margin) / 343)
+      : covered && link && !train.line.link.atPlatform(railPosition) ? 4 * train.line.linkRadius / 343 : .087;
     const echo = this.levels.echo * reflection * (inside ? .55 : 1);
     this.sound.update({
       rail: { ...this.passingTrain(train, other, railPosition), rolling, bridge, pressure, maglev: train.maglev, old,

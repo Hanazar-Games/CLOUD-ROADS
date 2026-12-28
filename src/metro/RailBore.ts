@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, Shape } from 'three';
 import { TUNNEL_ROOF, type MetroLine, type MetroStation } from './MetroLine';
+import { LINK_RISE, LINK_SPRING } from './TerminalLink';
 
 export const HALL_HALF = 36;
 const divisions = 12;
@@ -7,12 +8,12 @@ const divisions = 12;
 export function terminalVault(radius: number) {
   const shape = new Shape();
   shape.moveTo(-radius - .36, 6.52);
-  shape.lineTo(-radius - .36, 3.5);
+  shape.lineTo(-radius - .36, LINK_SPRING);
   for (let i = 0; i <= 2 * divisions; i++) {
     const angle = i * Math.PI / (2 * divisions);
-    shape.lineTo(-radius * Math.cos(angle), 3.5 + 2.2 * Math.sin(angle));
+    shape.lineTo(-radius * Math.cos(angle), LINK_SPRING + LINK_RISE * Math.sin(angle));
   }
-  shape.lineTo(radius + .36, 3.5);
+  shape.lineTo(radius + .36, LINK_SPRING);
   shape.lineTo(radius + .36, 6.52);
   return new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }).translate(0, 0, -.5);
 }

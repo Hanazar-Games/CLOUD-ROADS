@@ -1,5 +1,5 @@
 import { railLocal, railPose } from '../src/metro/RailFrame';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { Box3, Matrix4, Mesh, Scene, Vector3, type InstancedMesh } from 'three';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { MetroLine } from '../src/metro/MetroLine';
@@ -165,6 +165,12 @@ test('distant tracks retain aligned rails while detailed profiles follow the obs
   expect(new Set(Array.from({ length: position.count }, (_, i) => position.getY(i))).size).toBeGreaterThan(6);
   expect(profiles.filter(mesh => mesh.visible).length).toBeGreaterThan(0);
   expect(profiles.filter(mesh => mesh.visible).length).toBeLessThan(profiles.length / 3);
+  const firstTrack = profiles.find(mesh => mesh.visible && mesh.parent?.name === 'airport-rail-1')!.parent!;
+  const lookup = vi.spyOn(firstTrack, 'getObjectByName');
+  update(0);
+  expect(lookup).not.toHaveBeenCalled();
+  lookup.mockRestore();
+  expect(scene.getObjectByName('rail-yard-tracks')!.getObjectByName('rail-track-sleepers')!.visible).toBe(false);
   const outer = profiles.filter(mesh => mesh.parent?.name === 'airport-rail-10');
   expect(outer.every(mesh => !mesh.visible)).toBe(true);
   let released = 0;

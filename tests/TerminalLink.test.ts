@@ -30,6 +30,27 @@ it('extends the main line to the central terminal without discontinuities, even 
   }
 });
 
+it('follows the real vault, platform and open portal when checking shelter and pressure', () => {
+  const line = new MetroLine(), world = new MetroWorld(new Scene(), 180, line);
+  const check = (s: number, across: number, h: number) => {
+    const p = line.track(s);
+    const x = p.x + across * Math.cos(p.heading), z = p.z + across * Math.sin(p.heading);
+    const point = railWorld(x, z);
+    return world.sheltered(point.x, world.elevation + p.y + h, point.z);
+  };
+  for (const s of [line.openStart - 50, (line.openStart + line.terminal.x) / 2]) {
+    expect(check(s, 0, 5.5)).toBe(true);
+    expect(check(s, 0, 5.85)).toBe(false);
+    expect(check(s, line.linkRadius - .15, 4.8)).toBe(false);
+    expect(check(s, -line.linkRadius - .4, 2)).toBe(false);
+  }
+  expect(check(line.terminal.x, -7, 3)).toBe(true);
+  expect(check(line.terminal.x, 7, 3)).toBe(false);
+  expect(check(line.openStart + .5, 0, 2)).toBe(false);
+  for (const d of [-48, -1, 0, 1, 48]) expect(line.portalDistance(line.openStart + d)).toBeCloseTo(Math.abs(d));
+  world.dispose();
+});
+
 it('keeps the visible tunnel mouth free of soil and trees without removing the surrounding ground', () => {
   const terrain = new TerrainGenerator('CLOUD-TERMINAL', { ...DEFAULT_OPTIONS, water: 'off' });
   const line = terrain.height.metroLine, elevation = terrain.height.airports[0].elevation;

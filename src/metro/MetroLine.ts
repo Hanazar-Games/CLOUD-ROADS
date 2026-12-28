@@ -379,8 +379,8 @@ export class MetroLine {
   }
 
   portalDistance(x: number): number {
-    if (x < this.openStart) return Math.abs(x - this.link.coveredEnd);
-    if (!this.inTunnel(x)) return Math.min(this.tunnelApproach(x, 1), this.tunnelApproach(x, -1));
+    if (x < this.openStart) return this.openStart - x;
+    if (!this.inTunnel(x)) return Math.min(x - this.openStart, this.tunnelApproach(x, 1), this.tunnelApproach(x, -1));
     if (x >= this.underpass.start && x <= this.underpass.end) return Math.min(x - this.underpass.start, this.underpass.end - x);
     return this.geometry.tunnelLength / 2 - Math.abs(x - this.stationX(this.nearestStationId(x)));
   }

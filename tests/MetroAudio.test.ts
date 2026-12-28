@@ -78,6 +78,8 @@ it('shortens the first reflection in a narrow bore and widens it at the station'
   };
   expect(delayAt(180)).toBeGreaterThan(.03);
   expect(delayAt(180)).toBeLessThan(delayAt(0));
+  const terminal = line.terminal.x - line.stationX(8);
+  expect(delayAt(terminal + 460)).toBeLessThan(delayAt(terminal));
   audio.dispose(); host.dispose();
 });
 

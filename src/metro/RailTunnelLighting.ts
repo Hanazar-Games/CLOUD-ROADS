@@ -25,12 +25,16 @@ export function lightTerminalTube(line: MetroLine, tube: Group, start: number, e
   strip.bind([...materials], 0, true, true);
 }
 
+export const RUNNING_LAMP_LENGTH = 2.75, PORTAL_LAMP_LENGTH = 1.6;
 export const portalLamps = [2.4, 6.4, 12.4, 20.4];
 
 export function* stationLamps(line: MetroLine) {
   const half = line.geometry.tunnelLength / 2;
-  for (let x = -half + 9; x < half; x += line.geometry.tunnelLightSpacing)
-    if (Math.abs(x) >= 36) yield x;
+  const gap = (RUNNING_LAMP_LENGTH + PORTAL_LAMP_LENGTH) / 2;
+  for (let x = -half + 9; x < half - RUNNING_LAMP_LENGTH / 2; x += line.geometry.tunnelLightSpacing) {
+    const end = half - Math.abs(x);
+    if (Math.abs(x) >= 36 && portalLamps.every(d => Math.abs(end - d) > gap)) yield x;
+  }
 }
 
 export function railTunnelLighting(line: MetroLine, start: number, end: number, airport = false) {

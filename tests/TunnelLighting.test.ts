@@ -1,7 +1,7 @@
 import { MeshStandardMaterial, PerspectiveCamera, ShaderLib } from 'three';
 import { expect, it, vi } from 'vitest';
 import { TunnelLightStrip } from '../src/tunnel/TunnelLightStrip';
-import { railTunnelLighting } from '../src/metro/RailTunnelLighting';
+import { portalLamps, railTunnelLighting, stationLamps } from '../src/metro/RailTunnelLighting';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { CloudSystem } from '../src/atmosphere/CloudSystem';
@@ -40,6 +40,20 @@ it.each([6, 13, 24])('keeps %i metre rail lights aligned across airport sections
   expect(strength(bore, Math.round(x - half + 9))).toBeGreaterThan(180);
   expect(strength(bore, Math.round(x - half - 20))).toBe(0);
   expect(strength(bore, Math.round(x))).toBe(0);
+});
+
+it('keeps running lights inside the bore and clear of the paired portal fixtures', () => {
+  for (const tunnelLength of [360, 419, 530, 620]) for (let tunnelLightSpacing = 6; tunnelLightSpacing <= 24; tunnelLightSpacing++) {
+    const line = new MetroLine({ firstGap: 1400, secondGap: 1400,
+      track: readRailGeometry({ tunnelLength, tunnelLightSpacing, structure: 'underground' }) });
+    const half = tunnelLength / 2, lamps = [...stationLamps(line)];
+    expect(lamps.length).toBeGreaterThan(6);
+    for (const dx of lamps) {
+      const distance = half - Math.abs(dx);
+      expect(distance).toBeGreaterThan(1.375);
+      expect(Math.min(...portalLamps.map(offset => Math.abs(offset - distance)))).toBeGreaterThan(1.375 + .8);
+    }
+  }
 });
 
 it('eases mist into the existing depth pass only for tunnel interiors', () => {

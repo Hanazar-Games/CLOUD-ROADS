@@ -1,4 +1,4 @@
-import { Mesh, Raycaster, Scene, Vector3 } from 'three';
+import { Mesh, MeshBasicMaterial, PlaneGeometry, Raycaster, Scene, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine, TUNNEL_CEILING } from '../src/metro/MetroLine';
@@ -32,6 +32,30 @@ it.each([1, 2, 4])('tapers the %i-track bore only beyond the platform and clears
       for (const dz of [-2, 0, 2]) expect(r.boreCeiling(at, rail.z + dz, 90)! - rail.y).toBeGreaterThan(4.4);
     }
   }
+});
+
+it.each([1, 2, 4])('mounts both speed boards away from all %i tracks even at distant portals', tracks => {
+  const line = route(tracks), scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const station = line.stationAt(21);
+  Object.assign(world, { sign(text: string, width: number, height: number) {
+    return new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ name: text }));
+  } });
+  world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
+  const tube = scene.getObjectsByProperty('name', 'metro-tunnel').find(g => g.position.x === station.x)!;
+  const boards = tube.children.filter((node): node is Mesh<PlaneGeometry, MeshBasicMaterial> =>
+    node instanceof Mesh && node.material.name !== '');
+  expect(boards.map(b => b.material.name).sort()).toEqual(['130', '60']);
+  for (const board of boards) {
+    const { position, normal } = board.geometry.attributes;
+    expect(position.count).toBe(8);
+    for (let i = 0; i < position.count; i++) {
+      const x = station.x + position.getX(i), z = position.getZ(i);
+      expect(Math.sign(normal.getX(i) * (x - station.x))).toBe(board.material.name === '60' ? 1 : -1);
+      for (let lane = 0; lane < tracks; lane++)
+        expect(Math.abs(z - line.centerZ(x, 'main', lane))).toBeGreaterThan(2.4);
+    }
+  }
+  world.dispose();
 });
 
 it('matches the arch mesh to the clearance model and leaves the hall access open', () => {

@@ -1,6 +1,8 @@
 import { HUB_LAYOUT } from '../aviation/airport-layout.js';
 import { railLocal } from './RailFrame';
 
+export const LINK_SPRING = 3.5, LINK_RISE = 2.2, LINK_PLATFORM_WALL = 8.17;
+
 const station = railLocal(HUB_LAYOUT.worldX + HUB_LAYOUT.stationX, HUB_LAYOUT.worldZ + HUB_LAYOUT.stationZ);
 
 // Mileage follows the centreline through the return bend, unlike the northbound main line.
@@ -36,6 +38,22 @@ export class TerminalLink {
   height(s: number): number {
     const t = Math.min(1, Math.max(0, (this.start - s) / this.run));
     return this.fromY + (this.y - this.fromY) * t * t * (3 - 2 * t);
+  }
+
+  atPlatform(s: number): boolean { return Math.abs(s - this.stop) < 340; }
+
+  headroom(s: number, across: number, radius: number) {
+    if (this.atPlatform(s)) return across >= -LINK_PLATFORM_WALL && across <= radius ? 6.1 : undefined;
+    if (Math.abs(across) <= radius) return LINK_SPRING + LINK_RISE * Math.sqrt(1 - (across / radius) ** 2);
+  }
+
+  interior(x: number, z: number, radius: number) {
+    if (x >= this.start && z < this.z - radius) return;
+    const p = this.nearby(x, z, LINK_PLATFORM_WALL);
+    if (!p || p.s >= this.start || p.s < this.end) return;
+    const across = (x - p.x) * Math.cos(p.heading) + (z - p.z) * Math.sin(p.heading);
+    const height = this.headroom(p.s, across, radius);
+    if (height !== undefined) return { floor: p.y - .55, ceiling: p.y + height };
   }
 
   curvature(s: number): number { return s <= this.turn && s >= this.exit ? 1 / this.radius : 0; }
