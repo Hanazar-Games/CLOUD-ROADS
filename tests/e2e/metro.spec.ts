@@ -1,5 +1,33 @@
 import { expect, test } from '@playwright/test';
 
+test('connects the main-line terminal platform, baggage hall and train cab', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=CLOUD-TERMINAL');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('terminal');
+  await expect(page.locator('#terminal-up')).toBeVisible();
+  await expect(page.locator('#metro-board')).toBeEnabled({ timeout: 20000 });
+  await page.screenshot({ path: info.outputPath('terminal-platform.png') });
+  await page.locator('#terminal-up').click();
+  await expect(page.locator('#terminal-down')).toBeVisible();
+  await expect(page.locator('#metro-dock')).toBeHidden();
+  await page.screenshot({ path: info.outputPath('terminal-hall.png') });
+  await page.locator('#terminal-down').click();
+  await expect(page.locator('#rail-departure')).toHaveValue('terminal');
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  await expect(hud).toHaveAttribute('data-rail-route', 'main');
+  await expect(hud.locator('[data-metro-value="next"]')).toHaveText('中央航站楼站');
+  await expect(hud.locator('[data-metro-action="terminal"]')).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('terminal-cab.png') });
+  await page.locator('#metro-destination').fill('1');
+  await page.locator('#metro-direct button').click();
+  await expect(hud.locator('[data-metro-value="destination"]')).toContainText('云海001');
+  await expect(hud.locator('[data-metro-value="speed"]')).not.toHaveText('0', { timeout: 12000 });
+  expect(errors).toEqual([]);
+});
+
 test('boards a selected airport freight service with mixed cargo, uncapped speed and railway audio', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -44,7 +72,8 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await action('sound').click();
   await action('mix').click();
   const mix = page.locator('#rail-audio-mix');
-  await expect(mix.getByRole('slider')).toHaveCount(6);
+  await expect(mix.getByRole('slider')).toHaveCount(7);
+  await expect(mix.locator('#rail-audio-echo')).toHaveValue('64');
   await mix.locator('#rail-audio-runway').fill('35');
   await expect(mix.locator('#rail-audio-runway-value')).toHaveText('35%');
   await mix.locator('#rail-audio-runway').focus();

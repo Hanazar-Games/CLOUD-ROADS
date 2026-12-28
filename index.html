@@ -15,10 +15,11 @@
         <div class="brand"><svg viewBox="0 0 46 32" aria-hidden="true"><path d="M2 28 18 4 29 20 35 12 44 28" /></svg><span>CLOUD ROADS<small>INFINITE MOUNTAINS</small></span></div>
         <nav class="header-actions" aria-label="旅程导航"><span class="phase"><i></i> ROAD TRIP <span id="phase-label">/ DRIVE</span></span><button id="drive-toggle" type="button" aria-pressed="false" disabled>开始驾驶</button><button id="aircraft-toggle" type="button">传送机场</button><button id="metro-toggle" type="button">地铁站</button><button id="multiplayer-toggle" type="button" aria-haspopup="dialog" aria-controls="multiplayer-dialog">联机</button><button id="walk-toggle" type="button" aria-pressed="false" disabled>开始步行</button><button id="roadbook-open" type="button" aria-haspopup="dialog" aria-controls="roadbook-dialog">路书</button><button id="menu-open" type="button" aria-haspopup="dialog">菜单 · M</button><button id="controls-toggle" type="button" aria-expanded="false" aria-controls="explorer" aria-haspopup="dialog">设置</button><button id="release-open" type="button" aria-label="版本公告" aria-haspopup="dialog">版本公告</button></nav>
       </header>
+      <button type="button" id="terminal-down" hidden>乘电梯到地铁站台</button>
       <section id="metro-dock" class="travel-dock" aria-label="铁路出发" hidden>
         <div class="dock-heading"><p class="eyebrow">CLOUD RAIL / DEPARTURES</p><h2>铁路出发</h2><p>选择列车与出发位置，开始铁路旅程。</p></div>
         <div class="metro-departure-fields">
-          <label for="rail-departure">出发位置 <select id="rail-departure"><option value="station">车站</option><option value="yard">云海车辆段</option><option value="mainline">直接上正线</option><option value="airportReturn">正线回机场</option><option value="airport">云海国际机场铁路总站</option></select></label>
+          <label for="rail-departure">出发位置 <select id="rail-departure"><option value="station">车站</option><option value="terminal">中央航站楼 · 正线始发</option><option value="yard">云海车辆段</option><option value="mainline">直接上正线</option><option value="airportReturn">正线回机场</option><option value="airport">云海国际机场铁路总站</option></select></label>
           <label for="rail-kind">列车类型 <select id="rail-kind"><option value="metro">客运地铁</option><option value="freight">货运列车</option></select></label>
           <label for="metro-departure">出发站 <select id="metro-departure"></select></label>
           <label for="rail-platform" id="rail-platform-label" hidden>机场站台 <select id="rail-platform"></select></label>
@@ -38,7 +39,7 @@
           <p>车型上限与无限速可在「行车与外观」中调整。</p>
           <p>驾驶时输入目的站号并点击直达。列车会越过中间站，到站停车。按 A 可取消直达。本趟限速填 0 可解除电子限速，留空调速可恢复原设置。</p>
         </details>
-        <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="explorer">编组与站距</button><button id="metro-board" type="button">登车驾驶</button><button id="rail-road" type="button">返回停车场主路</button></div>
+        <div class="metro-dock-actions"><button id="metro-config" type="button" aria-haspopup="dialog" aria-controls="explorer">编组与站距</button><button id="metro-board" type="button">登车驾驶</button><button id="terminal-up" type="button" hidden>乘电梯到值机大厅</button><button id="rail-road" type="button">返回停车场主路</button></div>
       </section>
       <dialog id="multiplayer-dialog" aria-labelledby="multiplayer-title">
         <header><h2 id="multiplayer-title">世界联机</h2><form method="dialog"><button aria-label="关闭联机面板">返回</button></form></header>
@@ -518,7 +519,9 @@
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
               <label for="rail-roadOffset">铁路与主路横向间距 <span>m</span></label><input id="rail-roadOffset" type="number" required />
               <label for="rail-roadVariation">铁路间距变化幅度 <span>m</span></label><input id="rail-roadVariation" type="number" required />
-              <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="viaduct">高架站</option></select>
+              <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合 · 跨谷架桥</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="viaduct">高架站</option></select>
+              <label for="rail-station-style">车站样式</label><select id="rail-station-style"><option value="metro">双层地铁站</option><option value="terminal">铁路客运站</option></select>
+              <label for="rail-stationExits">车站出入口数量 <span></span></label><input id="rail-stationExits" type="number" required />
               <label for="rail-platformLength">站台目标长度 <span>m</span></label><input id="rail-platformLength" type="number" required />
               <label for="rail-stationCurve">站台弯曲强度 <span>%</span></label><input id="rail-stationCurve" type="number" required />
               <label for="rail-bridgeHeight">桥面抬升 <span>m</span></label><input id="rail-bridgeHeight" type="number" required />
@@ -570,6 +573,7 @@
               <label for="rail-wagonLength">单节货车长度 <span>m</span></label><input id="rail-wagonLength" type="number" min="10" max="18" required />
               <label for="rail-load">每节载重 <span>t</span></label><input id="rail-load" type="number" min="0" max="75" required />
               <label for="rail-cargo">货车类型</label><select id="rail-cargo"></select>
+              <label for="rail-wagon-style">货车样式</label><select id="rail-wagon-style"><option value="standard">标准车厢</option><option value="reinforced">加强车厢</option><option value="alternating">两款交替</option></select>
             </fieldset>
             <label class="rail-npc-choice"><input id="rail-mixed" type="checkbox" /> 混合编组</label>
             <fieldset id="rail-cargo-mix" aria-label="各类货车节数" hidden></fieldset>
@@ -583,6 +587,7 @@
               <label for="rail-acceleration">牵引加速度 <span>m/s²</span></label><input id="rail-acceleration" type="number" min="0" step="any" value="0" required />
               <label for="rail-deceleration">常用减速度 <span>m/s²</span></label><input id="rail-deceleration" type="number" min="0" step="any" value="0" required />
               <label for="rail-freight-speed">货运速度上限 <span>km/h</span></label><input id="rail-freight-speed" type="number" min="0" step="any" value="130" required />
+              <label for="rail-livery">整车涂装</label><select id="rail-livery"><option value="factory">原厂涂装</option><option value="custom" disabled>自定义</option></select>
               <label class="rail-npc-choice"><input id="rail-custom-color" type="checkbox" /> 自定义饰带颜色</label><input id="rail-color" type="color" value="#16888a" aria-label="饰带颜色" />
               <label class="rail-npc-choice"><input id="rail-custom-body" type="checkbox" /> 自定义车身主色</label><input id="rail-body-color" type="color" value="#c8d5d5" aria-label="车身主色" />
               <label class="rail-npc-choice"><input id="rail-custom-roof" type="checkbox" /> 自定义车顶颜色</label><input id="rail-roof-color" type="color" value="#5c6268" aria-label="车顶颜色" />
@@ -593,7 +598,14 @@
             <p class="rail-speed-help">加减速度填 0 使用车型默认值。最低牵引目标仅在加挡时生效，受当前限速约束。</p>
             <p class="rail-speed-help">脱轨默认关闭。车型与货运速度可独立设置，填 0 取消该项上限。无电子限速适用于手动和自动驾驶，终端缓冲保护仍然生效。</p>
           </details>
-          <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" /> 对向 NPC 列车</label>
+          <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" aria-controls="rail-npc-settings" /> 对向 NPC 列车</label>
+          <fieldset id="rail-npc-settings">
+            <label for="rail-npc-count">列车数量上限 <span>1–6</span></label><input id="rail-npc-count" type="number" min="1" max="6" required />
+            <label for="rail-npc-density">行车密度 <span>1–100%</span></label><input id="rail-npc-density" type="number" min="1" max="100" required />
+            <label for="rail-npc-stock">对向车型</label><select id="rail-npc-stock"><option value="player">跟随玩家</option><option value="mixed">客货混跑</option></select>
+            <label for="rail-npc-livery">对向涂装</label><select id="rail-npc-livery"><option value="player">跟随玩家</option><option value="factory">原厂涂装</option><option value="varied">轮换涂装</option></select>
+            <p class="rail-speed-help">客车沿用你的节数、车长和车门布局，货运沿用机车数与配货。密度越高，发车间距越短。单线仅在能容纳整列车的会车线停靠，无供电时使用内燃机车。</p>
+          </fieldset>
           <output id="metro-editor-preview"></output>
           <p id="metro-editor-status" role="status"></p>
           <div class="metro-editor-actions"><button id="metro-editor-close" type="button">返回旅程</button><button id="metro-editor-defaults" type="button">恢复默认值</button><button id="metro-editor-apply" type="submit">应用配置</button></div>
@@ -668,6 +680,9 @@
           <p class="panel-help">按上方细节档位缩放，0% 关闭额外小部件，200% 最远延伸到 320 米；道路、护栏、建筑主体和碰撞持续保留。</p>
           <label class="speed-label" for="vegetation-lod">植被精度距离 <output id="vegetation-lod-value">100%</output></label>
           <input id="vegetation-lod" type="range" min="50" max="150" step="5" value="100" />
+          <label class="speed-label" for="train-detail">列车模型精度 <output id="train-detail-value">高模</output></label>
+          <input id="train-detail" type="range" min="0" max="1" step="1" value="1" data-discrete aria-describedby="train-detail-help" />
+          <p id="train-detail-help" class="panel-help">高模显示精细客室和走行部，远处对向客车使用简模。低模保留驾驶、车门和编组，减少模型加载。</p>
           <label class="speed-label" for="vehicle-detail-distance">其他车辆精细距离 <output id="vehicle-detail-distance-value">240 m</output></label>
           <input id="vehicle-detail-distance" type="range" min="0" max="960" step="30" value="240" />
           <label class="speed-label" for="parked-detail-limit">停车车辆精细显示上限 <output id="parked-detail-limit-value">12 辆</output></label>
@@ -729,6 +744,8 @@
           <summary>音量与声道</summary>
           <button id="audio-toggle" type="button" aria-pressed="true">静音</button>
           <div class="audio-grid" id="audio-channels"></div>
+          <label class="speed-label" for="rail-echo">行车回声<output id="rail-echo-value">64%</output></label>
+          <input id="rail-echo" type="range" min="0" max="100" step="1" value="64" data-help="调整列车在站台和隧道中的反射声，设为 0 可关闭。" />
           </details><details class="world-options"><summary>环境隔音与鸣笛</summary>
           <p class="panel-help">按住鸣笛键（默认 V）持续鸣笛。本车与 NPC 喇叭支持 0–300%，默认增强；小车双音、摩托高音、重卡气喇叭随车型变化。鸣笛时可压低音乐与环境声，让喇叭更突出。</p>
           <label class="speed-label" for="horn-focus">鸣笛时背景声音压低 <output id="horn-focus-value">70%</output></label>
@@ -906,7 +923,7 @@
       <h2>WORLD TELEMETRY <button id="debug-close" type="button" aria-label="关闭调试面板">关闭调试 · {Debug}</button></h2>
       <section class="debug-position">
         <h3>问题定位</h3>
-        <p>将圆点对准地形。XYZ 是相机坐标，Terrain XYZ 是视线与地形网格的交点。</p>
+        <p>将圆点对准地形。XYZ 是相机坐标，Terrain XYZ 是地形交点。定位链接会以自由视角打开此处。</p>
         <pre id="debug-location" translate="no"></pre>
         <button type="button" id="copy-location">复制定位和地图链接</button>
         <textarea id="location-text" aria-label="问题定位信息" readonly hidden></textarea><p id="location-status" role="status"></p>

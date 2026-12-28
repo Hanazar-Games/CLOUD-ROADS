@@ -1,9 +1,10 @@
-import { Matrix4, Raycaster, Scene, Vector3 } from 'three';
+import { Matrix4, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { RoadGenerator } from '../src/road/RoadGenerator';
 import { RoadSegment } from '../src/road/RoadSegment';
 import { RoadCorridor } from '../src/road/RoadCorridor';
+import { RoadMesh } from '../src/road/RoadMesh';
 import { RoadFurniture } from '../src/road/RoadFurniture';
 import { RoadSigns } from '../src/road/RoadSigns';
 import { signLabels } from '../src/road/SignAtlas';
@@ -79,6 +80,52 @@ it('places denser entrance and exit fixtures, persistent side reflectors and app
   for (const [a, b] of [[span.start.distance - 160, span.start.distance - 8], [span.end.distance + 8, span.end.distance + 160]])
     expect(furniture.lampPositions.filter(p => p.sample.distance >= a && p.sample.distance <= b).length).toBeGreaterThanOrEqual(3);
   mesh.dispose(); furniture.dispose(); expect(scene.children).toHaveLength(0);
+});
+
+it('bakes pools at every fixture through a grade and bend, independent of the camera and streaming origin', () => {
+  const start = new RoadGenerator('bore', { sample: () => 200 }).start;
+  start.distance = 77950;
+  const segment = new RoadSegment(start, 1.3, .11, 1440);
+  const samples = Array.from({ length: 721 }, (_, i) => segment.sample(i / 720));
+  const span = { start: samples[10], end: samples[710], samples: samples.slice(10, 711) };
+  const scene = new Scene(), road = new RoadMesh(scene), mesh = new TunnelMesh(scene, 'bore');
+  const terrain = { sample: () => 800 };
+  mesh.update([span], RoadCorridor.fromSamples(samples), terrain, 1, 0, 0, true);
+  road.update({ version: 1, samples, segments: [segment] }, 0, 0, true, [], [span]);
+  const light = road.mesh.geometry.getAttribute('tunnelLight');
+  expect(light.getX(0)).toBe(0);
+  const peaks = samples.filter((_, i) => light.getX(i * 2) > .999);
+  expect(peaks.length).toBeGreaterThan(60);
+  expect(peaks.length * 2).toBe(mesh.lampPositions.length);
+  for (const [i, sample] of peaks.entries()) {
+    const [left, right] = mesh.lampPositions.slice(i * 2, i * 2 + 2);
+    const { normal } = roadFrame(sample);
+    expect((left.z + right.z) / 2).toBeCloseTo(sample.position.z + normal.z * 6.85);
+  }
+  const phase = mesh.lining.geometry.getAttribute('lampPhase');
+  expect(phase.count).toBe(mesh.lining.geometry.getAttribute('position').count);
+  expect(mesh.lining.geometry.index!.count).toBeGreaterThan(phase.count * 5);
+  const before = Array.from(light.array.slice(600, 800));
+  const clipped = { ...span, start: samples[200], samples: samples.slice(200, 711), openStart: true, entrance: span.start.distance };
+  road.update({ version: 2, samples, segments: [segment] }, 2000, -3000, true, [], [clipped]);
+  expect(Array.from(light.array.slice(600, 800))).toEqual(before);
+  road.update({ version: 3, samples, segments: [segment] }, 0, 0, true);
+  expect(light.array.every(v => v === 0)).toBe(true);
+  mesh.dispose(); road.dispose();
+});
+
+it('fades near vehicle lighting before a different pair of lamps takes over', () => {
+  const furniture = new RoadFurniture(new Scene(), 'fade'), camera = new PerspectiveCamera();
+  const lamps = [-8, 0, 8].flatMap(z => [-2, 2].map(x => ({ x, y: 6, z })));
+  const power = (z: number) => {
+    camera.position.z = z;
+    furniture.illuminate(camera, 0, lamps, 0, 0);
+    return furniture.localLights.map(light => light.intensity);
+  };
+  expect(power(-.001)[2]).toBeLessThan(.01);
+  expect(power(.001)[2]).toBeLessThan(.01);
+  expect(power(4)[2]).toBeGreaterThan(1);
+  furniture.dispose();
 });
 
 it('adds kilometre length below TUNNEL and directional lane signals with adequate vehicle clearance', () => {

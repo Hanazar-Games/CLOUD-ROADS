@@ -21,6 +21,18 @@ function edge(tile: TerrainData, x: number) {
 }
 
 describe('shoreline generation', () => {
+  it('tapers into deep alpine gullies without building a steep rim along the channel', () => {
+    const h = trip('CLOUD-ROAD-001').height, corridor = new RoadCorridor([]);
+    let maxRise = 0, maxStep = 0;
+    for (let x = -280; x <= -180; x += 4) for (let z = -600; z <= -536; z += 4) {
+      const y = h.surface(x, z, corridor);
+      maxRise = Math.max(maxRise, y - h.sample(x, z));
+      maxStep = Math.max(maxStep, Math.abs(y - h.surface(x + 4, z, corridor)), Math.abs(y - h.surface(x, z + 4, corridor)));
+    }
+    expect(maxStep).toBeLessThan(13);
+    expect(maxRise).toBeLessThanOrEqual(30);
+  });
+
   it('keeps mountain headlands above the sea when coast is selected on an alpine map', () => {
     const h = new TerrainGenerator('CLOUD-ROAD-001', { ...DEFAULT_OPTIONS, water: 'coast' }).height;
     const corridor = new RoadCorridor([]);
@@ -41,6 +53,20 @@ describe('shoreline generation', () => {
     }
     expect(hills).toBeGreaterThan(100);
     expect(cuts).toBeGreaterThan(5);
+  });
+
+  it.each([8, 16, 64] as const)('keeps the water mask inside the terrain shoreline at %i cells', cells => {
+    const tile = trip('CLOUD-ROAD-001').generate(-1, -1, cells);
+    const ground = new TerrainSurface(cells, tile.positions), water = new TerrainSurface(cells, tile.water!.positions);
+    let wet = 0, overlap = 0;
+    for (let x = 1; x < 256; x += 4) for (let z = 1; z < 256; z += 4) {
+      const depth = water.sample(x, z).height;
+      if (depth <= 0) continue;
+      wet++;
+      overlap = Math.max(overlap, ground.sample(x, z).height + depth - tile.water!.level);
+    }
+    expect(wet).toBeGreaterThan(0);
+    expect(overlap).toBeLessThan(.001);
   });
 
   it.each([8, 16, 64] as const)('keeps plants out of the rendered shoreline on a %i-cell tile', cells => {
@@ -160,7 +186,7 @@ describe('shoreline generation', () => {
       const field = g.height.water!, line = g.height.metroLine;
       expect(field.kind).toBe(preset.water);
       for (let x = 128; x < 4000; x += 24) expect(field.distance(x, 128)).toBeGreaterThanOrEqual(96);
-      for (let s = line.railStart; s < 42000; s += 52) {
+      for (let s = line.openStart; s < 42000; s += 52) {
         const p = railWorld(s, line.centerZ(s));
         expect(field.distance(p.x, p.z)).toBeGreaterThanOrEqual(96);
       }

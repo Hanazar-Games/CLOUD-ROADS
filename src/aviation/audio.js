@@ -149,6 +149,10 @@ export class AudioEngine {
     for (const source of [this.engine, this.noiseSource]) { try { source?.stop(); } catch { /* A failed graph may contain an unstarted source. */ } }
     for (const key of graphKeys) { this[key]?.disconnect(); this[key] = null; }
     for (const key of layerKeys) { this[key]?.filter.disconnect(); this[key]?.gain.disconnect(); this[key] = null; }
+    if (this.railEcho) {
+      for (const node of Object.values(this.railEcho)) node.disconnect();
+      this.railEcho = null;
+    }
     if (this.railLayers) {
       for (const { source, gain } of Object.values(this.railLayers)) {
         source.stop?.();
@@ -163,6 +167,7 @@ export class AudioEngine {
   }
 
   silenceLayers() {
+    if (this.railEcho) this.target(this.railEcho.wet.gain, 0, .01);
     if (this.engineGain) this.target(this.engineGain.gain, 0, .01);
     if (this.railLayers) for (const { gain } of Object.values(this.railLayers)) this.target(gain.gain, 0, .01);
     for (const key of layerKeys) if (this[key]) this.target(this[key].gain.gain, 0, .01);
@@ -366,10 +371,32 @@ export class AudioEngine {
       flange: voice('runway'), overtone: voice('runway'), scrape: voice('runway', 6),
       motor: voice('railDoor'), slide: voice('railDoor', 1.3), valve: voice('mechanical', .9),
       regen: voice('mechanical'), drive: voice('engine'),
+      body: voice('runway', 2.4), deck: voice('runway', 4.2), portal: voice('runway', 1.35), slipstream: voice('runway', 1.2),
+      pass: voice('runway', 2.8), passMotor: voice('runway'), friction: voice('mechanical', 9),
     };
   }
 
+  createRailEcho() {
+    const delay = this.context.createDelay(.25), filter = this.context.createBiquadFilter();
+    const feedback = this.context.createGain(), wet = this.context.createGain();
+    delay.delayTime.value = .087;
+    filter.type = 'lowpass'; filter.frequency.value = 2400; filter.Q.value = .45;
+    feedback.gain.value = .25; wet.gain.value = 0;
+    for (const bus of [this.exterior, this.gearMotor.gain, this.layerBuses.mechanical, this.layerBuses.railHorn, this.layerBuses.railDoor])
+      bus?.connect(delay);
+    delay.connect(filter).connect(feedback).connect(delay);
+    filter.connect(wet).connect(this.sfx);
+    return { delay, filter, feedback, wet };
+  }
+
   updateRailLayers(rail, speed, audible, now, enginePitch) {
+    if (rail.echo || this.railEcho) {
+      const echo = this.railEcho ??= this.createRailEcho();
+      const level = audible ? bounded(rail.echo) : 0;
+      this.target(echo.wet.gain, level * .53, level ? .17 : .012);
+      this.target(echo.feedback.gain, level ? (rail.covered ? .49 : .21) : 0, .12);
+      this.target(echo.filter.frequency, rail.covered ? 2240 : 3250, .18);
+    }
     const layers = this.railLayers ??= this.createRailLayers();
     const set = ({ source, gain }, frequency, level) => {
       this.target(source.frequency, frequency, .032);
@@ -379,12 +406,25 @@ export class AudioEngine {
     if (rail.diesel) {
       set(layers.drive, enginePitch * 2.034, .47 + .08 * Math.sin(now * 24));
     } else {
-      const carrier = velocity < 7 ? 408 + velocity * 50 : velocity < 17 ? 349 + velocity * 28 : 336 + velocity * 18;
+      const carrier = rail.maglev ? 245 + velocity * 10 : rail.old ? 122 + velocity * 13 : velocity < 7 ? 408 + velocity * 50 : velocity < 17 ? 349 + velocity * 28 : 336 + velocity * 18;
       set(layers.drive, carrier, .35 / (1 + velocity * .027));
     }
+    const movement = bounded(velocity / 24), rolling = bounded(rail.rolling) * movement;
+    const pulse = .86 + .09 * Math.sin(now * 11) + .05 * Math.sin(now * 23);
+    set(layers.body, (rail.diesel ? 61 : 78) + velocity * 1.36, rolling * pulse * .38);
+    const bridge = bounded(rail.bridge), pressure = bounded(rail.pressure);
+    set(layers.deck, 76 - 27 * bridge + velocity * .58, rolling * (rail.covered ? .17 : .055 + .48 * bridge) * pulse);
+    set(layers.portal, 115 + velocity * 2.8 + pressure * 82, pressure * .78);
+
+    set(layers.slipstream, 195 + velocity * 6, bounded(velocity / 58) ** 1.6 * (rail.covered ? .33 : .16 + .1 * bridge));
+    const pass = bounded(rail.passing), shift = bounded(rail.doppler, 1.6) || 1;
+    set(layers.pass, 630 * shift, pass * .47);
+    set(layers.passMotor, 147 * shift, pass * .065 * pulse);
+    const friction = rail.maglev ? 0 : bounded(rail.braking) * bounded(velocity / 2.5) * bounded(1 - velocity / 16);
+    set(layers.friction, 1880 + velocity * 31 + Math.sin(now * 22) * 19, friction * .19);
     const roughness = .76 + .16 * Math.sin(now * 29) + .08 * Math.sin(now * 67);
     const contact = bounded(rail.squeal) * roughness;
-    const pitch = (rail.diesel ? 855 : 1060) + 9 * bounded(speed, 55) + 34 * Math.sin(now * 8.2) + 15 * Math.sin(now * 37);
+    const pitch = (rail.diesel ? 855 : rail.old ? 916 : 1060) + 9 * bounded(speed, 55) + 34 * Math.sin(now * 8.2) + 15 * Math.sin(now * 37);
     set(layers.flange, pitch, contact * .082);
     set(layers.overtone, pitch * 1.94 + 11 * Math.sin(now * 13), contact * .038);
     set(layers.scrape, pitch * 2.42, contact * .42);
@@ -430,8 +470,9 @@ export class AudioEngine {
     const drag = 1 + bounded(game.gearPosition) * .25 + bounded(game.flaps, 2) * .1 + (game.speedBrake ? .3 : 0);
     this.target(this.engineNoise.filter.frequency, profile ? profile.air + power * 1600 : 700, .15);
     this.target(this.engineNoise.gain.gain, audible && profile ? power * profile.noise * this.layers.engine * (game.reverse ? 1.3 : 1) : 0, fade);
-    this.target(this.wind.filter.frequency, 300 + airspeed * 1100, .15);
-    this.target(this.wind.gain.gain, audible && profile ? .22 * airspeed ** 1.3 * drag * this.layers.wind : 0, fade);
+    const buffet = game.aircraft ? bounded(airspeed) * (drag - 1) * (.86 + .14 * Math.sin(now * 16)) : 0;
+    this.target(this.wind.filter.frequency, 300 + airspeed * 1100 - buffet * 190, .15);
+    this.target(this.wind.gain.gain, audible && profile ? (.22 * airspeed ** 1.3 * drag + .07 * buffet) * this.layers.wind : 0, fade);
     this.target(this.runway.filter.frequency, 100 + bounded(speed, 120) * (rail ? 7 : 3), .15);
     this.target(this.runway.gain.gain, audible && profile && game.onGround ? (rail ? .32 * bounded(speed / 40) : .28 * bounded(speed / 80)) * this.layers.runway : 0, fade);
     const gearMoving = Number.isFinite(game.gearPosition) && Math.abs(game.gearPosition - Number(Boolean(game.gearDown))) > .002;

@@ -7,6 +7,10 @@ import { batchMeshes } from '../aviation/model-utils.js';
 import { METRO_NOSE_DEPTH, type MetroModelId } from './MetroConfig';
 
 const noseShapes = {
+  steel:     { round: 3.48, rake: .19, glass: .78, gap: .24, rise: 0, brow: 1.71 },
+  jade:      { round: 1.94, rake: .48, glass: .73, gap: .17, rise: .07, brow: 1.73 },
+  vista:     { round: 1.29, rake: .54, glass: .89, gap: .07, rise: .18, brow: 1.68 },
+  maglev:    { round: .91, rake: .73, glass: .67, gap: .012, rise: .26, brow: 1.58 },
   standard:  { round: 1.48, rake: .51, glass: .74, gap: .19, rise: .08, brow: 1.76 },
   airport:   { round: 1.52, rake: .59, glass: .71, gap: .06, rise: .16, brow: 1.70 },
   mountain:  { round: 1.85, rake: .44, glass: .83, gap: .29, rise: .02, brow: 1.76 },
@@ -145,7 +149,7 @@ export function createMetroNose(model: MetroModelId, end: number, side: number,
   }
   const shape = noseShapes[model], depth = METRO_NOSE_DEPTH[model], express = model === 'express';
   const mask = new MeshStandardMaterial({ color: 0x101e29, metalness: .24, roughness: .23, side: DoubleSide });
-  const lamps = lampGroups(side);
+  const lamps = lampGroups(side, model === 'steel');
   const roof = express ? 3.50 : 3.60, streamlined = depth > 1.5;
   const lightBar = shape.gap < .1;
   // Each section specifies height, half width and setback from the coupling plane.
@@ -223,6 +227,14 @@ export function createMetroNose(model: MetroModelId, end: number, side: number,
   };
   const arch = (s: number) => Math.sqrt(4 * s * (1 - s));
   const brow = (u: number) => shape.brow + shape.rise * (u / .66) ** 2;
+  if (model === 'steel' || model === 'jade') {
+    const posts = model === 'steel' ? [-.21, .21] : [0];
+    for (const u of posts) patch(root, paint, side, 2, 12, (s, t) => point(u + (s - .5) * .029, 2.005 + t * 1.07, .022));
+    if (model === 'steel') {
+      for (const u of posts) patch(root, trim, side, 1, 6, (s, t) => point(u + (s - .5) * .009, 1.10 + .92 * t, .024));
+      for (const y of [1.51, 1.59, 1.67, 1.75]) ribbon(root, trim, -.185, .185, .023, () => y, () => .026);
+    }
+  }
   if (lightBar) {
     const wing = (u: number) => Math.sin(u * Math.PI / .71) ** 2;
     ribbon(root, mask, -.71, .71, .023, u => brow(u) - .026 - .056 * wing(u), t => {
@@ -241,13 +253,25 @@ export function createMetroNose(model: MetroModelId, end: number, side: number,
       });
     }
     const stripe = (u: number) => 1.29 + .51 * Math.sin((Math.abs(u) - .2) * Math.PI / 1.6);
-    if (band !== paint) wing(root, band, .2, 1, .013, stripe,
+    if (model === 'steel' && band !== paint) wing(root, band, .205, 1, .013, () => 1.80, () => .095);
+    else if (band !== paint) wing(root, band, .2, 1, .013, stripe,
       t => t * (express ? .09 : .16) + (streamlined ? .16 : .09) * Math.sin(t * Math.PI));
-    if (doubleStripe) wing(root, band, .35, 1, .013, u => stripe(u) - .19, t => .061 * t);
+    if (doubleStripe && model !== 'steel') wing(root, band, .35, 1, .013, u => stripe(u) - .19, t => .061 * t);
+    if (model === 'steel') {
+      for (const [u, y, r, group, material] of [[.39, 1.46, .112, lamps.white, lamps.head], [.53, 1.69, .07, lamps.red, lamps.tail]] as const) {
+        const a = r / (2.27 * Math.cos(u * Math.PI / 2));
+        wing(root, trim, u - a, u + a, .029, () => y, t => r * 2 * arch(t));
+        wing(group, material, u - a * .74, u + a * .74, .037, () => y, t => r * 1.48 * arch(t));
+      }
+      wing(root, trim, .58, .73, .026, () => 1.46, () => .08);
+      wing(lamps.white, lamps.head, .62, .69, .033, () => 1.46, () => .045);
+      for (const y of [1.16, 1.24]) wing(root, trim, .235, .75, .026, () => y, () => .033);
+      continue;
+    }
     if (!lightBar) wing(root, mask, shape.gap - .035, .71, .023, u => brow(u) - .082, t => .034 + .30 * arch(t));
     wing(lamps.white, lamps.head, shape.gap, .65, .029, brow, t => .019 + .030 * arch(t));
     wing(lamps.red, lamps.tail, .36, .65, .030, brow, t => .026 + .044 * arch(t));
-    if (model === 'intercity' || model === 'airport') {
+    if (model === 'intercity' || model === 'airport' || model === 'maglev') {
       wing(lamps.white, lamps.head, shape.gap + .014, .285, .029, u => brow(u) - .061, () => .018);
     }
     if (streamlined || model === 'urban') {

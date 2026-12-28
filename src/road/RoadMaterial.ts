@@ -19,9 +19,9 @@ export function createRoadMaterial(options: Readonly<WorldOptions> = DEFAULT_OPT
     shader.uniforms.roadDirection = direction;
     shader.uniforms.serviceAccess = { value: access };
     shader.uniforms.parkingAccess = { value: parkingAccess };
-    shader.vertexShader = `attribute float seasonExposure; varying float vSeasonExposure; attribute vec2 roadAccess; varying vec2 vRoadAccess; varying vec2 vRoadUv;\n${shader.vertexShader}`
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvSeasonExposure = seasonExposure; vRoadUv = uv; vRoadAccess = roadAccess;');
-    shader.fragmentShader = `varying float vSeasonExposure; varying vec2 vRoadAccess; varying vec2 vRoadUv;\nuniform float highway;\nuniform float roadHalfWidth;\nuniform float roadCenter;\nuniform float roadLanes;\nuniform float oneWay;\nuniform float roadDirection;\nuniform vec4 serviceAccess[4];\nuniform vec4 parkingAccess[4];\n${shader.fragmentShader}`.replace('#include <color_fragment>', `
+    shader.vertexShader = `attribute float tunnelLight; varying float vTunnelLight; attribute float seasonExposure; varying float vSeasonExposure; attribute vec2 roadAccess; varying vec2 vRoadAccess; varying vec2 vRoadUv;\n${shader.vertexShader}`
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTunnelLight = tunnelLight; vSeasonExposure = seasonExposure; vRoadUv = uv; vRoadAccess = roadAccess;');
+    shader.fragmentShader = `varying float vTunnelLight; varying float vSeasonExposure; varying vec2 vRoadAccess; varying vec2 vRoadUv;\nuniform float highway;\nuniform float roadHalfWidth;\nuniform float roadCenter;\nuniform float roadLanes;\nuniform float oneWay;\nuniform float roadDirection;\nuniform vec4 serviceAccess[4];\nuniform vec4 parkingAccess[4];\n${shader.fragmentShader}`.replace('#include <color_fragment>', `
       #include <color_fragment>
       float lateral = abs(abs(vRoadUv.x) - roadCenter);
       float localX = vRoadUv.x - sign(vRoadUv.x) * roadCenter;
@@ -104,6 +104,11 @@ export function createRoadMaterial(options: Readonly<WorldOptions> = DEFAULT_OPT
       surfaceRelief *= 1.0 - 0.8 * max(max(edge, center), max(divider * dash, max(shaft, head)));
     `).replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
+      if (vTunnelLight > 0.0) {
+        float offset = lateral - (roadHalfWidth + 1.95) * .5;
+        float wash = (.17 + .65 * vTunnelLight) / (1.0 + .045 * offset * offset);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .81, .59) * wash * (1.0 - vSeasonExposure);
+      }
       float markingReflectance = max(stud, max(max(edge, center), max(divider * dash, max(shaft, head))));
       totalEmissiveRadiance += diffuseColor.rgb * markingReflectance * min(1.8, length(reflectedLight.directDiffuse) * 2.0);
     `).replace('#include <roughnessmap_fragment>', pavementRoughness).replace('#include <normal_fragment_maps>', pavementNormal);

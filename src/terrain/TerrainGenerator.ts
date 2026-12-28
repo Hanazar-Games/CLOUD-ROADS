@@ -80,7 +80,8 @@ export class TerrainGenerator {
       this.biomes.sample(x, z, y, 4 / magnitude, biome);
       colors.set(biome.color, offset);
       if (field && water) {
-        const depth = shore <= 16 ? field.level - y : Math.max(-18, -shore * .105);
+        // Interpolated water depth cannot exceed the depth of the matching terrain triangle.
+        const depth = shore <= 16 ? field.level - y : Math.min(field.level - y, Math.max(-18, -shore * .105));
         wet ||= depth > -.25;
         land ||= shore > 0;
         bank ||= shore > -8 && shore < 54;
@@ -118,10 +119,15 @@ export class TerrainGenerator {
       }
       const rail = railLocal(x, z);
       if (airportClearance(this.height.airports, x, z) || railway.clearsVegetation(rail.x, rail.z)) continue;
+      if (railway.inDistrict(rail.x, rail.z)) {
+        const vertex = Math.round(plants[i + 2] / step) * stride + Math.round(plants[i] / step);
+        if (normals[vertex * 3 + 1] > .9) continue;
+      }
       plants.copyWithin(count, i, i + 7); count += 7;
     }
     const vegetation = count === plants.length ? plants : plants.slice(0, count);
-    const data = excavateTunnelMouths({ positions, normals, colors, vegetation }, layouts[cells].indices, road, this.options, cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+    const data = excavateTunnelMouths({ positions, normals, colors, vegetation }, layouts[cells].indices, road, this.options,
+      cx * CHUNK_SIZE, cz * CHUNK_SIZE, railway.link, this.height.airports[0].elevation);
     if (buildings?.length) data.buildings = buildings;
     if (wet && field && water) data.water = { level: field.level, positions: water };
     return data;

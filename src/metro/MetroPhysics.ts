@@ -1,4 +1,4 @@
-import { AIRPORT_METRO_MODELS, FREIGHT_MODELS, metroAirportLane, DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, freightModel, railSpeed,
+import { AIRPORT_METRO_MODELS, AIRPORT_FREIGHT_MODELS, metroAirportLane, DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, METRO_COUPLER_GAP, METRO_MODELS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, freightModel, railSpeed,
   type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailRoute, type RailTuning } from './MetroConfig';
 import { MetroLine, type MetroStation, type RailDepot } from './MetroLine';
 
@@ -71,7 +71,7 @@ export class MetroPhysics {
   derailSide = 0;
 
   constructor(readonly line = new MetroLine(), readonly consist: MetroConsist = DEFAULT_METRO_CONSIST, readonly freight?: RailFreight,
-    private settings: RailTuning = DEFAULT_RAIL_TUNING, public model: MetroModelId = DEFAULT_METRO_MODEL) {
+    private settings: RailTuning = DEFAULT_RAIL_TUNING, public model: MetroModelId = DEFAULT_METRO_MODEL, private readonly westboundFreight = false) {
     this.x = line.stations[0].x;
     const locomotive = freight && freightModel(freight);
     this.locomotives = freight ? freight.locomotives ?? 1 : 0;
@@ -79,9 +79,11 @@ export class MetroPhysics {
       ? RAIL_CARGO_TYPES.flatMap(type => Array<RailCargo>(freight.mix![type]).fill(type))
       : Array<RailCargo>(freight.wagons).fill(freight.cargo);
     this.diesel = locomotive ? locomotive.supply === 'diesel' : false;
-    this.vehicleLengths = freight
-      ? [...this.cargos.map(() => freight.wagonLength), ...Array<number>(this.locomotives).fill(FREIGHT_LOCOMOTIVE_LENGTH)]
-      : Array.from({ length: consist.cars }, () => consist.carLength);
+    if (freight) {
+      const heads = Array<number>(this.locomotives).fill(FREIGHT_LOCOMOTIVE_LENGTH);
+      const wagons = this.cargos.map(() => freight.wagonLength);
+      this.vehicleLengths = westboundFreight ? [...heads, ...wagons] : [...wagons, ...heads];
+    } else this.vehicleLengths = Array<number>(consist.cars).fill(consist.carLength);
     this.length = this.vehicleLengths.reduce((sum, length) => sum + length, 0) + (this.vehicleLengths.length - 1) * METRO_COUPLER_GAP;
     let left = -this.length / 2;
     this.offsets = this.vehicleLengths.map(length => {
@@ -117,10 +119,12 @@ export class MetroPhysics {
     return this.route === 'yard' ? this.line.yardStart : this.route === 'airport' ? this.line.airport.start
       : this.lane > 0 ? this.line.parallelStart : this.line.start;
   }
+  get maglev(): boolean { return !this.freight && this.model === 'maglev'; }
   get hasSupply(): boolean { return this.diesel || this.line.geometry.supply !== 'none'; }
   get airportLane(): number {
-    return this.freight ? AIRPORT_METRO_MODELS.length + Object.keys(FREIGHT_MODELS).indexOf(this.freight.model ?? 'atlas')
-      : metroAirportLane(this.model);
+    if (!this.freight) return metroAirportLane(this.model);
+    const id = this.freight.model ?? 'atlas';
+    return AIRPORT_METRO_MODELS.length + AIRPORT_FREIGHT_MODELS.indexOf(id === 'tundra' ? 'summit' : id === 'canyon' ? 'ridge' : id);
   }
 
   get airportStop(): MetroStation {
@@ -133,6 +137,11 @@ export class MetroPhysics {
   }
 
   carOffset(index: number): number { return this.offsets[index]; }
+  private cargoIndex(index: number): number { return this.westboundFreight ? this.vehicleLengths.length - 1 - index : index; }
+  cargoAt(index: number) { return this.cargos[this.cargoIndex(index)]; }
+  reinforcedWagon(index: number): boolean {
+    return this.freight?.wagonStyle === 'reinforced' || this.freight?.wagonStyle === 'alternating' && this.cargoIndex(index) % 2 === 1;
+  }
 
   trackAtOffset(offset: number): ReturnType<MetroLine['track']> {
     if (this.pathX !== this.x || this.pathRoute !== this.route || this.pathLane !== this.lane) {
@@ -153,7 +162,7 @@ export class MetroPhysics {
     if (cached) return cached;
     let nearest = 0;
     for (const candidate of this.pathOffsets) if (Math.abs(candidate - offset) < Math.abs(nearest - offset)) nearest = candidate;
-    const x = this.line.advance(this.path.get(nearest)!.x, offset - nearest, this.route, this.lane);
+    const x = this.line.advance(this.path.get(nearest)!.s, offset - nearest, this.route, this.lane);
     const point = this.line.track(x, this.route, this.lane); this.path.set(offset, point);
     return point;
   }
@@ -165,9 +174,9 @@ export class MetroPhysics {
     let frame = this.carBodies.get(index);
     if (!frame) {
       const half = this.vehicleLengths[index] * RAIL_BOGIE_FRACTION;
-      const point = (distance: number) => this.line.track(this.line.advance(center.x, distance, this.route, this.lane), this.route, this.lane);
+      const point = (distance: number) => this.line.track(this.line.advance(center.s, distance, this.route, this.lane), this.route, this.lane);
       const a = point(-half), b = point(half), dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-      const body = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
+      const body = { s: center.s, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
         heading: Math.atan2(dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
       frame = { body, front: b, rear: a };
       this.carBodies.set(index, frame);
@@ -179,10 +188,11 @@ export class MetroPhysics {
     const { body } = this.carFrame(index);
     if (distance === 0) return body;
     const along = distance * Math.cos(body.pitch);
-    return { ...body, x: body.x + along * Math.sin(body.heading), y: body.y + distance * Math.sin(body.pitch), z: body.z - along * Math.cos(body.heading) };
+    return { ...body, s: body.s + distance * this.line.mileageFactor(body),
+      x: body.x + along * Math.sin(body.heading), y: body.y + distance * Math.sin(body.pitch), z: body.z - along * Math.cos(body.heading) };
   }
 
-  get drivingCabIndex(): number { return this.freight || this.direction > 0 ? this.offsets.length - 1 : 0; }
+  get drivingCabIndex(): number { return (this.freight ? !this.westboundFreight : this.direction > 0) ? this.offsets.length - 1 : 0; }
   get drivingCabOffset(): number { return this.offsets[this.drivingCabIndex]; }
 
   get drivingCabLength(): number {
@@ -202,6 +212,7 @@ export class MetroPhysics {
   get station() {
     if (!this.stopped || !this.stoppingLane || this.route === 'depot' || this.route === 'airport' && this.x - this.length / 2 < this.line.airportJoin(this.lane)
       || this.route === 'yard' && this.x < this.line.turnout) return;
+    if (!this.lane && Math.abs(this.x - this.line.terminal.x) <= 4) return this.line.terminal;
     const id = this.line.nearestStationId(this.x);
     if (Math.abs(this.x - this.line.stationX(id)) <= 4 && (this.line.trackCount === 1 || this.line.platformLanesAt(id).includes(this.mainLane)))
       return this.line.stationAt(id);
@@ -448,7 +459,7 @@ export class MetroPhysics {
       if (distance < -1) this.depot = undefined;
       else if (distance <= 40 && this.route === 'main') { this.changeRoute('depot'); return; }
     }
-    const desired = this.sidingSelected ? 'siding' : 'main';
+    const desired = this.sidingSelected && this.x >= this.line.stationX(0) ? 'siding' : 'main';
     if (desired === this.route || this.lane !== 0 && this.lane !== this.line.trackCount - 1) return;
     if ([...this.line.branchesIn(this.x - this.length / 2 - 3, this.x + this.length / 2 + 3)].length) return;
     this.changeRoute(desired);
@@ -473,7 +484,7 @@ export class MetroPhysics {
     } else if (this.departureHold > 0) this.departureHold = Math.max(0, this.departureHold - STEP);
     const speed = this.speed, grade = this.grade * 9.81;
     const profile = METRO_MODELS[this.model];
-    const resistance = .032 + speed * .0021 + speed ** 2 * (this.freight ? .00030 : profile.drag);
+    const resistance = (this.maglev ? .009 + speed * .0008 : .032 + speed * .0021) + speed ** 2 * (this.freight ? .00030 : profile.drag);
     const speedError = this.permittedSpeed - speed;
     const nearEnd = this.endDistance < .85;
     const protection = nearEnd ? SERVICE_BRAKES[3] : clamp(.10 - speedError * 1.65 - grade - resistance, 0, SERVICE_BRAKES[3])
@@ -503,7 +514,7 @@ export class MetroPhysics {
     const net = this.traction - this.brake;
     const next = this.locked || (speed <= STOPPED && (request <= 0 || net <= grade + resistance)) ? 0 : Math.max(0, speed + (net - grade - resistance) * STEP);
     const rail = this.line.track(this.x, this.route, this.lane);
-    const axisFactor = Math.sin(rail.heading) * Math.cos(rail.pitch);
+    const axisFactor = this.line.mileageFactor(rail);
     this.x = Math.max(this.minX, this.x + this.direction * (next + speed) * .5 * STEP * axisFactor);
     this.speed = this.endDistance <= 0 ? 0 : next;
     this.acceleration = speed <= STOPPED && this.speed === 0 ? 0 : (this.speed - speed) / STEP;

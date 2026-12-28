@@ -1,4 +1,4 @@
-import { Vector2, type Raycaster, type Scene } from 'three';
+import { Vector2, type Intersection, type Raycaster, type Scene } from 'three';
 import { WaterMaterial } from '../terrain/WaterMaterial';
 import { TerrainChunk } from '../terrain/TerrainChunk';
 import type { TerrainData } from '../terrain/TerrainGenerator';
@@ -59,8 +59,16 @@ export class ChunkManager {
   get viewRadius(): number { return this.radius; }
 
   terrainHit(ray: Raycaster) {
-    const meshes = Array.from(this.active.values(), chunk => chunk.mesh);
-    return ray.intersectObjects(meshes, false)[0]?.point;
+    let best: { point: Intersection['point']; distance: number; cells: TerrainCells } | undefined;
+    const hits: Intersection[] = [];
+    for (const { mesh, cells } of this.active.values()) {
+      hits.length = 0;
+      mesh.raycast(ray, hits);
+      for (const hit of hits) {
+        if (!best || hit.distance < best.distance) best = { point: hit.point, distance: hit.distance, cells };
+      }
+    }
+    return best;
   }
 
   setFlightStreaming(altitude?: number, speed = 0, highDetail = false, trackTurnRate = 0): void {

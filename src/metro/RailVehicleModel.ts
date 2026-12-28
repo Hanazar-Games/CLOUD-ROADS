@@ -5,11 +5,14 @@ import {
 } from 'three';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { carDoors, FREIGHT_MODELS, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, type FreightModelId, type MetroConsist, type MetroModelId, type RailAppearance, type RailCargo, type RailSupply } from './MetroConfig';
-import { createMetroNose, setMetroLampDirection, type MetroLamps } from './MetroNose';
+import { maglevSuspension, metroCarProfiles } from './MetroCarKit';
+import { createMetroNose, setMetroLampDirection } from './MetroNose';
 
 const railOffset = .7175;
 const axleHeight = .40;
 const roofProfiles = {
+  tundra: { length: 2.89, slope: .70, width: 2.4, shoulder: .37, grilles: [-3.85, -2.45, 2.45, 3.85], nose: 0xa6dff2, axles: 3 },
+  canyon: { length: 2.35, slope: .24, width: 2.52, shoulder: .14, grilles: [-4.4, -2.95, -1.50, 1.5, 2.95, 4.4], nose: 0xf3b452, axles: 3 },
   atlas: { length: 2.55, slope: .34, width: 2.47, shoulder: .23, grilles: [-3.5, -.65, 2.3], nose: 0xd8a748, axles: 2 },
   summit: { length: 2.72, slope: .63, width: 2.31, shoulder: .31, grilles: [-2.95, 2.95], nose: 0xead8b4, axles: 3 },
   delta: { length: 2.16, slope: .15, width: 2.48, shoulder: .13, grilles: [-4.3, -2.1, 2.6, 4.35], nose: 0xe7ae45, axles: 2 },
@@ -20,17 +23,6 @@ const cargoPaint: Record<RailCargo, number> = {
   containers: 0xbf633e, ore: 0x80594a, tank: 0x90a1a5, timber: 0x945431, grain: 0xb5aa86, coal: 0x46484b,
   steel: 0x637b86, vehicles: 0x8da1a7, machinery: 0xc99739, refrigerated: 0xdeebe6,
 };
-const passengerProfiles = {
-  standard: { body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, roof: 3.60, sill: 2.02, glassTop: 2.99 },
-  vintage: { body: 0xd9bf95, lower: 0xa9362e, band: 0xe6b663, roof: 3.60, sill: 2.08, glassTop: 2.72 },
-  express: { body: 0xdde8ec, lower: 0x435668, band: 0x32d2cd, roof: 3.51, sill: 1.98, glassTop: 2.93 },
-  airport: { body: 0xdae5ea, lower: 0xa5bbc6, band: 0x267baf, roof: 3.60, sill: 2.02, glassTop: 2.90 },
-  mountain: { body: 0xb8c9a6, lower: 0x4c6959, band: 0xb18c47, roof: 3.60, sill: 1.84, glassTop: 3.04 },
-  urban: { body: 0xdedee8, lower: 0x483c59, band: 0x895bc2, roof: 3.60, sill: 1.91, glassTop: 2.93 },
-  rapid: { body: 0xaec6d4, lower: 0x334556, band: 0xe88534, roof: 3.60, sill: 1.82, glassTop: 3.03 },
-  coastal: { body: 0xe4e9e3, lower: 0x376467, band: 0xb67c46, roof: 3.60, sill: 1.79, glassTop: 3.04 },
-  intercity: { body: 0xb5b4cd, lower: 0x33324d, band: 0x6868bc, roof: 3.60, sill: 1.87, glassTop: 3.02 },
-} as const;
 
 function metal(color: number | string, roughness = .66, metalness = .18): MeshStandardMaterial {
   return new MeshStandardMaterial({ color, roughness, metalness });
@@ -193,7 +185,7 @@ export interface LocomotiveAppearance {
 }
 
 export function createLocomotiveModel(model: FreightModelId, length: number, supply: RailSupply,
-  appearance: RailAppearance = { color: '' }, workingCab = false, animated = false): LocomotiveAppearance {
+  appearance: RailAppearance = { color: '' }, workingCab = false, animated = false, detail = true): LocomotiveAppearance {
   const locomotive = FREIGHT_MODELS[model], shape = roofProfiles[model], electric = locomotive.supply === 'electric';
   const root = new Group(), solid = new Group(), windows = new Group();
   solid.name = `rail-locomotive-shell-${model}`;
@@ -211,7 +203,7 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
   const moving = animated ? new Group() : undefined;
   if (moving) moving.name = 'rail-running-gear';
   underframe(solid, frame, -length / 2, length / 2);
-  bogies(solid, length, frame, steel, true, shape.axles, moving);
+  bogies(solid, length, frame, steel, detail, shape.axles, moving);
   section(solid, paint, [[-1.37, 1.06], [1.37, 1.06], [1.4, 3.12], [1.4 - shape.shoulder, 3.56],
     [-1.4 + shape.shoulder, 3.56], [-1.4, 3.12]], -cabStart, cabStart);
   section(solid, roofPaint, [[-1.28, 3.555], [1.28, 3.555], [1.04, 3.80], [-1.04, 3.80]], -cabStart - .34, cabStart + .34);
@@ -222,7 +214,7 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
     if (appearance.stripeStyle === 'double') box(solid, stripe, half * 1.414, 1.77, 0, .029, .057, 2 * cabStart);
     for (const z of shape.grilles) {
       box(solid, grille, half * 1.414, 2.62, z, .045, .88, 1.12);
-      for (let slat = -4; slat <= 4; slat++) box(solid, steel, half * 1.442, 2.62 + slat * .083, z, .022, .027, 1.02);
+      for (let slat = -4; detail && slat <= 4; slat++) box(solid, steel, half * 1.442, 2.62 + slat * .083, z, .022, .027, 1.02);
       box(solid, frame, half * 1.414, 1.87, z, .028, .34, 1.05);
     }
     const hatch = half * cabStart * .55;
@@ -230,12 +222,25 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
     box(solid, paint, half * 1.402, 2.19, hatch, .025, .205, .602);
     box(solid, steel, half * 1.425, 2.19, hatch + .21, .024, .039, .12);
   }
+  if (model === 'tundra') {
+    for (const side of [-1, 1]) {
+      for (let i = -4; i <= 4; i++) box(solid, steel, side * 1.422, 2.43, i * .39, .05, 1.12, .067);
+      box(solid, stripe, side * 1.419, 3.11, 0, .04, .074, 2 * cabStart);
+      for (const height of [.36, .5, .64]) box(solid, frame, 0, height, side * (end - .18), 2.43, .13, .18);
+    }
+  } else if (model === 'canyon') {
+    for (const side of [-1, 1]) {
+      tube(solid, stripe, [side * 1.46, 1.42, -4.9], [side * 1.46, 1.42, 4.9], .029);
+      for (let i = -4; i <= 4; i += 2) tube(solid, stripe, [side * 1.46, .94, i], [side * 1.46, 1.42, i], .023);
+      box(solid, steel, side * 1.29, .97, 0, .42, .09, 10.3);
+    }
+  }
   if (electric && supply === 'overhead') {
     addRailPantograph(solid, -3.55, 3.845);
     addRailPantograph(solid, 3.55, 3.845);
     tube(solid, frame, [-.47, 3.845, -2.61], [-.47, 3.845, 2.61], .035);
   } else if (!electric) {
-    for (const z of model === 'harbor' ? [-1.15] : [-2.1, .63]) {
+    for (const z of model === 'harbor' ? [-1.15] : model === 'canyon' ? [-3.5, -2, -.5, 1] : [-2.1, .63]) {
       tube(solid, frame, [0, 3.76, z], [0, 3.97, z], .32, 16);
       for (const x of [-.13, 0, .13]) box(solid, steel, x, 3.985, z, .035, .025, .47);
     }
@@ -295,7 +300,7 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
     if (electric) box(white, headLight, 0, 3.18, side * (end - shape.slope + .041), .23, .096, .051);
     lamps.push({ side, white: batchMeshes(white), red: batchMeshes(red) });
   }
-  root.add(batchMeshes(solid), batchMeshes(windows), freightFittings(length, frame, steel, true));
+  root.add(batchMeshes(solid), batchMeshes(windows), freightFittings(length, frame, steel, detail));
   for (const pane of windows.children) pane.castShadow = false;
   for (const { white, red } of lamps) {
     white.visible = false;
@@ -306,8 +311,9 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
   return { root, lamps, wheelsets: moving?.getObjectsByProperty('name', 'rail-wheelset') as Group[] ?? [] };
 }
 
-export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist, cabEnd: -1 | 0 | 1, powered: boolean, runningLights?: MetroLamps[]): Group {
-  const root = new Group(), profile = passengerProfiles[model], length = consist.carLength;
+export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist, cabEnd: -1 | 0 | 1, powered: boolean): Group {
+  const root = new Group(), profile = metroCarProfiles[model], length = consist.carLength;
+  const roof = model === 'express' ? 3.51 : 3.6;
   root.name = `rail-staged-metro-${model}`;
   const paint = metal(profile.body, .37), lower = metal(profile.lower, .45), stripe = metal(profile.band, .43);
   const frame = metal(0x26363f), steel = metal(0x899395, .52, .41), window = metal(0x294456, .22, .37);
@@ -315,13 +321,13 @@ export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist,
   const half = length / 2, rake = METRO_NOSE_DEPTH[model];
   const start = -half + (cabEnd === -1 ? rake : 0), end = half - (cabEnd === 1 ? rake : 0);
   underframe(root, frame, start, end);
-  bogies(root, length, frame, steel, false);
-  const height = profile.roof - .22;
-  section(root, paint, [[-1.43, 1.10], [1.43, 1.10], [1.43, height], [1.10, profile.roof], [-1.10, profile.roof],
+  if (model !== 'maglev') bogies(root, length, frame, steel, false);
+  const height = roof - .22;
+  section(root, paint, [[-1.43, 1.10], [1.43, 1.10], [1.43, height], [1.10, roof], [-1.10, roof],
     [-1.43, height]], start, end, .027);
   const roofTint = METRO_ROOF_COLORS[model];
-  if (roofTint) section(root, metal(roofTint, .48), [[-1.07, profile.roof], [1.07, profile.roof], [.97, profile.roof + .06],
-    [-.97, profile.roof + .06]], start + .1, end - .1, .014);
+  if (roofTint) section(root, metal(roofTint, .48), [[-1.07, roof], [1.07, roof], [.97, roof + .06],
+    [-.97, roof + .06]], start + .1, end - .1, .014);
   for (const side of [-1, 1]) {
     const midpoint = (start + end) / 2;
     box(root, lower, side * 1.443, 1.48, midpoint, .039, .62, end - start - .10);
@@ -339,22 +345,21 @@ export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist,
       const from = i ? centers[i - 1] + width / 2 : start, to = i < centers.length ? centers[i] - width / 2 : end;
       const windows = Math.max(1, Math.round((to - from) / 1.85)), pitch = (to - from) / windows;
       for (let slot = 0; slot < windows; slot++) {
-        const z = from + pitch * (slot + .5), y = (profile.glassTop + profile.sill) / 2;
-        box(root, frame, side * 1.463, y, z, .026, profile.glassTop - profile.sill + .06, pitch - .17);
-        box(root, window, side * 1.482, y, z, .022, profile.glassTop - profile.sill, pitch - .26);
+        const z = from + pitch * (slot + .5), y = (profile.windowTop + profile.sill) / 2;
+        box(root, frame, side * 1.463, y, z, .026, profile.windowTop - profile.sill + .06, pitch - .17);
+        box(root, window, side * 1.482, y, z, .022, profile.windowTop - profile.sill, pitch - .26);
       }
     }
     if (side !== cabEnd) box(root, frame, 0, 2.23, side * (half + .025), 1.55, 2.23, .16);
   }
-  for (const z of [-length * .23, length * .24]) box(root, steel, 0, profile.roof + .11, z, model === 'airport' ? 1.70 : 1.36, .25, 2.26);
-  if (powered) addRailPantograph(root, 0, profile.roof + .062);
+  for (const z of [-length * .23, length * .24]) box(root, steel, 0, roof + .11, z, model === 'airport' ? 1.70 : 1.36, .25, 2.26);
+  if (powered && model !== 'maglev') addRailPantograph(root, 0, roof + .062);
   batchMeshes(root);
+  if (model === 'maglev') root.add(maglevSuspension(start, end, lower, stripe, false));
   if (cabEnd) {
     const nose = createMetroNose(model, cabEnd * half, cabEnd, paint, frame, stripe, { interior: false, lower });
     root.add(nose.root, nose.glazing);
-    const { lamps } = nose;
-    if (runningLights) runningLights.push(lamps);
-    else setMetroLampDirection([lamps], 0);
+    setMetroLampDirection([nose.lamps], 0);
   }
   return root;
 }
@@ -449,9 +454,60 @@ function boxLoad(root: Group, kind: 'containers' | 'refrigerated', length: numbe
   }
 }
 
-export function createWagonModel(kind: RailCargo, length: number, load: number, detail = true, animated = false): Group {
+function reinforceWagon(root: Group, kind: RailCargo, length: number, load: number, frame: Material, steel: Material, paint: Material) {
+  const end = length / 2 - .49;
+  for (const side of [-1, 1]) {
+    box(root, frame, side * 1.30, .93, 0, .14, .19, length - .56);
+    switch (kind) {
+      case 'tank':
+        tube(root, steel, [0, 2.21, side * (end * .32 - .05)], [0, 2.21, side * (end * .32 + .05)], 1.15, 16);
+        box(root, frame, side * .51, 3.29, 0, .33, .074, length - 3.8);
+        break;
+      case 'ore': case 'coal': {
+        const x = side * (kind === 'ore' ? 1.16 : 1.29);
+        box(root, paint, x, 3.02, 0, .11, .36, 2 * end);
+        box(root, steel, 0, 3.02, side * end, 2 * Math.abs(x), .36, .11);
+        for (let z = -end + .13; z < end - .12; z += 1.5)
+          tube(root, frame, [x * .84, 1.47, z], [x * 1.06, 3.16, z], .068);
+        break;
+      }
+      case 'grain':
+        box(root, frame, side * .69, 3.67, 0, .24, .09, 2 * end - .22);
+        for (let z = -end + .28; z < end - .22; z += 1.8)
+          tube(root, steel, [side * 1.32, 3.17, z], [side * .74, 3.64, z], .049);
+        break;
+      case 'timber':
+        box(root, paint, 0, 1.94, side * end, 2.58, 1.95, .12);
+        for (const x of [-1.16, 0, 1.16]) box(root, frame, x, 1.94, side * (end + .09), .12, 2, .08);
+        break;
+      case 'steel':
+        box(root, paint, side * 1.11, 1.68, 0, .09, 1.31, 2 * end);
+        box(root, frame, 0, 1.68, side * end, 2.33, 1.31, .10);
+        break;
+      case 'vehicles':
+        box(root, paint, side * 1.36, 2.12, 0, .063, 2.24, 2 * end);
+        for (const y of [1.78, 2.98]) box(root, frame, side * 1.398, y, 0, .033, .22, 2 * end - .13);
+        break;
+      case 'machinery':
+        for (const z of [-end, 0, end]) box(root, frame, side * 1.26, 1.69, z, .15, 1.47, .15);
+        box(root, steel, side * 1.26, 2.33, 0, .14, .13, 2 * end);
+        break;
+      case 'containers': case 'refrigerated':
+        if (!load && kind === 'containers') break;
+        for (const y of [1.19, 3.09]) box(root, steel, side * 1.335, y, 0, .068, .085, 2 * end - .22);
+        for (let z = -end + .21; z < end; z += 2.3) box(root, frame, side * 1.335, 2.14, z, .073, 1.98, .11);
+        break;
+    }
+  }
+  if (kind === 'vehicles' || kind === 'steel') {
+    const height = kind === 'vehicles' ? 3.28 : 2.4;
+    section(root, steel, [[-1.4, height], [1.4, height], [1.07, height + .23], [-1.07, height + .23]], -end, end);
+  }
+}
+
+export function createWagonModel(kind: RailCargo, length: number, load: number, detail = true, animated = false, reinforced = false): Group {
   const root = new Group();
-  root.name = `rail-cargo-${kind}`;
+  root.name = `rail-cargo-${kind}${reinforced ? '-reinforced' : ''}`;
   const frame = metal(0x353c3d), steel = metal(0x9a9d95, .43, .55), paint = metal(cargoPaint[kind], .59);
   const moving = animated && detail ? new Group() : undefined;
   if (moving) moving.name = 'rail-running-gear';
@@ -515,6 +571,7 @@ export function createWagonModel(kind: RailCargo, length: number, load: number, 
       if (detail) tube(root, steel, [.49, 1.85, z - .12], [.50, 2.36, z - .92], .036);
     }
   }
+  if (reinforced) reinforceWagon(root, kind, length, load, frame, steel, paint);
   batchMeshes(root);
   if (detail) root.add(freightFittings(length, frame, steel));
   if (moving) root.add(moving);

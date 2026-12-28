@@ -94,16 +94,18 @@ it('applies traffic tuning bounds and disables new lane changes without disablin
 });
 
 it('uses acceleration and cruise settings on existing traffic', () => {
-  const simulate = (acceleration: number, speed: number) => {
+  const simulate = (acceleration: number, speed: number, id = 'tuned') => {
     const { traffic, network, anchor, options } = setup(); traffic.density = 1;
     const lane = roadProfile(options).lanes.at(-1)!, car = new VehiclePhysics('sedan');
     car.reset(128 + lane.offset, -22, 0, () => ({ height: 1, grip: 1 }));
-    traffic.entries.push({ id: 'tuned', car, routeId: 'root', distance: 150, direction: 1, cruise: 18,
+    traffic.entries.push({ id, car, routeId: 'root', distance: 150, direction: 1, cruise: 18,
       lane: lane.index, offset: lane.offset, signal: 0, cooldown: 100 });
     traffic.configure({ acceleration, minSpeed: speed, maxSpeed: speed });
     for (let i = 0; i < 40; i++) traffic.update(0.1, network.routes, anchor);
     return car.speed;
   };
+  expect(simulate(3, 100, 'a')).toEqual(simulate(3, 100, 'a'));
+  expect(simulate(3, 100, 'a')).not.toEqual(simulate(3, 100, 'b'));
   expect(simulate(3, 100)).toBeGreaterThan(simulate(0.5, 100) + 5);
   expect(simulate(3, 10)).toBeCloseTo(10 / 3.6);
 });

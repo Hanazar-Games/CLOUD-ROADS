@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildTerminalHall, isMainTerminal } from './terminal-hall.js';
 import { AIRPORTS } from './airport.js';
 import { batchMeshes } from './model-utils.js';
 import { runwayJunctions } from './airport-layout.js';
@@ -148,7 +149,14 @@ export function createAirport({ lowDetail = false, distant = false, airport = AI
         box(architecture, 'yellow', x + dx, 9, z + dz - 19.1, 12, 2, .3);
       }
     } else {
-      box(architecture, kind === 'hangar' ? 'metal' : 'concrete', x + (kind === 'terminal' ? 9 : 0), (height - 3) / 2, z, width - (kind === 'terminal' ? 18 : 0), height - 3, depth);
+      if (airport.id === 'coast' && isMainTerminal(building)) {
+        materials.light = new THREE.MeshBasicMaterial({ color: 0xfff7de });
+        materials.stone = new THREE.MeshStandardMaterial({ color: 0xa3b1b5 });
+        materials.shadow = new THREE.MeshStandardMaterial({ color: 0x687887 });
+        materials.screen = new THREE.MeshBasicMaterial({ color: 0x087fa6 });
+        materials.pane = new THREE.MeshStandardMaterial({ color: 0x96c5cd, roughness: .16, transparent: true, opacity: .36, depthWrite: false });
+        buildTerminalHall(root, box, height);
+      } else box(architecture, kind === 'hangar' ? 'metal' : 'concrete', x + (kind === 'terminal' ? 9 : 0), (height - 3) / 2, z, width - (kind === 'terminal' ? 18 : 0), height - 3, depth);
       box(architecture, 'roof', x, height - 1.5, z, width, 3, depth);
       if (kind === 'terminal' || kind === 'terminal-wing') {
         box(architecture, 'glass', x + width / 2 + .1, height * .54, z, .2, height * .55, depth - 12);
@@ -169,6 +177,7 @@ export function createAirport({ lowDetail = false, distant = false, airport = AI
           box(architecture, 'glass', front + 17.9, 17, z, .15, 24, depth - 20);
           box(architecture, 'roof', front + 9, 8, z, 18, 1.1, depth - 12);
           for (let dz = -depth / 2 + 18; dz < depth / 2; dz += 26) {
+            if (isMainTerminal(building) && Math.abs(dz) < 6) continue;
             box(architecture, 'metal', front + 1.3, 4, z + dz, .7, 8, .7);
             box(architecture, 'white', front + 17.7, 17, z + dz, .4, 25, .6);
           }

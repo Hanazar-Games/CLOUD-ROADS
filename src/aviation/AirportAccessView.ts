@@ -1,4 +1,5 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
+import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { AIRPORT_ACCESS, airportAccessHeight } from './AirportAccess';
 import { batchMeshes } from './model-utils.js';
 
@@ -38,7 +39,9 @@ export function createAirportAccess(elevation: number, material: MeshStandardMat
     }
   }
   for (const x of [entry, exit]) strip(x - .6, x + .6, 0, halfWidth * 2 + 1, concrete, clearance, .95, true);
+  const lights = new TunnelLightStrip(entry, exit);
   for (let x = entry + 8; x < exit - 4; x += 25) {
+    lights.lamp(x + .5, entry, exit);
     strip(x, x + 1, 0, halfWidth * 2, concrete, clearance - .3, clearance);
     strip(x, x + 1, 0, halfWidth * 1.2, lamp, clearance - .4, clearance - .3);
     for (const side of [-1, 1]) {
@@ -47,5 +50,6 @@ export function createAirportAccess(elevation: number, material: MeshStandardMat
     }
   }
   for (let x = start + 18; x < end; x += 18) strip(x, Math.min(end, x + 8), 0, .2, marking, .015);
+  lights.bind([concrete, material, marking], 0, true);
   return batchMeshes(root);
 }

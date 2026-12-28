@@ -1,0 +1,154 @@
+import { expect, it } from 'vitest';
+import { Group, Scene, type InstancedMesh, type Mesh } from 'three';
+import { readRailGeometry } from '../src/metro/MetroConfig';
+import { MetroLine, TUNNEL_ROOF } from '../src/metro/MetroLine';
+import { MetroWorld } from '../src/metro/MetroWorld';
+import { railPose, railWorld } from '../src/metro/RailFrame';
+import { RoadCorridor } from '../src/road/RoadCorridor';
+import { RailDistricts, railDistrictBuildings } from '../src/world/RailDistricts';
+import { HeightFunction } from '../src/terrain/HeightFunction';
+
+it('leaves wide intact reaches between deep gorges in the central alpine valley', () => {
+  for (const seed of ['CLOUD-ROAD-001', 'CLOUD-RIDGE', 'CLOUD-PINES']) {
+    const height = new HeightFunction(seed);
+    let last = -Infinity, cuts = 0;
+    for (let z = -24000; z < 24000; z += 10) {
+      const range = height.ranges.sample(z);
+      if (range.height - height.naturalSample(range.x, z) < 70) continue;
+      if (z - last > 480) {
+        expect(z - last).toBeGreaterThan(1150);
+        cuts++;
+      }
+      last = z;
+    }
+    expect(cuts).toBeGreaterThan(2);
+    expect(cuts).toBeLessThan(18);
+  }
+});
+
+const lineFor = (stationStyle = 'metro', stationExits = 4, structure = 'ground', tracks = 2) =>
+  new MetroLine({ firstGap: 1359, secondGap: 1425, track: readRailGeometry({ stationStyle, stationExits, structure, tracks, cityDensity: 100 }) });
+
+it('restores soil on covered railway segments without filling the bore, entrances or portals', () => {
+  const line = lineFor(), scene = new Scene(), world = new MetroWorld(scene, 200, line);
+  const station = line.stationAt(1), x = station.x + 151, z = line.centerZ(x);
+  const p = railWorld(x, z);
+  world.update({ x: 0, z: 0 }, railPose(line.track(x)));
+  expect(world.surface(p.x, p.z)).toBeGreaterThan(200 + TUNNEL_ROOF + 3);
+  expect(world.surface(p.x, p.z, 200 + line.railY(x) + 2)).toBeUndefined();
+  for (const at of [station.x, line.tunnelStart - 1, line.tunnelEnd + 1]) {
+    const point = railWorld(at, line.centerZ(at));
+    expect(world.surface(point.x, point.z) ?? 0).toBeLessThanOrEqual(200 + TUNNEL_ROOF + .01);
+  }
+  const cover = scene.getObjectByName('rail-tunnel-land') as Mesh;
+  expect(cover.geometry.attributes.position.count).toBeGreaterThan(90);
+  world.dispose();
+});
+
+it('reserves active street blocks for buildings and keeps outlying slopes wooded', () => {
+  const height = new HeightFunction('city-a', 'alpine', 'mountain', undefined, lineFor().layout);
+  const line = height.metroLine, x = line.stationX(0), edge = line.centerZ(x) + line.extraWidth;
+  expect(line.inDistrict(x, edge + 100)).toBe(true);
+  expect(line.inDistrict(x, edge + 350)).toBe(false);
+  expect(line.inDistrict(x + 225, edge + 100)).toBe(false);
+});
+
+it('keeps tree crowns away from station signs and the entrance plaza', () => {
+  const line = lineFor();
+  for (const id of [0, 1, 2]) {
+    const station = line.stationAt(id), { startZ } = line.stationForecourt(station);
+    for (const side of [-1, 1]) {
+      expect(line.clearsVegetation(station.x + side * 9, startZ)).toBe(true);
+      expect(line.clearsVegetation(station.x + side * 35, line.centerZ(station.x) - 25)).toBe(true);
+    }
+  }
+});
+
+it('validates the two station styles and two to four exits', () => {
+  expect(readRailGeometry({ stationStyle: 'terminal', stationExits: 3 })).toMatchObject({ stationStyle: 'terminal', stationExits: 3 });
+  for (const input of [{ stationStyle: 'invalid' }, { stationExits: 1 }, { stationExits: 5 }, { stationExits: 2.5 }])
+    expect(readRailGeometry(input)).toBeUndefined();
+});
+
+it.each([['metro', 'underground', 4, 2], ['metro', 'surface', 2, 1], ['terminal', 'viaduct', 3, 4]] as const)(
+  'builds a clear %s hall with pedestrian links above %s tracks', (style, structure, exits, tracks) => {
+    const line = lineFor(style, exits, structure, tracks);
+    const scene = new Scene(), world = new MetroWorld(scene, 0, line), station = line.stationAt(1);
+    world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
+    const building = scene.getObjectByName('metro-station-' + station.id)!;
+    const hall = building.getObjectByName('rail-hall-' + style)!;
+    expect(hall).toBeDefined();
+    const roofs = hall.getObjectsByProperty('name', 'rail-exit') as Mesh[];
+    expect(roofs).toHaveLength(exits);
+    for (const roof of roofs) {
+      roof.geometry.computeBoundingBox();
+      const box = roof.geometry.boundingBox!, { x, y, z } = roof.position;
+      const inner = x + Math.sign(x) * box.min.x, at = station.x + inner;
+      const across = z + line.centerZ(at) - line.centerZ(station.x + x);
+      expect(y + box.min.y - line.concourseSurface(at, across)!).toBeGreaterThan(2.2);
+    }
+    expect(hall.getObjectsByProperty('name', 'rail-escalator')).toHaveLength(4);
+    for (const name of ['rail-ticket-office', 'rail-security', 'rail-gates', 'rail-lift', 'rail-restroom', 'rail-stairs'])
+      expect(hall.getObjectByName(name)).toBeDefined();
+    expect(!!hall.getObjectByName('rail-vault')).toBe(style === 'terminal');
+    for (const gap of line.hallPlan(station).openings) {
+      const x = station.x + (gap.start + gap.end) / 2;
+      if (structure === 'underground') expect(line.roofSurface(x, gap.z)).toBeUndefined();
+      const z = gap.z + line.centerZ(x) - line.centerZ(station.x), s = railWorld(x, z);
+      const height = (line.platform(station).y + line.hallY(x)) / 2;
+      expect(world.surface(s.x, s.z)).toBeCloseTo(height);
+      const body = { ...railWorld(x, z + gap.halfWidth), y: height };
+      expect(world.constrainWalker(body, s.x + gap.halfWidth - .36)).toBe(true);
+      expect(body.x).toBeLessThan(s.x + gap.halfWidth - .3);
+    }
+    const at = station.x - 16, platform = line.platform(station, 0, at);
+    const point = railWorld(at, platform.z);
+    const mid = world.surface(point.x, point.z)!;
+    expect(mid).toBeGreaterThan(platform.y + 1);
+    expect(mid).toBeLessThan(line.hallY(at) - 1);
+    expect(line.pedestrianSurface(at, platform.z, 98, platform.y + .1)).toBeCloseTo(platform.y);
+    if (structure === 'underground') expect(line.roofSurface(at, platform.z)).toBeUndefined();
+    world.dispose();
+  });
+
+it.each([0, 1])('keeps exit stairs outside the platform and its canopy with hub interval %i', hubInterval => {
+  const line = new MetroLine({ firstGap: 1320, secondGap: 1400, track: readRailGeometry({ hubInterval, structure: 'surface', tracks: 4 }) });
+  const station = line.stationAt(1), edge = line.platform(station, 3).z + line.platformWidth(station) / 2;
+  for (const exit of line.hallPlan(station).exits.slice(2)) expect(exit.z - 2.3).toBeGreaterThan(edge + .5);
+});
+
+it('serves the same stable lots with local streets, keeps streets out of plots and respects zero density', () => {
+  const line = lineFor(), center = line.stationX(0), root = new Group(), terrain = () => 200, corridor = new RoadCorridor([]);
+  const district = new RailDistricts(root, 'city-a', line, []), viewer = railWorld(center, line.centerZ(center));
+  district.update(viewer.x, viewer.z, { x: 0, z: 0 }, corridor, terrain, true);
+  const streets = root.getObjectByName('rail-district-streets') as InstancedMesh;
+  expect(streets.count).toBeGreaterThan(5);
+  const plots = railDistrictBuildings('city-a', line, [], corridor, terrain, center);
+  root.updateMatrixWorld();
+  for (let i = 0; i < streets.count; i++) {
+    const matrix = streets.matrix.clone();
+    streets.getMatrixAt(i, matrix);
+    const m = matrix.premultiply(streets.matrixWorld).elements;
+    for (const plot of plots)
+      expect(Math.abs(m[12] - plot.x) >= (Math.abs(m[0]) + plot.width) / 2
+        || Math.abs(m[14] - plot.z) >= (Math.abs(m[10]) + plot.length) / 2).toBe(true);
+  }
+  const paths = root.getObjectByName('rail-district-paths') as InstancedMesh;
+  expect(paths.count).toBeGreaterThan(0);
+  for (let i = 0; i < paths.count; i++) {
+    const matrix = paths.matrix.clone();
+    paths.getMatrixAt(i, matrix);
+    const m = matrix.premultiply(paths.matrixWorld).elements;
+    const dx = m[0] > m[10] ? m[0] / 2 + .1 : 0, dz = dx ? 0 : m[10] / 2 + .1;
+    expect([-1, 1].filter(side => district.surface(m[12] + side * dx, m[14] + side * dz) !== undefined)).toHaveLength(1);
+  }
+  const first = streets.matrix.clone();
+  streets.getMatrixAt(0, first);
+  const m = first.premultiply(streets.matrixWorld).elements;
+  expect(district.surface(m[12], m[14])).toBeCloseTo(200.16);
+  expect(district.surface(m[12] + 3000, viewer.z)).toBeUndefined();
+  district.dispose();
+  expect(root.children).toHaveLength(0);
+  const empty = new MetroLine({ ...line.layout, track: { ...line.geometry, cityDensity: 0 } });
+  expect(railDistrictBuildings('city-a', empty, [], corridor, terrain, center)).toHaveLength(0);
+});

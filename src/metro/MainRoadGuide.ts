@@ -9,6 +9,11 @@ const CELL = 64;
 const LOOKAHEAD = 6400;
 const SLOPE = .36;
 const CACHE_SIZE = 8192;
+const HEIGHT_WINDOW = LOOKAHEAD / CELL - 4;
+
+interface RoadCell {
+  east: number; variation: number; goal: number; up: number; down: number; y?: number;
+}
 
 function spline(t: number, a: number, b: number, c: number, d: number): number {
   return (a * (1 - t) ** 3 + b * (4 - 6 * t * t + 3 * t ** 3)
@@ -18,7 +23,7 @@ function spline(t: number, a: number, b: number, c: number, d: number): number {
 // Project the driving route onto the railway's northbound axis. Keep the outer
 // edge of each switchback, not the chord joining its two ends.
 export class MainRoadGuide {
-  private cursor: { cells: Map<number, { east: number; variation: number; y: number }>; point: RoadControlPoint };
+  private cursor: { cells: Map<number, RoadCell>; point: RoadControlPoint };
   private get cells() { return this.cursor.cells; }
   private readonly followHeight: boolean;
   private readonly knots = new Map<number, number>();
@@ -47,16 +52,35 @@ export class MainRoadGuide {
 
   // Adjacent height differences bound the derivative of a cubic B-spline.
   // Leave enough grade for the existing tunnel ramps and flyovers.
-  private nextHeight(x: number, previous: number, goal: number): number {
-    if (!this.followHeight || x <= this.heightStart + CELL * 2) return 0;
-    let up = 0, down = 0;
+  private gradeBudget(x: number) {
+    if (!this.followHeight || x <= this.heightStart + CELL * 2) return { up: 0, down: 0 };
+    let up = -Infinity, down = -Infinity;
     for (let s = x - 2 * CELL; s <= x + CELL; s += 16) {
       const slope = (this.lift(s + 1) - this.lift(s - 1)) / 2;
       up = Math.max(up, slope);
       down = Math.max(down, -slope);
     }
-    return previous + Math.min(CELL * Math.max(0, this.track.grade / 100 - up - .0003),
-      Math.max(-CELL * Math.max(0, this.track.downhillGrade / 100 - down - .0003), goal - previous));
+    return { up: CELL * Math.max(0, this.track.grade / 100 - up - .0003),
+      down: CELL * Math.max(0, this.track.downhillGrade / 100 - down - .0003) };
+  }
+
+  // Project the upcoming climbs and descents back to this knot. Give
+  // upcoming grade conflicts more weight than the current sample to avoid lag.
+  private planHeight(cells: Map<number, RoadCell>, i: number) {
+    const current = cells.get(i);
+    if (!current) return;
+    let low = current.goal, high = current.goal, up = 0, down = 0;
+    for (let j = 1; j < HEIGHT_WINDOW; j++) {
+      const next = cells.get(i + j)!;
+      up += next.up;
+      down += next.down;
+      low = Math.max(low, next.goal - up);
+      high = Math.min(high, next.goal + down);
+    }
+    const previous = cells.get(i - 1)?.y ?? 0;
+    const target = current.goal + (low + high - 2 * current.goal) * 2 / 3;
+    const y = Math.max(previous - current.down, Math.min(previous + current.up, target));
+    cells.set(i, { ...current, y });
   }
 
   // Keep the current station available during a cancellable long-distance jump.
@@ -85,13 +109,15 @@ export class MainRoadGuide {
         const p = segment.sample(i / n).position;
         const cell = Math.round((RAIL_ORIGIN.z - p.z) / CELL);
         const current = cells.get(cell);
-        if (current) current.east = Math.max(current.east, p.x);
-        else {
-          const y = this.nextHeight(cell * CELL, cells.get(cell - 1)?.y ?? 0, p.y - this.elevation - 1);
+        const goal = p.y - this.elevation - .38;
+        if (current) {
+          if (p.x > current.east) cells.set(cell, { ...current, east: p.x, goal });
+        } else {
           const u = (cell * CELL - this.start) / this.step;
           const variation = this.straight ? 0 : this.track.roadVariation *
             (.5 + .32 * Math.sin(.67 * u + this.seed) + .18 * Math.sin(.31 * u - this.seed));
-          cells.set(cell, { east: p.x, variation, y });
+          cells.set(cell, { east: p.x, variation, goal, ...this.gradeBudget(cell * CELL) });
+          if (this.followHeight) this.planHeight(cells, cell - HEIGHT_WINDOW);
         }
       }
       while (cells.size > CACHE_SIZE) cells.delete(cells.keys().next().value!);
@@ -143,7 +169,7 @@ export class MainRoadGuide {
   height(x: number): number {
     if (!this.followHeight || x <= this.heightStart) return 0;
     const u = x / CELL, i = Math.floor(u);
-    if (!this.cells.has(i + 2) || !this.cells.has(i - 1)) this.prepare(x);
-    return spline(u - i, this.cells.get(i - 1)!.y, this.cells.get(i)!.y, this.cells.get(i + 1)!.y, this.cells.get(i + 2)!.y);
+    if (this.cells.get(i + 2)?.y === undefined || !this.cells.has(i - 1)) this.prepare(x);
+    return spline(u - i, this.cells.get(i - 1)!.y!, this.cells.get(i)!.y!, this.cells.get(i + 1)!.y!, this.cells.get(i + 2)!.y!);
   }
 }

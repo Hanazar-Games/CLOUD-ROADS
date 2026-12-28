@@ -67,6 +67,7 @@ export class TerrainChunk {
 
   setOrigin(x: number, z: number): void {
     this.mesh.position.set(this.x * CHUNK_SIZE - x, 0, this.z * CHUNK_SIZE - z);
+    this.mesh.updateWorldMatrix(false, false);
   }
 
   dispose(): void { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.water?.geometry.dispose(); }

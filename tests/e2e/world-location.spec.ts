@@ -1,6 +1,28 @@
 import { expect, test } from '@playwright/test';
 import { control } from './settings';
 
+test('reopens the free camera from a diagnostic link across origin changes and reloads', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await (await control(page, page.locator('#copy-world-link'))).click();
+  const map = await page.evaluate(() => navigator.clipboard.readText());
+  await page.goto(map + '&view=420,1060,-12523,-0.42,-0.7,78');
+  const panel = page.locator('#debug-location');
+  await expect(panel).toContainText('420.00 / 1060.00 / -12523.00', { timeout: 15000 });
+  await expect(panel).toContainText('335.9° / -40.1° · FOV 78°');
+  await expect(panel).toContainText(/Grid (4|16|32) m/, { timeout: 30000 });
+  await page.locator('#copy-location').click();
+  const link = (await page.evaluate(() => navigator.clipboard.readText())).split('\n').at(-1)!;
+  expect(link).toContain(map + '&view=');
+  await page.goto(link);
+  await page.reload();
+  await expect(panel).toContainText('420.00 / 1060.00 / -12523.00', { timeout: 15000 });
+  await expect(panel).toContainText('335.9° / -40.1° · FOV 78°');
+  await page.goto(map);
+  await expect(page.locator('[data-metric="Coordinates"]')).toHaveText(/^128.0, .*128.0$/, { timeout: 15000 });
+  await expect(page.locator('[data-metric="Camera FOV"]')).toHaveText('65°');
+});
+
 test('keeps the terrain target visible on mobile and offers a selectable report without clipboard access', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));

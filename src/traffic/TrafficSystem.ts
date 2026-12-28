@@ -381,12 +381,14 @@ export class TrafficSystem {
     const lanes = this.profile.lanes.filter(lane => lane.direction === (this.options.oneWay ? 1 : entry.direction));
     const offsets = lanes.map(lane => this.laneOffset(entry, lane.index)), edge = (this.profile.laneWidth - car.profile.width) / 2 - 0.12;
     entry.offset = Math.max(Math.min(...offsets) - edge, Math.min(Math.max(...offsets) + edge, entry.offset));
-    if (Number.isFinite(gap)) target = Math.min(target, followingSpeed(gap, leaderSpeed, leaderAcceleration, deceleration, this.tuning.headway));
-    target = Math.min(target, Math.max(0, boundary) / this.tuning.headway, Math.sqrt(Math.max(0, boundary) * deceleration * 2));
+    const driver = this.driver(entry);
+    const headway = this.tuning.headway * (1 + .18 * driver.patience * Math.min(1, car.speed / 16));
+    if (Number.isFinite(gap)) target = Math.min(target, followingSpeed(gap, leaderSpeed, leaderAcceleration, deceleration, headway));
+    target = Math.min(target, Math.max(0, boundary) / headway, Math.sqrt(Math.max(0, boundary) * deceleration * 2));
     if (boundary < 0.2) target = 0;
     if (car.impact > 0.5) target = Math.min(target, Math.max(0, car.speed));
     const speed = Math.max(0, car.speed + Math.max(-Math.min(this.tuning.braking, car.gravity * grip * 0.9) * dt,
-      Math.min(Math.min(this.tuning.acceleration, car.gravity * grip * 0.8) * dt, target - car.speed)));
+      Math.min(Math.min(this.tuning.acceleration * (1 - .22 * driver.patience), car.gravity * grip * 0.8) * dt, target - car.speed)));
     const move = Math.min(speed * dt, Math.max(0, boundary));
     const previousX = car.x, previousZ = car.z, distance = entry.distance + entry.direction * move;
     const yaw = Math.max(-0.25, Math.min(0.25, Math.atan2((entry.offset - previousOffset) * entry.direction, Math.max(0.1, move)) + car.yawRate * 0.18));
@@ -412,7 +414,6 @@ export class TrafficSystem {
     car.steering = previousSteering + (steering - previousSteering) * (1 - Math.exp(-dt * 8));
     car.braking = target < speed || hit;
     car.transmission.update(dt, car.speed, car.braking ? car.speed > 0.1 ? -1 : 0 : car.speed < target - 0.2 ? 0.75 : car.speed > 0.1 ? 0.22 : 0, Math.tan(car.pitch));
-    const driver = this.driver(entry);
     driver.horn = Math.max(0, driver.horn - dt); driver.quiet = Math.max(0, driver.quiet - dt);
     const pedestrian = walker && Math.hypot(walker.x - car.x, walker.z - car.z) < 35;
     const blocked = Math.min(gap, queueGap) < 25 && car.speed < 2.5 && entry.cruise > 4 && !pedestrian && signalGap === Infinity;

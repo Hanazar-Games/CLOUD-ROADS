@@ -1,3 +1,4 @@
+import { inHall, lift, isMainTerminal, terminalFixtures } from './terminal-hall.js';
 import { constrainObstacle } from '../service/ServiceCollision';
 import { AIRPORT_ACCESS, airportAccessHeight, overAirportAccess } from './AirportAccess';
 
@@ -13,6 +14,7 @@ export const AIRPORT_STAND = Object.freeze({ x: -265, z: -295 });
 
 export function airportPavementHeight(site: AirportGroundSite, x: number, z: number): number | undefined {
   x -= site.worldX; z -= site.worldZ;
+  if (site.id === 'coast' && inHall(x, z)) return site.elevation + lift.floor;
   let surface: number | undefined;
   for (const runway of site.runways) if (Math.abs(x - runway.x) <= runway.width / 2 && z >= runway.end && z <= runway.start) surface = runway.surfaceHeight;
   for (const pad of site.pavements) if (Math.abs(x - pad.x) <= pad.width / 2 && Math.abs(z - pad.z) <= pad.depth / 2)
@@ -45,8 +47,12 @@ export function constrainAirport(site: AirportGroundSite, body: { x: number; z: 
     || Math.max(body.z, previousZ) < site.worldZ - site.bounds.z || Math.min(body.z, previousZ) > site.worldZ + site.bounds.z) return hit;
   for (const building of site.buildings) {
     if (feet >= site.elevation + building.height || feet + height <= site.elevation + building.base) continue;
-    hit = constrainObstacle(body, previousX, previousZ, radius, { x: site.worldX + building.x, z: site.worldZ + building.z,
-      heading: 0, width: building.width, front: building.depth / 2, rear: -building.depth / 2 }) || hit;
+    const hall = site.id === 'coast' && radius < 1 && feet + height < site.elevation + 5 && isMainTerminal(building);
+    const collide = (b: Pick<typeof building, 'x' | 'z' | 'width' | 'depth'>) => constrainObstacle(body, previousX, previousZ, radius, {
+      x: site.worldX + b.x, z: site.worldZ + b.z, heading: 0, width: b.width, front: b.depth / 2, rear: -b.depth / 2 });
+    if (hall) {
+      for (const fixture of terminalFixtures) hit = collide(fixture) || hit;
+    } else hit = collide(building) || hit;
   }
   return hit;
 }

@@ -8,7 +8,7 @@ import { MainRoadCourse } from '../road/MainRoadCourse';
 import type { RoadCorridor } from '../road/RoadCorridor';
 import { RoadGenerator, type RoadTerrain } from '../road/RoadGenerator';
 import { planetHeight } from './PlanetTerrain';
-import { mountainIncision } from './MountainErosion';
+import { alpineGorge, mountainIncision } from './MountainErosion';
 import { stratifiedHeight } from './RockStrata';
 import { railLocal } from '../metro/RailFrame';
 import { MetroLine } from '../metro/MetroLine';
@@ -48,7 +48,7 @@ export class HeightFunction {
     this.airports = createAirportPlacements(seed, natural, z => this.ranges.sample(z).x, start);
     const water = terrain === 'ocean' ? 'ocean' : options.water;
     this.mainRoad = new RoadGenerator(seed, this.roadTerrain, options);
-    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options, hashSeed(`${seed}:rail`) ^ (metroLayout?.spacingSeed ?? 1), this.mainRoad);
+    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options, hashSeed(`${seed}:rail`) ^ (metroLayout?.spacingSeed ?? 1), this.mainRoad, seed, this.roadTerrain.sample);
     if (water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(this, water, options);
   }
 
@@ -75,7 +75,7 @@ export class HeightFunction {
     natural ??= this.sample(x, z);
     let ground = corridor.height(x, z, natural, true);
     if (ground > ceiling) ground = corridor.height(x, z, natural);
-    return this.water && shore !== undefined ? this.water.bed(shore, ground) : ground;
+    return this.water && shore !== undefined ? this.water.bed(shore, ground, natural) : ground;
   }
 
   naturalSample(x: number, z: number): number {
@@ -212,8 +212,7 @@ export class HeightFunction {
       const saddle = Math.min(1, Math.abs(axis - this.ranges.passZ(guide.id)) * density / 1600);
       const ribs = this.noise.ridged(wx / 180, wz / 290, 2);
       const crests = this.noise.ridged(wx / 1250 + 31, wz / 1700 - 53, 2);
-      const drainage = Math.abs(this.noise.sample(wx / 3200 + 61, wz / 900 - 117));
-      const gorge = Math.max(0, 1 - drainage / 0.16) ** 2 * (90 + guide.level * 230) * (1 - relief * 0.65) * saddle;
+      const gorge = alpineGorge(this.noise, wx, sz, guide.level) * (1 - relief * .65) * saddle;
       return guide.height + relief * (180 + ranges * (0.12 + guide.level * (0.65 + region * 0.25)) + macro * 0.12
         + crests ** 3 * (240 + guide.level * 650) + (ribs - 0.45) * (55 + guide.level * 135))
         + medium * (0.1 + saddle * 0.3) + detail * 0.45 - gorge - mountainIncision(this.noise, wx, wz, relief, guide.level);

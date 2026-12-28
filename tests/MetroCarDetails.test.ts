@@ -59,5 +59,12 @@ test('uses independent body, stripe and roof colors on the detailed carriage', a
   expect(colors).toContain(0x4467af);
   expect(colors).toContain(0xc3bf46);
   expect((details.doors.panels[0].mesh.material as MeshStandardMaterial).color.getHex()).toBe(0x4467af);
+  const stripes = details.doors.panels.filter(panel => panel.mesh.name.startsWith('metro-door-stripe-'));
+  expect(stripes).toHaveLength(2);
+  for (const panel of stripes) {
+    expect(panel.mesh.count).toBe(centers.length * 2);
+    expect((panel.mesh.material as MeshStandardMaterial).color.getHex()).toBe(0xda532b);
+    expect(panel.depth).toBeLessThan(width / 2);
+  }
   disposeAircraftObject(root);
 });

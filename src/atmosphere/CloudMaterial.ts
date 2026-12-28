@@ -16,7 +16,7 @@ export class CloudMaterial extends ShaderMaterial {
         sceneColor: { value: null }, sceneDepth: { value: null }, cloudField: { value: null },
         inverseProjection: { value: new Matrix4() }, cameraWorld: { value: new Matrix4() },
         phase: { value: new Vector2() }, altitude: { value: 0 },
-        mistPhase: { value: new Vector2() }, mistStrength: { value: 0 }, shoreMist: { value: new Vector2() },
+        mistPhase: { value: new Vector2() }, mistStrength: { value: 0 }, tunnelMist: { value: 0 }, shoreMist: { value: new Vector2() },
         nearFar: { value: new Vector2(0.5, 7000) }, fogRange: { value: new Vector2(1000, 1950) },
         planet: { value: 0 }, cloudsEnabled: { value: true }, immersion: { value: 0 },
         antialias: { value: true }, pixelSize: { value: new Vector2(1, 1) }, cloudSteps: { value: 20 },
@@ -40,7 +40,7 @@ export class CloudMaterial extends ShaderMaterial {
         uniform vec2 phase, nearFar, fogRange;
         uniform float altitude;
         uniform vec2 mistPhase, shoreMist;
-        uniform float mistStrength;
+        uniform float mistStrength, tunnelMist;
         uniform bool cloudsEnabled;
         uniform bool antialias;
         uniform vec2 pixelSize;
@@ -106,6 +106,10 @@ export class CloudMaterial extends ShaderMaterial {
           }
           scene = depth >= 1.0 ? mix(skyColor(ray, gradient, haze), haze, 1.0 - smoothstep(0.5, 2.0, fogRange.x))
             : mix(scene, haze, fogAmount(max(0.0, distanceToScene - indoor), ray, mist));
+          if (tunnelMist > .001 && depth < 1.0) {
+            float veil = tunnelMist * smoothstep(25.0, 320.0, distanceToScene - indoor);
+            scene = mix(scene, vec3(.12, .15, .18), .26 * veil);
+          }
           if (shoreMist.y > .001 && distanceToScene > indoor + 12.0) {
             float reach = min(distanceToScene, min(fogRange.y, 850.0));
             float level = shoreMist.x + 5.0 - altitude;

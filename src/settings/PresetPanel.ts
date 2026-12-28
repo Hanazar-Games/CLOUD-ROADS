@@ -12,7 +12,7 @@ import { parsePreset, PresetStore, PRESET_MAX_BYTES, type SettingRules, type Set
 const controls = ['vehicle-kind', 'hud-style', 'beginner-mode', 'vehicle-energy', 'ev-regeneration', 'transmission-mode', 'vehicle-max-speed', 'vehicle-power', 'vehicle-brake', 'vehicle-steering',
   ...trafficControlFields, 'engine-response', 'music-ducking', 'steering-assist', 'steering-assist-strength', 'drift-enabled', 'custom-turning-radius', 'turning-radius', 'steering-response', 'road-grip', 'handbrake-strength', 'countersteer-assist',
   'drift-min-speed', 'drift-delay', 'stability-assist',
-  'audio-resume-fade', 'audio-test-volume', 'music-recovery', 'audio-limiter-release',
+  'audio-resume-fade', 'audio-test-volume', 'music-recovery', 'audio-limiter-release', 'rail-echo',
   'vehicle-paint', 'driving-view', 'driving-fov', 'camera-distance', 'camera-height', 'suspension', 'suspension-damping',
   'vehicle-lights', 'light-power', 'light-range', 'vehicle-wipers', 'vehicle-windows', 'cabin-fan', 'fog-visibility', 'fridge-temperature',
   'traffic-density', 'traffic-limit', 'traffic-scenario', 'garage-density', 'garage-kind', 'garage-paint', 'garage-loading', 'garage-light', 'season-kind', 'weather-kind', 'fog-density', 'daylight', 'frame-limit', 'radio-station', 'music-style', 'music-pace', 'speed',

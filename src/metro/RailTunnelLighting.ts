@@ -1,0 +1,51 @@
+import { InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial, type Group } from 'three';
+import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
+import type { MetroLine } from './MetroLine';
+
+export function lightTerminalTube(line: MetroLine, tube: Group, start: number, end: number, step: number) {
+  const materials = new Set<MeshStandardMaterial>();
+  const strip = new TunnelLightStrip(0, end - start);
+  for (let d = -step / 2; d < end - start + step; d += step) strip.lamp(d);
+  tube.traverse(mesh => {
+    if (!(mesh instanceof InstancedMesh) || !(mesh.material instanceof MeshStandardMaterial)) return;
+    if (mesh.geometry.hasAttribute('stripMeter')) mesh.geometry = mesh.geometry.clone();
+    const along = new Float32Array(mesh.count), m = mesh.instanceMatrix.array;
+    for (let i = 0; i < mesh.count; i++) {
+      const x = m[16 * i + 12] + mesh.parent!.position.x;
+      along[i] = line.link.mileage(x, m[16 * i + 14]) - start;
+    }
+    mesh.geometry.setAttribute('stripMeter', new InstancedBufferAttribute(along, 1));
+    materials.add(mesh.material);
+  });
+  strip.bind([...materials], 0, true, true);
+}
+
+export const portalLamps = [2.4, 6.4, 12.4, 20.4];
+
+export function* stationLamps(line: MetroLine) {
+  const half = line.geometry.tunnelLength / 2;
+  for (let x = -half + 9; x < half; x += line.geometry.tunnelLightSpacing)
+    if (Math.abs(x) >= 36) yield x;
+}
+
+export function railTunnelLighting(line: MetroLine, start: number, end: number, airport = false) {
+  const half = line.geometry.tunnelLength / 2, spacing = line.geometry.tunnelLightSpacing;
+  const from = airport ? line.airport.tunnelStart : line.underpass.start, to = line.underpass.end;
+  let strip: TunnelLightStrip | undefined;
+  if (end > from && start < to) {
+    strip = new TunnelLightStrip(start, end);
+    // Keep spill from fixtures in the neighbouring streamed section.
+    for (let d = Math.ceil(Math.max(from, start - 18) / spacing) * spacing; d < Math.min(to, end + 18); d += spacing)
+      strip.lamp(d, from, to);
+  }
+  if (!airport) for (const { id, x } of line.stationsIn(start - half, end + half)) {
+    if (!line.isCoveredStation(id) || x >= from && x <= to) continue;
+    strip ??= new TunnelLightStrip(start, end);
+    for (const d of stationLamps(line)) strip.lamp(x + d, x - half, x + half);
+    for (const d of portalLamps) {
+      strip.lamp(x - half + d, x - half, x + half);
+      strip.lamp(x + half - d, x - half, x + half);
+    }
+  }
+  return strip;
+}

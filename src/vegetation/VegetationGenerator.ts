@@ -55,7 +55,7 @@ export function generateVegetation(seed: string, cx: number, cz: number, cells: 
     }
   }
   const corner = railLocal(cx * CHUNK_SIZE, cz * CHUNK_SIZE);
-  const railNearby = railway && corner.x >= railway.railStart && Math.abs(corner.z + CHUNK_SIZE / 2 - railway.centerZ(corner.x - CHUNK_SIZE / 2)) < CHUNK_SIZE + 220;
+  const railNearby = railway && corner.x >= railway.openStart && Math.abs(corner.z + CHUNK_SIZE / 2 - railway.centerZ(corner.x - CHUNK_SIZE / 2)) < CHUNK_SIZE + 220;
   if (!biomes.barren && cells === 64 && (corridor.edges.length || railNearby || water)) {
     const meadow = createRng(hashSeed(`${seed}:meadow:${cx}:${cz}`)), spacing = CHUNK_SIZE / MEADOW_GRID;
     for (let row = 0; row < MEADOW_GRID; row++) for (let col = 0; col < MEADOW_GRID; col++) {

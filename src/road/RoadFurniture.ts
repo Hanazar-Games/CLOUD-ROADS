@@ -24,6 +24,8 @@ export class RoadFurniture {
   private readonly markerColor = new Color();
   readonly heads = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xffe4b8, emissive: 0xffc781 }), 2048);
   readonly localLights = Array.from({ length: 4 }, () => new PointLight(0xffd4a0, 0, 45, 2));
+  private readonly nearest = Array.from({ length: this.localLights.length + 1 },
+    () => ({ point: undefined as TunnelLamp | undefined, distance: Infinity, intensity: 0, tunnel: false }));
   readonly lampPositions: (TunnelLamp & { sample: RoadSample })[] = [];
   enabled = true;
   readonly glow = new LampGlow();
@@ -166,25 +168,34 @@ export class RoadFurniture {
     this.glow.halos.material.opacity = night * 0.85;
     this.glow.pools.material.opacity = night * 0.24;
     const x = camera.position.x + originX, z = camera.position.z + originZ;
-    const nearest: { point: TunnelLamp; distance: number; intensity: number }[] = [];
-    const collect = (points: readonly (TunnelLamp & { covered?: boolean })[], intensity: number) => {
+    const nearest = this.nearest;
+    for (const slot of nearest) { slot.distance = Infinity; slot.point = undefined; }
+    const collect = (points: readonly (TunnelLamp & { covered?: boolean })[], intensity: number, tunnel = false) => {
       for (const point of points) {
         const power = point.covered ? 85 : intensity;
         if (!power) continue;
         const distance = (point.x - x) ** 2 + (point.y - camera.position.y) ** 2 + (point.z - z) ** 2;
-        if (distance > 100 ** 2 || (nearest.length === this.localLights.length && distance >= nearest.at(-1)!.distance)) continue;
-        nearest.push({ point, distance, intensity: power });
-        nearest.sort((a, b) => a.distance - b.distance);
-        if (nearest.length > this.localLights.length) nearest.pop();
+        let i = nearest.length - 1;
+        if (distance > (tunnel ? 22 ** 2 : 100 ** 2) || distance >= nearest[i].distance) continue;
+        const slot = nearest[i];
+        while (i > 0 && distance < nearest[i - 1].distance) {
+          nearest[i] = nearest[i - 1]; i--;
+        }
+        nearest[i] = slot;
+        slot.point = point; slot.distance = distance; slot.intensity = power; slot.tunnel = tunnel;
       }
     };
     if (lit) collect(this.lampPositions, night * 180);
-    collect(tunnelLamps, 85);
+    collect(tunnelLamps, 12, true);
     collect(serviceLamps, night * 160);
+    // Fade at the next candidate so exchanging light slots cannot flash the walls.
+    const cutoff = Math.min(22 ** 2, nearest[this.localLights.length].distance);
     this.localLights.forEach((light, i) => {
-      const candidate = nearest[i];
-      light.intensity = candidate?.intensity ?? 0;
-      if (candidate) light.position.set(candidate.point.x - originX, candidate.point.y, candidate.point.z - originZ);
+      const { point, distance, intensity, tunnel } = nearest[i];
+      if (!point) { light.intensity = 0; return; }
+      const fade = tunnel ? Math.min(1, (cutoff - distance) / 96) : 1;
+      light.intensity = intensity * fade * fade * (3 - 2 * fade);
+      light.position.set(point.x - originX, point.y, point.z - originZ);
     });
   }
 

@@ -15,6 +15,14 @@ const fleetUrls: Partial<Record<MetroModelId, string>> = {
   express: new URL('../../assets/metro/express-cab.glb', import.meta.url).href,
 };
 export const metroCarProfiles = {
+  steel: { body: 0xb8babc, lower: 0x939a9e, band: 0x283c50, interior: 0xe1c9a3, seats: 0xb35627,
+    sill: 2.02, windowTop: 2.81, wallTop: 3.35, ceiling: 3.29, ceilingWidth: 2.76, doorScale: .94 },
+  jade: { body: 0xe3dfcc, lower: 0x284e45, band: 0xd2a743, interior: 0xd7cdb7, seats: 0x376351,
+    sill: 1.96, windowTop: 2.94, wallTop: 3.35, ceiling: 3.32, ceilingWidth: 2.76, doorScale: 1 },
+  vista: { body: 0xf3e4ce, lower: 0x33485e, band: 0xe45e46, interior: 0xe2d7c6, seats: 0x325f7d,
+    sill: 1.73, windowTop: 3.12, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1 },
+  maglev: { body: 0xe0eff6, lower: 0x263b50, band: 0x0bd8ed, interior: 0xcddfea, seats: 0x37527a,
+    sill: 1.87, windowTop: 3.05, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .98 },
   standard: { body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, interior: 0xabbdbb, seats: 0x297475,
     sill: 2, windowTop: 2.999, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1 },
   vintage: { body: 0xd9bf95, lower: 0xa9362e, band: 0xe6b663, interior: 0xc8af8e, seats: 0x693a38,
@@ -86,6 +94,30 @@ function seatShell() {
   contour.closePath();
   return new ExtrudeGeometry(contour, { depth: 1, curveSegments: 4, bevelSegments: 2, bevelSize: .008, bevelThickness: .017 })
     .translate(0, 0, -.5);
+}
+
+export function maglevSuspension(start: number, end: number, panel: MeshStandardMaterial, trim: MeshStandardMaterial, detailed: boolean): Group {
+  const root = new Group(), span = end - start, center = (start + end) / 2;
+  root.name = 'maglev-suspension';
+  const skirt = new MeshStandardMaterial({ color: 0x192e42, metalness: .53, roughness: .33 });
+  const line = new MeshBasicMaterial({ color: trim.color });
+  const part = (material: MeshStandardMaterial | MeshBasicMaterial, x: number, y: number, z: number, w: number, h: number, l: number) => {
+    const mesh = new Mesh(new BoxGeometry(w, h, l), material);
+    mesh.position.set(x, y, z); root.add(mesh);
+  };
+  part(skirt, 0, .79, center, 2.55, .58, span);
+  const segments = Math.ceil(span / 2.6), pitch = span / segments;
+  for (const side of [-1, 1]) {
+    part(skirt, side * 1.26, .66, center, .30, .74, span - .14);
+    part(line, side * 1.42, .46, center, .022, .045, span - .28);
+    for (let i = 0; i < segments; i++) {
+      const z = start + (i + .5) * pitch;
+      part(panel, side * 1.38, .84, z, .12, .58, pitch - .046);
+      part(skirt, side * .72, .34, z, .44, .39, pitch - .082);
+      if (detailed) for (let j = -2; j <= 2; j++) part(skirt, side * 1.446, .84, z + j * .095, .019, .23, .042);
+    }
+  }
+  return batchMeshes(root);
 }
 
 export class MetroCarKit {
@@ -192,11 +224,12 @@ export class MetroCarKit {
     const gasket = new MeshStandardMaterial({ color: 0x203239, roughness: .78 });
     const serviceMetal = new MeshStandardMaterial({ color: 0x7c8d92, roughness: .52, metalness: .54 });
     const band = stripeStyle === 'plain' ? paint : new MeshStandardMaterial({ color: color || profile.band, roughness: .38, metalness: .2 });
-    const warm = this.model === 'vintage';
+    const warm = this.model === 'vintage' || this.model === 'steel';
+    if (this.model === 'steel') { paint.metalness = .64; lower.metalness = .66; }
     const cabinLight = new MeshStandardMaterial({ color: 0xf3f5ec, emissive: warm ? 0xffcb80 : 0xd2f4ff, emissiveIntensity: 1.65 });
     const lining = new MeshStandardMaterial({ color: profile.interior, roughness: .55, emissive: 0x6e8986, emissiveIntensity: .43 });
     const seating: { z: number; width: number; priority: boolean }[] = [];
-    this.material('door-frame').color.set(bodyColor || (standard ? this.parts.get('door-frame')!.material.color : profile.body));
+    this.material('door-frame').color.set(bodyColor || profile.body);
     const westCab = cabEnds.includes(1), eastCab = cabEnds.includes(-1);
     const lo = -length / 2, hi = length / 2;
     const depth = METRO_NOSE_DEPTH[this.model];
@@ -212,7 +245,7 @@ export class MetroCarKit {
       roof.geometry.deleteAttribute('uv');
     }
     for (const part of ['sill', 'floor']) this.place(opaque, part, midpoint, span);
-    if (this.model === 'express' || this.model === 'rapid' || this.model === 'intercity') {
+    if (this.model === 'maglev' || this.model === 'express' || this.model === 'rapid' || this.model === 'intercity') {
       for (const z of [-length * .19, length * .19]) {
         const geometry = new CapsuleGeometry(.41, 2.05, 4, 16).rotateX(Math.PI / 2);
         if (roofPaint) geometry.deleteAttribute('uv');
@@ -221,6 +254,15 @@ export class MetroCarKit {
         opaque.add(fairing);
       }
       for (const side of [-1, 1]) this.box(opaque, lower, side * 1.34, .94, 0, .15, .33, length * .43);
+    } else if (this.model === 'steel') {
+      const vents = Math.floor(span / 3);
+      for (let i = 0; i < vents; i++) {
+        const z = first + (i + .5) * span / vents;
+        this.box(opaque, gasket, 0, 3.63, z, 1.23, .105, .69);
+        for (const offset of [-.23, 0, .23]) {
+          this.box(opaque, serviceMetal, 0, 3.69, z + offset, 1.32, .052, .158).rotation.x = .22;
+        }
+      }
     } else if (this.parts.has('roof-detail')) this.place(opaque, 'roof-detail', 0, Math.min(1, length / 15));
     else for (const location of standard ? [-.29, .29] : [-.23, .23]) {
       const z = length * location, roofY = standard ? 3.60 : 3.62;
@@ -237,7 +279,8 @@ export class MetroCarKit {
       this.box(opaque, gasket, 0, roofY + .258, z, podWidth * .57, .035, podLength * .57);
       for (const x of [-.3, -.15, 0, .15, .3]) this.box(opaque, serviceMetal, x, roofY + .281, z, .042, .024, podLength * .51);
     }
-    for (const side of [-1, 1]) {
+    if (this.model === 'maglev') root.add(maglevSuspension(first, last, lower, band, true));
+    else for (const side of [-1, 1]) {
       const z = side * length * .12;
       this.box(opaque, gasket, side * .76, .76, z, .82, .41, length * .135);
       this.box(opaque, serviceMetal, side * 1.19, .76, z, .048, .31, length * .13);
@@ -254,30 +297,32 @@ export class MetroCarKit {
       }
     }
     for (const side of [-1, 1]) {
-      const bogie = new Group();
-      bogie.name = 'rail-bogie';
-      bogie.position.z = side * length * RAIL_BOGIE_FRACTION;
-      this.place(bogie, 'bogie', 0);
-      for (const across of [-1, 1]) {
-        this.box(bogie, gasket, across * 1.123, .59, 0, .068, .095, 2.28);
-        this.rod(bogie, serviceMetal, [across * 1.16, .5, -.43], [across * 1.16, .5, .43], .073);
-        for (const end of [-1, 1]) {
-          const axle = end * 1.1;
-          this.box(bogie, serviceMetal, across * 1.16, .43, axle, .09, .21, .25);
-          this.rod(bogie, gasket, [across * 1.19, .43, axle], [across * 1.23, .43, axle], .077);
-          this.rod(bogie, serviceMetal, [across * 1.16, .54, axle], [across * 1.18, .76, end * .80], .038);
-          for (const y of [.63, .69, .75]) {
-            this.rod(bogie, gasket, [across * 1.06, y, end * .64], [across * 1.06, y + .04, end * .64], .108);
+      if (this.model !== 'maglev') {
+        const bogie = new Group();
+        bogie.name = 'rail-bogie';
+        bogie.position.z = side * length * RAIL_BOGIE_FRACTION;
+        this.place(bogie, 'bogie', 0);
+        for (const across of [-1, 1]) {
+          this.box(bogie, gasket, across * 1.123, .59, 0, .068, .095, 2.28);
+          this.rod(bogie, serviceMetal, [across * 1.16, .5, -.43], [across * 1.16, .5, .43], .073);
+          for (const end of [-1, 1]) {
+            const axle = end * 1.1;
+            this.box(bogie, serviceMetal, across * 1.16, .43, axle, .09, .21, .25);
+            this.rod(bogie, gasket, [across * 1.19, .43, axle], [across * 1.23, .43, axle], .077);
+            this.rod(bogie, serviceMetal, [across * 1.16, .54, axle], [across * 1.18, .76, end * .80], .038);
+            for (const y of [.63, .69, .75]) {
+              this.rod(bogie, gasket, [across * 1.06, y, end * .64], [across * 1.06, y + .04, end * .64], .108);
+            }
           }
         }
-      }
-      root.add(batchMeshes(bogie));
-      for (const offset of [-1.1, 1.1]) {
-        const wheelset = this.mesh('wheelset', true);
-        wheelset.position.set(0, .42, offset);
-        wheelset.castShadow = true;
-        wheelsets.push(wheelset);
-        bogie.add(wheelset);
+        root.add(batchMeshes(bogie));
+        for (const offset of [-1.1, 1.1]) {
+          const wheelset = this.mesh('wheelset', true);
+          wheelset.position.set(0, .42, offset);
+          wheelset.castShadow = true;
+          wheelsets.push(wheelset);
+          bogie.add(wheelset);
+        }
       }
       if (cabEnds.includes(side)) {
         const end = side * length / 2, sign = this.destinationSign();
@@ -310,6 +355,10 @@ export class MetroCarKit {
         const end = side * (length / 2 - .045);
         this.box(opaque, paint, 0, profile.wallTop - .12, end, 2.89, .24, .09);
         this.box(opaque, gasket, 0, 1.13, end, 1.48, .1, .14);
+        if (this.model === 'steel') {
+          this.box(opaque, serviceMetal, 0, 3.09, end, 1.53, .10, .13);
+          for (const x of [-.69, .69]) this.rod(opaque, serviceMetal, [x, 1.27, end - side * .09], [x, 2.95, end - side * .09], .028);
+        }
         for (const across of [-1, 1]) {
           this.box(opaque, paint, across * 1.10, (1.12 + profile.wallTop) / 2, end, .69, profile.wallTop - 1.12, .09);
           const jamb = this.place(opaque, 'gangway', end + side * .11, .4, side > 0);
@@ -362,7 +411,7 @@ export class MetroCarKit {
         if (stripeStyle !== 'plain') this.box(opaque, band, side * 1.454, 1.80, center, .024, standard ? .16 : .09, bay);
         if (stripeStyle === 'double') this.box(opaque, band, side * 1.454, 1.61, center, .022, .061, bay);
         this.box(opaque, paint, side * 1.416, (profile.wallTop + profile.windowTop) / 2, center, .068, profile.wallTop - profile.windowTop, bay);
-        const windows = Math.ceil(bay / 2.9), pitch = bay / windows;
+        const windows = Math.ceil(bay / (this.model === 'steel' ? 1.62 : this.model === 'vista' ? 3.8 : 2.9)), pitch = bay / windows;
         const windowHeight = profile.windowTop - profile.sill, windowY = (profile.windowTop + profile.sill) / 2;
         for (let slot = 0; slot < windows; slot++) {
           const pillar = start + slot * pitch;
@@ -375,12 +424,18 @@ export class MetroCarKit {
           glazing.scale.y = windowHeight;
         }
         this.box(opaque, paint, side * 1.416, windowY, end - .042, .068, windowHeight, .084);
-        if (this.model === 'vintage') {
+        if (this.model === 'steel') {
+          for (const y of [1.22, 1.31, 1.40, 1.49, 1.58, 1.67, 2.91, 3.00, 3.09]) {
+            this.box(opaque, serviceMetal, side * 1.458, y, center, .034, .048, bay - .07);
+          }
+          this.box(opaque, serviceMetal, side * 1.46, 2.59, center, .025, .035, bay - .08);
+        }
+        if (this.model === 'vintage' || this.model === 'steel') {
           for (let z = start + .16; z < end; z += .38) {
             this.rod(opaque, serviceMetal, [side * 1.45, 1.25, z], [side * 1.466, 1.25, z], .017);
             this.rod(opaque, serviceMetal, [side * 1.45, 3.04, z], [side * 1.466, 3.04, z], .014);
           }
-          this.box(opaque, serviceMetal, side * 1.46, 2.44, center, .021, .026, bay - .14);
+          if (this.model === 'vintage') this.box(opaque, serviceMetal, side * 1.46, 2.44, center, .021, .026, bay - .14);
         }
       }
       const seatStart = Math.max(start + .16, left + .1);
@@ -459,7 +514,7 @@ export class MetroCarKit {
       }
     }
 
-    const panels = (['door-frame', 'door-window'] as const).map((name, index) => {
+    const panels: MetroDoors['panels'] = (['door-frame', 'door-window'] as const).map((name, index) => {
       const mesh = new InstancedMesh(this.geometry(name, true), this.material(name), centers.length * 2);
       mesh.name = index === 0 ? 'metro-sliding-doors' : 'metro-door-windows';
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -467,6 +522,20 @@ export class MetroCarKit {
       bank.add(mesh);
       return { mesh, x: -1.48, y: doorFloor, width: 1, height: profile.doorScale, depth: halfWidth - .008 };
     });
+    if (stripeStyle !== 'plain') {
+      const stripes = [[1.80, standard ? .16 : .09]];
+      if (stripeStyle === 'double') stripes.push([1.61, .061]);
+      for (const [index, [y, height]] of stripes.entries()) {
+        const mesh = new InstancedMesh(new BoxGeometry(), band, centers.length * 2);
+        mesh.name = `metro-door-stripe-${index}`;
+        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        bank.add(mesh);
+        const depth = halfWidth - .016;
+        panels.push({ mesh, x: -1.484, y, width: .012, height, depth });
+        for (const center of centers) for (const side of [-1, 1])
+          this.box(fixedDoors, band, 1.484, y, center + side * halfWidth / 2, .012, height, depth);
+      }
+    }
     bank.add(batchMeshes(fixedDoors));
     for (const panel of fixedDoors.children as PartMesh[]) panel.castShadow = !panel.material.transparent;
     root.add(batchMeshes(opaque), batchMeshes(glass), batchMeshes(fittings));
@@ -496,11 +565,11 @@ export class MetroCarKit {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.fillStyle = '#0b201d'; ctx.fillRect(0, 0, 512, 42);
-      ctx.fillStyle = this.model === 'standard' ? '#7af5ce' : '#ffd08e';
+      ctx.fillStyle = this.model === 'steel' ? '#fff3ca' : this.model === 'maglev' ? '#68ecff' : this.model === 'standard' ? '#7af5ce' : '#ffd08e';
       ctx.font = '600 32px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.translate(256, 0);
       ctx.scale(1.34, 1);
-      ctx.fillText('1  云海地铁', 0, 22);
+      ctx.fillText(this.model === 'steel' ? '①  银城线' : this.model === 'maglev' ? 'M  星弧快线' : '1  云海地铁', 0, 22);
       const texture = new CanvasTexture(canvas);
       texture.colorSpace = SRGBColorSpace;
       this.headsign = new MeshBasicMaterial({ map: texture, toneMapped: false });

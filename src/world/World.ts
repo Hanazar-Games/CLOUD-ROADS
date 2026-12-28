@@ -47,6 +47,7 @@ import { PavementTextures } from '../road/PavementTextures';
 import { CollisionEffects } from '../vehicle/CollisionEffects';
 import { roadRenderWindows } from '../road/RoadRenderWindow';
 import { AirportWorld } from '../aviation/AirportWorld';
+import { inHall } from '../aviation/terminal-hall.js';
 import { railLocal } from '../metro/RailFrame';
 import { MetroWorld } from '../metro/MetroWorld';
 import { DEFAULT_METRO_SETTINGS, type MetroSettings } from '../metro/MetroConfig';
@@ -102,6 +103,7 @@ export class World {
   passes: readonly RoadSample[] = [];
   tunnels: readonly TunnelSpan[] = [];
   shelter = 0;
+  tunnelCover = 0;
   bridges: readonly BridgeSpan[] = [];
   private readonly extraRoads = new Map<string, RoadMesh>();
   private renderRoutes: { id: string; source: Pick<RoadSpine, 'version' | 'samples' | 'segments'>; services: readonly ServiceArea[]; tunnels: readonly TunnelSpan[] }[] = [];
@@ -136,14 +138,16 @@ export class World {
       isWater: (x, z) => water.distance(x, z, this.corridor) < 0,
       roofHeight: (x, z, hx, hz) => this.chunks.waterfront.roofHeight(x, z, hx, hz),
     });
+    this.season = new SeasonState(options.terrain);
+    this.biomes = new BiomeSystem(seed, options.terrain, options.regionSize);
     this.metro = new MetroWorld(scene, this.airports.sites[0].elevation, this.height.metroLine,
-      metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning);
+      metro.consist, metro.model, metro.kind, metro.freight, metro.controls, metro.npcTraffic, metro.tuning, metro.traffic,
+      { biomes: this.biomes, season: this.season, density: options.vegetationDensity });
     this.railDistricts = new RailDistricts(this.groundScenery, seed, this.metro.line, this.height.airports);
     this.garage = new Garage(seed, { x: 640, y: this.height.sample(640, 384), z: 384 });
     this.garages = [this.garage];
     this.garageMesh = new GarageMesh(this.groundScenery, this.garage);
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
-    this.biomes = new BiomeSystem(seed, options.terrain, options.regionSize);
     this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, metro.layout));
     const road = new RoadSpine(this.height.mainRoad);
     this.network = new RoadNetwork(seed, this.height, options, road);
@@ -165,7 +169,6 @@ export class World {
     this.crossingMesh = new CrossingMesh(this.groundScenery, seed, options);
     this.junctionMesh = new JunctionMesh(this.groundScenery, options);
     this.interchangeMesh = new InterchangeMesh(this.groundScenery, this.pavementTextures);
-    this.season = new SeasonState(options.terrain);
     this.traffic.surfaceGrip = (height, sheltered) => this.season.grip(height, sheltered);
     this.chunks.setSeason(this.season);
     this.roadMesh.setSeason(this.season);
@@ -200,7 +203,7 @@ export class World {
     if (rebased) this.chunks.setOrigin(this.origin.x, this.origin.z);
     const viewer = { x: camera.position.x + this.origin.x, y: camera.position.y, z: camera.position.z + this.origin.z };
     this.airports.update(this.origin, this.detailDistance, viewer);
-    this.metro.update(this.origin, viewer);
+    this.metro.update(this.origin, viewer, this.chunks.vegetation.enabled);
     this.season.setOrigin(this.origin.x, this.origin.z);
     camera.getWorldDirection(this.forward);
     if (travelHeading !== undefined) this.forward.set(Math.sin(travelHeading), 0, -Math.cos(travelHeading));
@@ -209,7 +212,7 @@ export class World {
     const enteringGround = !highAltitude && !this.groundScenery.visible;
     this.groundScenery.visible = !highAltitude;
     if (highAltitude) {
-      this.shelter = 0;
+      this.shelter = this.tunnelCover = 0;
       this.chunks.update(position.x, position.z, this.forward, this.basicTerrain);
       return;
     }
@@ -256,7 +259,8 @@ export class World {
       this.prepareRoutes(position.x, position.z);
     }
     this.chunks.update(position.x, position.z, this.forward, travelPosition || this.roadReady ? this.corridor : null);
-    this.railDistricts.update(x, z, this.origin, this.corridor, (px, pz) => this.terrainHeight(px, pz), this.roadReady && !this.season.extraterrestrial);
+    this.railDistricts.update(x, z, this.origin, this.corridor, (px, pz) =>
+      this.height.water && this.height.water.distance(px, pz, this.corridor) < 6 ? NaN : this.terrainHeight(px, pz), this.roadReady && !this.season.extraterrestrial);
     this.roadSample = this.road.nearest(position.x, position.z);
     const range = this.chunks.viewRadius * CHUNK_SIZE + 1500;
     const nearActive = !!this.roadSample && Math.hypot(this.roadSample.position.x - x, this.roadSample.position.z - z) < range;
@@ -286,7 +290,8 @@ export class World {
       this.crossingMesh.tunnels.cabinetDetails, this.serviceMesh.chargerDetails, this.serviceMesh.picnicDetails])
       details.update({ x, y: camera.position.y, z }, this.origin.x, this.origin.z, this.detailLevel, nearRoute, this.detailDistance);
     this.signs.update(this.road.samples, this.tunnels, this.services, this.corridorVersion, this.origin.x, this.origin.z, this.passes, this.network.junctions.filter(j => j.interchange || j.route === this.network.active.id));
-    this.shelter = this.tunnelShelter(x, camera.position.y, z);
+    this.tunnelCover = this.tunnelShelter(x, camera.position.y, z);
+    this.shelter = this.tunnelCover || this.buildingShelter(x, camera.position.y, z);
     if (explore && this.scout) this.advanceServiceView(camera);
   }
 
@@ -502,12 +507,17 @@ export class World {
     this.scout = undefined;
   }
 
+  private buildingShelter(x: number, y: number, z: number): number {
+    const hub = this.airports.sites[0];
+    if (inHall(x - hub.worldX, z - hub.worldZ) && y >= hub.elevation && y <= hub.elevation + 16) return 1;
+    if (this.garages.some(garage => garage.shelter(x, y, z))) return 1;
+    return this.renderServices.reduce((best, site) => Math.max(best, crossoverShelter(site.ground.crossover, x, y, z)), 0);
+  }
+
   private tunnelShelter(x: number, y: number, z: number): number {
     const access = this.airports.underpass(x, z);
     if (access && Number.isFinite(access.ceiling) && y >= access.floor && y < access.ceiling) return 1;
-    if (this.metro.sheltered(x, y, z) || this.garages.some(garage => garage.shelter(x, y, z))) return 1;
-    const service = this.renderServices.reduce((best, site) => Math.max(best, crossoverShelter(site.ground.crossover, x, y, z)), 0);
-    if (service) return service;
+    if (this.metro.sheltered(x, y, z)) return 1;
     const sample = this.roadSample;
     if (!sample) return 0;
     const span = this.tunnels.find(tunnel => sample.distance >= tunnel.start.distance && sample.distance <= tunnel.end.distance);
@@ -558,7 +568,12 @@ export class World {
     // Unbounded probes measure clearance for flight and overview cameras.
     const access = Number.isFinite(ceiling) && this.airports?.underpass(x, z);
     if (access && ceiling >= access.floor && ceiling <= access.ceiling) return access.floor;
-    return Math.max(this.terrainHeight(x, z, ceiling), this.airports?.surface(x, z, ceiling) ?? -Infinity,
+    if (Number.isFinite(ceiling) && this.metro) {
+      const local = railLocal(x, z), platform = this.metro.terminalFloor(local.x, local.z, ceiling);
+      if (platform !== undefined) return platform;
+    }
+    const street = this.railDistricts?.surface(x, z);
+    return Math.max(street !== undefined && street <= ceiling ? street : -Infinity, this.terrainHeight(x, z, ceiling), this.airports?.surface(x, z, ceiling) ?? -Infinity,
       this.metro?.surface(x, z, ceiling) ?? -Infinity);
   }
 

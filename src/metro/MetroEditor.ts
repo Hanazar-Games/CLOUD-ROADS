@@ -2,8 +2,8 @@ import { element } from '../debug/DebugUI';
 import { translate, type Language } from '../i18n/Localization';
 import {
   DEFAULT_METRO_SETTINGS, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
-  DEFAULT_RAIL_GEOMETRY, FREIGHT_VEHICLE_MAX, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
-  consistLength, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings,
+  DEFAULT_RAIL_GEOMETRY, FREIGHT_MODELS, FREIGHT_VEHICLE_MAX, RAIL_LIVERIES, readRailTraffic, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
+  consistLength, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings, type RailAppearance,
 } from './MetroConfig';
 
 const storageKey = 'cloud-roads.metro.v1';
@@ -18,7 +18,7 @@ export function loadMetroSettings(): MetroSettings {
       kind: value.kind === 'freight' ? 'freight' : 'metro',
       freight: readRailFreight(value.freight) ?? DEFAULT_METRO_SETTINGS.freight,
       controls: value.controls === 'simple' ? 'simple' : 'simulation',
-      npcTraffic: value.npcTraffic !== false,
+      npcTraffic: value.npcTraffic !== false, traffic: readRailTraffic(value.traffic) ?? DEFAULT_METRO_SETTINGS.traffic,
       tuning: readRailTuning(value.tuning) ?? DEFAULT_METRO_SETTINGS.tuning,
     };
   } catch { /* Use the factory settings when browser storage is unavailable. */ }
@@ -61,6 +61,7 @@ export class MetroEditor {
     locomotives: element<HTMLInputElement>('rail-locomotives'),
   };
   private readonly supply = element<HTMLSelectElement>('rail-supply');
+  private readonly stationStyle = element<HTMLSelectElement>('rail-station-style');
   private readonly structure = element<HTMLSelectElement>('rail-structure');
   private readonly curveDirection = element<HTMLSelectElement>('rail-curve-direction');
   private readonly altitudeMode = element<HTMLSelectElement>('rail-altitude-mode');
@@ -70,6 +71,7 @@ export class MetroEditor {
   private readonly flyovers = element<HTMLInputElement>('rail-flyovers');
   private readonly spacing = element<HTMLSelectElement>('metro-spacing');
   private readonly spacingSeed = element<HTMLInputElement>('metro-spacing-seed');
+  private readonly wagonStyle = element<HTMLSelectElement>('rail-wagon-style');
   private readonly mix = element<HTMLInputElement>('rail-mixed');
   private readonly mixGroup = element('rail-cargo-mix');
   private readonly cargoFields = new Map(RAIL_CARGO_TYPES.map(type => {
@@ -104,10 +106,21 @@ export class MetroEditor {
   private readonly stripe = element<HTMLSelectElement>('rail-stripe-style');
   private readonly status = element('metro-editor-status');
   private readonly preview = element('metro-editor-preview');
+  private readonly npcSettings = element<HTMLFieldSetElement>('rail-npc-settings');
+  private readonly npcCount = element<HTMLInputElement>('rail-npc-count');
+  private readonly npcDensity = element<HTMLInputElement>('rail-npc-density');
+  private readonly npcStock = element<HTMLSelectElement>('rail-npc-stock');
+  private readonly npcLivery = element<HTMLSelectElement>('rail-npc-livery');
+  private readonly livery = element<HTMLSelectElement>('rail-livery');
   private readonly npcTraffic = element<HTMLInputElement>('rail-npc');
   private readonly events = new AbortController();
 
   constructor(private readonly host: MetroEditorHost) {
+    this.npcStock.append(...Object.entries({ ...METRO_MODELS, ...FREIGHT_MODELS }).map(([id, stock]) => new Option(stock.name, id)));
+    this.livery.append(...RAIL_LIVERIES.map((paint, i) => new Option(paint.name, String(i))));
+    this.livery.addEventListener('input', () => {
+      this.writePaint(RAIL_LIVERIES[Number(this.livery.value)] ?? DEFAULT_METRO_SETTINGS.tuning);
+    }, { signal: this.events.signal });
     this.freightFields.cargo.replaceChildren(...RAIL_CARGO_TYPES.map(type => new Option(RAIL_CARGO[type], type)));
     const { carLength, cars, doors, firstGap, secondGap } = this.fields;
     const ranges = [[carLength, METRO_CAR_MIN, METRO_CAR_MAX, .1], [cars, 1, METRO_CAR_COUNT_MAX, 1], [doors, 1, METRO_DOOR_MAX, 1],
@@ -139,7 +152,7 @@ export class MetroEditor {
     }, options);
     element('metro-editor-defaults').addEventListener('click', () => {
       this.write({ ...host.settings(), consist: DEFAULT_METRO_SETTINGS.consist, freight: DEFAULT_METRO_SETTINGS.freight, npcTraffic: true,
-        tuning: DEFAULT_METRO_SETTINGS.tuning,
+        tuning: DEFAULT_METRO_SETTINGS.tuning, traffic: DEFAULT_METRO_SETTINGS.traffic,
         layout: host.layoutLocked() ? host.settings().layout : DEFAULT_METRO_SETTINGS.layout });
     }, options);
     element('metro-editor-form').addEventListener('input', () => this.sync(), options);
@@ -171,7 +184,7 @@ export class MetroEditor {
     this.supply.disabled = locked;
     this.structure.disabled = this.curveDirection.disabled = this.altitudeMode.disabled = this.flyovers.disabled = locked;
     this.profile.disabled = this.mainOnly.disabled = locked;
-    this.cityStyle.disabled = locked;
+    this.stationStyle.disabled = this.cityStyle.disabled = locked;
     for (const [, input] of this.trackFields) input.disabled = locked;
     this.status.textContent = locked ? '轨道与站间距随联机房间同步。' : '';
     this.write(this.host.settings());
@@ -187,14 +200,14 @@ export class MetroEditor {
       return [key, input.disabled && !(value >= min && value <= max && (!Number.isFinite(max) || Math.abs(value * 10 - Math.round(value * 10)) < 1e-7))
         ? existingTrack[key] : value];
     })),
-      supply: this.supply.value, structure: this.structure.value, curveDirection: this.curveDirection.value,
+      supply: this.supply.value, structure: this.structure.value, stationStyle: this.stationStyle.value, curveDirection: this.curveDirection.value,
       altitudeMode: this.altitudeMode.value, cityStyle: this.cityStyle.value, mainOnly: this.mainOnly.checked, flyovers: this.flyovers.checked };
     const layout = this.host.layoutLocked() ? current.layout
       : readMetroLayout({ firstGap: firstGap.valueAsNumber, secondGap: this.spacing.value === 'fixed' ? firstGap.valueAsNumber : secondGap.valueAsNumber,
         spacing: this.spacing.value, spacingSeed: this.spacingSeed.valueAsNumber, track });
     const { wagons, wagonLength, load, cargo, locomotives } = this.freightFields;
     const mix = this.mix.checked ? Object.fromEntries([...this.cargoFields].map(([type, input]) => [type, input.valueAsNumber])) : undefined;
-    const freight = readRailFreight({ model: current.freight.model, wagons: mix ? current.freight.wagons : wagons.valueAsNumber, wagonLength: wagonLength.valueAsNumber,
+    const freight = readRailFreight({ wagonStyle: this.wagonStyle.value, model: current.freight.model, wagons: mix ? current.freight.wagons : wagons.valueAsNumber, wagonLength: wagonLength.valueAsNumber,
       load: load.valueAsNumber, cargo: mix ? current.freight.cargo : cargo.value, locomotives: locomotives.valueAsNumber, mix });
     const cap = this.speedCap.valueAsNumber;
     const tuning = readRailTuning({ speedMode: this.speedMode.value, maxSpeed: this.speedCap.disabled && !Number.isFinite(cap)
@@ -204,7 +217,9 @@ export class MetroEditor {
       metroSpeeds: Object.fromEntries([...this.metroSpeeds].map(([id, input]) => [id, input.valueAsNumber])),
       color: this.customColor.checked ? this.color.value : '', bodyColor: this.customBody.checked ? this.bodyColor.value : '',
       roofColor: this.customRoof.checked ? this.roofColor.value : '', stripeStyle: this.stripe.value });
-    if (consist && layout && freight && tuning) return { ...current, consist, layout,
+    const traffic = readRailTraffic({ count: this.npcCount.valueAsNumber, density: this.npcDensity.valueAsNumber,
+      stock: this.npcStock.value, livery: this.npcLivery.value }) ?? (!this.npcTraffic.checked ? current.traffic : undefined);
+    if (consist && layout && freight && tuning && traffic) return { ...current, consist, layout, traffic,
       freight: current.kind === 'freight' ? freightForSupply(freight, layout.track?.supply ?? DEFAULT_RAIL_GEOMETRY.supply) : freight,
       tuning, npcTraffic: this.npcTraffic.checked };
   }
@@ -212,9 +227,14 @@ export class MetroEditor {
   private write(settings: MetroSettings): void {
     const values = { ...settings.consist, ...settings.layout };
     this.npcTraffic.checked = settings.npcTraffic;
+    this.npcCount.value = String(settings.traffic.count);
+    this.npcDensity.value = String(settings.traffic.density);
+    this.npcStock.value = settings.traffic.stock;
+    this.npcLivery.value = settings.traffic.livery;
     this.spacing.value = settings.layout.spacing ?? 'alternating';
     this.spacingSeed.value = String(settings.layout.spacingSeed ?? 1);
     this.supply.value = settings.layout.track?.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
+    this.stationStyle.value = settings.layout.track?.stationStyle ?? DEFAULT_RAIL_GEOMETRY.stationStyle;
     this.structure.value = settings.layout.track?.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
     this.curveDirection.value = settings.layout.track?.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
     this.altitudeMode.value = settings.layout.track?.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
@@ -224,6 +244,7 @@ export class MetroEditor {
     for (const key of Object.keys(this.fields) as (keyof typeof this.fields)[]) this.fields[key].value = String(values[key]);
     for (const [key, input] of this.trackFields) input.value = String((settings.layout.track ?? DEFAULT_RAIL_GEOMETRY)[key]);
     for (const key of Object.keys(this.freightFields) as (keyof typeof this.freightFields)[]) this.freightFields[key].value = String(settings.freight[key] ?? 1);
+    this.wagonStyle.value = settings.freight.wagonStyle ?? 'standard';
     this.mix.checked = !!settings.freight.mix;
     for (const [type, input] of this.cargoFields) input.value = String(settings.freight.mix?.[type] ?? (settings.freight.cargo === type ? settings.freight.wagons : 0));
     this.speedMode.value = settings.tuning.speedMode;
@@ -232,14 +253,18 @@ export class MetroEditor {
     for (const [key, input] of this.dynamics) input.value = String(settings.tuning[key]);
     this.freightSpeed.value = String(settings.tuning.freightSpeed ?? DEFAULT_METRO_SETTINGS.tuning.freightSpeed);
     for (const [id, input] of this.metroSpeeds) input.value = String(settings.tuning.metroSpeeds[id]);
-    this.customColor.checked = !!settings.tuning.color;
-    this.color.value = settings.tuning.color || '#16888a';
-    this.customBody.checked = !!settings.tuning.bodyColor;
-    this.bodyColor.value = settings.tuning.bodyColor || '#c8d5d5';
-    this.customRoof.checked = !!settings.tuning.roofColor;
-    this.roofColor.value = settings.tuning.roofColor || '#5c6268';
-    this.stripe.value = settings.tuning.stripeStyle ?? 'single';
+    this.writePaint(settings.tuning);
     this.sync();
+  }
+
+  private writePaint(paint: RailAppearance): void {
+    this.customColor.checked = !!paint.color;
+    this.color.value = paint.color || '#16888a';
+    this.customBody.checked = !!paint.bodyColor;
+    this.bodyColor.value = paint.bodyColor || '#c8d5d5';
+    this.customRoof.checked = !!paint.roofColor;
+    this.roofColor.value = paint.roofColor || '#5c6268';
+    this.stripe.value = paint.stripeStyle ?? 'single';
   }
 
   private sync(): void {
@@ -266,6 +291,7 @@ export class MetroEditor {
     this.freightFields.cargo.disabled = this.mix.checked;
     this.freightFields.wagons.disabled = this.mix.checked;
     this.speedCap.disabled = this.speedMode.value !== 'custom';
+    this.npcSettings.hidden = this.npcSettings.disabled = !this.npcTraffic.checked;
     this.customColor.disabled = this.stripe.value === 'plain';
     this.color.disabled = this.customColor.disabled || !this.customColor.checked;
     this.bodyColor.disabled = !this.customBody.checked;
@@ -287,7 +313,10 @@ export class MetroEditor {
         : tooLong ? '货运整列最多 102 节，包含机车。' : '请检查输入的编组和站间距。';
       return;
     }
-    const { consist, freight, kind } = settings;
+    const { consist, freight, kind, tuning } = settings;
+    const paint = RAIL_LIVERIES.findIndex(value => value.bodyColor === tuning.bodyColor && value.roofColor === tuning.roofColor
+      && value.color === tuning.color && value.stripeStyle === (tuning.stripeStyle ?? 'single'));
+    this.livery.value = paint >= 0 ? String(paint) : !tuning.color && !tuning.bodyColor && !tuning.roofColor && !tuning.stripeStyle ? 'factory' : 'custom';
     const count = freightCount(freight);
     this.preview.textContent = kind === 'freight'
       ? `整列 ${freightLength(freight).toFixed(1)} m · ${count} 节货车 · 载货 ${count * freight.load} t · ${freight.locomotives ?? 1} 台机车`

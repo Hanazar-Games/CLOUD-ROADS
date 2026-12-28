@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AudioSystem } from '../src/audio/AudioSystem';
 import { AudioEngine } from '../src/aviation/audio.js';
 import { MetroAudio } from '../src/metro/MetroAudio';
+import { HeightFunction } from '../src/terrain/HeightFunction';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -33,6 +34,63 @@ it.each(['pause', 'blur', 'mute', 'volume', 'dispose'])('cancels a pending rail 
   host.dispose();
 });
 
+it('follows an opposing cab through a pass, and separates wheel noise from maglev', () => {
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
+  const update = vi.spyOn(AudioEngine.prototype, 'update');
+  const host = new AudioSystem(), audio = new MetroAudio(host), train = new MetroPhysics();
+  const other = new MetroPhysics(train.line);
+  train.resetAt(23500); train.speed = 25;
+  other.lane = 1; other.direction = -1;
+  const sample = (distance: number) => {
+    other.resetAt(train.x + distance); other.speed = 23;
+    audio.update(train, true, false, false, other);
+    return update.mock.calls.at(-1)![0].rail;
+  };
+  const approach = sample(120), alongside = sample(0), leaving = sample(-120);
+  expect(approach.doppler).toBeGreaterThan(1);
+  expect(leaving.doppler).toBeLessThan(1);
+  expect(alongside.passing).toBeGreaterThan(approach.passing);
+  expect(sample(1600).passing).toBe(0);
+  train.model = 'steel';
+  expect(sample(0).rolling).toBeGreaterThan(approach.rolling);
+  train.model = 'maglev';
+  expect(sample(0).rolling).toBe(0);
+  audio.dispose(); host.dispose();
+});
+
+it('tracks actual viaduct joints and fades tunnel pressure on both sides of a portal', () => {
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
+  const update = vi.spyOn(AudioEngine.prototype, 'update');
+  const tone = vi.spyOn(AudioEngine.prototype, 'tone').mockImplementation(() => {});
+  const host = new AudioSystem(), audio = new MetroAudio(host);
+  const line = new HeightFunction('CLOUD-ROAD-001').metroLine, train = new MetroPhysics(line);
+  const sample = (position: number, speed = 26) => {
+    train.resetAt(position);
+    train.resetAt(2 * position - train.carFrame(train.drivingCabIndex).front.s);
+    train.speed = speed;
+    audio.update(train, true, false, line.inTunnel(position));
+    return update.mock.calls.at(-1)![0].rail;
+  };
+  const joint = 48 * 638, portal = line.stationX(27) + line.geometry.tunnelLength / 2;
+  expect(sample(joint - 2).bridge).toBeGreaterThan(.8);
+  sample(joint + 2);
+  expect(tone.mock.calls.some(call => call[0] < 100 && call[7] === 'runway')).toBe(true);
+  tone.mockClear();
+  train.model = 'maglev';
+  sample(joint - 2);
+  expect(tone).not.toHaveBeenCalled();
+  const outside = sample(portal + 90), entering = sample(portal + 5), within = sample(portal - 5);
+  expect(entering.bridge).toBe(0);
+  expect(entering.pressure).toBeGreaterThan(outside.pressure);
+  expect(within.pressure).toBeGreaterThan(0);
+  expect(entering.echo).toBeGreaterThan(outside.echo);
+  expect(within.echo).toBeGreaterThan(entering.echo);
+  expect(sample(portal - 5, 0).pressure).toBe(0);
+  audio.dispose(); host.dispose();
+});
+
 it('starts with effects but no score and derives squeal from real curvature and speed', () => {
   vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
   vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
@@ -42,6 +100,14 @@ it('starts with effects but no score and derives squeal from real curvature and 
   expect(host.musicMixed || audio.music).toBe(false);
   audio.toggleMusic();
   expect(audio.music && audio.volume('music') > 0).toBe(true);
+  expect(audio.volume('echo')).toBeGreaterThan(0);
+  audio.update(train, true, false, true);
+  const tunnel = update.mock.calls.at(-1)![0].rail.echo;
+  audio.update(train, true, true, true);
+  expect(update.mock.calls.at(-1)![0].rail.echo).toBeLessThan(tunnel);
+  audio.setVolume('echo', 0);
+  audio.update(train, true, false, true);
+  expect(update.mock.calls.at(-1)![0].rail.echo).toBe(0);
   const curve = vi.spyOn(train.line, 'curvature').mockReturnValue(0);
   const level = () => {
     audio.update(train, true, false, false);
@@ -54,6 +120,11 @@ it('starts with effects but no score and derives squeal from real curvature and 
   expect(gentle).toBeGreaterThan(0);
   curve.mockReturnValue(-.007);
   expect(level()).toBeGreaterThan(gentle);
+  train.model = 'maglev';
+  expect(level()).toBe(0);
+  expect(update.mock.calls.at(-1)![0].onGround).toBe(false);
+  train.model = 'steel';
+  expect(level()).toBeGreaterThan(0);
   train.speed = 0;
   expect(level()).toBe(0);
   audio.dispose(); host.dispose();

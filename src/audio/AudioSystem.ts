@@ -93,6 +93,7 @@ export class AudioSystem {
   private clickGain?: GainNode;
   private stepGain?: GainNode;
   private tireGain?: GainNode;
+  private tunnelGain?: GainNode;
   private tireFilter?: BiquadFilterNode;
   private sprayGain?: GainNode;
   private gravelGain?: GainNode;
@@ -284,7 +285,7 @@ export class AudioSystem {
       this.nearbyEngines.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
       this.lastBrake = false; this.step = this.load = 0;
       for (const channel of [this.engineGain, this.wiperGain, this.clickGain, this.stepGain, this.shiftGain, this.cabinGain,
-        this.pneumaticGain, this.airBrakeGain, this.reverseGain, this.turboGain, this.serviceGain, this.tireGain,
+        this.pneumaticGain, this.airBrakeGain, this.reverseGain, this.turboGain, this.serviceGain, this.tireGain, this.tunnelGain,
         this.windGain, this.rainGain, this.natureGain, this.surfGain, this.sprayGain, this.gravelGain, this.brakeGain,
         this.skidGain, this.impactGain, this.scrapeGain]) {
         channel!.gain.cancelScheduledValues(now); channel!.gain.setValueAtTime(0, now); this.targets.set(channel!.gain, 0);
@@ -351,6 +352,9 @@ export class AudioSystem {
     const click = context.createOscillator(); click.type = 'sine'; click.frequency.value = 900; click.connect(this.clickGain); click.start(); this.sources.push(click);
     const rolling = noiseChannel(700, 'bandpass');
     this.tireGain = rolling.level; this.tireFilter = rolling.node;
+    const rumble = noiseChannel(154, 'bandpass');
+    rumble.node.Q.value = 1.9;
+    this.tunnelGain = rumble.level;
     this.cabinGain = noiseChannel(500, 'lowpass').level; this.shiftGain = noiseChannel(230, 'bandpass').level;
     this.playerHorn = new HornVoice(context, this.sfx);
     for (let i = 0; i < 4; i++) this.npcHorns.push({ voice: new HornVoice(context, this.sfx) });
@@ -468,14 +472,16 @@ export class AudioSystem {
     const running = (0.045 + Math.min(rpm, 10000) * 0.000003 + this.load * 0.085) * (state.shifting ? 0.42 : 1);
     const cranking = ev ? state.ignition === 'starting' ? 0.016 : motorSpeed < 0.1 ? 0 : 0.02 + Math.min(motorSpeed, 35) * 0.0008 + Math.max(this.load, Number(state.regeneration)) * 0.025 : state.ignition === 'starting' ? 0.025 + Math.max(0, Math.sin(this.time * 34)) * 0.055 : running;
     set(this.engineGain!.gain, (state.driving && state.ignition !== 'off' || preview && this.previewKind === 'engine' ? cranking : 0) * this.engineVolume, 0.025);
-    set(this.windGain!.gain, (0.045 + speed * 0.004) * state.atmosphere * cabin * (1 - state.shelter) * this.weatherVolume * this.ambienceDuck);
-    set(this.rainGain!.gain, state.rain * 0.17 * (0.35 + cabin * 0.65) * (1 - state.shelter) * this.weatherVolume * this.ambienceDuck);
+    const gust = 1 + .055 * Math.sin(this.time * 1.37) + .035 * Math.sin(this.time * 2.31);
+    set(this.windGain!.gain, (.045 + .33 * Math.tanh(speed / 82) * gust) * state.atmosphere * cabin * (1 - state.shelter) * this.weatherVolume * this.ambienceDuck);
+    set(this.rainGain!.gain, state.rain * (.145 + .055 * Math.min(1, speed / 45)) * (0.35 + cabin * 0.65) * (1 - state.shelter) * this.weatherVolume * this.ambienceDuck);
     const rollingSpeed = state.driving ? Math.min(110, state.rollingSpeed ?? speed) : 0;
     const contact = state.groundedWheelFraction ?? 1, loose = state.looseWheelFraction ?? 0;
     const tireLevel = this.tireVolume * contact * this.ambienceDuck;
     const roadLevel = tireLevel * (0.55 + cabin * 0.45);
-    set(this.tireFilter!.frequency, (state.mass > 4000 ? 220 : state.motorcycle ? 410 : 300) + rollingSpeed * 8 + loose * 150, .12);
-    set(this.tireGain!.gain, Math.min(.15, rollingSpeed * .0042) * (.95 + loose * .25) * roadLevel);
+    set(this.tireFilter!.frequency, (state.mass > 4000 ? 220 : state.motorcycle ? 410 : 300) + rollingSpeed * (8 + state.wet * 3) + loose * 150, .12);
+    set(this.tireGain!.gain, Math.min(.15, rollingSpeed * .0042) * (.95 + loose * .25 - .12 * state.wet) * roadLevel);
+    set(this.tunnelGain!.gain, Math.min(.13, rollingSpeed * .0035) * state.shelter * roadLevel * (1 - loose), .14);
     set(this.sprayGain!.gain, Math.min(.115, rollingSpeed * .0024) * state.wet ** 1.5 * (1 - loose * .8) * roadLevel * this.wetTireVolume);
     set(this.gravelGain!.gain, Math.min(.11, rollingSpeed * .005) * loose * (1 - state.wet * .25)
       * (.82 + Math.sin(this.time * (19 + rollingSpeed * .35)) * .18) * roadLevel * this.gravelVolume, .04);

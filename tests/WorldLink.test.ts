@@ -4,6 +4,21 @@ import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { sameRoomWorld } from '../src/multiplayer/protocol';
 
+it('shares a diagnostic viewpoint separately from the map, and discards invalid viewpoints', () => {
+  const world = { seed: '溪谷 &view=8', options: DEFAULT_OPTIONS };
+  const view = { x: 45.25, y: 617.125, z: -12523, heading: -1.225, pitch: -.2, fov: 78 };
+  const map = worldLink('https://example.org/', world);
+  const link = worldLink(map, world, view);
+  expect(link).toContain(map + '&view=');
+  expect(readWorldLink(new URL(link))?.view).toEqual(view);
+  expect(worldLink(link, world)).toBe(map);
+  for (const value of ['1,2', '1,,2,0,0,65', '1,2,3,0,0,NaN', '1,2,3,0,2,70', '1e100,2,3,0,0,65', '1,2,3,0,0,180']) {
+    const parsed = readWorldLink(new URL(map + '&view=' + value));
+    expect(parsed?.seed).toBe(world.seed);
+    expect(parsed?.view).toBeUndefined();
+  }
+});
+
 it('recreates a custom seed, terrain, road and railway without including unrelated URL data', () => {
   const world = { seed: '山谷 + / # -00023', options: { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-PINES'), maxGrade: .13 },
     metroLayout: { firstGap: 760, secondGap: 1650, spacing: 'random' as const, spacingSeed: 12345,

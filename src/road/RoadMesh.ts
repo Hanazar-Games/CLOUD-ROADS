@@ -7,6 +7,7 @@ import { ROAD_SAMPLES } from './RoadSegment';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 import { roadProfile } from './RoadProfile';
 import type { ServiceArea } from '../service/ServicePlanner';
+import { tunnelLighting } from '../tunnel/TunnelLayout';
 import type { TunnelSpan } from '../tunnel/TunnelDetector';
 import type { SeasonState } from '../season/SeasonState';
 import { seasonMaterial } from '../season/SeasonMaterial';
@@ -31,7 +32,7 @@ export class RoadMesh {
     this.mesh = new Mesh(new BufferGeometry(), createRoadMaterial(options, this.access, this.direction, this.parkingAccess, textures));
     const strips = this.profile.centers.length, stride = strips * 2;
     const rows = capacity * ROAD_SAMPLES + 1;
-    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['seasonExposure', 1], ['roadAccess', 2]] as const) {
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['seasonExposure', 1], ['tunnelLight', 1], ['roadAccess', 2]] as const) {
       this.mesh.geometry.setAttribute(name, new BufferAttribute(new Float32Array(rows * stride * size), size).setUsage(DynamicDrawUsage));
     }
     const bands = stride - 1, indices = new Uint16Array((rows - 1) * bands * 6);
@@ -66,6 +67,8 @@ export class RoadMesh {
       const normals = this.mesh.geometry.getAttribute('normal') as BufferAttribute;
       const uv = this.mesh.geometry.getAttribute('uv') as BufferAttribute;
       const exposure = this.mesh.geometry.getAttribute('seasonExposure') as BufferAttribute;
+      const tunnelLight = this.mesh.geometry.getAttribute('tunnelLight') as BufferAttribute;
+      const lighting = tunnels.map(tunnelLighting);
       const roadAccess = this.mesh.geometry.getAttribute('roadAccess') as BufferAttribute;
       const cycleStart = Math.floor(first.distance / 78000) * 78000; // Shared period of lane markings, arrows and grooves.
       const facilities = services.filter(site => !site.accessWindows);
@@ -84,7 +87,11 @@ export class RoadMesh {
       this.barriers.count = 0;
       for (const [i, sample] of spine.samples.entries()) {
         const { right, normal } = roadFrame(sample);
-        const tunnel = tunnels.find(span => sample.distance >= span.start.distance && sample.distance <= span.end.distance);
+        const bore = tunnels.findIndex(span => sample.distance >= span.start.distance && sample.distance <= span.end.distance);
+        const tunnel = tunnels[bore];
+        const phase = tunnel ? lighting[bore](sample.distance) : 0;
+        const t = 2 * Math.abs(phase - Math.round(phase));
+        const pool = tunnel ? 1 - .78 * t * t * (3 - 2 * t) : 0;
         const cover = tunnel ? Math.max(0, Math.min(1, tunnel.openStart ? 1 : (sample.distance - tunnel.start.distance) / 8,
           tunnel.openEnd ? 1 : (tunnel.end.distance - sample.distance) / 8)) : 0;
         for (const [strip, center] of centers.entries()) for (let side = 0; side < 2; side++) {
@@ -93,6 +100,7 @@ export class RoadMesh {
           normals.setXYZ(index, normal.x, normal.y, normal.z);
           uv.setXY(index, offset, sample.distance - cycleStart);
           exposure.setX(index, 1 - cover);
+          tunnelLight.setX(index, pool);
           roadAccess.setXY(index, Number(centers.length === 2 && (sample.opening === -1 || sample.opening === 0)),
             Number(centers.length === 2 && (sample.opening === 1 || sample.opening === 0)));
         }
@@ -102,7 +110,7 @@ export class RoadMesh {
             barrierMatrix(this.matrix, previous, sample, side, .425, .35, .85, this.anchorX, this.anchorZ));
         }
       }
-      for (const name of ['position', 'normal', 'uv', 'seasonExposure', 'roadAccess']) {
+      for (const name of ['position', 'normal', 'uv', 'seasonExposure', 'tunnelLight', 'roadAccess']) {
         const attribute = this.mesh.geometry.getAttribute(name) as BufferAttribute;
         attribute.clearUpdateRanges(); attribute.addUpdateRange(0, spine.samples.length * stride * attribute.itemSize);
         attribute.needsUpdate = true;

@@ -320,6 +320,7 @@ it('recognizes tunnel shelter only inside the bore, including after rebasing', (
   camera.position.set(sample.position.x, sample.position.y + 3, sample.position.z);
   world.update(camera);
   expect(world.shelter).toBe(1);
+  expect(world.tunnelCover).toBe(1);
   const before = world.shelter;
   world.origin.x = 5120; world.origin.z = -5120;
   camera.position.x -= world.origin.x; camera.position.z -= world.origin.z;
@@ -328,6 +329,7 @@ it('recognizes tunnel shelter only inside the bore, including after rebasing', (
   camera.position.y += 20;
   world.update(camera);
   expect(world.shelter).toBe(0);
+  expect(world.tunnelCover).toBe(0);
   world.dispose();
   expect(scene.children).toHaveLength(0);
 });

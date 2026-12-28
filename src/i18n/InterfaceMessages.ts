@@ -31,6 +31,14 @@ export const interfaceMessages = `水面	Water surface	水面	수면	Superficie 
 机场隧道外轨中心至侧墙	Airport tunnel outer track centre to wall	空港トンネル外側線の中心から側壁まで	공항 터널 외측 선로 중심에서 측벽까지	Del eje de la vía exterior a la pared del túnel del aeropuerto
 机场隧道灯距	Airport tunnel light spacing	空港トンネルの照明間隔	공항 터널 조명 간격	Distancia entre luces del túnel
 选择「正线回机场」可沿接入线返回所选站台。驾驶中点「直达机场」自动进站，必要时先停车换向。	Choose Main line to airport to return to the selected platform. Use Airport express while driving for automatic arrival. Stop to reverse when needed.	「本線から空港へ」で指定ホームに戻れます。運転中は「空港直行」で自動入駅。必要に応じて停車して折り返します。	본선에서 공항으로 출발하면 선택한 승강장에 도착합니다. 운전 중 공항 직행을 누르면 자동으로 진입합니다. 필요하면 정차 후 방향을 바꾸세요.	Selecciona Vía principal al aeropuerto para volver al andén elegido. Pulsa Directo al aeropuerto para entrar automáticamente. Detente para invertir la marcha si es necesario.
+中央航站楼 · 正线始发	Central terminal · Main line	中央ターミナル・本線始発	중앙 터미널 · 본선 출발	Terminal central · Línea principal
+中央航站楼	Central terminal	中央ターミナル	중앙 터미널	Terminal central
+直达航站楼	To terminal	ターミナル直行	터미널 직행	Ir a la terminal
+航站楼方向	To terminal	ターミナル方面	터미널 방면	Hacia la terminal
+乘电梯到地铁站台	Lift to metro platform	エレベーターで地下鉄ホームへ	승강기로 지하철 승강장 이동	Ascensor al andén
+乘电梯到值机大厅	Lift to check-in hall	エレベーターで出発ロビーへ	승강기로 탑승 수속장 이동	Ascensor a facturación
+请先驶回正线一股道。	Return to main track 1 first.	本線の1番線に戻ってください。	먼저 본선 1번 선로로 돌아가세요.	Vuelve a la vía principal 1.
+稳健	Cautious	慎重	신중	Prudente
 直达机场	Airport express	空港直行	공항 직행	Directo al aeropuerto
 {number} 号站台	Platform {number}	{number} 番ホーム	{number}번 승강장	Andén {number}
 {number} 号股道	Track {number}	{number} 番線	{number}번 선로	Vía {number}
@@ -64,7 +72,7 @@ export const interfaceMessages = `水面	Water surface	水面	수면	Superficie 
 可输入文字或数字。地图链接包含已应用的种子、地形、道路和铁路设置，从起点重新生成。	Enter text or numbers. Map links rebuild the world from the start using the active seed, terrain, roads and railway.	文字や数字を入力できます。リンクを開くと現在のシード、地形、道路、鉄道の設定で出発点から再生成します。	문자나 숫자를 입력하세요. 지도 링크는 적용된 시드, 지형, 도로, 철도 설정으로 출발점부터 세계를 다시 만듭니다.	Usa texto o números. El enlace recrea el mundo desde el inicio con la semilla, el terreno, las carreteras y las vías actuales.
 地图链接	Map link	マップのリンク	지도 링크	Enlace del mapa
 问题定位	Issue location	問題の場所	문제 위치	Ubicación del problema
-将圆点对准地形。XYZ 是相机坐标，Terrain XYZ 是视线与地形网格的交点。	Aim the dot at the terrain. XYZ is the camera position. Terrain XYZ is where the view meets the terrain mesh.	地形に点を合わせます。XYZ はカメラの座標、Terrain XYZ は視線と地形メッシュの交点です。	지형에 점을 맞추세요. XYZ는 카메라 위치이고 Terrain XYZ는 시선이 지형 메시와 만나는 좌표입니다.	Apunta al terreno. XYZ indica la posición de la cámara y Terrain XYZ el punto de intersección con la malla del terreno.
+将圆点对准地形。XYZ 是相机坐标，Terrain XYZ 是地形交点。定位链接会以自由视角打开此处。	Aim at the terrain. XYZ locates the camera and Terrain XYZ its target. The location link opens this free view.	地形に点を合わせます。XYZ はカメラ座標、Terrain XYZ は地形との交点です。位置リンクでこの自由視点を開けます。	지형에 점을 맞추세요. XYZ는 카메라 위치, Terrain XYZ는 지형과의 교점입니다. 위치 링크는 이곳을 자유 시점으로 엽니다.	Apunta al terreno. XYZ indica la posición de la cámara y Terrain XYZ el punto de intersección. El enlace abre aquí la cámara libre.
 问题定位信息	Location details	位置情報	위치 정보	Detalles de la ubicación
 复制定位和地图链接	Copy location and map link	位置情報とマップのリンクをコピー	위치와 지도 링크 복사	Copiar ubicación y enlace del mapa
 已复制到剪贴板。	Copied to clipboard.	クリップボードにコピーしました。	클립보드에 복사했습니다.	Copiado al portapapeles.
@@ -386,6 +394,42 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 奇数站至偶数站	Odd to even station	奇数駅から偶数駅	홀수 역에서 짝수 역	De estación impar a par
 偶数站至下一站	Even to next station	偶数駅から次の駅	짝수 역에서 다음 역	De estación par a la siguiente
 正线平行轨道数	Parallel main-line tracks	並行本線の数	본선 평행 선로 수	Vías principales paralelas
+1975 · 银城钢厢型	1975 · Silver City	1975 · 銀城鋼製車	1975 · 은성 강철차	1975 · Ciudad de Plata
+2002 · 青岚通勤型	2002 · Jade Commuter	2002 · 青嵐通勤形	2002 · 청람 통근형	2002 · Cercanías Jade
+2024 · 晴川观光型	2024 · River Vista	2024 · 晴川展望形	2024 · 청천 관광형	2024 · Vista del Río
+2040 · 星弧磁悬浮	2040 · Star Arc Maglev	2040 · 星弧リニア	2040 · 별빛 자기부상열차	2040 · Maglev Arco Estelar
+波纹钢板 · 双圆灯 · 贯通暖光车厢	Fluted steel · Round lamps · Warm walk-through saloons	波形鋼板 · 丸形灯 · 暖色照明の貫通客室	골판 강철 · 원형등 · 따뜻한 조명의 연결 객실	Acero acanalado · Faros redondos · Pasillos con luz cálida
+墨绿短头 · 分体风挡 · 米色客室	Green short cab · Split windscreen · Cream interior	深緑の短い先頭部 · 分割前窓 · ベージュの客室	짙은 녹색 단두형 · 분할 전면창 · 베이지 객실	Frente corto verde · Parabrisas dividido · Interior crema
+珊瑚红腰线 · 低窗台 · 全景侧窗	Coral stripe · Low sills · Panoramic windows	コーラルの帯 · 低い窓台 · 大型展望窓	산호색 띠 · 낮은 창턱 · 파노라마 창	Franja coral · Alféizares bajos · Ventanas panorámicas
+悬浮底盘 · 弧形灯翼 · 无轮导向模组	Levitating chassis · Curved lights · Wheelless guides	浮上式車体 · 曲線ライト · 車輪のない案内装置	부상 차체 · 곡선 조명 · 무바퀴 가이드	Chasis flotante · Luces curvas · Guías sin ruedas
+雪原重载电力	Tundra Heavy Electric	雪原重電機	설원 중량 전기 기관차	Eléctrica pesada Tundra
+赤峡重载内燃	Canyon Heavy Diesel	赤峡重ディーゼル機	적협 중량 디젤 기관차	Diésel pesada Cañón
+货车样式	Wagon style	貨車の形式	화차 형식	Estilo de vagón
+标准车厢	Standard wagons	標準車	표준 화차	Vagones estándar
+加强车厢	Reinforced wagons	強化車	보강 화차	Vagones reforzados
+两款交替	Alternate both	交互に連結	교대로 연결	Alternar ambos
+列车数量上限	Train limit	列車数の上限	최대 열차 수	Límite de trenes
+行车密度	Train density	運行密度	열차 밀도	Densidad de trenes
+对向车型	Oncoming model	対向車種	반대편 차종	Modelo opuesto
+跟随玩家	Match player	プレイヤーと同じ	플레이어와 동일	Igual al jugador
+客货混跑	Mixed fleet	旅客・貨物混在	여객·화물 혼합	Flota mixta
+对向涂装	Oncoming livery	対向車の塗装	반대편 도색	Pintura opuesta
+轮换涂装	Rotate liveries	塗装を順に変更	도색 순환	Alternar pinturas
+整车涂装	Train livery	列車の塗装	열차 도색	Pintura del tren
+原厂涂装	Factory livery	標準塗装	기본 도색	Pintura de fábrica
+晨雾蓝	Misty blue	朝霧ブルー	안개빛 파랑	Azul bruma
+朱红奶油	Vermilion and cream	朱色とクリーム	주홍과 크림	Bermellón y crema
+松林金	Pine and gold	松葉と金	솔잎과 금색	Pino y oro
+极光紫	Aurora violet	オーロラ紫	오로라 보라	Violeta aurora
+熔岩橙	Lava orange	溶岩オレンジ	용암 주황	Naranja lava
+樱花粉	Cherry blossom	桜色	벚꽃 분홍	Rosa cerezo
+港湾黄	Harbor yellow	港湾イエロー	항구 노랑	Amarillo puerto
+冰川银	Glacier silver	氷河シルバー	빙하 은색	Plata glaciar
+列车模型精度	Train model detail	列車モデルの精度	열차 모델 정밀도	Detalle de los trenes
+高模	High detail	高精細	고정밀	Alto
+低模	Low detail	軽量	저사양	Bajo
+高模显示精细客室和走行部，远处对向客车使用简模。低模保留驾驶、车门和编组，减少模型加载。	High detail adds interiors and running gear. Distant oncoming passenger trains use simpler models. Low detail reduces loading while keeping driving, doors and formations.	高精細では客室と走行装置を詳しく表示します。遠くの対向旅客列車は簡略化されます。軽量でも運転、ドア、編成は維持されます。	고정밀은 객실과 주행 장치를 자세히 표시합니다. 먼 여객열차는 단순화됩니다. 저사양도 운전, 출입문과 편성을 유지합니다.	El detalle alto añade interiores y rodaje. Los trenes de pasajeros lejanos se simplifican. El detalle bajo reduce la carga y conserva conducción, puertas y composición.
+客车沿用你的节数、车长和车门布局，货运沿用机车数与配货。密度越高，发车间距越短。单线仅在能容纳整列车的会车线停靠，无供电时使用内燃机车。	Passenger trains use your car count, length and doors. Freight uses your engines and cargo mix. Higher density shortens gaps. Single-track sidings must fit the entire train. Unpowered lines use diesels.	旅客車は両数、車長、ドア配置、貨物車は機関車数と積荷を引き継ぎます。高密度ほど間隔が短くなります。単線は編成が収まる待避線のみ使用し、非電化区間はディーゼル車を使います。	여객은 차량 수, 길이, 문 배치를 따르고 화물은 기관차 수와 적재 구성을 따릅니다. 밀도가 높으면 간격이 짧아집니다. 단선은 열차 전체가 들어가는 대피선만 사용하고 비전철 구간은 디젤로 운행합니다.	Los trenes usan tu número de coches, longitud y puertas o tus locomotoras y carga. Más densidad reduce la separación. En vía única se usan apartaderos donde quepa todo el tren. Sin alimentación se usa diésel.
 对向 NPC 列车	Oncoming NPC train	対向 NPC 列車	반대편 NPC 열차	Tren NPC en sentido contrario
 对向列车	Oncoming train	対向列車	반대편 열차	Tren en sentido contrario
 自动驾驶 · A	Automatic operation · A	自動運転 · A	자동 운전 · A	Conducción automática · A
@@ -434,7 +478,7 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 双饰带	Double stripe	二重帯	두 줄 띠	Dos franjas
 无饰带	No stripe	帯なし	띠 없음	Sin franja
 线路与车站布置	Line and station layout	路線と駅の配置	노선 및 역 배치	Trazado de la línea y las estaciones
-地上地下混合	Mixed surface and underground	地上・地下の混在	지상·지하 혼합	Tramos en superficie y subterráneos
+地上地下混合 · 跨谷架桥	Mixed line with valley bridges	地上・地下混在と谷の高架橋	지상·지하 혼합 및 계곡 교량	Línea mixta con viaductos
 地面站	Surface stations	地上駅	지상역	Estaciones en superficie
 地下站	Underground stations	地下駅	지하역	Estaciones subterráneas
 高架站	Elevated stations	高架駅	고가역	Estaciones elevadas
@@ -546,6 +590,12 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 铁路混音	Railway audio mix	鉄道サウンドミックス	철도 음향 믹싱	Mezcla de audio ferroviario
 混音	Mix	ミックス	믹싱	Mezcla
 关闭混音	Close mix	ミックスを閉じる	믹싱 닫기	Cerrar mezcla
+车站样式	Station style	駅の形式	역 형식	Estilo de estación
+双层地铁站	Two-level metro station	2層式の地下鉄駅	복층 지하철역	Estación de metro de dos niveles
+铁路客运站	Passenger rail terminal	鉄道旅客駅	철도 여객역	Estación de trenes de pasajeros
+车站出入口数量	Station entrances	駅の出入口数	역 출입구 수	Accesos de la estación
+调整列车在站台和隧道中的反射声，设为 0 可关闭。	Adjust train reflections at stations and in tunnels. Set to 0 to disable.	駅やトンネル内の列車の反響を調整します。0 で無効。	승강장과 터널에서 열차 반향을 조절합니다. 0으로 설정하면 꺼집니다.	Ajusta el eco del tren en estaciones y túneles. Ponlo a 0 para desactivarlo.
+行车回声	Rail echo	走行時の反響	주행 반향	Eco ferroviario
 列车动力音量	Train traction volume	列車の駆動音量	열차 구동음 음량	Volumen de tracción del tren
 轮轨音量	Wheel and rail volume	車輪とレールの音量	차륜 및 선로 음량	Volumen de ruedas y rieles
 列车制动音量	Train brake volume	列車の制動音量	열차 제동음 음량	Volumen de frenos del tren

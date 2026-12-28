@@ -3,9 +3,42 @@ import { expect, test } from 'vitest';
 import { Box3, Matrix4, Mesh, Scene, Vector3, type InstancedMesh } from 'three';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { MetroLine } from '../src/metro/MetroLine';
-import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, readRailGeometry } from '../src/metro/MetroConfig';
+import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, RAIL_CARGO_TYPES, readRailFreight, readRailGeometry } from '../src/metro/MetroConfig';
 import { createLocomotiveModel, createStagedMetroCar, createWagonModel } from '../src/metro/RailVehicleModel';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
+
+test.each(RAIL_CARGO_TYPES)('%s has a distinct reinforced body at both levels of detail', kind => {
+  for (const detail of [true, false]) {
+    const base = createWagonModel(kind, 10, 65, detail), variant = createWagonModel(kind, 10, 65, detail, false, true);
+    const bounds = new Box3().setFromObject(variant);
+    expect(Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x))).toBeLessThan(1.6);
+    expect(Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z))).toBeLessThan(5.4);
+    expect(bounds.max.y).toBeLessThan(4.1);
+    const vertices = (root: typeof base) => {
+      let count = 0;
+      root.traverse(node => { if (node instanceof Mesh) count += node.geometry.getAttribute('position').count; });
+      return count;
+    };
+    expect(vertices(variant)).not.toBe(vertices(base));
+    disposeAircraftObject(variant);
+    disposeAircraftObject(base);
+  }
+});
+
+test('alternating wagon variants use distinct templates and follow the original cargo order when reversed', () => {
+  const freight = readRailFreight({ ...DEFAULT_RAIL_FREIGHT, wagonStyle: 'alternating' })!;
+  expect(freight.wagonStyle).toBe('alternating');
+  expect(readRailFreight({ ...freight, wagonStyle: 'unknown' })).toBeUndefined();
+  const scene = new Scene(), line = new MetroLine(), world = new MetroWorld(scene, 0, line, DEFAULT_METRO_CONSIST, 'standard', 'freight', freight);
+  world.stepTraffic(.05);
+  world.update({ x: 0, z: 0 }, railPose(line.track(world.train.x)));
+  for (const name of ['metro-train-and-platforms', 'metro-npc-train']) {
+    const wagons = scene.getObjectByName(name)!.children.filter(v => v.name.startsWith('rail-freight-wagon'));
+    if (name === 'metro-npc-train') wagons.reverse();
+    expect(wagons.map(w => w.children[0].name)).toEqual(['rail-cargo-containers', 'rail-cargo-containers-reinforced', 'rail-cargo-containers', 'rail-cargo-containers-reinforced']);
+  }
+  world.dispose();
+});
 
 test('freight brake plumbing and end fittings fit the coupling clearance and stay out of distant LOD', () => {
   const wagon = createWagonModel('containers', 10, 35), distant = createWagonModel('containers', 10, 35, false);

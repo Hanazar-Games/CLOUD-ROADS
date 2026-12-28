@@ -1,4 +1,6 @@
 import { Vector3 } from 'three';
+import { railLocal, railWorld } from '../metro/RailFrame';
+import type { TerminalLink } from '../metro/TerminalLink';
 import { AIRPORT_ACCESS } from '../aviation/AirportAccess';
 import { HUB_LAYOUT } from '../aviation/airport-layout.js';
 import { ROAD_START } from '../road/RoadSegment';
@@ -27,8 +29,27 @@ function airportRamps(originX: number, originZ: number): Plane[][] {
 
 // Subtract only the bore from surface triangles at its mouths; the mountain stays intact.
 export function excavateTunnelMouths(data: TerrainData, topology: Uint16Array, road: readonly CorridorEdge[],
-  options: Readonly<WorldOptions>, originX: number, originZ: number): TerrainData {
+  options: Readonly<WorldOptions>, originX: number, originZ: number, link?: TerminalLink, elevation = 0): TerrainData {
   const edges = road.filter(({ a, b }) => a.tunnel && b.tunnel);
+  const railIndex = edges.length;
+  if (link) {
+    const center = railLocal(originX + CHUNK_SIZE / 2, originZ + CHUNK_SIZE / 2);
+    const nearest = link.nearby(center.x, center.z, CHUNK_SIZE);
+    if (nearest) {
+      const point = (s: number) => {
+        const p = link.track(s);
+        return { ...railWorld(p.x, p.z), y: p.y + elevation, nx: 0, ny: 1, nz: 0, ground: 0 };
+      };
+      const start = Math.max(link.end, link.start + Math.floor((nearest.s - link.start - CHUNK_SIZE) / 16) * 16);
+      const end = Math.min(link.start, nearest.s + CHUNK_SIZE);
+      let a = point(start);
+      for (let s = start; s < end; s += 16) {
+        const b = point(Math.min(link.start, s + 16));
+        edges.push({ a, b });
+        a = b;
+      }
+    }
+  }
   const ramps = airportRamps(originX, originZ);
   if (!edges.length && !ramps.length) return data;
   const index = new RoadIndex(edges), profile = roadProfile(options), reach = profile.outerHalfWidth + 8;
@@ -42,6 +63,14 @@ export function excavateTunnelMouths(data: TerrainData, topology: Uint16Array, r
     const normal = new Vector3(a.nx + b.nx, a.ny + b.ny, a.nz + b.nz).normalize();
     const right = new Vector3().crossVectors(tangent, normal).normalize();
     normal.crossVectors(right, tangent).normalize();
+    if (id >= railIndex) {
+      const cut = (axis: Vector3, sign: number, extent: number): Plane =>
+        [axis.x * sign, axis.y * sign, axis.z * sign, axis.dot(start) * sign + extent];
+      cached = [[cut(tangent, -1, .1), cut(tangent, 1, length + .1), cut(normal, -1, .69), cut(normal, 1, 6.27),
+        cut(right, -1, 4.33), cut(right, 1, 4.33)]];
+      volumes.set(id, cached);
+      return cached;
+    }
     const half = (a.halfWidth ?? profile.halfWidth) + 0.95, arch: [number, number][] = [[-half, -0.3], [-half, 4.2]];
     for (let i = 1; i <= 24; i++) arch.push([-half * Math.cos(i * Math.PI / 24), 4.2 + Math.sin(i * Math.PI / 24) * 3.65]);
     arch.push([half, -0.3]);

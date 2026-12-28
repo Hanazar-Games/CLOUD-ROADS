@@ -1,7 +1,7 @@
 import type { MetroStation } from './MetroLine';
 import type { MetroPhysics } from './MetroPhysics';
 
-const DWELL_SECONDS = 6;
+const standardDriver = { style: '均衡', cruise: 1, dwell: 6, effort: 1, braking: 1 };
 
 export class MetroAutopilot {
   private target?: MetroStation;
@@ -10,7 +10,7 @@ export class MetroAutopilot {
   private skip?: { station: MetroStation; direction: number };
   active = false;
 
-  constructor(private readonly train: MetroPhysics) {}
+  constructor(private readonly train: MetroPhysics, readonly profile = standardDriver) {}
 
   get skippedStation(): MetroStation | undefined {
     const skip = this.skip;
@@ -62,13 +62,21 @@ export class MetroAutopilot {
     this.start(target);
   }
 
+  directToTerminal(): string | undefined {
+    if (this.train.mainLane !== 0 || this.train.route !== 'main') return '请先驶回正线一股道。';
+    return this.direct(this.train.line.terminal);
+  }
+
   directTo(number: number): string | undefined {
+    return this.direct(this.train.line.stationByNumber(number));
+  }
+
+  private direct(destination?: MetroStation): string | undefined {
     const { train } = this, { line } = train;
-    const destination = line.stationByNumber(number);
     if (!destination) return '请输入有效站号。';
     if (!train.stoppingLane) return '直通线没有站台。';
     if (!train.powered || train.emergency || !train.hasSupply || train.derailed) return '请先恢复动力并解除紧急制动。';
-    if (line.trackCount > 1 && !line.platformLanesAt(destination.id).includes(train.mainLane)) return '机场接轨区外侧股道直通，请选择入口侧站台。';
+    if (destination.id >= 0 && line.trackCount > 1 && !line.platformLanesAt(destination.id).includes(train.mainLane)) return '机场接轨区外侧股道直通，请选择入口侧站台。';
     if (train.station?.id === destination.id) return '已在目的站。';
     const entry = train.mainEntryX;
     // A lower-numbered stop behind the junction needs a complete reversal on the main line.
@@ -93,7 +101,7 @@ export class MetroAutopilot {
     if (train.airportPlatform || train.locked) {
       if (train.airportPlatform && !train.freight && !train.doors) train.toggleDoors();
       this.phase = train.freight ? 'closing' : 'boarding';
-      this.dwell = DWELL_SECONDS;
+      this.dwell = this.profile.dwell;
     }
     return true;
   }
@@ -128,7 +136,7 @@ export class MetroAutopilot {
       if (this.target && !train.freight && !train.doors) train.toggleDoors();
       if (train.destination || this.target?.id === -1) { this.stop(); return; }
       this.phase = 'boarding';
-      this.dwell = DWELL_SECONDS;
+      this.dwell = this.profile.dwell;
       return;
     }
     if (distance < -3.15 && train.destination) {
@@ -138,14 +146,14 @@ export class MetroAutopilot {
     }
     if (distance < -3.5) this.target = this.nextStop;
 
-    const service = Math.min(train.freight ? .53 : .74, train.serviceDecel * .65);
+    const service = Math.min(train.freight ? .53 : .74, train.serviceDecel * .65) * this.profile.braking;
     const decel = Math.max(Math.min(.27, service * .5), Math.min(.91, service + train.grade * 9.81));
     const delay = 1.1 * decel;
     const stationSpeed = Math.sqrt(2 * decel * Math.max(.12, distance - .55) + delay ** 2) - delay;
-    const cap = train.permittedSpeed;
+    const cap = train.permittedSpeed * this.profile.cruise;
     const target = Math.min(cap - Math.min(.55, cap * .1), stationSpeed);
     const error = target - train.speed;
-    const traction = Math.min(train.maxNotch, Math.max(1, Math.ceil(error * train.maxNotch)));
+    const traction = Math.min(Math.round(train.maxNotch * this.profile.effort), Math.max(1, Math.ceil(error * train.maxNotch)));
     const descending = train.grade < -.018;
     train.setNotch(error < -.72 || descending && error < -.29 ? -3
       : error < -.3 || descending && error < -.09 ? -2 : error < -.1 ? -1 : error > .1 ? traction : 0);

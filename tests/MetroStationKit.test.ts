@@ -24,7 +24,7 @@ test.each([102, 134, 220, 420])('fits sourced platform details to a %i m station
   const matrix = new Matrix4();
   for (let index = 0; index < benches.count; index++) {
     benches.getMatrixAt(index, matrix);
-    expect(matrix.elements[12] < -6 || matrix.elements[12] > 38).toBe(true);
+    expect(Math.abs(matrix.elements[12])).toBeGreaterThan(35);
     expect(Math.abs(matrix.elements[12]) + 1).toBeLessThan(length / 2);
     for (const post of platformSupports(length)) {
       expect(Math.abs(post)).toBeGreaterThan(3.5);

@@ -26,7 +26,7 @@ export function waterfrontPlots(land: HeightFunction, corridor: RoadCorridor, cx
     const height = (style === 'tower' ? 14 + Math.floor(rng() * 16) : style === 'hotel' ? 5 + Math.floor(rng() * 6) : 2 + Math.floor(rng() * 2)) * 3.4;
     const color = palette[Math.floor(rng() * palette.length)];
     const rail = railLocal(x, z), line = land.metroLine;
-    if (rng() * 100 >= density || rail.x >= line.railStart - 100 && (Math.abs(rail.z - line.centerZ(rail.x)) < 200
+    if (rng() * 100 >= density || line.link.nearby(rail.x, rail.z, 32) || line.inDistrict(rail.x, rail.z, 18) || rail.x >= line.openStart - 100 && (Math.abs(rail.z - line.centerZ(rail.x)) < 200
       || rail.x >= line.airport.start - 100 && rail.x <= line.airport.join + 100 && Math.abs(rail.z - line.centerZ(rail.x, 'airport')) < 180)) continue;
     const dx = width / 2 + 4, dz = length / 2 + 4;
     if (airportClearance(land.airports, x, z, dx + 20, dz + 20)

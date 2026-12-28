@@ -49,12 +49,20 @@ test.each([1, -1] as const)('drives a depot route from the main line in directio
   expect(train.route).toBe('depot');
   driveTo(depot.center);
   expect(train.speedLimit * 3.6).toBeCloseTo(25);
-  expect(train.carTrack(1).z).toBeGreaterThan(line.centerZ(train.x) + 40);
+  const outer = line.centerZ(train.x, 'main', line.trackCount - 1);
+  expect(train.carTrack(1).z - outer).toBeCloseTo(32);
   driveTo(exit + direction * (half - 1));
   expect(train.route).toBe('depot');
   driveTo(exit + direction * (half + 6));
   expect(train.route).toBe('main');
   expect(train.depot).toBeUndefined();
+});
+
+test('keeps the yard apron clear of all four tracks even at the minimum requested offset', () => {
+  const track = readRailGeometry({ tracks: 4, separation: 10, yardOffset: 24, bedWidth: 6.8 });
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track });
+  const outside = line.centerZ(line.yardSpawn, 'main', 3) + line.geometry.bedWidth / 2;
+  expect(line.centerZ(line.yardSpawn, 'yard') - 18).toBeGreaterThan(outside);
 });
 
 test('depot tracks and yard scenery stream in a bounded railway window', () => {

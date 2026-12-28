@@ -1,4 +1,4 @@
-import { Scene } from 'three';
+import { Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ChunkManager } from '../src/world/ChunkManager';
 import { planChunks, type ChunkRequest } from '../src/world/ChunkPlanner';
@@ -26,6 +26,20 @@ class DeferredTerrain implements TerrainBackend {
 }
 
 describe('ChunkManager lifecycle', () => {
+  it('reports the nearest terrain grid immediately after rebasing before rendering', async () => {
+    const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
+    manager.update(128, -384, { x: 0, z: -1 }, emptyCorridor);
+    const cells = backend.jobs.find(job => job.request.key === '0,-2')!.request.cells;
+    await backend.complete();
+    manager.pump();
+    manager.setOrigin(1024, -512);
+    const ray = new Raycaster(new Vector3(-896, 10000, 128), new Vector3(0, -1, 0));
+    const hit = manager.terrainHit(ray)!;
+    expect(hit?.cells).toBe(cells);
+    expect(hit.point.y).toBeCloseTo(10000 - hit.distance);
+    manager.dispose();
+  });
+
   it('moves a waterfront block with its terrain and drops its collisions when the tile is pooled', async () => {
     const scene = new Scene(), backend = new DeferredTerrain(), manager = new ChunkManager(scene, 'test', backend);
     manager.setViewRadius(3);

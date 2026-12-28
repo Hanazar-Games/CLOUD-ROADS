@@ -47,8 +47,8 @@ export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void
     const key = `${speed}/${limit}/${permitted}`;
     if (display.key === key) return;
     display.key = key;
-    background(ctx, display.style === 'vintage' ? 'MECHANICAL · 1990' : display.style === 'express' ? 'TCMS · 2030' : '速度监督');
-    if (display.style === 'vintage') {
+    background(ctx, display.style === 'steel' ? 'MECHANICAL · 1975' : display.style === 'vintage' ? 'MECHANICAL · 1990' : display.style === 'express' ? 'TCMS · 2030' : '速度监督');
+    if (display.style === 'vintage' || display.style === 'steel') {
       ctx.lineWidth = 3; ctx.strokeStyle = '#c6b88e';
       ctx.beginPath(); ctx.arc(100, 111, 63, 0, Math.PI * 2); ctx.stroke();
       for (let tick = 0; tick <= 8; tick++) {

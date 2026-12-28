@@ -11,12 +11,13 @@ export interface MetroSettings {
   readonly freight: RailFreight;
   readonly controls: RailControls;
   readonly npcTraffic: boolean;
+  readonly traffic: RailTrafficSettings;
   readonly tuning: RailTuning;
 }
 
 export type RailKind = 'metro' | 'freight';
 export type RailControls = 'simulation' | 'simple';
-export type RailDeparture = 'station' | 'yard' | 'mainline' | 'airport' | 'airportReturn';
+export type RailDeparture = 'terminal' | 'station' | 'yard' | 'mainline' | 'airport' | 'airportReturn';
 export type RailRoute = 'main' | 'yard' | 'airport' | 'siding' | 'depot';
 export type RailSupply = 'overhead' | 'third' | 'none';
 export type RailSpeedMode = 'line' | 'model' | 'custom' | 'unrestricted';
@@ -50,10 +51,14 @@ export const FREIGHT_MODELS = {
   delta: { name: '远川内燃', supply: 'diesel', color: 0x47734d, force: 305, power: 3500, mass: 112 },
   ridge: { name: '苍岭内燃', supply: 'diesel', color: 0x405c85, force: 365, power: 4300, mass: 132 },
   harbor: { name: '临港内燃', supply: 'diesel', color: 0xaa7435, force: 255, power: 2700, mass: 103 },
+  tundra: { name: '雪原重载电力', supply: 'electric', color: 0x234978, force: 475, power: 7200, mass: 141 },
+  canyon: { name: '赤峡重载内燃', supply: 'diesel', color: 0x983d29, force: 415, power: 4900, mass: 139 },
 } as const;
 export type FreightModelId = keyof typeof FREIGHT_MODELS;
+export const AIRPORT_FREIGHT_MODELS: readonly FreightModelId[] = ['atlas', 'summit', 'delta', 'ridge', 'harbor'];
 export interface RailFreight {
   readonly wagons: number; readonly wagonLength: number; readonly load: number; readonly cargo: RailCargo;
+  readonly wagonStyle?: 'standard' | 'reinforced' | 'alternating';
   readonly locomotives?: number; readonly model?: FreightModelId; readonly mix?: Readonly<Record<RailCargo, number>>;
 }
 export interface RailGeometry {
@@ -61,7 +66,7 @@ export interface RailGeometry {
   readonly depth: number; readonly speed: number; readonly tunnelSpeed: number; readonly yardOffset: number;
   readonly tracks: number; readonly separation: number; readonly bedWidth: number; readonly supply: RailSupply;
   readonly structure: 'ground' | 'surface' | 'underground' | 'viaduct'; readonly bridgeHeight: number;
-  readonly platformLength: number;
+  readonly platformLength: number; readonly stationStyle: 'metro' | 'terminal'; readonly stationExits: number;
   readonly curveDirection: 'alternating' | 'away' | 'toward'; readonly curveCoverage: number;
   readonly curveBends: number; readonly downhillGrade: number; readonly rise: number; readonly fall: number;
   readonly altitudeMode: 'relative' | 'absolute'; readonly altitudeMin: number; readonly altitudeMax: number;
@@ -78,23 +83,23 @@ export const RAIL_GEOMETRY_RANGES = {
   altitudeMin: [0, 6000], altitudeMax: [0, 6000],
   airportMergeSpacing: [80, 200], tunnelMargin: [3.6, 7], tunnelLightSpacing: [6, 24],
   tunnelLength: [360, 620], depth: [6, 10], speed: [0, Infinity], tunnelSpeed: [0, Infinity], airportSpeed: [0, Infinity],
-  yardSpeed: [0, Infinity], turnoutSpeed: [0, Infinity], yardOffset: [48, 85], tracks: [1, 4], hubInterval: [0, 20],
-  separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 80], platformLength: [0, 650], cityDensity: [0, 100],
+  yardSpeed: [0, Infinity], turnoutSpeed: [0, Infinity], yardOffset: [24, 85], tracks: [1, 4], hubInterval: [0, 20],
+  separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 80], platformLength: [0, 650], stationExits: [2, 4], cityDensity: [0, 100],
   sidingInterval: [0, 20], sidingOffset: [5.4, 20], depotInterval: [5, 20], roadOffset: [0, 160], roadVariation: [0, 100], stationCurve: [0, 100],
 } as const;
 export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
-  radius: 300, grade: 4, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 62,
+  radius: 300, grade: 6, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 32,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
   structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, stationCurve: 100,
-  platformLength: 0, curveDirection: 'alternating', curveCoverage: 100,
-  curveBends: 1, downhillGrade: 4, rise: 0, fall: 0,
+  platformLength: 0, stationStyle: 'metro', stationExits: 4, curveDirection: 'alternating', curveCoverage: 100,
+  curveBends: 1, downhillGrade: 6, rise: 0, fall: 0,
   altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500,
   mainOnly: false, airportMergeSpacing: 110, tunnelMargin: 4.2, tunnelLightSpacing: 12,
   airportSpeed: 35, yardSpeed: 25, turnoutSpeed: 55, sidingInterval: 4, sidingOffset: 5.4, depotInterval: 10, hubInterval: 0, flyovers: false,
   cityDensity: 35, cityStyle: 'mixed',
 });
 export const railSpeed = (kmh: number): number => kmh === 0 ? Infinity : kmh / 3.6;
-export const integerRailGeometry = (key: string): boolean => ['airportMergeSpacing', 'tunnelLightSpacing', 'tracks', 'curveBends', 'curveCoverage', 'hubInterval', 'platformLength', 'cityDensity', 'sidingInterval', 'depotInterval'].includes(key);
+export const integerRailGeometry = (key: string): boolean => ['airportMergeSpacing', 'tunnelLightSpacing', 'tracks', 'curveBends', 'curveCoverage', 'hubInterval', 'platformLength', 'stationExits', 'cityDensity', 'sidingInterval', 'depotInterval'].includes(key);
 export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
 export const FREIGHT_LOCOMOTIVE_LENGTH = 18;
 export const FREIGHT_VEHICLE_MAX = 102;
@@ -120,16 +125,44 @@ export const METRO_MODELS = {
     description: '珠白铜线 · 宽弧形风挡 · 分段式翼形灯组', credit: 'Innerscene · CC0', source: innersceneSource },
   intercity: { name: '2035 · 曙光快线型', year: 2035, maxSpeed: 175, acceleration: 1.55, power: 77, drag: .00022,
     description: '暮紫银顶 · 低矮长车鼻 · 双段贯穿灯', credit: 'Innerscene · CC0', source: innersceneSource },
+  steel: { name: '1975 · 银城钢厢型', year: 1975, maxSpeed: 92, acceleration: .99, power: 34, drag: .00059,
+    description: '波纹钢板 · 双圆灯 · 贯通暖光车厢', credit: 'Innerscene · CC0', source: innersceneSource },
+  jade: { name: '2002 · 青岚通勤型', year: 2002, maxSpeed: 115, acceleration: 1.26, power: 43, drag: .00044,
+    description: '墨绿短头 · 分体风挡 · 米色客室', credit: 'Innerscene · CC0', source: innersceneSource },
+  vista: { name: '2024 · 晴川观光型', year: 2024, maxSpeed: 136, acceleration: 1.32, power: 56, drag: .00032,
+    description: '珊瑚红腰线 · 低窗台 · 全景侧窗', credit: 'Innerscene · CC0', source: innersceneSource },
+  maglev: { name: '2040 · 星弧磁悬浮', year: 2040, maxSpeed: 320, acceleration: 1.92, power: 146, drag: .00012,
+    description: '悬浮底盘 · 弧形灯翼 · 无轮导向模组', credit: 'Innerscene · CC0', source: innersceneSource },
 } as const;
 export type MetroModelId = keyof typeof METRO_MODELS;
 export const METRO_NOSE_DEPTH = { standard: .88, vintage: .78, express: 2.4, airport: .89, mountain: .72, urban: .63, rapid: 1.56,
-  coastal: 1.48, intercity: 2.32 } as const satisfies Record<MetroModelId, number>;
-export const METRO_ROOF_COLORS: Partial<Record<MetroModelId, number>> = { coastal: 0x486168, intercity: 0xc2c8d2 };
+  coastal: 1.48, intercity: 2.32, steel: .66, jade: .98, vista: 1.34, maglev: 2.39 } as const satisfies Record<MetroModelId, number>;
+export const METRO_ROOF_COLORS: Partial<Record<MetroModelId, number>> = {
+  coastal: 0x486168, intercity: 0xc2c8d2, steel: 0x767f83, jade: 0x35594f, vista: 0x354657, maglev: 0x314960,
+};
 export const RAIL_BOGIE_FRACTION = .31;
 export const AIRPORT_METRO_MODELS = ['standard', 'vintage', 'express', 'airport', 'mountain'] as const satisfies readonly MetroModelId[];
-export function metroAirportLane(model: MetroModelId): number {
-  return model === 'urban' ? 0 : model === 'rapid' || model === 'intercity' ? 2 : model === 'coastal' ? 3 : AIRPORT_METRO_MODELS.findIndex(id => id === model);
+const metroPlatforms: Record<MetroModelId, number> = {
+  standard: 0, vintage: 1, express: 2, airport: 3, mountain: 4, urban: 0, rapid: 2, intercity: 2, coastal: 3, steel: 1, jade: 0, vista: 4, maglev: 2,
+};
+export const metroAirportLane = (model: MetroModelId): number => metroPlatforms[model];
+export const RAIL_LIVERIES = [
+  { name: '晨雾蓝', bodyColor: '#e5edf2', roofColor: '#345474', color: '#2383bf', stripeStyle: 'double' },
+  { name: '朱红奶油', bodyColor: '#e5d4ad', roofColor: '#55504d', color: '#ae2923', stripeStyle: 'single' },
+  { name: '松林金', bodyColor: '#194f49', roofColor: '#1f3434', color: '#dfb55d', stripeStyle: 'double' },
+  { name: '极光紫', bodyColor: '#49426f', roofColor: '#272442', color: '#7af5db', stripeStyle: 'single' },
+  { name: '熔岩橙', bodyColor: '#303841', roofColor: '#151f27', color: '#ff712e', stripeStyle: 'double' },
+  { name: '樱花粉', bodyColor: '#ffebe8', roofColor: '#795765', color: '#d45071', stripeStyle: 'single' },
+  { name: '港湾黄', bodyColor: '#e8af38', roofColor: '#303d50', color: '#254575', stripeStyle: 'double' },
+  { name: '冰川银', bodyColor: '#bccbd4', roofColor: '#526673', color: '#2b434e', stripeStyle: 'plain' },
+] as const;
+export interface RailTrafficSettings {
+  readonly count: number;
+  readonly density: number;
+  readonly stock: 'player' | 'mixed' | MetroModelId | FreightModelId;
+  readonly livery: 'player' | 'factory' | 'varied';
 }
+export const DEFAULT_RAIL_TRAFFIC: RailTrafficSettings = Object.freeze({ count: 1, density: 50, stock: 'player', livery: 'player' });
 export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
 export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({
   speedMode: 'line', maxSpeed: 130, minSpeed: 0, acceleration: 0, deceleration: 0, freightSpeed: 130, color: '', derailment: false,
@@ -146,6 +179,10 @@ export const METRO_CABS = {
   rapid: { deskDepth: 1.25, eyeDepth: 2.11, eyeHeight: 2.53, width: .94, desk: 0x303c46, trim: 0xb28b53 },
   coastal: { deskDepth: 1.16, eyeDepth: 1.97, eyeHeight: 2.55, width: .94, desk: 0x354f56, trim: 0x9a7557 },
   intercity: { deskDepth: 1.67, eyeDepth: 2.64, eyeHeight: 2.51, width: .88, desk: 0x393a50, trim: 0x8588a2 },
+  steel: { deskDepth: .85, eyeDepth: 1.79, eyeHeight: 2.46, width: .91, desk: 0x4c504a, trim: 0xa69673 },
+  jade: { deskDepth: 1, eyeDepth: 1.98, eyeHeight: 2.53, width: .96, desk: 0x34554d, trim: 0x99ae9d },
+  vista: { deskDepth: 1.13, eyeDepth: 2.06, eyeHeight: 2.56, width: .92, desk: 0x3b4853, trim: 0xc07a58 },
+  maglev: { deskDepth: 1.76, eyeDepth: 2.83, eyeHeight: 2.52, width: .86, desk: 0x192c43, trim: 0x5bccd5 },
 } as const;
 
 export function readMetroModel(value: unknown): MetroModelId | undefined {
@@ -163,11 +200,19 @@ export const METRO_COUPLER_GAP = .8;
 export const DEFAULT_METRO_LAYOUT: MetroLayout = Object.freeze({ firstGap: 1359, secondGap: 1425 });
 export const DEFAULT_METRO_CONSIST: MetroConsist = Object.freeze({ carLength: 18.4, cars: 3, doors: 3 });
 export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: DEFAULT_METRO_LAYOUT, consist: DEFAULT_METRO_CONSIST,
-  model: DEFAULT_METRO_MODEL, kind: 'metro', freight: DEFAULT_RAIL_FREIGHT, controls: 'simulation', npcTraffic: true, tuning: DEFAULT_RAIL_TUNING });
+  model: DEFAULT_METRO_MODEL, kind: 'metro', freight: DEFAULT_RAIL_FREIGHT, controls: 'simulation', npcTraffic: true, traffic: DEFAULT_RAIL_TRAFFIC, tuning: DEFAULT_RAIL_TUNING });
 
 const nonnegative = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const integer = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+
+export function readRailTraffic(value: unknown): RailTrafficSettings | undefined {
+  if (!value || typeof value !== 'object') return;
+  const { count, density, stock, livery } = value as Partial<RailTrafficSettings>;
+  if (integer(count, 1, 6) && integer(density, 1, 100) && typeof stock === 'string'
+    && (stock === 'player' || stock === 'mixed' || Object.hasOwn(METRO_MODELS, stock) || Object.hasOwn(FREIGHT_MODELS, stock))
+    && (livery === 'player' || livery === 'factory' || livery === 'varied')) return { count, density, stock, livery };
+}
 
 export function readMetroLayout(value: unknown): MetroLayout | undefined {
   if (!value || typeof value !== 'object') return;
@@ -194,10 +239,12 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   if (curveDirection !== 'alternating' && curveDirection !== 'away' && curveDirection !== 'toward') return;
   const altitudeMode = raw.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
   if (altitudeMode !== 'relative' && altitudeMode !== 'absolute') return;
+  const stationStyle = raw.stationStyle ?? DEFAULT_RAIL_GEOMETRY.stationStyle;
+  if (stationStyle !== 'metro' && stationStyle !== 'terminal') return;
   const cityStyle = raw.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
   if (!['mixed', 'residential', 'commercial', 'industrial'].includes(cityStyle)) return;
   for (const flag of [raw.flyovers, raw.mainOnly]) if (flag !== undefined && typeof flag !== 'boolean') return;
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, structure, curveDirection, altitudeMode, cityStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, structure, curveDirection, altitudeMode, cityStyle, stationStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];
@@ -216,14 +263,15 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
 
 export function readRailFreight(value: unknown): RailFreight | undefined {
   if (!value || typeof value !== 'object') return;
-  const { wagons, wagonLength, load, cargo, locomotives, model, mix } = value as Partial<RailFreight>;
+  const { wagons, wagonLength, load, cargo, locomotives, model, mix, wagonStyle } = value as Partial<RailFreight>;
   if (!integer(wagons, 0, 20) || !integer(wagonLength, 10, 18) || !integer(load, 0, 75)
     || typeof cargo !== 'string' || !Object.hasOwn(RAIL_CARGO, cargo)) return;
+  if (wagonStyle !== undefined && wagonStyle !== 'standard' && wagonStyle !== 'reinforced' && wagonStyle !== 'alternating') return;
   if (locomotives !== undefined && !integer(locomotives, 1, 4)) return;
   if (model !== undefined && !Object.hasOwn(FREIGHT_MODELS, model)) return;
   if (mix !== undefined && (!mix || typeof mix !== 'object' || !RAIL_CARGO_TYPES.every(type => integer(mix[type], 0, 20)))) return;
   if ((locomotives ?? 1) + (mix ? RAIL_CARGO_TYPES.reduce((sum, type) => sum + mix[type], 0) : wagons) > FREIGHT_VEHICLE_MAX) return;
-  return { wagons, wagonLength, load, cargo, locomotives, model, mix };
+  return { wagons, wagonLength, load, cargo, locomotives, model, mix, wagonStyle };
 }
 
 export function readRailTuning(value: unknown): RailTuning | undefined {

@@ -288,6 +288,37 @@ it('provides stronger horns with adjustable priority, exhaust voicing and indepe
   audio.dispose();
 });
 
+it('adds road rumble in a tunnel only while the wheels have contact', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem(); audio.unlock(); await Promise.resolve();
+  const driving = { ...idle, driving: true, speed: 27, rollingSpeed: 27, shelter: 1 };
+  const nodes = audio as unknown as { tunnelGain: ReturnType<typeof gain> };
+  audio.update(.1, driving);
+  expect(nodes.tunnelGain.gain.value).toBeGreaterThan(0);
+  for (const change of [{ shelter: 0 }, { groundedWheelFraction: 0 }, { rollingSpeed: 0 }, { driving: false }]) {
+    audio.update(.1, { ...driving, ...change });
+    expect(nodes.tunnelGain.gain.value).toBe(0);
+  }
+  audio.tireVolume = 0;
+  audio.update(.1, driving);
+  expect(nodes.tunnelGain.gain.value).toBe(0);
+  audio.dispose();
+});
+
+it('limits extreme wind levels while preserving wet pavement and shelter changes', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem(); audio.unlock(); await Promise.resolve();
+  const nodes = audio as unknown as { windGain: ReturnType<typeof gain>; tireFilter: { frequency: { value: number } } };
+  const fast = { ...idle, driving: true, speed: 900, rollingSpeed: 35 };
+  audio.update(.1, fast);
+  expect(nodes.windGain.gain.value).toBeLessThan(.5);
+  const dry = nodes.tireFilter.frequency.value;
+  audio.update(.1, { ...fast, shelter: 1, wet: 1 });
+  expect(nodes.windGain.gain.value).toBe(0);
+  expect(nodes.tireFilter.frequency.value).toBeGreaterThan(dry);
+  audio.dispose();
+});
+
 it('reduces combustion exhaust on overrun and makes cabin isolation and music layers adjustable', async () => {
   const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
   const audio = new AudioSystem(); audio.unlock(); await Promise.resolve();

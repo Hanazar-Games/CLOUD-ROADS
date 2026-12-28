@@ -1,10 +1,10 @@
-import { Box3, BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material, type Matrix4, type Object3D } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material, type Matrix4, type Object3D } from 'three';
 import { batchMeshes } from '../aviation/model-utils.js';
 import type { RoadCorridor } from '../road/RoadCorridor';
 import type { Footprint } from '../road/RoadIndex';
 import { railFootprint } from './RailFrame';
 import type { RailRoute } from './MetroConfig';
-import type { MetroLine } from './MetroLine';
+import { BRIDGE_DECK_Y, BRIDGE_MIN_LIFT, BRIDGE_SPAN, type MetroLine } from './MetroLine';
 
 const refreshSupports = new WeakMap<Object3D, (corridor?: RoadCorridor, elevation?: number) => void>();
 
@@ -13,10 +13,11 @@ export function updateRailBridgeClearance(bridge: Object3D, corridor: RoadCorrid
 }
 
 export function createRailBridge(line: MetroLine, route: RailRoute, lane: number, start: number, end: number): Group | undefined {
-  if (line.geometry.structure !== 'viaduct' && !line.geometry.flyovers) return;
   if (route === 'siding' || route === 'main' && lane > 0) return;
+  const automatic = route === 'main' && line.spansValleys && end > line.underpass.end;
   const crossings = [...line.flyoversIn(start - 2500, end + 2500)];
-  if (!crossings.length && line.geometry.structure !== 'viaduct') return;
+  if (!automatic && !crossings.length && line.geometry.structure !== 'viaduct') return;
+  const clearance = (x: number) => line.bridgeClearance(x, route, lane);
   const root = new Group(), deck = new Group(), piers = new Group(), bearings = new Group();
   const supports: { area: Footprint; low: number; high: number; parts: Map<Material, Matrix4[]> }[] = [];
   root.name = 'rail-bridge';
@@ -24,65 +25,79 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
   const steel = new MeshStandardMaterial({ color: 0x3c525c, metalness: .48, roughness: .48 });
   const rubber = new MeshStandardMaterial({ color: 0x26373c, roughness: .8 });
   const box = new BoxGeometry();
-  let centerOffset = 0;
-  const sectionWidth = (x: number) => {
-    if (route !== 'main') { centerOffset = 0; return line.geometry.bedWidth + 2.4; }
-    const loop = line.branchOffset(x);
-    const left = -loop, right = line.extraWidth + (line.trackCount > 1 ? loop : 0);
-    centerOffset = (left + right) / 2;
-    return right - left + line.geometry.bedWidth + 2.4;
-  };
-  const put = (group: Group, material: Material, x: number, across: number, y: number, w: number, h: number, length: number) => {
-    across += centerOffset;
-    const point = line.track(x, route, lane), mesh = new Mesh(box, material);
-    mesh.position.set(x - start + across * Math.cos(point.heading), point.y + y, point.z + across * Math.sin(point.heading));
+  box.deleteAttribute('uv');
+  const sections = new Map<Material, { points: number[]; indices: number[] }>();
+  const section = (x: number) => line.bridgeSection(x, route, lane);
+  type Section = ReturnType<typeof section>;
+  const put = (group: Group, material: Material, { point, center }: Section, across: number, y: number, w: number, h: number, length: number) => {
+    across += center;
+    const mesh = new Mesh(box, material);
+    mesh.position.set(point.x - start + across * Math.cos(point.heading), point.y + y, point.z + across * Math.sin(point.heading));
     mesh.rotation.set(group === deck ? point.pitch : 0, -point.heading, 0, 'YXZ'); mesh.scale.set(w, h, length); group.add(mesh);
   };
-  const count = Math.ceil((end - start) / 12), step = (end - start) / count;
+  // Shared end sections close the outside of curves and taper the deck through turnouts.
+  const span = (a: Section, b: Section, material: Material, side: number, inset: number, y: number, h: number, w = 0, bevel = 0) => {
+    let batch = sections.get(material);
+    if (!batch) sections.set(material, batch = { points: [], indices: [] });
+    const pos = box.attributes.position, first = batch.points.length / 3;
+    for (let i = 0; i < pos.count; i++) {
+      const { point, center, width } = pos.getZ(i) > 0 ? a : b;
+      const half = width / 2 - inset - (pos.getY(i) < 0 ? bevel : 0);
+      const offset = center + (side ? side * half + w * pos.getX(i) : 2 * half * pos.getX(i));
+      batch.points.push(point.x - start + offset * Math.cos(point.heading), point.y + y + h * pos.getY(i), point.z + offset * Math.sin(point.heading));
+    }
+    for (const index of box.index!.array) batch.indices.push(first + index);
+  };
+  const count = Math.ceil((end - start) / 6), step = (end - start) / count;
+  const drop = route === 'depot' ? .035 + lane * .018 : 0;
+  let previous: Section | undefined;
   for (let i = 0; i < count; i++) {
-    const x = start + (i + .5) * step;
-    if (line.bridgeLift(x, route, lane) < 3) continue;
-    const width = sectionWidth(x);
-    const point = line.track(x, route, lane), length = step / Math.sin(point.heading) / Math.cos(point.pitch) + .1;
-    const deckDrop = route === 'depot' ? .035 + lane * .018 : 0;
-    put(deck, concrete, x, 0, -.97 - deckDrop, width, .82, length);
+    const x = start + i * step;
+    if (Math.max(clearance(x), clearance(x + step)) < BRIDGE_MIN_LIFT) { previous = undefined; continue; }
+    const a = previous ?? section(x), b = section(x + step);
+    previous = b;
+    span(a, b, concrete, 0, 0, BRIDGE_DECK_Y - .39 - drop, .78);
+    span(a, b, concrete, 0, .45, -1.66 - drop, .74, 0, .62);
     for (const side of [-1, 1]) {
-      put(deck, steel, x, side * (width / 2 - .28), -1.85 - deckDrop, .24, .9, length);
+      span(a, b, steel, side, .27, -1.28 - drop, .21, .19);
       if (route === 'depot' || route === 'main' && side > 0 && line.depotAt(x)) {
-        const across = centerOffset + side * (width / 2 - .19);
-        const clear = [x - step / 2, x, x + step / 2].every(px => {
-          const sample = line.track(px, route, lane);
-          return line.mastClearsTracks(px + across * Math.cos(sample.heading), sample.z + across * Math.sin(sample.heading));
+        const clear = [a, b].every(({ point, center, width }) => {
+          const across = center + side * (width / 2 - .19);
+          return line.mastClearsTracks(point.x + across * Math.cos(point.heading), point.z + across * Math.sin(point.heading));
         });
         if (!clear) continue;
       }
-      put(deck, steel, x, side * (width / 2 - .13), .72, .07, .09, length);
-      put(deck, concrete, x, side * (width / 2 - .19), -.25, .25, .65, length);
-      put(deck, steel, x, side * (width / 2 - .13), .31, .07, .84, .08);
+      span(a, b, concrete, side, .19, -.25, .65, .25);
+      for (const height of [.41, .81]) span(a, b, steel, side, .16, height, .075, .07);
+      put(deck, steel, a, side * (a.width / 2 - .16), .44, .09, .82, .09);
     }
   }
-  for (let x = Math.ceil(start / 48) * 48; x < end; x += 48) {
-    const lift = line.bridgeLift(x, route, lane);
+  for (let x = Math.ceil(start / BRIDGE_SPAN) * BRIDGE_SPAN; x < end; x += BRIDGE_SPAN) {
+    const lift = clearance(x);
     if (lift < 4.2) continue;
     if (crossings.some(crossing => Math.abs(crossing.x - x) < 16)) continue;
-    const width = sectionWidth(x), paired = width >= 13;
-    const shaftWidth = paired ? Math.min(4.6, 1.9 + lift * .035) : Math.min(6.2, 2.65 + lift * .06);
-    const shaftDepth = Math.min(5.4, 2.45 + Math.max(0, lift - 20) * .05);
+    const at = section(x), { width, point, center } = at;
+    const paired = width >= 13 || lift > 48 && width >= 9;
+    const shaftWidth = paired ? Math.min(width * .32, 1.9 + lift * .035) : Math.min(6.2, 2.65 + lift * .06);
+    const shaftDepth = Math.min(7.5, 2.45 + Math.max(0, lift - 20) * .05);
     const support = new Group();
     for (const offset of paired ? [-width * .24, width * .24] : [0]) {
-      put(support, concrete, x, offset, -lift - .48, shaftWidth + 2.5, 1.3, shaftDepth + 2.2);
-      put(support, concrete, x, offset, -lift + .29, shaftWidth + .95, .8, shaftDepth + 1);
-      put(support, concrete, x, offset, -(lift + 2.45) / 2, shaftWidth, lift - 2.45, shaftDepth);
-      put(support, concrete, x, offset, -3.02, shaftWidth + 1.25, .65, shaftDepth + .35);
+      const foot = x + (center + offset) * Math.cos(point.heading);
+      const depth = Math.max(3, clearance(foot) + point.y - line.railY(foot, route, lane) + .65);
+      put(support, concrete, at, offset, -depth - .48, shaftWidth + 2.5, 1.6, shaftDepth + 2.2);
+      put(support, concrete, at, offset, -depth + .29, shaftWidth + .95, .8, shaftDepth + 1);
+      put(support, concrete, at, offset, -(depth + 2.45) / 2, shaftWidth, depth - 2.45, shaftDepth);
+      put(support, concrete, at, offset, -3.02, shaftWidth + 1.25, .65, shaftDepth + .35);
     }
     if (paired && lift >= 28) {
       for (let drop = 14; drop < lift - 8; drop += 18) {
-        put(support, concrete, x, 0, -drop, width * .48, 1.3, shaftDepth * .76);
+        put(support, concrete, at, 0, -drop, width * .48, 1.3, shaftDepth * .76);
       }
     }
-    put(support, concrete, x, 0, -2.57, width - .72, .62, 2.55);
-    put(support, steel, x, 0, -2.10, width - 1.15, .23, .92);
-    for (const side of [-1, 1]) put(support, rubber, x, side * (width / 2 - .55), -2.35, .65, .2, .86);
+    put(deck, rubber, at, 0, BRIDGE_DECK_Y - drop, width - .42, .07, .19);
+    put(support, concrete, at, 0, -2.57, width - .72, .62, 2.55);
+    put(support, steel, at, 0, -2.10, width - 1.15, .23, .92);
+    for (const side of [-1, 1]) put(support, rubber, at, side * (width / 2 - .55), -2.35, .65, .2, .86);
     const bounds = new Box3().setFromObject(support), parts = new Map<Material, Matrix4[]>();
     for (const node of support.children as Mesh<BoxGeometry, Material>[]) {
       if (!parts.has(node.material)) parts.set(node.material, []);
@@ -90,6 +105,13 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
     }
     supports.push({ area: railFootprint(bounds.min.x + start, bounds.max.x + start, bounds.min.z, bounds.max.z),
       low: bounds.min.y, high: bounds.max.y, parts });
+  }
+  for (const [material, { points, indices }] of sections) {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    deck.add(new Mesh(geometry, material));
   }
   if (!deck.children.length) {
     for (const material of [concrete, steel, rubber]) material.dispose();

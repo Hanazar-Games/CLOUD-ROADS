@@ -11,7 +11,7 @@ const steps: Record<string, readonly number[]> = {
   'view-distance': [3, 4, 6, 8, 12, 16], 'frame-limit': [30, 60, 90, 120, 144, 165, 240, 0],
 };
 export const graphicsControls = ['render-scale', 'shadow-quality', 'antialiasing', 'view-distance', 'map-detail', 'cloud-quality',
-  'vegetation-lod', 'distant-trees', 'vegetation-shadows', 'vegetation-budget', 'vehicle-detail-distance',
+  'vegetation-lod', 'distant-trees', 'vegetation-shadows', 'vegetation-budget', 'train-detail', 'vehicle-detail-distance',
   'tree-density', 'ground-density', 'flower-density', 'rock-density', 'detail-distance', 'parked-detail-limit', 'garage-cache',
   'road-texture', 'road-relief', 'road-filtering', 'model-load-budget', 'model-preload-distance', 'terrain-upload-budget', 'terrain-upload-limit', 'terrain-preload'] as const;
 const ratios = ['render-scale', 'vegetation-lod', 'distant-trees'];
@@ -33,6 +33,7 @@ export function graphicsLabel(id: string, position: number): string {
   if (id === 'terrain-upload-limit') return `${value} 块 / 帧`;
   if (id === 'vegetation-shadows') return ['关闭', '精细近景', '近景与中景'][position];
   if (id === 'vegetation-budget') return `${value} 块 / 帧`;
+  if (id === 'train-detail') return value ? '高模' : '低模';
   if (id === 'vehicle-detail-distance') return `${value} m`;
   if (id === 'parked-detail-limit') return `${value} 辆`;
   if (id === 'garage-cache') return `${value} 层`;

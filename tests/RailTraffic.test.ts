@@ -1,0 +1,153 @@
+import { readFile } from 'node:fs/promises';
+import { Group, InstancedMesh, Scene } from 'three';
+import { expect, test } from 'vitest';
+import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
+import { MetroCarKit } from '../src/metro/MetroCarKit';
+import { carDoors, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, DEFAULT_RAIL_TUNING, FREIGHT_MODELS,
+  METRO_MODELS, RAIL_CARGO_TYPES, readRailTraffic, type RailCargo } from '../src/metro/MetroConfig';
+import { AIRPORT_PLATFORM_COUNT, MetroLine } from '../src/metro/MetroLine';
+import { MetroWorld } from '../src/metro/MetroWorld';
+import { RailTraffic } from '../src/metro/RailTraffic';
+import { MetroPhysics } from '../src/metro/MetroPhysics';
+import { railPose } from '../src/metro/RailFrame';
+
+const service = { count: 3, density: 100, stock: 'player', livery: 'player' } as const;
+const consist = { cars: 5, doors: 4, carLength: 17 };
+
+test('assigns stable individual cruise speeds and driving styles without overriding signals', () => {
+  const dispatch = (seed: number) => {
+    const player = new MetroPhysics(new MetroLine({ firstGap: 1400, secondGap: 1400 }, 0, undefined, seed));
+    player.resetAt(26000);
+    const traffic = new RailTraffic();
+    traffic.step(player, DEFAULT_RAIL_FREIGHT, { ...service, count: 6 }, .05);
+    return traffic.services.map(({ driver }) => driver.profile);
+  };
+  const profiles = dispatch(27);
+  expect(profiles).toEqual(dispatch(27));
+  expect(profiles).not.toEqual(dispatch(28));
+  expect(new Set(profiles.map(p => p.style)).size).toBeGreaterThan(1);
+  expect(new Set(profiles.map(p => p.cruise)).size).toBe(6);
+  expect(profiles.every(p => p.cruise > .6 && p.cruise <= 1 && p.dwell >= 4 && p.dwell <= 10)).toBe(true);
+});
+
+test('validates traffic independently of the player train', () => {
+  expect(readRailTraffic(service)).toEqual(service);
+  for (const invalid of [{ count: 7 }, { count: 1.5 }, { density: 0 }, { density: 101 }, { stock: 'constructor' }, { livery: 'bad' }])
+    expect(readRailTraffic({ ...service, ...invalid })).toBeUndefined();
+});
+
+test('all twenty services use existing airport platforms and the maglev has no wheels', async () => {
+  expect(Object.keys(METRO_MODELS)).toHaveLength(13);
+  expect(Object.keys(FREIGHT_MODELS)).toHaveLength(7);
+  const world = new MetroWorld(new Scene(), 0, new MetroLine());
+  for (const stock of Object.keys(METRO_MODELS) as (keyof typeof METRO_MODELS)[]) {
+    world.setModel(stock);
+    expect(world.train.airportLane).toBeGreaterThanOrEqual(0);
+    expect(world.train.airportLane).toBeLessThan(AIRPORT_PLATFORM_COUNT);
+  }
+  for (const model of ['tundra', 'canyon'] as const) {
+    world.setService('freight', consist, { ...DEFAULT_RAIL_FREIGHT, model }, 'simulation');
+    expect(world.train.airportLane).toBeLessThan(AIRPORT_PLATFORM_COUNT);
+    expect(world.train.diesel).toBe(model === 'canyon');
+  }
+  world.dispose();
+  const kit = await MetroCarKit.parse(Uint8Array.from(await readFile(new URL('../assets/metro/metro-car-kit.glb', import.meta.url))).buffer, 'maglev');
+  const root = new Group(), { centers, width } = carDoors(consist, 'maglev', [-1]);
+  const car = kit.buildCar(root, consist.carLength, centers, width, [-1]);
+  expect(car.wheelsets).toHaveLength(0);
+  expect(root.getObjectByName('rail-bogie')).toBeUndefined();
+  expect(root.getObjectByName('maglev-suspension')).toBeDefined();
+  disposeAircraftObject(root);
+});
+
+test('multiple opposing trains mirror the custom layout, animate their doors and brake for one another', () => {
+  const scene = new Scene(), line = new MetroLine({ firstGap: 800, secondGap: 800 });
+  const world = new MetroWorld(scene, 0, line, consist, 'steel');
+  world.setService('metro', consist, world.freight, 'simple', { ...DEFAULT_RAIL_TUNING, color: '#ae7755' });
+  world.configureTraffic(true, service);
+  world.stepTraffic(.05);
+  const trains = world.opposingTrains;
+  expect(trains).toHaveLength(3);
+  for (const train of trains) {
+    expect(train.consist).toEqual(consist);
+    expect(train.tuning.color).toBe('#ae7755');
+    expect(train.model).toBe('steel');
+  }
+  const gap = trains[1].x - trains[0].x;
+  let minGap = Infinity, doors = false;
+  for (let i = 0; i < 1700; i++) {
+    world.stepTraffic(.1);
+    for (let j = 1; j < trains.length; j++) minGap = Math.min(minGap, trains[j].x - trains[j - 1].x - trains[j].length);
+    if (!doors && trains[0].doorPosition === 1) {
+      world.update({ x: 0, z: 0 }, railPose(line.track(trains[0].x)));
+      const npc = scene.getObjectByName('metro-npc-train')!;
+      const panels = npc.getObjectsByProperty('name', 'metro-sliding-doors') as InstancedMesh[];
+      expect(panels).toHaveLength(consist.cars);
+      expect(panels.every(mesh => mesh.count === consist.doors * 2)).toBe(true);
+      expect(npc.getObjectsByProperty('name', 'metro-coupler')).toHaveLength(consist.cars - 1);
+      doors = true;
+    }
+  }
+  expect(doors).toBe(true);
+  expect(minGap).toBeGreaterThan(10);
+  world.configureTraffic(true, { ...service, density: 10, stock: 'maglev' });
+  world.stepTraffic(.05);
+  expect(world.opposingTrains[1].x - world.opposingTrains[0].x).toBeGreaterThan(gap);
+  expect(world.opposingTrain?.model).toBe('maglev');
+  world.configureTraffic(false, service);
+  expect(world.opposingTrains).toHaveLength(0);
+  expect(scene.getObjectByName('metro-npc-train')).toBeUndefined();
+  world.dispose();
+});
+
+test.each([1, -1] as const)('replacement trains spawn ahead of the player in direction %i', direction => {
+  const world = new MetroWorld(new Scene(), 0, new MetroLine());
+  world.configureTraffic(true, { ...service, count: 2, stock: 'mixed', livery: 'varied' });
+  world.train.resetAt(25000);
+  world.train.direction = direction;
+  world.stepTraffic(.05);
+  const [first, second] = world.opposingTrains;
+  expect(second.tuning.bodyColor).not.toBe(first.tuning.bodyColor);
+  world.train.resetAt(first.x + direction * 1550);
+  world.stepTraffic(.05);
+  const [previous, replacement] = world.opposingTrains;
+  expect(previous).toBe(second);
+  expect((replacement.x - world.train.x) * direction).toBeGreaterThan(250);
+  world.dispose();
+});
+
+test('nearby freight upgrades and releases detail without changing the simulated service', () => {
+  const scene = new Scene(), line = new MetroLine(), world = new MetroWorld(scene, 0, line, consist, 'jade', 'freight');
+  world.stepTraffic(.05);
+  const train = world.opposingTrain!;
+  for (const distance of [800, 50, 800]) {
+    world.update({ x: 0, z: 0 }, railPose(line.track(train.x - distance)));
+    const npc = scene.getObjectByName('metro-npc-train')!;
+    expect(!!npc.getObjectByName('rail-running-gear')).toBe(distance === 50);
+    expect(world.opposingTrain).toBe(train);
+  }
+  world.dispose();
+});
+
+test('a mixed freight NPC renders every wagon and locomotive, with no single-track overhang', () => {
+  const mix = Object.fromEntries(RAIL_CARGO_TYPES.map(type => [type, type === 'tank' ? 3 : type === 'timber' ? 2 : 0])) as Record<RailCargo, number>;
+  const freight = { ...DEFAULT_RAIL_FREIGHT, model: 'canyon', locomotives: 2, mix } as const;
+  const scene = new Scene(), line = new MetroLine();
+  const world = new MetroWorld(scene, 0, line, consist, 'steel', 'freight', freight);
+  world.stepTraffic(.05);
+  const train = world.opposingTrain!;
+  expect(train.cargos).toEqual(world.train.cargos);
+  expect(train.vehicleLengths).toEqual([...world.train.vehicleLengths].reverse());
+  expect(train.cargoAt(0)).toBeUndefined();
+  expect(train.cargoAt(2)).toBe('timber');
+  world.update({ x: 0, z: 0 }, railPose(line.track(train.x)));
+  const npc = scene.getObjectByName('metro-npc-train')!;
+  expect(npc.getObjectsByProperty('name', 'rail-freight-locomotive')).toHaveLength(2);
+  expect(npc.children.filter(car => car.name.startsWith('rail-freight-wagon'))).toHaveLength(5);
+  world.dispose();
+  const single = new MetroLine({ firstGap: 800, secondGap: 800, track: { ...DEFAULT_RAIL_GEOMETRY, tracks: 1 } });
+  const long = new MetroWorld(new Scene(), 0, single, { ...consist, cars: 25 });
+  long.stepTraffic(.1);
+  expect(long.opposingTrain).toBeUndefined();
+  long.dispose();
+});

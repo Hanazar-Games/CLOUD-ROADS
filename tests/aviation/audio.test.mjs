@@ -24,6 +24,7 @@ class Context {
   sampleRate = 44100;
   currentTime = 0; state = 'suspended'; destination = new Node(); oscillators = [];
   createGain() { return new Node(); }
+  createDelay() { const node = new Node(); node.delayTime = new Param(); return node; }
   createBiquadFilter() { return new Node(); }
   createDynamicsCompressor() { return new Node(); }
   createOscillator() { const node = new Node(); this.oscillators.push(node); return node; }
@@ -139,6 +140,59 @@ test('cockpit acoustics filter exterior sounds without filtering music or warnin
   assert.deepEqual(audio.master.connections, [audio.limiter]);
   assert.deepEqual(audio.limiter.connections, [audio.context.destination]);
   audio.dispose();
+});
+
+test('rail frame, aerodynamic pass and brake friction respond to speed and release on pause', async () => {
+  const audio = await setup();
+  const frame = { ...running, speed: 7, maxSpeed: 56, rail: { rolling: .9, passing: .8, doppler: 1.16, braking: .72 } };
+  audio.update(frame);
+  const { body, pass, friction } = audio.railLayers;
+  assert.ok(body.gain.gain.value > 0 && pass.gain.gain.value > 0 && friction.gain.gain.value > 0);
+  const approaching = pass.source.frequency.value;
+  audio.update({ ...frame, rail: { ...frame.rail, doppler: .89 } });
+  assert.ok(pass.source.frequency.value < approaching);
+  audio.update({ ...frame, speed: 0 });
+  assert.equal(body.gain.gain.value, 0);
+  assert.equal(friction.gain.gain.value, 0);
+  audio.setState('paused');
+  assert.equal(pass.gain.gain.value, 0);
+  audio.dispose();
+});
+
+test('rail bridge and portal layers respond to the structure and stay on the effects bus', async () => {
+  const audio = await setup();
+  const frame = { ...running, speed: 28, maxSpeed: 56, rail: { rolling: .9 } };
+  audio.update(frame);
+  const { deck, portal } = audio.railLayers;
+  const open = deck.gain.gain.value;
+  audio.update({ ...frame, rail: { ...frame.rail, bridge: 1 } });
+  assert.ok(deck.gain.gain.value > 3 * open);
+  assert.equal(portal.gain.gain.value, 0);
+  audio.update({ ...frame, rail: { pressure: .8, maglev: true } });
+  assert.ok(portal.gain.gain.value > 0);
+  assert.equal(deck.gain.gain.value, 0);
+  assert.equal(portal.gain.connections[0], audio.layerBuses.runway);
+  audio.setState('paused');
+  assert.equal(portal.gain.gain.value, 0);
+  audio.dispose();
+});
+
+test('rail reflections follow SFX, decay behind the filter and release with the graph', async () => {
+  const audio = await setup();
+  const frame = { ...running, maxSpeed: 56, rail: { covered: true, echo: .8 } };
+  audio.update(frame);
+  const { delay, wet, feedback } = audio.railEcho;
+  assert.ok(delay.delayTime.value > .04 && feedback.gain.value < .65);
+  assert.ok(wet.gain.value > 0);
+  assert.equal(wet.connections[0], audio.sfx);
+  assert.ok(!audio.music.connections.includes(delay));
+  audio.update({ ...frame, rail: { echo: 0 } });
+  assert.equal(wet.gain.value, 0);
+  audio.setVolume('sfx', 0);
+  audio.update(frame);
+  assert.equal(wet.gain.value, 0);
+  audio.dispose();
+  assert.equal(delay.connections.length, 0);
 });
 
 test('rail ambience separates traction, rolling, brake and music channels', async () => {

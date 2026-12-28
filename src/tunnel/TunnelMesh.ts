@@ -8,7 +8,7 @@ import { roadProfile } from '../road/RoadProfile';
 import type { RoadSample } from '../road/RoadSegment';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 import type { TunnelSpan } from './TunnelDetector';
-import { tunnelSignalSamples } from './TunnelLayout';
+import { tunnelLighting, tunnelSignalSamples } from './TunnelLayout';
 import { createTerrainMaterial } from '../terrain/TerrainMaterial';
 import { reflectiveMaterial } from '../render/ReflectiveMaterial';
 import { NearbyDetails } from '../render/NearbyDetails';
@@ -66,8 +66,8 @@ export class TunnelMesh {
     this.biomes = new BiomeSystem(seed, options.terrain, options.regionSize);
     this.cover.material.side = DoubleSide;
     this.lining.material.onBeforeCompile = shader => {
-      shader.vertexShader = `varying vec2 vTunnelUv;\n${shader.vertexShader}`.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTunnelUv = uv;');
-      shader.fragmentShader = `varying vec2 vTunnelUv;\n${shader.fragmentShader}`.replace('#include <color_fragment>', `
+      shader.vertexShader = `attribute float lampPhase; varying float vLampPhase; varying vec2 vTunnelUv;\n${shader.vertexShader}`.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTunnelUv = uv; vLampPhase = lampPhase;');
+      shader.fragmentShader = `varying float vLampPhase; varying vec2 vTunnelUv;\n${shader.fragmentShader}`.replace('#include <color_fragment>', `
         #include <color_fragment>
         float aa = max(fwidth(vTunnelUv.x), 0.015);
         float joint = 1.0 - smoothstep(0.02, 0.02 + aa, abs(mod(vTunnelUv.x + 6.0, 12.0) - 6.0));
@@ -81,6 +81,16 @@ export class TunnelMesh {
         diffuseColor.rgb *= 1.0 - 0.08 * (1.0 - smoothstep(0.25, 0.75, vTunnelUv.y));
         diffuseColor.rgb *= 1.0 - joint * 0.35;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.48, 0.31, 0.075), band * 0.7);
+      `).replace('#include <lights_fragment_end>', `
+        #include <lights_fragment_end>
+        float d = abs(fract(vLampPhase + .5) - .5);
+        float blur = smoothstep(.08, .5, fwidth(vLampPhase));
+        float pool = mix(1.0 - smoothstep(.0, .5, d), .5, blur);
+        float crown = smoothstep(3.2, 7.0, vTunnelUv.y);
+        float h = vTunnelUv.y - 7.15;
+        float hotspot = 1.0 / (1.0 + 2.8 * h * h + 145.0 * d * d);
+        float light = .12 + pool * (.38 + .24 * crown) + 1.9 * mix(hotspot, .0, blur);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .81, .59) * light;
       `);
     };
     this.lights.count = this.reflectors.count = 0;
@@ -112,7 +122,7 @@ export class TunnelMesh {
         });
         coverIndices.push(indices[0], indices[1], indices[2], indices[1], indices[3], indices[2]);
       };
-      const uv: number[] = [], liningNormals: number[] = [];
+      const uv: number[] = [], phases: number[] = [], liningNormals: number[] = [], liningIndices: number[] = [];
       this.lights.count = this.reflectors.count = 0;
       this.equipment.count = this.fans.count = 0;
       this.lampPositions.length = 0;
@@ -120,6 +130,12 @@ export class TunnelMesh {
       const arch: [number, number][] = [[-half, -0.2], [-half, 4.2]];
       for (let i = 1; i <= 24; i++) arch.push([-half * Math.cos(i * Math.PI / 24), 4.2 + Math.sin(i * Math.PI / 24) * 3.4]);
       arch.push([half, -0.2]);
+      const stride = arch.length * this.profile.centers.length;
+      const section = arch.map(([x, y]) => {
+        const nx = x / (half * half), ny = Math.max(0, y - 4.2) / (3.4 * 3.4);
+        const length = Math.hypot(nx, ny);
+        return { x, y, nx: nx / length, ny: ny / length };
+      });
       const columns = [...new Set([-this.profile.outerHalfWidth - 2,
         ...this.profile.centers.flatMap(center => [center - half - 0.01, ...arch.map(([x]) => center + x), center + half + 0.01]),
         this.profile.outerHalfWidth + 2])].sort((a, b) => a - b);
@@ -130,11 +146,12 @@ export class TunnelMesh {
         return tx + tz <= 1 ? a + (b - a) * tx + (c - a) * tz : d + (c - d) * (1 - tx) + (b - d) * (1 - tz);
       };
       for (const span of spans) {
+        const phaseAt = tunnelLighting(span);
         const uvStart = Math.floor(span.start.distance / 4800) * 4800;
         const rows = span.samples.filter((sample, i) => i === 0 || i === span.samples.length - 1
           || Math.floor(sample.distance / (Math.abs(sample.curvature) > 0.01 ? 4 : 8)) !== Math.floor(span.samples[i - 1].distance / (Math.abs(sample.curvature) > 0.01 ? 4 : 8)));
         for (let i = 0; i < rows.length; i++) {
-          const sample = rows[i];
+          const sample = rows[i], phase = phaseAt(sample.distance);
           if (i > 0) {
             const previous = rows[i - 1];
             const middle = { ...sample, position: { x: (sample.position.x + previous.position.x) / 2,
@@ -153,26 +170,21 @@ export class TunnelMesh {
                   this.point(sample, center + ax * 0.99, ay - 0.035, 0.15), this.point(sample, center + bx * 0.99, by - 0.035, 0.15));
               }
             }
-            for (const center of this.profile.centers) for (let j = 1; j < arch.length; j++) {
-              const [ax, ay] = arch[j - 1], [bx, by] = arch[j];
-              quad(lining, this.point(previous, center + ax, ay), this.point(previous, center + bx, by),
-                this.point(sample, center + ax, ay), this.point(sample, center + bx, by));
-              const a = previous.distance - uvStart, b = sample.distance - uvStart;
-              uv.push(a, ay, a, by, b, ay, a, by, b, by, b, ay);
-              const normal = (point: RoadSample, x: number, y: number): Point => {
-                let nx = x / (half * half), ny = Math.max(0, y - 4.2) / (3.4 * 3.4);
-                const length = Math.hypot(nx, ny); nx /= length; ny /= length;
-                const frame = roadFrame(point);
-                return [frame.right.x * nx + frame.normal.x * ny, frame.right.y * nx + frame.normal.y * ny, frame.right.z * nx + frame.normal.z * ny];
-              };
-              quad(liningNormals, normal(previous, ax, ay), normal(previous, bx, by), normal(sample, ax, ay), normal(sample, bx, by));
+          }
+          const { right, normal } = roadFrame(sample), p = sample.position;
+          for (const center of this.profile.centers) for (let j = 0; j < section.length; j++) {
+            const { x, y, nx, ny } = section[j], offset = center + x, index = phases.length;
+            lining.push(p.x - this.anchorX + right.x * offset + normal.x * y,
+              p.y + right.y * offset + normal.y * y, p.z - this.anchorZ + right.z * offset + normal.z * y);
+            liningNormals.push(right.x * nx + normal.x * ny, right.y * nx + normal.y * ny, right.z * nx + normal.z * ny);
+            uv.push(sample.distance - uvStart, y);
+            phases.push(phase);
+            if (i && j) {
+              const a = index - stride - 1;
+              liningIndices.push(a, a + 1, index - 1, a + 1, index, index - 1);
             }
           }
-          const entrance = span.entrance ?? (span.openStart ? -Infinity : span.start.distance);
-          const exit = span.exit ?? (span.openEnd ? Infinity : span.end.distance);
-          const portalDistance = Math.min(sample.distance - entrance, exit - sample.distance);
-          const spacing = portalDistance < 160 ? 8 : portalDistance < 320 ? 16 : 48;
-          if (Math.floor(sample.distance / spacing) !== Math.floor((rows[i - 1]?.distance ?? sample.distance - 2) / spacing)) {
+          if (Number.isInteger(phase)) {
             for (const center of this.profile.centers) for (const side of [-1, 1]) {
               const offset = center + side * half * 0.5;
               const [x, y, z] = this.point(sample, offset, 6.85);
@@ -268,11 +280,12 @@ export class TunnelMesh {
         const geometry = new BufferGeometry();
         geometry.setAttribute('position', new Float32BufferAttribute(data, 3));
         if (mesh === this.cover) geometry.setIndex(coverIndices);
-        geometry.computeVertexNormals();
         if (mesh === this.lining) {
+          geometry.setIndex(liningIndices);
           geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+          geometry.setAttribute('lampPhase', new Float32BufferAttribute(phases, 1));
           geometry.setAttribute('normal', new Float32BufferAttribute(liningNormals, 3));
-        }
+        } else geometry.computeVertexNormals();
         if (mesh === this.cover) {
           const colors: number[] = [], normals = geometry.getAttribute('normal'), positions = geometry.getAttribute('position');
           for (let i = 0; i < positions.count; i++) colors.push(...this.biomes.sample(positions.getX(i) + this.anchorX, positions.getZ(i) + this.anchorZ, positions.getY(i), Math.abs(normals.getY(i))).color);

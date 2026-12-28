@@ -1,4 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
+import { railTunnelLighting } from './RailTunnelLighting';
 import { AIRPORT_PLATFORM_COUNT, TUNNEL_CEILING, TUNNEL_ROOF, type MetroLine } from './MetroLine';
 
 type Section = ReturnType<MetroLine['airportTunnelSection']>;
@@ -14,11 +15,13 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
   const floor = .38 - line.tunnelDepth - .62, ceiling = TUNNEL_CEILING;
   const cuts = [start, end, apron, line.underpass.start, line.airport.tunnelStart];
   const ramps = [];
-  for (const station of line.stationsIn(start - 33, end)) {
+  for (const station of line.stationsIn(start - 33, end + 33)) {
     if (!line.inTunnel(station.x)) continue;
-    const ramp = line.stationRamp(station);
-    cuts.push(ramp.start, ramp.end);
-    ramps.push(ramp);
+    for (const opening of line.hallPlan(station).holes) {
+      const from = station.x + opening.start, to = station.x + opening.end;
+      cuts.push(from, to);
+      ramps.push({ start: from, end: to, dz: opening.z - line.centerZ(station.x), half: opening.halfWidth });
+    }
   }
   for (let x = Math.ceil(start / 6) * 6; x < end; x += 6) cuts.push(x);
   const xs = [...new Set(cuts.filter(x => x >= start && x <= end))].sort((a, b) => a - b);
@@ -49,13 +52,14 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
     const right = branch && !split ? 'outer' : 'south';
     const slab = (l: number, r: number, l2: number, r2: number) =>
       panel(concrete, x, to, ceiling, TUNNEL_ROOF, l, r, l2, r2);
-    const ramp = ramps.find(r => x >= r.start && to <= r.end);
-    if (ramp) {
-      const center = line.centerZ(ramp.start - 3);
-      const left = ramp.z + line.centerZ(x) - center, rightEdge = ramp.z + line.centerZ(to) - center;
-      slab(a.north, left - ramp.halfWidth, b.north, rightEdge - ramp.halfWidth);
-      slab(left + ramp.halfWidth, a[right], rightEdge + ramp.halfWidth, b[right]);
-    } else slab(a.north, a[right], b.north, b[right]);
+    let left = a.north, left2 = b.north;
+    for (const ramp of ramps) {
+      if (x < ramp.start || to > ramp.end) continue;
+      const z = line.centerZ(x) + ramp.dz, z2 = line.centerZ(to) + ramp.dz;
+      slab(left, z - ramp.half, left2, z2 - ramp.half);
+      left = z + ramp.half; left2 = z2 + ramp.half;
+    }
+    slab(left, a[right], left2, b[right]);
     panel(concrete, x, to, floor - .3, floor, a.north, a[right], b.north, b[right]);
     if (branch && split) {
       slab(a.inner, a.outer, b.inner, b.outer);
@@ -101,6 +105,7 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
       for (let z = outer - 2; z > inner; z -= 13) light(z);
     }
   }
+  const lighting = railTunnelLighting(line, start, end);
   for (const [vertices, material] of [
     [concrete, new MeshStandardMaterial({ color: 0x687580, emissive: 0x364451, emissiveIntensity: .62, roughness: .88 })],
     [fittings, new MeshStandardMaterial({ color: 0x39434a, emissive: 0x1f2b33, roughness: .82 })],
@@ -110,6 +115,7 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
     geometry.computeVertexNormals();
+    if (material instanceof MeshStandardMaterial) lighting?.bind([material], start);
     const mesh = new Mesh(geometry, material);
     mesh.receiveShadow = mesh.castShadow = vertices === concrete;
     root.add(mesh);

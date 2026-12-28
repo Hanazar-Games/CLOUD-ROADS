@@ -44,7 +44,11 @@ export class WaterField {
       const relief = (natural ?? this.terrain.sample(x, z)) - this.level;
       // Terraces have broad, level shelves. On hills, taper to untouched ground within 38 m of the waterline.
       d = Math.max(d, this.terrain.terrain === 'terraces' ? (relief - 28) * 5 : (relief - 14) * 4);
-      if (this.inland) d = Math.max(d, (-relief - 25) * 4);
+      if (this.inland) {
+        // Keep depth in the channel, then blend back to deep gullies over a longer slope.
+        const hollow = -relief - 24;
+        d = Math.max(d, Math.min(hollow * 4, hollow + 12));
+      }
     }
     if (d >= 96) return d;
     if (this.kind !== 'ocean') d = Math.max(d, 75 - this.railDistance(x, z));
@@ -79,13 +83,19 @@ export class WaterField {
   private railDistance(x: number, z: number): number {
     const rail = railLocal(x, z), line = this.terrain.metroLine;
     let edge = Infinity;
-    if (rail.x > line.railStart - 400) {
+    if (rail.x > line.openStart - 400) {
       const main = line.centerZ(rail.x);
-      edge = Math.max(line.railStart - rail.x, main - rail.z - 60, rail.z - line.outerTrackZ(rail.x, main) - 90);
+      edge = Math.max(line.openStart - rail.x, main - rail.z - 60, rail.z - line.outerTrackZ(rail.x, main) - 90);
       if (rail.x >= line.airport.start - 400 && rail.x <= line.airport.join + 400) {
         edge = Math.min(edge, Math.max(line.airport.start - rail.x, rail.x - line.airport.join,
           line.centerZ(rail.x, 'airport') - rail.z, rail.z - line.centerZ(rail.x, 'airport', AIRPORT_PLATFORM_COUNT - 1)));
       }
+    }
+    const link = line.link.nearby(rail.x, rail.z, 400);
+    if (link) {
+      const dy = this.level - this.terrain.airports[0].elevation - link.y;
+      const side = Math.hypot(rail.x - link.x, rail.z - link.z);
+      edge = Math.min(edge, side - 35 + Math.max(0, dy - 8, -dy - 3) * 55);
     }
     return edge;
   }
@@ -200,11 +210,13 @@ export class WaterField {
     return true;
   }
 
-  bed(distance: number, ground: number): number {
+  bed(distance: number, ground: number, natural = ground): number {
     if (distance >= 96) return ground;
     if (distance <= 0) return this.level + Math.max(-18, distance * .14);
-    const t = Math.min(1, Math.max(0, (distance - 16) / 80));
     const beach = this.level + distance * .105;
-    return beach + (ground - beach) * t * t * (3 - 2 * t);
+    if (distance <= 16) return beach;
+    const t = (distance - 16) / 80;
+    const bank = this.inland ? Math.min(beach, natural + 30) : beach;
+    return bank + (ground - bank) * t * t * (3 - 2 * t);
   }
 }

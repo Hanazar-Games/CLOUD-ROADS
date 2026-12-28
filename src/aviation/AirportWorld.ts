@@ -62,7 +62,7 @@ export class AirportWorld {
     this.roots.forEach((root, i) => root.position.set(this.sites[i].worldX - origin.x, 0, this.sites[i].worldZ - origin.z));
     if (detailDistance !== this.detailDistance) {
       this.detailDistance = detailDistance;
-      for (const root of this.roots) setAirportDetailDistance(root.children[0], Math.max(900, detailDistance * 4500), 'balanced');
+      for (const root of this.roots) setAirportDetailDistance(root.children[0], Math.max(1800, detailDistance * 4500), 'balanced');
     }
     const site = this.sites[0], nearby = position && Math.hypot(position.x - site.worldX, position.z - site.worldZ, position.y - site.elevation) < 2000;
     if (this.parkedAircraft) this.parkedAircraft.visible = this.groundAircraftVisible && !!nearby;

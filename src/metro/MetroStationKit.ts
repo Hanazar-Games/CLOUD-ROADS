@@ -90,7 +90,7 @@ export class MetroStationKit {
     }
     const offsets: number[] = [], posts = partialPosts ?? platformSupports(length);
     for (let x = -length / 2 + 11; x < length / 2 - 6; x += 16)
-      if ((x < -9 || x > 40) && posts.every(post => Math.abs(post - x) > 3.5)) offsets.push(x);
+      if (Math.abs(x) > 36 && posts.every(post => Math.abs(post - x) > 3.5)) offsets.push(x);
     const transform = new Object3D();
     for (const name of ['bench-seat', 'bench-frame'] as const) {
       const benches = part(name, offsets.length) as InstancedMesh;
