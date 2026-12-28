@@ -2,10 +2,15 @@ import { InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial, type Gro
 import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import type { MetroLine } from './MetroLine';
 
-export function lightTerminalTube(line: MetroLine, tube: Group, start: number, end: number, step: number) {
+export function* terminalLamps(line: MetroLine, start: number, end: number) {
+  const spacing = line.geometry.tunnelLightSpacing;
+  for (let s = Math.ceil(start / spacing) * spacing; s < end; s += spacing) yield s;
+}
+
+export function lightTerminalTube(line: MetroLine, tube: Group, start: number, end: number) {
   const materials = new Set<MeshStandardMaterial>();
   const strip = new TunnelLightStrip(0, end - start);
-  for (let d = -step / 2; d < end - start + step; d += step) strip.lamp(d);
+  for (const s of terminalLamps(line, start - 16, end + 16)) strip.lamp(s - start);
   tube.traverse(mesh => {
     if (!(mesh instanceof InstancedMesh) || !(mesh.material instanceof MeshStandardMaterial)) return;
     if (mesh.geometry.hasAttribute('stripMeter')) mesh.geometry = mesh.geometry.clone();

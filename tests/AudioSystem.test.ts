@@ -292,9 +292,14 @@ it('adds road rumble in a tunnel only while the wheels have contact', async () =
   const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
   const audio = new AudioSystem(); audio.unlock(); await Promise.resolve();
   const driving = { ...idle, driving: true, speed: 27, rollingSpeed: 27, shelter: 1 };
-  const nodes = audio as unknown as { tunnelGain: ReturnType<typeof gain> };
+  const nodes = audio as unknown as { tunnelGain: ReturnType<typeof gain>; tunnelFilter: BiquadFilterNode };
   audio.update(.1, driving);
   expect(nodes.tunnelGain.gain.value).toBeGreaterThan(0);
+  const pitch = nodes.tunnelFilter.frequency.value;
+  audio.update(.1, { ...driving, rollingSpeed: 43 });
+  expect(nodes.tunnelFilter.frequency.value).toBeGreaterThan(pitch);
+  audio.update(.1, { ...driving, mass: 8000 });
+  expect(nodes.tunnelFilter.frequency.value).toBeLessThan(pitch);
   for (const change of [{ shelter: 0 }, { groundedWheelFraction: 0 }, { rollingSpeed: 0 }, { driving: false }]) {
     audio.update(.1, { ...driving, ...change });
     expect(nodes.tunnelGain.gain.value).toBe(0);

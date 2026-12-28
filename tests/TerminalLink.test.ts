@@ -100,6 +100,24 @@ it('follows railway mileage around the return bend for both the ballast and the 
     expect(section.getObjectByName('rail-track-sleepers')!.visible).toBe(nearby.includes(section));
   }
   expect(tube).toBeDefined();
+  const arch = tube.getObjectByName('terminal-rail-vault') as InstancedMesh;
+  expect(arch.count).toBeGreaterThan(0);
+  expect(arch.geometry.getAttribute('stripMeter').count).toBe(arch.count);
+  const lamps = tube.getObjectByName('terminal-side-lamps') as InstancedMesh;
+  const data = lamps.instanceMatrix.array, spacing = line.geometry.tunnelLightSpacing;
+  const at = (i: number) => line.link.mileage(data[i * 16 + 12], data[i * 16 + 14]);
+  for (let i = 2; i < lamps.count; i += 2) expect(at(i) - at(i - 2)).toBeCloseTo(spacing, 2);
+  const position = arch.geometry.getAttribute('position');
+  let edge = Infinity, middle = Infinity, clearance = Infinity;
+  for (let i = 0; i < position.count; i++) {
+    const across = Math.abs(position.getX(i)), y = position.getY(i);
+    if (across > 3.8) edge = Math.min(edge, y);
+    if (across <= 2) clearance = Math.min(clearance, y);
+    if (across < .01) middle = Math.min(middle, y);
+  }
+  expect(middle).toBeLessThan(6);
+  expect(edge).toBeLessThan(middle - 1);
+  expect(clearance).toBeGreaterThan(4.5);
   for (const name of ['rail-ballast-formation', 'rail-detailed-profile', 'rail-distant-profile', 'rail-track-sleepers']) {
     const mesh = tube.getObjectByName(name) as InstancedMesh;
     const metres = mesh.geometry.getAttribute('stripMeter');

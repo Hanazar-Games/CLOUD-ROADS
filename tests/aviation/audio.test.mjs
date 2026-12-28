@@ -148,7 +148,9 @@ test('rail frame, aerodynamic pass and brake friction respond to speed and relea
   audio.update(frame);
   const { body, pass, friction } = audio.railLayers;
   assert.ok(body.gain.gain.value > 0 && pass.gain.gain.value > 0 && friction.gain.gain.value > 0);
-  const approaching = pass.source.frequency.value;
+  const approaching = pass.source.frequency.value, smooth = pass.gain.gain.value;
+  audio.update({ ...frame, rail: { ...frame.rail, passGap: 1 } });
+  assert.ok(pass.gain.gain.value > smooth);
   audio.update({ ...frame, rail: { ...frame.rail, doppler: .89 } });
   assert.ok(pass.source.frequency.value < approaching);
   audio.update({ ...frame, speed: 0 });
@@ -183,6 +185,8 @@ test('rail reflections follow SFX, decay behind the filter and release with the 
   audio.update(frame);
   const { delay, wet, feedback } = audio.railEcho;
   assert.ok(delay.delayTime.value > .04 && feedback.gain.value < .65);
+  audio.update({ ...frame, rail: { ...frame.rail, reflectionDelay: .054 } });
+  assert.equal(delay.delayTime.value, .054);
   assert.ok(wet.gain.value > 0);
   assert.equal(wet.connections[0], audio.sfx);
   assert.ok(!audio.music.connections.includes(delay));

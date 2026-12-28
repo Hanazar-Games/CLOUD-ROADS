@@ -1,0 +1,107 @@
+import { Mesh, Raycaster, Scene, Vector3 } from 'three';
+import { expect, it } from 'vitest';
+import { readRailGeometry } from '../src/metro/MetroConfig';
+import { MetroLine, TUNNEL_CEILING } from '../src/metro/MetroLine';
+import { MetroWorld } from '../src/metro/MetroWorld';
+import { railPose } from '../src/metro/RailFrame';
+import { HeightFunction } from '../src/terrain/HeightFunction';
+import { RailTunnelLand } from '../src/metro/RailTunnelLand';
+
+const route = (tracks: number, depth = 8.4) => new MetroLine({ firstGap: 1400, secondGap: 1400,
+  track: readRailGeometry({ structure: 'underground', tracks, depth, tunnelMargin: 3.6, mainOnly: true }) });
+
+it.each([1, 2, 4])('tapers the %i-track bore only beyond the platform and clears the outermost running gear', tracks => {
+  const line = route(tracks), station = line.stationAt(8), x = station.x + 185;
+  const bore = line.railBore(x, 90)!;
+  const main = line.centerZ(x), last = line.centerZ(x, 'main', tracks - 1);
+  expect(main - bore.north).toBeLessThan(5);
+  expect(bore.south - last).toBeLessThan(5);
+  expect(line.roofSurface(x, bore.north - 1, 90)).toBeUndefined();
+  expect(line.roofSurface(x, main, 90)).toBeDefined();
+  expect(line.boreCeiling(x, main, 90)!).toBeGreaterThan(line.boreCeiling(x, bore.north + .1, 90)! + 1);
+  const longer = line.railBore(x, 600)!;
+  expect(main - longer.north).toBeGreaterThan(6.6);
+  expect(line.boreCeiling(x, main, 600)).toBeCloseTo(TUNNEL_CEILING);
+  expect(line.railBore(station.x + line.geometry.tunnelLength / 2 + 1)).toBeUndefined();
+  expect(line.railBore(line.underpass.start + 17)).toBeUndefined();
+  const shallow = route(tracks, 6);
+  for (const r of [line, shallow]) for (let d = -264; d <= 264; d += 8) {
+    const at = r.stationX(8) + d;
+    for (let lane = 0; lane < tracks; lane++) {
+      const rail = r.track(at, 'main', lane);
+      for (const dz of [-2, 0, 2]) expect(r.boreCeiling(at, rail.z + dz, 90)! - rail.y).toBeGreaterThan(4.4);
+    }
+  }
+});
+
+it('matches the arch mesh to the clearance model and leaves the hall access open', () => {
+  const scene = new Scene(), line = route(2), world = new MetroWorld(scene, 0, line);
+  const station = line.stationAt(1), x = station.x + 175;
+  world.update({ x: 0, z: 0 }, railPose(line.track(x)));
+  const tube = scene.getObjectsByProperty('name', 'metro-tunnel').find(g => g.position.x === station.x)!;
+  const lining = tube.getObjectByName('rail-bore-lining') as Mesh;
+  expect(lining.geometry.index).toBeTruthy();
+  scene.updateMatrixWorld(true);
+  const up = (at: number, z: number) => {
+    const origin = new Vector3(at - station.x, line.railY(at) + 1.5, z);
+    return new Raycaster(tube.localToWorld(origin), new Vector3(0, 1, 0)).intersectObject(lining)[0]?.point.y;
+  };
+  const b = line.railBore(x, world.train.length)!;
+  for (const z of [b.north + .6, line.centerZ(x), b.south - .6])
+    expect(up(x, z)).toBeCloseTo(line.boreCeiling(x, z, world.train.length)!, 1);
+  expect(up(station.x + 15, line.platform(station).z)).toBeUndefined();
+  world.dispose();
+});
+
+it('rebuilds the lining and terrain when a longer consist extends a streamed platform', () => {
+  const scene = new Scene(), line = route(2), world = new MetroWorld(scene, 0, line);
+  const x = line.stationX(8) + 175, view = railPose(line.track(x)), origin = { x: 0, z: 0 };
+  const tunnel = () => scene.getObjectsByProperty('name', 'metro-tunnel').find(g => g.position.x === line.stationX(8))!;
+  world.update(origin, view);
+  const short = tunnel(), land = short.getObjectByName('rail-tunnel-land');
+  expect(land).toBeDefined();
+  const edge = line.centerZ(x) - 6;
+  expect(line.boreCeiling(x, edge, world.train.length)).toBeUndefined();
+  world.setConsist({ cars: 25, carLength: 20, doors: 4 });
+  world.update(origin, view);
+  expect(line.boreCeiling(x, edge, world.train.length)).toBeDefined();
+  expect(tunnel()).not.toBe(short);
+  expect(tunnel().getObjectByName('rail-tunnel-land')).not.toBe(land);
+  world.dispose();
+});
+
+it('ends the soil against the portal walls instead of leaving a floating ledge above the cut', () => {
+  const height = new HeightFunction('CLOUD-ROAD-001'), line = height.metroLine;
+  const land = new RailTunnelLand(line), half = line.geometry.tunnelLength / 2;
+  for (const id of [1, 27]) for (const side of [-1, 1]) {
+    const x = line.stationX(id) + side * half;
+    const bore = line.railBore(x)!;
+    const mesh = land.mesh(Math.min(x, x - side * 4), Math.max(x, x - side * 4))!;
+    const p = mesh.geometry.attributes.position;
+    let buried = 0;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) + mesh.position.x !== x) continue;
+      const z = p.getZ(i);
+      if (z > bore.north - 1.16 && z < bore.south + 1.16) continue;
+      const ground = line.terrainHeight(x, z, 0, line.naturalY(x, z)!);
+      expect(p.getY(i)).toBeLessThan(ground);
+      buried++;
+    }
+    expect(buried).toBeGreaterThan(8);
+    mesh.geometry.dispose(); mesh.material.dispose();
+  }
+});
+
+it('keeps the mountain cap above the barrel in low relief and blends it into natural slopes', () => {
+  const layout = { firstGap: 1400, secondGap: 1400, track: readRailGeometry({ structure: 'underground' }) };
+  const low = new MetroLine(layout, 0, undefined, 73, undefined, 'land', () => 0);
+  const high = new MetroLine(layout, 0, undefined, 73, undefined, 'land', () => 220);
+  const plain = new RailTunnelLand(low), mountain = new RailTunnelLand(high);
+  for (let d = 140; d < 202; d += 7) {
+    const x = low.stationX(7) + d, z = low.centerZ(x);
+    const cover = plain.surface(x, z)!;
+    expect(cover).toBeLessThan(6);
+    expect(cover).toBeGreaterThan(1);
+    expect(mountain.surface(x, z)!).toBeGreaterThan(cover + 25);
+  }
+});

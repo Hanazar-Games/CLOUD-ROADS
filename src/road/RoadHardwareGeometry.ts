@@ -1,5 +1,5 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BoxGeometry, ExtrudeGeometry, Float32BufferAttribute, type Matrix4, Shape } from 'three';
+import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, type Matrix4, Shape } from 'three';
 import { roadFrame } from './RoadFrame';
 import type { RoadSample } from './RoadSegment';
 
@@ -49,6 +49,9 @@ export function guardrailPostGeometry() {
     new BoxGeometry(.34, 1, .86),
     ...[-1, 1].map(side => new BoxGeometry(1, 1, .14).translate(0, 0, side * .43)),
     new BoxGeometry(1.55, .11, 1.5).translate(0, -.4, 0),
+    new BoxGeometry(1.06, .095, .85).translate(0, .385, 0),
+    new CylinderGeometry(.145, .145, 1.34, 6).rotateZ(Math.PI / 2).scale(1, .16 / 1.13, 1).translate(0, .385, 0),
+    ...[-1, 1].map(side => new BoxGeometry(.16, .15, .16).rotateZ(-side * .34).translate(side * .38, -.288, 0)),
     new BoxGeometry(1.08, .035, 1.08).translate(0, .48, 0),
   ];
   const geometry = mergeGeometries(pieces)!;

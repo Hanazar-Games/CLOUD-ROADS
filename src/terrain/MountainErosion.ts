@@ -16,6 +16,15 @@ export function alpineGorge(noise: Noise, x: number, z: number, level: number): 
   return stratifiedHeight(depth, 18 + level * 7, .62);
 }
 
+export function mountainShoulder(relief: number, level: number, ribs: number, crests: number, saddle: number): number {
+  if (relief <= .25 || relief >= 1 || !saddle) return 0;
+  const t = Math.min(1, (relief - .25) * 4);
+  const flank = 4 * relief * (1 - relief) * t * t * (3 - 2 * t);
+  const spur = Math.max(0, ribs * .8 + crests * .6 - .42);
+  const apron = (1 - relief) ** 2 * (1 - ribs);
+  return flank * saddle * (spur ** 2 * (18 + 34 * level) + apron * 13);
+}
+
 export function mountainIncision(noise: Noise, x: number, z: number, flank: number, level: number): number {
   const channel = Math.abs(noise.sample(x / 720 + z / 3100, z / 1850 + 211));
   const cut = Math.max(0, 1 - channel / 0.22);

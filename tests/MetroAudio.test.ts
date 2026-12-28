@@ -3,6 +3,8 @@ import { AudioSystem } from '../src/audio/AudioSystem';
 import { AudioEngine } from '../src/aviation/audio.js';
 import { MetroAudio } from '../src/metro/MetroAudio';
 import { HeightFunction } from '../src/terrain/HeightFunction';
+import { MetroLine } from '../src/metro/MetroLine';
+import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -52,10 +54,30 @@ it('follows an opposing cab through a pass, and separates wheel noise from magle
   expect(leaving.doppler).toBeLessThan(1);
   expect(alongside.passing).toBeGreaterThan(approach.passing);
   expect(sample(1600).passing).toBe(0);
+  const cab = train.carFrame(train.drivingCabIndex).front.s - train.x;
+  expect(sample(cab - other.couplerOffset(0)).passGap).toBeGreaterThan(sample(cab - other.carOffset(0)).passGap);
+  expect(sample(1600).passGap).toBe(0);
   train.model = 'steel';
   expect(sample(0).rolling).toBeGreaterThan(approach.rolling);
   train.model = 'maglev';
   expect(sample(0).rolling).toBe(0);
+  audio.dispose(); host.dispose();
+});
+
+it('shortens the first reflection in a narrow bore and widens it at the station', () => {
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
+  const update = vi.spyOn(AudioEngine.prototype, 'update');
+  const host = new AudioSystem(), audio = new MetroAudio(host);
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track: readRailGeometry({ structure: 'underground' }) });
+  const train = new MetroPhysics(line);
+  const delayAt = (dx: number) => {
+    train.resetAt(line.stationX(8) + dx - train.length / 2);
+    audio.update(train, true, false, true);
+    return update.mock.calls.at(-1)![0].rail.reflectionDelay;
+  };
+  expect(delayAt(180)).toBeGreaterThan(.03);
+  expect(delayAt(180)).toBeLessThan(delayAt(0));
   audio.dispose(); host.dispose();
 });
 

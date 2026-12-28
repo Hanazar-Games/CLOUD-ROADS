@@ -30,6 +30,7 @@ export class RailTraffic {
     const models = supply === 'none' ? diesel : this.serial % 3 === 1 ? engines : metro;
     const stock = settings.stock === 'mixed' ? models[this.serial % models.length] : settings.stock;
     const model = stock === 'player' ? player.freight ? undefined : player.model : readMetroModel(stock);
+    if (stock === 'player' && player.freight) freight = player.freight;
     const cargo = model && supply !== 'none' ? undefined : freightForSupply({
       ...freight, model: Object.hasOwn(FREIGHT_MODELS, stock) ? stock as FreightModelId : freight.model,
     }, supply);

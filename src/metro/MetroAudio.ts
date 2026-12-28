@@ -134,14 +134,20 @@ export class MetroAudio {
   }
 
   private passingTrain(train: MetroPhysics, other: MetroPhysics | undefined, s: number) {
-    if (!other || Math.abs(s - other.x) > other.length / 2 + 230) return { passing: 0, doppler: 1 };
+    if (!other || Math.abs(s - other.x) > other.length / 2 + 230) return { passing: 0, doppler: 1, passGap: 0 };
     const observer = train.line.track(s, train.route, train.lane);
     const offset = Math.max(-other.length / 2, Math.min(other.length / 2, s - other.x));
     const source = other.trackAtOffset(offset);
     const range = Math.hypot(source.x - observer.x, source.z - observer.z, source.y - observer.y);
     const speed = Math.min(110, train.speed + other.speed);
     const closing = Math.tanh(train.direction * (other.x - s) / 34) * speed;
-    return { passing: clamp(1 - range / 210) ** 2 * clamp(speed / 44) * (other.freight ? 1 : .84),
+    let passGap = 0;
+    if (range < 30) for (let i = 0; i < other.vehicleLengths.length - 1; i++) {
+      const gap = other.couplerOffset(i) - offset;
+      if (gap > 3) break;
+      if (gap >= -3) passGap = (1 - Math.abs(gap) / 3) ** 2 * (1 - range / 30);
+    }
+    return { passGap, passing: clamp(1 - range / 210) ** 2 * clamp(speed / 44) * (other.freight ? 1 : .84),
       doppler: 343 / (343 - closing) };
   }
 
@@ -169,10 +175,12 @@ export class MetroAudio {
     const platform = train.route === 'airport' ? railPosition <= train.line.airport.platformEnd
       : Math.abs(station.x - railPosition) < (link ? 325 : train.line.platformLength(station, train.length) / 2);
     const reflection = covered ? .91 - .42 * portal : platform ? .44 : .07 + .42 * portal;
+    const bore = covered && !link ? train.line.railBore(railPosition, train.length) : undefined;
+    const reflectionDelay = bore ? Math.min(.13, (bore.south - bore.north + 2 * bore.margin) / 343) : .087;
     const echo = this.levels.echo * reflection * (inside ? .55 : 1);
     this.sound.update({
       rail: { ...this.passingTrain(train, other, railPosition), rolling, bridge, pressure, maglev: train.maglev, old,
-        diesel: train.diesel, braking: Math.max(0, train.brake - train.regenerative), covered, echo,
+        diesel: train.diesel, braking: Math.max(0, train.brake - train.regenerative), covered, echo, reflectionDelay,
         squeal, doorMotion, regen: train.regenerative, valve: clamp(Math.abs(pressureError) / 68), charging: pressureError > 0 },
       status: running ? 'running' : 'paused', speed, maxSpeed: 56, cockpit: inside, onGround: !train.maglev,
       mission: train.freight ? train.diesel ? dieselFreightMusic : electricFreightMusic : passengerMusic,

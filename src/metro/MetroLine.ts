@@ -26,7 +26,15 @@ const railJoinFraction = (separation: number): number => {
   return high;
 };
 
-export const TUNNEL_HALF_WIDTH = 12.3;
+export interface BoreSection {
+  north: number; south: number; margin: number; crown: number; arch: number;
+}
+
+export function vaultHeight(bore: BoreSection, z: number) {
+  const edge = Math.min(z - bore.north, bore.south - z);
+  const t = Math.max(0, Math.min(1, 1 - edge / bore.margin));
+  return bore.crown - bore.arch * (1 - Math.sqrt(1 - t * t));
+}
 export const TUNNEL_ROOF = .345;
 export const TUNNEL_CEILING = TUNNEL_ROOF - 1.25;
 export const CATENARY_MAST_OFFSET = 2.48;
@@ -965,15 +973,45 @@ export class MetroLine {
     return { north, south, inner, outer };
   }
 
-  roofSurface(x: number, z: number): number | undefined {
+  get linkRadius(): number { return Math.min(4.17, Math.max(this.geometry.tunnelMargin, this.geometry.bedWidth / 2 + .75)); }
+
+  stationBore(station: MetroStation, x: number, trainLength: number): BoreSection {
+    const { tunnelMargin, bedWidth } = this.geometry;
+    const run = Math.max(52, this.platformLength(station, trainLength) / 2 + 5);
+    const taper = smooth((Math.abs(x - station.x) - run) / 46);
+    const clearance = Math.max(tunnelMargin, bedWidth / 2 + .98);
+    const margin = clearance + (8.15 - clearance) * (1 - taper);
+    const north = this.centerZ(x) - margin;
+    const south = this.centerZ(x, 'main', Math.max(1, this.trackCount - 1)) + margin;
+    const ceiling = this.datum(x) + TUNNEL_CEILING;
+    const headroom = ceiling - this.railY(x);
+    const crown = ceiling - taper * Math.max(0, headroom - 5.65);
+    const arch = taper * Math.min(2.12, Math.max(0, headroom - 3.38));
+    return { north, south, margin, crown, arch };
+  }
+
+  railBore(x: number, trainLength = 0): BoreSection | undefined {
+    if (x < this.openStart || x >= this.underpass.start && x <= this.underpass.end) return;
+    const id = this.nearestStationId(x);
+    if (!this.isCoveredStation(id) || Math.abs(x - this.stationX(id)) > this.geometry.tunnelLength / 2) return;
+    return this.stationBore(this.stationAt(id), x, trainLength);
+  }
+
+  boreCeiling(x: number, z: number, trainLength = 0): number | undefined {
+    if (x >= this.underpass.start && x <= this.underpass.end)
+      return this.roofSurface(x, z) === undefined ? undefined : TUNNEL_CEILING;
+    const bore = this.railBore(x, trainLength);
+    if (bore && z >= bore.north && z <= bore.south && !this.inRampOpening(x, z)) return vaultHeight(bore, z);
+  }
+
+  roofSurface(x: number, z: number, trainLength = 0): number | undefined {
     if (x >= this.underpass.start && x <= this.underpass.end) {
       const { north, south, inner, outer } = this.airportTunnelSection(x);
       if ((z >= north && z <= south || x >= this.airport.tunnelStart && z >= inner && z <= outer) && !this.inRampOpening(x, z)) return TUNNEL_ROOF;
       return;
     }
-    if (!this.inTunnel(x)) return;
-    const relative = z - this.centerZ(x);
-    if (relative >= -TUNNEL_HALF_WIDTH && relative <= TUNNEL_HALF_WIDTH + this.extraWidth && !this.inRampOpening(x, z)) return TUNNEL_ROOF + this.datum(x);
+    const bore = this.railBore(x, trainLength);
+    if (bore && z >= bore.north - .55 && z <= bore.south + .55 && !this.inRampOpening(x, z)) return TUNNEL_ROOF + this.datum(x);
   }
 
   isHub(station: MetroStation): boolean {

@@ -94,6 +94,7 @@ export class AudioSystem {
   private stepGain?: GainNode;
   private tireGain?: GainNode;
   private tunnelGain?: GainNode;
+  private tunnelFilter?: BiquadFilterNode;
   private tireFilter?: BiquadFilterNode;
   private sprayGain?: GainNode;
   private gravelGain?: GainNode;
@@ -354,6 +355,7 @@ export class AudioSystem {
     this.tireGain = rolling.level; this.tireFilter = rolling.node;
     const rumble = noiseChannel(154, 'bandpass');
     rumble.node.Q.value = 1.9;
+    this.tunnelFilter = rumble.node;
     this.tunnelGain = rumble.level;
     this.cabinGain = noiseChannel(500, 'lowpass').level; this.shiftGain = noiseChannel(230, 'bandpass').level;
     this.playerHorn = new HornVoice(context, this.sfx);
@@ -481,6 +483,7 @@ export class AudioSystem {
     const roadLevel = tireLevel * (0.55 + cabin * 0.45);
     set(this.tireFilter!.frequency, (state.mass > 4000 ? 220 : state.motorcycle ? 410 : 300) + rollingSpeed * (8 + state.wet * 3) + loose * 150, .12);
     set(this.tireGain!.gain, Math.min(.15, rollingSpeed * .0042) * (.95 + loose * .25 - .12 * state.wet) * roadLevel);
+    set(this.tunnelFilter!.frequency, (state.mass > 4000 ? 78 : state.motorcycle ? 135 : 102) + rollingSpeed * 1.94, .13);
     set(this.tunnelGain!.gain, Math.min(.13, rollingSpeed * .0035) * state.shelter * roadLevel * (1 - loose), .14);
     set(this.sprayGain!.gain, Math.min(.115, rollingSpeed * .0024) * state.wet ** 1.5 * (1 - loose * .8) * roadLevel * this.wetTireVolume);
     set(this.gravelGain!.gain, Math.min(.11, rollingSpeed * .005) * loose * (1 - state.wet * .25)

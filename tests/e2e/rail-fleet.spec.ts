@@ -45,6 +45,9 @@ test('customizes train traffic and paint and switches working models on a phone'
   await page.locator('#metro-config').click();
   await page.locator('#metro-cars').fill('6');
   await page.locator('#metro-doors').fill('4');
+  await expect(page.locator('#rail-npc')).toBeChecked();
+  await expect(page.locator('#rail-npc-stock')).toHaveValue('player');
+  await expect(page.locator('#rail-npc-livery')).toHaveValue('player');
   await page.locator('#rail-npc').uncheck();
   await expect(page.locator('#rail-npc-count')).toBeHidden();
   await page.locator('#rail-npc').check();

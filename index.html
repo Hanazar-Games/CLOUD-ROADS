@@ -543,8 +543,8 @@
               <label for="rail-speed">正线限速 <span>km/h</span></label><input id="rail-speed" type="number" required />
               <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
               <label for="rail-airportMergeSpacing">机场道岔间距 <span>m</span></label><input id="rail-airportMergeSpacing" type="number" required />
-              <label for="rail-tunnelMargin">机场隧道外轨中心至侧墙 <span>m</span></label><input id="rail-tunnelMargin" type="number" required />
-              <label for="rail-tunnelLightSpacing">机场隧道灯距 <span>m</span></label><input id="rail-tunnelLightSpacing" type="number" required />
+              <label for="rail-tunnelMargin">铁路隧道外轨中心至侧墙 <span>m</span></label><input id="rail-tunnelMargin" type="number" required />
+              <label for="rail-tunnelLightSpacing">铁路隧道灯距 <span>m</span></label><input id="rail-tunnelLightSpacing" type="number" required />
               <label for="rail-airportSpeed">机场支线限速 <span>km/h</span></label><input id="rail-airportSpeed" type="number" required />
               <label for="rail-yardSpeed">车辆段限速 <span>km/h</span></label><input id="rail-yardSpeed" type="number" required />
               <label for="rail-turnoutSpeed">道岔侧线限速 <span>km/h</span></label><input id="rail-turnoutSpeed" type="number" required />
@@ -598,7 +598,7 @@
             <p class="rail-speed-help">加减速度填 0 使用车型默认值。最低牵引目标仅在加挡时生效，受当前限速约束。</p>
             <p class="rail-speed-help">脱轨默认关闭。车型与货运速度可独立设置，填 0 取消该项上限。无电子限速适用于手动和自动驾驶，终端缓冲保护仍然生效。</p>
           </details>
-          <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" aria-controls="rail-npc-settings" /> 对向 NPC 列车</label>
+          <label class="rail-npc-choice"><input id="rail-npc" type="checkbox" checked aria-controls="rail-npc-settings" /> 对向 NPC 列车</label>
           <fieldset id="rail-npc-settings">
             <label for="rail-npc-count">列车数量上限 <span>1–6</span></label><input id="rail-npc-count" type="number" min="1" max="6" required />
             <label for="rail-npc-density">行车密度 <span>1–100%</span></label><input id="rail-npc-density" type="number" min="1" max="100" required />

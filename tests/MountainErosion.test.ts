@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest';
 import { Noise } from '../src/terrain/Noise';
-import { mountainIncision } from '../src/terrain/MountainErosion';
+import { mountainIncision, mountainShoulder } from '../src/terrain/MountainErosion';
+
+it('forms broken rock spurs and broad aprons without moving valley floors, summits or passes', () => {
+  for (const t of [0, .1, .5, .9, 1]) {
+    expect(mountainShoulder(0, .8, t, t, 1)).toBe(0);
+    expect(mountainShoulder(.2, .8, t, t, 1)).toBe(0);
+    expect(mountainShoulder(1, .8, t, t, 1)).toBe(0);
+    expect(mountainShoulder(.45, .8, t, t, 0)).toBe(0);
+    const y = mountainShoulder(t, .8, .63, .7, 1);
+    expect(Math.abs(y)).toBeLessThan(50);
+    expect(Math.abs(y - mountainShoulder(t, .8, .63001, .7, 1))).toBeLessThan(.02);
+  }
+  expect(mountainShoulder(.44, .8, .9, .7, 1)).toBeGreaterThan(mountainShoulder(.44, .8, .2, .7, 1) + 10);
+});
 
 it('cuts varied continuous drainage channels into mountain flanks while preserving the valley floor', () => {
   const noise = new Noise(817), depths: number[] = [];

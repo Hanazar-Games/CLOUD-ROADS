@@ -393,6 +393,7 @@ export class AudioEngine {
     if (rail.echo || this.railEcho) {
       const echo = this.railEcho ??= this.createRailEcho();
       const level = audible ? bounded(rail.echo) : 0;
+      this.target(echo.delay.delayTime, bounded(rail.reflectionDelay, .15) || .087, .22);
       this.target(echo.wet.gain, level * .53, level ? .17 : .012);
       this.target(echo.feedback.gain, level ? (rail.covered ? .49 : .21) : 0, .12);
       this.target(echo.filter.frequency, rail.covered ? 2240 : 3250, .18);
@@ -418,7 +419,8 @@ export class AudioEngine {
 
     set(layers.slipstream, 195 + velocity * 6, bounded(velocity / 58) ** 1.6 * (rail.covered ? .33 : .16 + .1 * bridge));
     const pass = bounded(rail.passing), shift = bounded(rail.doppler, 1.6) || 1;
-    set(layers.pass, 630 * shift, pass * .47);
+    const gap = bounded(rail.passGap);
+    set(layers.pass, (615 + gap * 185) * shift, pass * (.43 + gap * .22));
     set(layers.passMotor, 147 * shift, pass * .065 * pulse);
     const friction = rail.maglev ? 0 : bounded(rail.braking) * bounded(velocity / 2.5) * bounded(1 - velocity / 16);
     set(layers.friction, 1880 + velocity * 31 + Math.sin(now * 22) * 19, friction * .19);

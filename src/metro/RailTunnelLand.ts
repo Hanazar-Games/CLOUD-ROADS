@@ -7,7 +7,7 @@ import { createTerrainMaterial } from '../terrain/TerrainMaterial';
 import { plantGeometry } from '../vegetation/PlantGeometry';
 import { createRng } from '../world/WorldSeed';
 import { RAIL_ORIGIN } from './RailFrame';
-import { TUNNEL_HALF_WIDTH, TUNNEL_ROOF, type MetroLine } from './MetroLine';
+import { TUNNEL_ROOF, type MetroLine } from './MetroLine';
 
 const ease = (value: number) => {
   const t = Math.min(1, Math.max(0, value));
@@ -18,6 +18,7 @@ export interface RailLandscape { biomes: BiomeSystem; season: SeasonState; densi
 
 // A second surface preserves the track bed and open passages under the mountain.
 export class RailTunnelLand {
+  trainLength = 0;
   private readonly noise: Noise;
   private readonly biomes: BiomeSystem;
 
@@ -34,7 +35,8 @@ export class RailTunnelLand {
     const to = airport ? line.underpass.end : station.x + line.geometry.tunnelLength / 2;
     const ends = Math.min(x - from, to - x);
     if (ends < 0 || branch && !airport || !airport && !line.isCoveredStation(station.id)) return;
-    let a = main - TUNNEL_HALF_WIDTH, b = main + TUNNEL_HALF_WIDTH + line.extraWidth;
+    const bore = airport ? undefined : line.stationBore(station, x, this.trainLength);
+    let a = bore ? bore.north - .55 : main, b = bore ? bore.south + .55 : main;
     let left = a - 20, right = b + 45;
     if (airport) {
       const { north, south, inner, outer } = line.airportTunnelSection(x);
@@ -48,7 +50,8 @@ export class RailTunnelLand {
     const natural = airport ? undefined : line.naturalY(x, (a + b) / 2);
     const ridge = natural === undefined ? 0 : ease((natural - height - 4) / 100);
     const gain = ease((gap - 67) / (63 + ridge * 24)) * ease(ends / (42 + ridge * 39));
-    const amplitude = (natural === undefined ? 17 : 8 + ridge * 49) + this.noise.sample(x / 161, 18) * 4;
+    const amplitude = (airport ? 1.8 : natural === undefined ? 17 : 3 + ridge * 55)
+      + this.noise.sample(x / 161, 18) * (1 + 3 * ridge);
     if (natural !== undefined) {
       const room = line.guide?.verge(x, main - 35) ?? 52;
       left = a - Math.min(room + 14, 34 + 104 * ridge);
@@ -68,14 +71,15 @@ export class RailTunnelLand {
 
   private profile(x: number, z: number, s: NonNullable<ReturnType<RailTunnelLand['section']>>) {
     const { a, b, left, right, height, amplitude, gain, main, west, east, ridge } = s;
-    const side = Math.max(0, (a - z) / Math.max(.01, a - left), (z - b) / Math.max(.01, right - b));
-    const f = ease(1 - side);
-    const crest = this.noise.fractal(x / 63, z / 55, 3) * (4 + 8 * ridge) + this.noise.sample(x / 11, z / 12);
-    const depth = Math.max(0, Math.min(1, (z - main + 15) / 6)) * this.line.tunnelDepth;
+    const span = z < a ? a - left : right - b;
+    const run = Math.min(span, .55 + span * gain);
+    const f = ease(1 - Math.max(0, a - z, z - b) / Math.max(.01, run));
+    const crest = this.noise.fractal((x + (z - main) * .32) / 63, z / 55, 3) * (1 + 11 * ridge)
+      + this.noise.sample(x / 11, z / 12) * (.24 + ridge);
     const ground = z < main ? west : east;
-    const base = Math.min(-depth - 1.8, ground);
+    const base = Math.min(-this.line.tunnelDepth - 1.8, ground);
     const edge = base + gain * (Math.min(ground, amplitude * 1.5) - base);
-    return height - .05 + f * gain * (amplitude + crest) + (1 - f) * edge;
+    return height - .05 + f * gain * Math.max(1.6, amplitude + crest) + (1 - f) * edge;
   }
 
   surface(x: number, z: number) {
@@ -92,13 +96,17 @@ export class RailTunnelLand {
     const planted = new Set<number>();
     const density = this.landscape?.density ?? 0;
     const rows = Math.ceil((end - start) / 4), columns = branch ? 44 : start >= this.line.underpass.end ? 64 : 32;
+    const flank = Math.floor(columns * .375);
     let previous = -1, active = false;
     for (let i = 0; i <= rows; i++) {
       const x = start + (end - start) * (i / rows), section = this.section(x, branch);
       if (!section) { previous = -1; continue; }
-      const row = points.length / 3, { left, right, gain } = section;
+      const row = points.length / 3, { a, b, left, right, gain } = section;
+      // Anchor both shoulders to the walls, even where the slope pinches down to the portal.
       for (let j = 0; j <= columns; j++) {
-        const z = left + (right - left) * j / columns;
+        const z = j < flank ? a - (a - left) * (1 - j / flank) ** 2
+          : j > columns - flank ? b + (right - b) * (1 - (columns - j) / flank) ** 2
+          : a + (b - a) * (j - flank) / (columns - 2 * flank);
         const y = this.profile(x, z, section);
         if (density && !branch && gain > .3 && (x < this.line.underpass.start || x > this.line.underpass.end)
           && y > section.height + 4 && j > 1 && j < columns - 1) planted.add(points.length);

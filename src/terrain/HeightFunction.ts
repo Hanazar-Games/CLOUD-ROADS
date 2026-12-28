@@ -8,7 +8,7 @@ import { MainRoadCourse } from '../road/MainRoadCourse';
 import type { RoadCorridor } from '../road/RoadCorridor';
 import { RoadGenerator, type RoadTerrain } from '../road/RoadGenerator';
 import { planetHeight } from './PlanetTerrain';
-import { alpineGorge, mountainIncision } from './MountainErosion';
+import { alpineGorge, mountainIncision, mountainShoulder } from './MountainErosion';
 import { stratifiedHeight } from './RockStrata';
 import { railLocal } from '../metro/RailFrame';
 import { MetroLine } from '../metro/MetroLine';
@@ -215,6 +215,7 @@ export class HeightFunction {
       const gorge = alpineGorge(this.noise, wx, sz, guide.level) * (1 - relief * .65) * saddle;
       return guide.height + relief * (180 + ranges * (0.12 + guide.level * (0.65 + region * 0.25)) + macro * 0.12
         + crests ** 3 * (240 + guide.level * 650) + (ribs - 0.45) * (55 + guide.level * 135))
+        + mountainShoulder(relief, guide.level, ribs, crests, saddle)
         + medium * (0.1 + saddle * 0.3) + detail * 0.45 - gorge - mountainIncision(this.noise, wx, wz, relief, guide.level);
     };
     const course = this.roadTerrain.course;

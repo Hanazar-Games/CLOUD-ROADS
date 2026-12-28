@@ -1,11 +1,19 @@
-import { ExtrudeGeometry, Shape, Vector2 } from 'three';
+import { ExtrudeGeometry, Float32BufferAttribute, Shape, Vector2 } from 'three';
 
 export function createRailProfile(): ExtrudeGeometry {
-  const outline = [[-.07, -.16], [.07, -.16], [.07, -.145], [.011, -.145], [.011, -.04],
-    [.035, -.04], [.035, 0], [-.035, 0], [-.035, -.04], [-.011, -.04], [-.011, -.145], [-.07, -.145]];
-  return new ExtrudeGeometry(new Shape(outline.map(([x, y]) => new Vector2(x, y))), {
+  const side = [[.07, -.16], [.07, -.145], [.016, -.135], [.009, -.123], [.009, -.057],
+    [.016, -.047], [.035, -.04], [.035, -.01], [.029, -.003], [.018, 0]];
+  const outline = [...side, ...side.map(([x, y]) => [-x, y]).reverse()];
+  const geometry = new ExtrudeGeometry(new Shape(outline.map(([x, y]) => new Vector2(x, y))), {
     depth: 1, bevelEnabled: false, curveSegments: 1,
   }).translate(0, 0, -.5);
+  const { position } = geometry.attributes;
+  const colors = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
+  for (let i = 0; i < position.count; i++) {
+    const polished = Math.max(0, 1 + position.getY(i) * 55);
+    colors.setXYZ(i, .64 + .68 * polished, .35 + 1.04 * polished, .24 + 1.19 * polished);
+  }
+  return geometry.setAttribute('color', colors);
 }
 
 export function createConcreteSleeper(): ExtrudeGeometry {

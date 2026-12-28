@@ -622,7 +622,7 @@ export class MetroSession {
     if (free) this.moveFreeCamera(dt);
     else {
       const link = eye.s < line.openStart;
-      const roof = link ? eye.y + 6 : line.roofSurface(eye.x, eye.z);
+      const roof = link ? eye.y + 6 : line.roofSurface(eye.x, eye.z, train.length);
       const canopy = train.route === 'airport' ? Math.max(0, Math.min(1, (line.airport.platformEnd + 120 - eye.x) / 90)) : 0;
       const lateral = link && !inside ? 2.78 : cab ? -.22 * train.direction : inside ? .43 : side ? side.lateral
         : this.view === 'top' ? .15 : (this.view === 'front' ? 4.3 : 6.4) * (1 - canopy) - 3.45 * canopy;
@@ -647,10 +647,11 @@ export class MetroSession {
         if (link) {
           const p = line.link.track(line.link.mileage(cameraX, this.camera.position.z + z));
           const across = (cameraX - p.x) * Math.cos(p.heading) + (this.camera.position.z + z - p.z) * Math.sin(p.heading);
-          const correction = Math.max(-3.26, Math.min(3.26, across)) - across;
+          const sideLimit = line.linkRadius - .85;
+          const correction = Math.max(-sideLimit, Math.min(sideLimit, across)) - across;
           this.camera.position.x += correction * Math.cos(p.heading);
           this.camera.position.z += correction * Math.sin(p.heading);
-          this.camera.position.y = elevation + p.y + Math.max(1.55, Math.min(4.91, this.camera.position.y - elevation - p.y));
+          this.camera.position.y = elevation + p.y + Math.max(1.55, Math.min(4.06, this.camera.position.y - elevation - p.y));
         }
         if (!link && cameraX >= line.underpass.start && cameraX <= line.underpass.end) {
           const { north, south, inner, outer } = line.airportTunnelSection(cameraX);
@@ -661,9 +662,11 @@ export class MetroSession {
           if (trackZ >= left && trackZ <= right)
             this.camera.position.z = Math.max(left + 1.15 - z, Math.min(right - 1.15 - z, this.camera.position.z));
         }
-        const ceiling = line.roofSurface(cameraX, this.camera.position.z + z);
+        const bore = link ? undefined : line.railBore(cameraX, train.length);
+        if (bore) this.camera.position.z = Math.max(bore.north + .95 - z, Math.min(bore.south - .95 - z, this.camera.position.z));
+        const ceiling = link ? undefined : line.boreCeiling(cameraX, this.camera.position.z + z, train.length);
         if (!link) this.camera.position.y = Math.max(elevation + line.railY(cameraX, train.route, train.lane) + .85,
-          Math.min(this.camera.position.y, ceiling === undefined ? Infinity : elevation + ceiling - 1.85));
+          Math.min(this.camera.position.y, ceiling === undefined ? Infinity : elevation + ceiling - .7));
         this.camera.lookAt(this.target);
       }
       this.camera.position.applyAxisAngle(upAxis, RAIL_ROTATION);

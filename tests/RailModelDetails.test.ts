@@ -154,6 +154,15 @@ test('distant tracks retain aligned rails while detailed profiles follow the obs
   update(0);
   const profiles = scene.getObjectsByProperty('name', 'rail-detailed-profile') as InstancedMesh[];
   expect(profiles.length).toBeGreaterThan(20);
+  const { position, color } = profiles[0].geometry.attributes;
+  const shade = (low: number, high: number) => {
+    const indices = Array.from({ length: position.count }, (_, i) => i)
+      .filter(i => position.getY(i) >= low && position.getY(i) <= high);
+    return Math.max(...indices.map(i => color.getY(i)));
+  };
+  expect(shade(-.002, 0)).toBeGreaterThan(shade(-.14, -.05));
+  expect(profiles[0].material).toMatchObject({ vertexColors: true });
+  expect(new Set(Array.from({ length: position.count }, (_, i) => position.getY(i))).size).toBeGreaterThan(6);
   expect(profiles.filter(mesh => mesh.visible).length).toBeGreaterThan(0);
   expect(profiles.filter(mesh => mesh.visible).length).toBeLessThan(profiles.length / 3);
   const outer = profiles.filter(mesh => mesh.parent?.name === 'airport-rail-10');

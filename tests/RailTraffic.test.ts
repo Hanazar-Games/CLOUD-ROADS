@@ -60,6 +60,47 @@ test('all twenty services use existing airport platforms and the maglev has no w
   disposeAircraftObject(root);
 });
 
+test('default opponents use the active freight consist even with a different stored preset', () => {
+  const cargo = { ...DEFAULT_RAIL_FREIGHT, wagons: 13, locomotives: 2, wagonStyle: 'alternating' as const };
+  const player = new MetroPhysics(new MetroLine(), consist, cargo);
+  const traffic = new RailTraffic();
+  traffic.step(player, DEFAULT_RAIL_FREIGHT, service, .05);
+  expect(traffic.services[0].train.freight).toEqual(player.freight);
+  expect(traffic.services[0].train.vehicleLengths).toEqual([...player.vehicleLengths].reverse());
+});
+
+test('default traffic upgrades a matching train from the loaded kit with independent doors', async () => {
+  const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line, consist, 'steel');
+  world.stepTraffic(.05);
+  expect(world.opposingTrains).toHaveLength(1);
+  const npc = world.opposingTrain!;
+  expect(npc.model).toBe('steel');
+  const view = railPose(line.track(npc.x));
+  world.update({ x: 0, z: 0 }, view);
+  const opponent = () => scene.getObjectByName('metro-npc-train')!;
+  const fallback = opponent();
+  const data = await readFile(new URL('../assets/metro/metro-car-kit.glb', import.meta.url));
+  const kit = await MetroCarKit.parse(Uint8Array.from(data).buffer, 'steel');
+  Object.assign(world, { kit });
+  world.setService('metro', consist, world.freight, 'simple', { ...DEFAULT_RAIL_TUNING, color: '#b84539' });
+  world.stepTraffic(.05);
+  world.update({ x: 0, z: 0 }, view);
+  expect(opponent()).not.toBe(fallback);
+  const detailed = opponent(), player = scene.getObjectByName('metro-train-and-platforms')!;
+  const wheels = 'metro-glb-wheelset';
+  expect(detailed.getObjectsByProperty('name', wheels).length).toBeGreaterThan(0);
+  expect(detailed.getObjectsByProperty('name', wheels)).toHaveLength(player.getObjectsByProperty('name', wheels).length);
+  const door = (group: typeof player) => group.getObjectByName('metro-sliding-doors') as InstancedMesh;
+  expect(door(detailed).instanceMatrix).not.toBe(door(player).instanceMatrix);
+  expect(door(detailed).geometry).not.toBe(door(player).geometry);
+  world.update({ x: 0, z: 0 }, view);
+  expect(opponent()).toBe(detailed);
+  world.setTrainDetail(false);
+  world.update({ x: 0, z: 0 }, view);
+  expect(opponent().getObjectByName(wheels)).toBeUndefined();
+  world.dispose();
+});
+
 test('multiple opposing trains mirror the custom layout, animate their doors and brake for one another', () => {
   const scene = new Scene(), line = new MetroLine({ firstGap: 800, secondGap: 800 });
   const world = new MetroWorld(scene, 0, line, consist, 'steel');

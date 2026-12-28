@@ -28,8 +28,8 @@ export const interfaceMessages = `水面	Water surface	水面	수면	Superficie 
 仅生成正线与机场接轨线	Main line and airport links only	本線と空港連絡線のみ	본선과 공항 연결선만 생성	Solo vía principal y enlaces al aeropuerto
 开启后取消站间侧线、会车线、车辆段及沿线车场，保留正线车站和机场总站。	Keeps mainline stations and the airport terminal. Omits sidings, passing loops and depots.	本線の駅と空港駅を残し、側線、交換線、車両基地を省きます。	본선 역과 공항역은 유지하고 측선, 교행선과 차량기지는 제외합니다.	Conserva las estaciones principales y la terminal del aeropuerto. Omite vías auxiliares, apartaderos y depósitos.
 机场道岔间距	Airport turnout spacing	空港分岐器の間隔	공항 분기기 간격	Distancia entre desvíos del aeropuerto
-机场隧道外轨中心至侧墙	Airport tunnel outer track centre to wall	空港トンネル外側線の中心から側壁まで	공항 터널 외측 선로 중심에서 측벽까지	Del eje de la vía exterior a la pared del túnel del aeropuerto
-机场隧道灯距	Airport tunnel light spacing	空港トンネルの照明間隔	공항 터널 조명 간격	Distancia entre luces del túnel
+铁路隧道外轨中心至侧墙	Rail tunnel outer track centre to wall	鉄道トンネル外側線の中心から側壁まで	철도 터널 외측 선로 중심에서 측벽까지	Del eje de la vía exterior a la pared del túnel ferroviario
+铁路隧道灯距	Rail tunnel light spacing	鉄道トンネルの照明間隔	철도 터널 조명 간격	Distancia entre luces del túnel ferroviario
 选择「正线回机场」可沿接入线返回所选站台。驾驶中点「直达机场」自动进站，必要时先停车换向。	Choose Main line to airport to return to the selected platform. Use Airport express while driving for automatic arrival. Stop to reverse when needed.	「本線から空港へ」で指定ホームに戻れます。運転中は「空港直行」で自動入駅。必要に応じて停車して折り返します。	본선에서 공항으로 출발하면 선택한 승강장에 도착합니다. 운전 중 공항 직행을 누르면 자동으로 진입합니다. 필요하면 정차 후 방향을 바꾸세요.	Selecciona Vía principal al aeropuerto para volver al andén elegido. Pulsa Directo al aeropuerto para entrar automáticamente. Detente para invertir la marcha si es necesario.
 中央航站楼 · 正线始发	Central terminal · Main line	中央ターミナル・本線始発	중앙 터미널 · 본선 출발	Terminal central · Línea principal
 中央航站楼	Central terminal	中央ターミナル	중앙 터미널	Terminal central
