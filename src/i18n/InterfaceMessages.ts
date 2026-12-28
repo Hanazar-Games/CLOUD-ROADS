@@ -495,8 +495,8 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 最大上坡坡度	Maximum uphill grade	上りの最大勾配	최대 오르막 경사	Pendiente máxima de subida
 最大下坡坡度	Maximum downhill grade	下りの最大勾配	최대 내리막 경사	Pendiente máxima de bajada
 铁路海拔模式	Rail altitude mode	鉄道の標高モード	철도 고도 모드	Modo de altitud ferroviaria
-相对抬升与下沉	Relative rise and dip	相対的な上昇と下降	상대 상승과 하강	Subida y descenso relativos
-绝对海拔目标	Absolute altitude targets	絶対標高の目標	절대 고도 목표	Objetivos de altitud absoluta
+跟随公路海拔 · 站间微调	Follow road elevation · adjust between stations	道路の標高に追従 · 駅間で調整	도로 고도 추종 · 역간 조정	Seguir altitud de carretera · ajuste entre estaciones
+站间独立海拔目标	Independent targets between stations	駅間の個別標高目標	역 사이 독립 고도 목표	Objetivos independientes entre estaciones
 站间抬升高度	Rise between stations	駅間の上昇量	역 사이 상승 높이	Elevación entre estaciones
 站间下沉高度	Dip between stations	駅間の下降量	역 사이 하강 높이	Descenso entre estaciones
 铁路海拔下目标	Low rail altitude target	鉄道の低い標高目標	철도 최저 고도 목표	Objetivo bajo de altitud ferroviaria
@@ -513,7 +513,7 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。	The interval counts gaps between stations. Set it to 0 to disable sidings. Gaps with insufficient clearance or curve radius are skipped.	側線の間隔は駅間の数で指定し、0 で無効になります。建築限界や最小曲線半径を確保できない区間には設置されません。	측선 간격은 역간 구간 수로 지정하며 0으로 끌 수 있습니다. 여유 공간이나 최소 곡선 반경이 부족하면 해당 구간을 건너뜁니다.	El intervalo se mide en tramos entre estaciones. Usa 0 para desactivar las vías de apartado. Se omiten los tramos sin gálibo o radio de curva suficiente.
 每隔几站设大站	Stations per major station	大規模駅の設置間隔	대형역 배치 간격	Intervalo entre estaciones principales
 生成铁路立交	Generate rail flyovers	鉄道立体交差を生成	철도 입체 교차 생성	Generar cruces ferroviarios a distinto nivel
-站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。	Grades alternate toward high and low targets between stations. Available distance and maximum grades limit the actual altitude. Enter 0 to clear a speed limit or disable major stations.	駅間の勾配は高低の目標に交互に近づき、実際の標高は駅間距離と最大勾配で制限されます。制限速度に 0 を入力すると解除され、大規模駅の間隔に 0 を入力すると生成されません。	역 사이 경사는 높은 목표와 낮은 목표에 번갈아 접근하며 실제 고도는 역 간 거리와 최대 경사의 영향을 받습니다. 속도 제한이나 대형역 배치 간격에 0을 입력하면 해당 기능이 해제됩니다.	Las pendientes alternan entre objetivos altos y bajos. La distancia disponible y las pendientes máximas limitan la altitud real. Usa 0 para eliminar un límite de velocidad o desactivar las estaciones principales.
+铁路默认跟随公路海拔。独立模式在机场接轨段后逐步升降，坡度、桥梁和隧道净空优先。限速填 0 取消上限，大站间隔填 0 关闭。	Rail follows road elevation by default. Independent profiles start after the airport connection and respect grades and structure clearances. Enter 0 to remove a speed cap or disable major stations.	標準では道路の標高に追従します。独立モードは空港接続後に勾配と建築限界を守って昇降します。0 で速度制限や主要駅を無効にできます。	기본적으로 도로 고도를 따릅니다. 독립 모드는 공항 연결 후 경사와 구조물 여유 높이를 반영합니다. 0은 속도 제한이나 거점역을 끕니다.	El tren sigue la altitud de la carretera por defecto. Los perfiles independientes comienzan tras el enlace del aeropuerto y respetan pendientes y gálibos. Usa 0 para quitar el límite o desactivar estaciones principales.
 车场与正线间距	Depot offset from main line	車両基地と本線の間隔	차량기지와 본선 간격	Separación entre depósito y vía principal
 车场间隔	Depot interval	車両基地の設置間隔	차량기지 배치 간격	Intervalo entre depósitos
 铁路与主路横向间距	Rail offset from main road	幹線道路からの線路の距離	간선 도로와 철도의 간격	Distancia entre el tren y la carretera principal
@@ -591,7 +591,7 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 混音	Mix	ミックス	믹싱	Mezcla
 关闭混音	Close mix	ミックスを閉じる	믹싱 닫기	Cerrar mezcla
 车站样式	Station style	駅の形式	역 형식	Estilo de estación
-双层地铁站	Two-level metro station	2層式の地下鉄駅	복층 지하철역	Estación de metro de dos niveles
+三层地铁站	Three-level metro station	3層式の地下鉄駅	3층 지하철역	Estación de metro de tres niveles
 铁路客运站	Passenger rail terminal	鉄道旅客駅	철도 여객역	Estación de trenes de pasajeros
 车站出入口数量	Station entrances	駅の出入口数	역 출입구 수	Accesos de la estación
 调整列车在站台和隧道中的反射声，设为 0 可关闭。	Adjust train reflections at stations and in tunnels. Set to 0 to disable.	駅やトンネル内の列車の反響を調整します。0 で無効。	승강장과 터널에서 열차 반향을 조절합니다. 0으로 설정하면 꺼집니다.	Ajusta el eco del tren en estaciones y túneles. Ponlo a 0 para desactivarlo.

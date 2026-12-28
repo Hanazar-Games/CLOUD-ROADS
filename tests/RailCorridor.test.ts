@@ -76,7 +76,7 @@ test('viaducts preserve ground below the deck, accessible station entrances and 
   expect(line.railY(station.x)).toBeCloseTo(12.38);
   expect(line.inTunnel(line.stations[1].x)).toBe(false);
   expect(line.terrainHeight(station.x + 100, line.centerZ(station.x + 100), 200, 600)).toBeLessThan(201);
-  expect(line.stationAccess(station).startY).toBeCloseTo(line.railY(station.x) - .08);
+  expect(line.stationAccess(station).startY).toBeCloseTo(line.railY(station.x) - 12 - .65);
   const { tunnelStart, tunnelEnd } = line.airport;
   for (let x = tunnelStart - 1600; x < tunnelEnd + 1600; x += 8) {
     expect(Math.abs(line.grade(x))).toBeLessThanOrEqual(line.geometry.grade / 100 + .001);
@@ -221,7 +221,8 @@ test('walking forward after alighting follows the curved ramp beneath the airpor
     const x = pose.x + step * Math.tan(pose.heading), z = pose.z - step;
     const local = railLocal(x, z);
     expect(line.inRampOpening(local.x, local.z)).toBe(true);
-    expect(world.surface(x, z)).toBeCloseTo(world.elevation + line.rampHeight(station.x + step, ramp));
+    const expected = world.elevation + line.rampHeight(station.x + step, ramp);
+    expect(world.surface(x, z, expected + .4)).toBeCloseTo(expected);
   }
   world.dispose();
 });

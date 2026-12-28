@@ -44,6 +44,41 @@ test('configures rail alignment and independent speed limits and restores them a
   expect(errors).toEqual([]);
 });
 
+test('switches from road height to seeded rail elevation without editing the road range', async ({ page }) => {
+  await page.goto('/?seed=RAIL-HEIGHT');
+  const open = async () => {
+    await page.locator('#metro-toggle').click();
+    await page.locator('#metro-config').click();
+    await page.locator('.rail-settings summary').filter({ hasText: '轨道生成' }).click();
+  };
+  await open();
+  const mode = page.locator('#rail-altitude-mode'), direction = page.locator('#rail-elevation-direction');
+  await expect(mode).toHaveValue('relative');
+  await expect(direction).toBeDisabled();
+  await mode.selectOption('cycles');
+  await page.locator('#rail-climbMin').fill('650');
+  await page.locator('#rail-climbMax').fill('400');
+  await expect(page.locator('#metro-editor-preview')).toHaveText('上限不能低于下限。');
+  await mode.selectOption('relative');
+  await mode.selectOption('cycles');
+  await expect(page.locator('#rail-climbMax')).toHaveValue('400');
+  await page.locator('#rail-climbMax').fill('825');
+  await mode.selectOption('random');
+  await direction.selectOption('down');
+  await page.locator('#rail-altitudeMin').fill('740');
+  await page.locator('#rail-altitudeMax').fill('920');
+  await page.locator('#metro-editor-apply').click();
+  await expect(page.locator('#metro-editor-form')).toBeHidden();
+  await page.reload();
+  await open();
+  await expect(mode).toHaveValue('random');
+  await expect(direction).toHaveValue('down');
+  await expect(page.locator('#rail-altitudeMin')).toHaveValue('740');
+  await expect(page.locator('#rail-altitudeMax')).toHaveValue('920');
+  await expect(page.locator('#altitude-min')).toHaveValue('300');
+  await expect(page.locator('#altitude-max')).toHaveValue('1500');
+});
+
 test('changes a main-line station from underground to surface and saves its platform and curves', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

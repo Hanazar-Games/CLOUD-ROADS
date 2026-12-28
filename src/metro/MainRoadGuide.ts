@@ -3,6 +3,7 @@ import type { RoadControlPoint } from '../road/RoadSegment';
 import { roadProfile } from '../road/RoadProfile';
 import type { WorldOptions } from '../world/WorldOptions';
 import type { RailGeometry } from './MetroConfig';
+import { createRng } from '../world/WorldSeed';
 import { RAIL_ORIGIN } from './RailFrame';
 
 const CELL = 64;
@@ -18,6 +19,93 @@ interface RoadCell {
 function spline(t: number, a: number, b: number, c: number, d: number): number {
   return (a * (1 - t) ** 3 + b * (4 - 6 * t * t + 3 * t ** 3)
     + c * (1 + 3 * t + 3 * t * t - 3 * t ** 3) + d * t ** 3) / 6;
+}
+
+interface RollingProfile { start: number; split: number; end: number; peak: number }
+
+function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number, roll?: RollingProfile) {
+  let up = -Infinity, down = -Infinity;
+  for (let s = x - 2 * CELL; s <= x + CELL; s += 16) {
+    const slope = (lift(s + 1) - lift(s - 1)) / 2;
+    up = Math.max(up, slope);
+    down = Math.max(down, -slope);
+  }
+  // A short quintic ramp can reach its steepest point between two samples.
+  if (roll) {
+    const { start, split, end, peak } = roll;
+    for (const [a, b, rise] of [[start, split, peak], [split, end, -peak]]) {
+      if (b <= x - 2 * CELL || a >= x + CELL) continue;
+      const at = Math.max(x - 2 * CELL, Math.min(x + CELL, (a + b) / 2));
+      const t = (at - a) / (b - a);
+      const slope = 30 * t ** 2 * (1 - t) ** 2 * rise / (b - a);
+      up = Math.max(up, slope);
+      down = Math.max(down, -slope);
+    }
+  }
+  return { up: CELL * Math.max(0, track.grade / 100 - up - .0003),
+    down: CELL * Math.max(0, track.downhillGrade / 100 - down - .0003) };
+}
+
+// Plan the independent profile in the same 64 m cells as the road guide.
+export class RailElevation {
+  private readonly knots = new Map<number, number>();
+  private last = 0;
+  private cycle = -1;
+  private goal = 0;
+
+  constructor(private readonly track: RailGeometry, private readonly start: number, private readonly base: number,
+    private readonly seed: number, private readonly lift: (x: number) => number, private readonly station: (x: number) => number) {}
+
+  private target(cycle: number) {
+    const { altitudeMode, altitudeMin, altitudeMax, climbMin, climbMax, elevationDirection } = this.track;
+    const random = createRng(this.seed ^ Math.imul(cycle + 3, 0x9e3779b1))();
+    if (altitudeMode === 'cycles') return cycle % 2 ? 0 : climbMin + random * (climbMax - climbMin);
+    const up = elevationDirection === 'random' ? (this.seed & 1) === 0 : elevationDirection === 'up';
+    const variation = altitudeMode === 'random' && cycle >= 0 ? random * (altitudeMax - altitudeMin) * .35 : 0;
+    return (up === (cycle % 2 === 0) ? altitudeMax - variation : altitudeMin + variation) - this.base;
+  }
+
+  fork() {
+    const next = new RailElevation(this.track, this.start, this.base, this.seed, this.lift, this.station);
+    next.last = this.last;
+    next.cycle = this.cycle;
+    next.goal = this.goal;
+    for (const [i, y] of this.knots) next.knots.set(i, y);
+    return next;
+  }
+
+  prepare(x: number, deadline = Infinity): boolean {
+    if (x <= this.start) return true;
+    const i = Math.floor((x - this.start) / CELL);
+    if (this.last >= Math.max(1, i - 1) + CACHE_SIZE) {
+      this.knots.clear();
+      this.last = 0;
+    }
+    if (!this.last) {
+      this.cycle = -1;
+      this.goal = this.target(this.cycle);
+    }
+    while (this.last < i + 2) {
+      const n = ++this.last, at = this.start + n * CELL;
+      let y = this.knots.get(n - 1) ?? 0;
+      if (n > 2 && Math.abs(at - this.station(at)) > 2 * CELL + 70) {
+        if (y === this.goal && this.knots.get(n - 3) === y) this.goal = this.target(++this.cycle);
+        const { up, down } = gradeBudget(at, this.track, this.lift);
+        y = Math.max(y - down, Math.min(y + up, this.goal));
+      }
+      this.knots.set(n, y);
+      if (this.knots.size > CACHE_SIZE) this.knots.delete(n - CACHE_SIZE);
+      if (deadline !== Infinity && performance.now() >= deadline) return false;
+    }
+    return true;
+  }
+
+  height(x: number) {
+    if (x <= this.start) return 0;
+    this.prepare(x);
+    const u = (x - this.start) / CELL, i = Math.floor(u);
+    return spline(u - i, this.knots.get(i - 1) ?? 0, this.knots.get(i) ?? 0, this.knots.get(i + 1)!, this.knots.get(i + 2)!);
+  }
 }
 
 // Project the driving route onto the railway's northbound axis. Keep the outer
@@ -36,10 +124,11 @@ export class MainRoadGuide {
 
   constructor(private readonly road: RoadGenerator, options: Readonly<WorldOptions>, private readonly track: RailGeometry,
     readonly start: number, private readonly heightStart: number, private readonly seed: number,
-    private readonly elevation: number, private readonly lift: (x: number) => number) {
+    private readonly elevation: number, private readonly lift: (x: number) => number,
+    private readonly rolling: (x: number, margin: number) => RollingProfile | undefined) {
     this.cursor = { point: road.start, cells: new Map() };
     this.straight = !options.routeStyle;
-    this.followHeight = track.altitudeMode === 'relative' && !track.rise && !track.fall;
+    this.followHeight = track.altitudeMode === 'relative';
     const shoulder = roadProfile(options).outerHalfWidth;
     this.offset = Math.max(track.roadOffset, shoulder + 78);
     // Leave room for the station forecourt and road shoulder on the inside of a bend.
@@ -54,14 +143,7 @@ export class MainRoadGuide {
   // Leave enough grade for the existing tunnel ramps and flyovers.
   private gradeBudget(x: number) {
     if (!this.followHeight || x <= this.heightStart + CELL * 2) return { up: 0, down: 0 };
-    let up = -Infinity, down = -Infinity;
-    for (let s = x - 2 * CELL; s <= x + CELL; s += 16) {
-      const slope = (this.lift(s + 1) - this.lift(s - 1)) / 2;
-      up = Math.max(up, slope);
-      down = Math.max(down, -slope);
-    }
-    return { up: CELL * Math.max(0, this.track.grade / 100 - up - .0003),
-      down: CELL * Math.max(0, this.track.downhillGrade / 100 - down - .0003) };
+    return gradeBudget(x, this.track, this.lift, this.rolling(x, 2 * CELL));
   }
 
   // Project the upcoming climbs and descents back to this knot. Give

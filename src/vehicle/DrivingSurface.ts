@@ -314,6 +314,8 @@ export class DrivingSurface {
     let ceiling = Math.min(access && feet < access.ceiling ? access.ceiling : Infinity, ...this.garages.map(g => g.ceiling(x, z, feet)));
     const metro = this.world.metro;
     const rail = railLocal(x, z);
+    const hall = metro?.line.stationCeiling(rail.x, rail.z, feet - metro.elevation);
+    if (metro && hall !== undefined) ceiling = Math.min(ceiling, metro.elevation + hall);
     const tube = metro?.line.link.interior(rail.x, rail.z, metro.line.linkRadius);
     const inside = tube?.ceiling ?? metro?.line.boreCeiling(rail.x, rail.z, metro.train.length);
     if (metro && inside !== undefined && feet < metro.elevation + inside) ceiling = Math.min(ceiling, metro.elevation + inside);

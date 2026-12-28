@@ -60,6 +60,9 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
       left = z + ramp.half; left2 = z2 + ramp.half;
     }
     slab(left, a[right], left2, b[right]);
+    // Carry street-level exits across gaps between the diverging tunnel roofs.
+    if (a.deck > a.south || b.deck > b.south)
+      panel(concrete, x, to, ceiling + .26, .3, a.south - .2, a.deck, b.south - .2, b.deck);
     panel(concrete, x, to, floor - .3, floor, a.north, a[right], b.north, b[right]);
     if (branch && split) {
       slab(a.inner, a.outer, b.inner, b.outer);

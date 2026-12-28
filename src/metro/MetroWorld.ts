@@ -17,7 +17,7 @@ import { HALL_HALF, railBoreLining, terminalVault } from './RailBore';
 import { RailTunnelLand, type RailLandscape } from './RailTunnelLand';
 import { stationHall } from './StationHall';
 import type { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
-import { PORTAL_LAMP_LENGTH, RUNNING_LAMP_LENGTH, lightTerminalTube, portalLamps, railTunnelLighting, stationLamps, terminalLamps } from './RailTunnelLighting';
+import { PORTAL_LAMP_LENGTH, RUNNING_LAMP_LENGTH, lightTerminalTube, platformLights, portalLamps, railTunnelLighting, stationLamps, terminalLamps } from './RailTunnelLighting';
 import { airportRailTunnel } from './AirportRailTunnel';
 import { RailTraffic } from './RailTraffic';
 import { createCabDisplay, updateCabDisplay, type CabDisplay } from './MetroCabDisplay';
@@ -147,7 +147,7 @@ export class MetroWorld {
     const limit = ceiling - this.elevation;
     const pedestrian = this.line.pedestrianSurface(x, z, this.train.length, limit);
     const road = this.line.roadSurface(x, z), roof = this.line.roofSurface(x, z, this.train.length);
-    const hall = this.line.concourseSurface(x, z);
+    const hall = this.line.concourseSurface(x, z, limit);
     const land = this.tunnelLand.surface(x, z);
     const below = (y?: number) => y !== undefined && y <= limit ? y : -Infinity;
     const relative = Math.max(below(land), below(hall), pedestrian ?? -Infinity, below(road), below(roof));
@@ -391,6 +391,12 @@ export class MetroWorld {
       if (track.name === 'metro-tunnel') {
         const land = track.getObjectByName('rail-tunnel-land');
         if (land) for (const plants of land.children) plants.visible = vegetation;
+      } else if (track.name.startsWith('metro-station-')) {
+        const detailed = Math.abs(track.position.x - x) < 300 && Math.abs(this.line.centerZ(track.position.x) - z) < 300;
+        if (track.userData.hallDetail !== detailed) {
+          track.userData.hallDetail = detailed;
+          track.getObjectByName('rail-hall-details')!.visible = detailed;
+        }
       } else this.updateTrackDetail(track, viewer);
     }
     this.updateNpcModels(viewer);
@@ -1364,6 +1370,8 @@ export class MetroWorld {
     const paving = new MeshStandardMaterial({ color: 0x7f8e90, roughness: .88 });
     const streetLight = new MeshBasicMaterial({ color: 0xd9ecee });
     const glazing = new MeshStandardMaterial({ color: 0x40758a, metalness: .22, roughness: .26 });
+    if (underground) railTunnelLighting(this.line, station.x - platformLength / 2, station.x + platformLength / 2)
+      ?.bind([platform, canopy, trim], station.x);
     const sloped = [-1, 1].some(side => Math.abs(this.line.railY(station.x + side * platformLength / 2) - y) > .025);
     const strip = (group: Group, material: Material, center: number, total: number, width: number, height: number, aboveRail: number, cant = 0, offset = 0) => {
       const count = sloped ? Math.ceil(total / 16) : 1, length = total / count;
@@ -1455,10 +1463,11 @@ export class MetroWorld {
           for (const dx of [-1.68, 1.68]) this.box(structure, canopy, along + dx, (height + top) / 2, back, .055, top - height, .055);
         }
       }
-      for (const direction of [-1, 1]) {
-        const top = (underground ? TUNNEL_CEILING + level : y + 6.79) + rise(direction * 17);
-        this.box(structure, canopy, direction * 17, top - .13, center + side * 1.93, 32, .23, .42, 8);
-        this.box(structure, streetLight, direction * 17, top - .26, center + side * 1.93, 31.96, .035, .24, 8);
+      for (const dx of platformLights) {
+        const at = station.x + dx;
+        const top = underground ? TUNNEL_CEILING + this.line.datum(at) : this.line.railY(at) + 6.79;
+        this.box(structure, canopy, dx, top - .095, center + side * 1.94, 2.64, .19, .58);
+        this.box(structure, streetLight, dx, top - .21, center + side * 1.94, 2.42, .05, .43);
       }
       if (this.stationKit) {
         const details = this.stationKit.build(sloped ? Math.min(platformLength, 96) : platformLength, platformWidth,

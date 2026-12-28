@@ -105,7 +105,7 @@ export class Game {
   private metroPreference = loadMetroSettings();
   private railDeparture: RailDeparture = 'airport';
   private railDepartureStation = 0;
-  private railTarget?: { station: MetroStation; prepare?: (deadline: number) => boolean };
+  private railTarget?: { station: MetroStation; prepare: (deadline: number) => boolean };
   private resumeGround?: () => void;
   private readonly airportDock: AirportDock;
   private readonly multiplayer: Multiplayer;
@@ -407,7 +407,7 @@ export class Game {
       event.preventDefault();
       if (this.metro || !this.input.enabled || this.world.searching) return;
       const target = this.world.metro.line.stationByNumber(element<HTMLInputElement>('rail-station-number').valueAsNumber);
-      this.railTarget = !target || this.railTarget ? undefined : { station: target, prepare: this.world.metro.line.guide?.jump(target.x + 8000) };
+      this.railTarget = !target || this.railTarget ? undefined : { station: target, prepare: this.world.metro.line.prepareJump(target.x + 8000) };
       element<HTMLButtonElement>('metro-board').disabled = !!this.railTarget || !this.railDepartureReady();
     }, { signal: this.events.signal });
     element('drive-toggle').addEventListener('click', () => {
@@ -1307,7 +1307,7 @@ export class Game {
     }
     if (this.railTarget && this.input.enabled && !this.world.searching) {
       if (!this.nearRailDeparture()) this.railTarget = undefined;
-      else if (!this.railTarget.prepare || this.railTarget.prepare(performance.now() + 4)) {
+      else if (this.railTarget.prepare(performance.now() + 4)) {
         const target = this.railTarget.station;
         this.stopTravel();
         this.railDeparture = 'station';

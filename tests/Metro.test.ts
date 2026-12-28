@@ -326,7 +326,7 @@ test('the movable station ramp joins the street and underground platform without
   const subway = new MetroWorld(new Scene(), 200, line);
   const station = line.stations[1], { start, end, z, highY, lowY, halfWidth } = line.ramp;
   const platform = subway.platform(station), entrance = subway.entrance(station);
-  const surface = (along: number, ceiling?: number) => subway.surface(platform.x, railWorld(along, z).z, ceiling);
+  const surface = (along: number, ceiling = 200 + highY + .4) => subway.surface(platform.x, railWorld(along, z).z, ceiling);
   expect(subway.surface(entrance.x, entrance.z)).toBeCloseTo(entrance.y);
   expect(surface(end)).toBeCloseTo(200 + highY);
   expect(surface(end - .01)).toBeCloseTo(200 + highY, 2);

@@ -520,7 +520,7 @@
               <label for="rail-roadOffset">铁路与主路横向间距 <span>m</span></label><input id="rail-roadOffset" type="number" required />
               <label for="rail-roadVariation">铁路间距变化幅度 <span>m</span></label><input id="rail-roadVariation" type="number" required />
               <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合 · 跨谷架桥</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="viaduct">高架站</option></select>
-              <label for="rail-station-style">车站样式</label><select id="rail-station-style"><option value="metro">双层地铁站</option><option value="terminal">铁路客运站</option></select>
+              <label for="rail-station-style">车站样式</label><select id="rail-station-style"><option value="metro">三层地铁站</option><option value="terminal">铁路客运站</option></select>
               <label for="rail-stationExits">车站出入口数量 <span></span></label><input id="rail-stationExits" type="number" required />
               <label for="rail-platformLength">站台目标长度 <span>m</span></label><input id="rail-platformLength" type="number" required />
               <label for="rail-stationCurve">站台弯曲强度 <span>%</span></label><input id="rail-stationCurve" type="number" required />
@@ -533,7 +533,10 @@
               <label for="rail-curveCoverage">弯道占用可用站间比例 <span>%</span></label><input id="rail-curveCoverage" type="number" required />
               <label for="rail-grade">最大上坡坡度 <span>%</span></label><div class="parameter-control rail-value"><input type="range" id="rail-grade-slider" aria-label="最大上坡坡度" /><input id="rail-grade" type="number" required /></div>
               <label for="rail-downhillGrade">最大下坡坡度 <span>%</span></label><div class="parameter-control rail-value"><input type="range" id="rail-downhillGrade-slider" aria-label="最大下坡坡度" /><input id="rail-downhillGrade" type="number" required /></div>
-              <label for="rail-altitude-mode">铁路海拔模式</label><select id="rail-altitude-mode"><option value="relative">相对抬升与下沉</option><option value="absolute">绝对海拔目标</option></select>
+              <label for="rail-altitude-mode">铁路海拔模式</label><select id="rail-altitude-mode"><option value="relative">跟随公路海拔 · 站间微调</option><option value="cycles">上下山偏好 · 目标爬升</option><option value="fixed">固定海拔往返 · 上下山</option><option value="random">区间内随机升降</option><option value="absolute">站间独立海拔目标</option></select>
+              <label for="rail-elevation-direction">起步升降方向</label><select id="rail-elevation-direction"><option value="up">从下限开始上山</option><option value="down">从上限开始下山</option><option value="random">由种子随机决定</option></select>
+              <label for="rail-climbMin">目标爬升下限 · 米</label><input id="rail-climbMin" type="number" required />
+              <label for="rail-climbMax">目标爬升上限 · 米</label><input id="rail-climbMax" type="number" required />
               <label for="rail-rise">站间抬升高度 <span>m</span></label><input id="rail-rise" type="number" required />
               <label for="rail-fall">站间下沉高度 <span>m</span></label><input id="rail-fall" type="number" required />
               <label for="rail-altitudeMin">铁路海拔下目标 <span>m</span></label><input id="rail-altitudeMin" type="number" required />
@@ -560,7 +563,7 @@
             <p class="panel-help">站间上下坡上限可在 1–40% 内分别设置。机场、车场和站台附近使用缓坡，优先保留净空与接轨距离。</p>
             <p class="panel-help">车站布置应用于正线。站台长度填 0 随编组调整，停靠长列车时自动加长。机场保留既有接入与下穿净空。</p>
             <p class="panel-help">地面站和高架站可随轨道转弯。站台弯曲强度填 0 保持直线。公路在基础偏移之外逐渐远离或靠近铁路，额外偏移填 0 保持固定间距。</p>
-            <p class="panel-help">站间坡道交替接近高低目标，实测海拔受站距和最大坡度限制。限速填 0 表示取消该项上限，大站间隔填 0 表示关闭。</p>
+            <p class="panel-help">铁路默认跟随公路海拔。独立模式在机场接轨段后逐步升降，坡度、桥梁和隧道净空优先。限速填 0 取消上限，大站间隔填 0 关闭。</p>
             <p class="panel-help">侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。</p>
             <p class="panel-help">机场接轨后每隔 5–20 站设置一座通过式车场。站间空间不足时，车场所在区段自动加长。驾驶时按 G 选择前方车场。</p>
             <p class="panel-help">铁路出机场后沿停车场主路向北延伸，过弯时自动调整间距。偏移填 0 自动留出净空。开启主路东行时，铁路仍向北。</p>

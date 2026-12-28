@@ -6,7 +6,7 @@ import { createRng, hashSeed } from '../world/WorldSeed';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 import { ROAD_START } from '../road/RoadSegment';
 import type { RoadGenerator } from '../road/RoadGenerator';
-import { MainRoadGuide } from './MainRoadGuide';
+import { MainRoadGuide, RailElevation } from './MainRoadGuide';
 
 const smooth = (t: number) => {
   const n = Math.min(1, Math.max(0, t));
@@ -40,6 +40,7 @@ export const TUNNEL_CEILING = TUNNEL_ROOF - 1.25;
 export const CATENARY_MAST_OFFSET = 2.48;
 export const ROAD_EDGE = 138;
 export const PLATFORM_HEIGHT = 1.04;
+const LOBBY_HEIGHT = 5.4;
 export const PLATFORM_OFFSET = 4.05;
 export const PLATFORM_WIDTH = 4.8;
 const TERRAIN_START_BLEND = 280;
@@ -110,6 +111,7 @@ export class MetroLine {
   private readonly depotPadding: number;
   private readonly mainRadius: number;
   readonly guide?: MainRoadGuide;
+  private altitude?: RailElevation;
   private readonly valley = new Map<number, number>();
   private districtId = -1;
   private populated = false;
@@ -148,9 +150,15 @@ export class MetroLine {
     const join = firstJoin + lastLane * geometry.airportMergeSpacing;
     this.airport = Object.freeze({ start: platformEnd - 2050, freightLane: AIRPORT_METRO_MODELS.length, platformStart: platformEnd - 700, platformEnd, firstJoin, join, tunnelStart,
       tunnelEnd: Math.max(tunnelStart + 3105, join + 400) });
-    if (alongRoad) this.guide = new MainRoadGuide(mainRoad, road, geometry, platformEnd, this.airport.tunnelEnd + 660, this.bendSeed, elevation, x => this.localRailY(x));
+    if (alongRoad) this.guide = new MainRoadGuide(mainRoad, road, geometry, platformEnd, this.airport.tunnelEnd + 660,
+      this.bendSeed, elevation, x => this.localRailY(x), (x, margin) => this.rollingProfile(x, margin));
     this.mainRadius = this.guide?.radius ?? geometry.radius;
     this.airportRampRun = Math.max(345, this.tunnelRampRun + 20, raised ? (this.tunnelDepth + geometry.bridgeHeight) * 1.875 / this.rampGrade + 20 : 0);
+    if (geometry.altitudeMode !== 'relative' && geometry.altitudeMode !== 'absolute') {
+      this.altitude = new RailElevation(geometry, this.airport.tunnelEnd + this.airportRampRun + 40,
+        elevation + .38 + (raised ? geometry.bridgeHeight : 0), this.bendSeed,
+        x => this.localRailY(x), x => this.stationX(this.nearestStationId(x)));
+    }
     const yardAccess = this.yardSpawn + 100;
     const accessLift = raised ? geometry.bridgeHeight * (1 - this.airportDepthFactor(yardAccess)) : 0;
     this.turnout = yardAccess + Math.max(this.yardCurveRun, underground ? this.tunnelRampRun : 0, accessLift * 1.875 / this.rampGrade);
@@ -235,6 +243,16 @@ export class MetroLine {
     return this.stations[id] ?? this.createStation(id);
   }
 
+  prepareJump(x: number) {
+    const road = this.guide?.jump(x), altitude = this.altitude?.fork();
+    return (deadline: number) => {
+      if (altitude && !altitude.prepare(x, deadline)) return false;
+      if (road && !road(deadline)) return false;
+      if (altitude) this.altitude = altitude;
+      return true;
+    };
+  }
+
   stationByNumber(number: number): MetroStation | undefined {
     if (Number.isSafeInteger(number) && number >= 1 && this.stationX(number + 5) <= Number.MAX_SAFE_INTEGER) {
       return this.stationAt(number - 1);
@@ -290,10 +308,26 @@ export class MetroLine {
     return this.inTunnel(x) ? TUNNEL_ROOF + this.datum(x) : this.railY(x) + 7.25;
   }
 
+  lobbyY(x: number) { return this.hallY(x) + LOBBY_HEIGHT; }
+
+  private readonly halls = new Map<number, ReturnType<MetroLine['planHall']>>();
+
   hallPlan(station: MetroStation) {
+    let plan = this.halls.get(station.id);
+    if (!plan) {
+      plan = this.planHall(station);
+      if (this.halls.size >= 24) this.halls.delete(this.halls.keys().next().value!);
+      this.halls.set(station.id, plan);
+    }
+    return plan;
+  }
+
+  private planHall(station: MetroStation) {
     const x = station.x, lanes = this.platformLanesAt(station.id);
-    const center = this.centerZ(x), left = center - 19;
-    const right = lanes.length > 1 ? this.platform(station, lanes[1]).z + this.platformWidth(station) / 2 + 6.8 : center + 11;
+    const center = this.centerZ(x), tunnel = this.inTunnel(x);
+    const left = center - (tunnel ? 23.2 : 19);
+    const right = tunnel ? center + this.extraWidth + 23.2
+      : lanes.length > 1 ? this.platform(station, lanes[1]).z + this.platformWidth(station) / 2 + 9.5 : center + 16;
     const openings = lanes.flatMap(lane => {
       const z = this.platform(station, lane).z;
       return [
@@ -302,14 +336,31 @@ export class MetroLine {
       ];
     });
     const liftZ = openings[0].z - 1.12;
-    const exits = [-1, 1, -1, 1].slice(0, this.geometry.stationExits).map((side, i) =>
-      ({ side, z: i < 2 ? left + 3 : right - 3 }));
-    const holes = [...openings, { start: -2.65, end: -.45, z: liftZ, halfWidth: 1.04 }];
-    return { left, right, openings, holes, liftZ, exits };
+    const lobby = this.lobbyY(x), street = this.stationEntranceY(x);
+    const offset = (dx: number) => (tunnel ? this.datum(x + dx) + TUNNEL_ROOF : this.railY(x + dx) + 7.25) + LOBBY_HEIGHT - lobby;
+    const west = offset(-39), east = offset(39);
+    const rise = (dx: number) => dx <= -39 ? west : dx >= 39 ? east : offset(dx);
+    // An odd number of flights always brings the last landing to the street side.
+    const flights = Math.ceil((lobby - street) / 6) | 1;
+    const drop = (lobby - street) / flights;
+    const exits = [-1, 1, -1, 1].slice(0, this.geometry.stationExits).map((side, i) => {
+      const z = i < 2 ? left + 3.2 : right - 3.2;
+      return { side, z, code: 'ABCD'[i], flights: Array.from({ length: flights }, (_, j) => ({
+        from: side * (j % 2 ? 56 : 42), to: side * (j % 2 ? 42 : 56), z: z + (j % 2 ? 1.36 : -1.36),
+        top: lobby - j * drop, bottom: lobby - (j + 1) * drop,
+      })) };
+    });
+    const transfers = [-1, 1].map(side => ({ from: side * 10, to: side * 24, z: center + .65, halfWidth: 1.85 }));
+    const lift = { start: -2.65, end: -.45, z: liftZ, halfWidth: 1.04 };
+    const holes = [...openings, lift];
+    const upperHoles = [...transfers.map(t => ({ start: Math.min(t.from, t.to), end: Math.max(t.from, t.to),
+      z: t.z, halfWidth: t.halfWidth })), lift];
+    const path = left - 2;
+    return { left, right, openings, holes, upperHoles, liftZ, exits, transfers, street, lobby, path, rise };
   }
 
-  hallSlabs(station: MetroStation, half: number, left: number, right: number, add: (a: number, b: number, l: number, r: number) => void) {
-    const { holes } = this.hallPlan(station);
+  hallSlabs(station: MetroStation, half: number, left: number, right: number, add: (a: number, b: number, l: number, r: number) => void, upper = false) {
+    const plan = this.hallPlan(station), holes = upper ? plan.upperHoles : plan.holes;
     const cuts = [...new Set([-half, half, ...holes.flatMap(h => [h.start, h.end])])].sort((a, b) => a - b);
     for (let i = 1; i < cuts.length; i++) {
       const a = cuts[i - 1], b = cuts[i];
@@ -323,23 +374,64 @@ export class MetroLine {
     }
   }
 
-  concourseSurface(x: number, z: number): number | undefined {
-    const station = this.nearestStation(x), dx = x - station.x, distance = Math.abs(dx);
-    if (distance > 62) return;
-    const { left, right, openings, exits } = this.hallPlan(station);
+  stationCeiling(x: number, z: number, y: number) {
+    const id = this.nearestStationId(x), dx = x - this.stationX(id);
+    if (Math.abs(dx) > 64) return;
+    const station = this.stationAt(id), plan = this.hallPlan(station);
     const across = z - this.centerZ(x) + this.centerZ(station.x);
+    if (across < plan.left || across > plan.right) return;
+    const lobby = plan.lobby + plan.rise(dx);
+    if (Math.abs(dx) > 39) {
+      if (!plan.exits.some(e => e.side * dx > 0 && Math.abs(e.z - across) < 2.8)) return;
+      const street = plan.street + lobby - plan.lobby;
+      const roof = Math.abs(dx) < 59.1 ? lobby + 3.45 : street + 3.55;
+      if (y >= street - .2 && y < roof) return roof;
+      return;
+    }
+    const level = this.hallY(x);
+    if (y < level - .4) return;
+    if (y < lobby - .38 && !plan.upperHoles.some(h => dx > h.start && dx < h.end && Math.abs(across - h.z) < h.halfWidth))
+      return lobby - .38;
+    const roof = lobby + (this.geometry.stationStyle === 'terminal'
+      ? 7.8 + 5.5 * Math.sin(Math.PI * (across - plan.left) / (plan.right - plan.left)) : 4.85);
+    if (y < roof) return roof;
+  }
+
+  concourseSurface(x: number, z: number, ceiling = Infinity): number | undefined {
+    const id = this.nearestStationId(x), dx = x - this.stationX(id), distance = Math.abs(dx);
+    if (distance > 68) return;
+    const station = this.stationAt(id), plan = this.hallPlan(station);
+    const across = z - this.centerZ(x) + this.centerZ(station.x);
+    if (across < plan.path - 1.65 || across > plan.right) return;
+    const level = this.hallY(x), lobby = plan.lobby + plan.rise(dx);
+    if (across < plan.left || distance > 64) {
+      if (Math.abs(across - plan.path) <= 1.65 || distance > 64 && across <= plan.left + 5.9) {
+        const path = plan.street + lobby - plan.lobby + .04;
+        if (path <= ceiling) return path;
+      }
+      return;
+    }
     if (distance > 39) {
-      if (!exits.some(exit => dx * exit.side > 0 && Math.abs(across - exit.z) < 1.92)) return;
-      const top = this.hallY(x);
-      return top + (this.stationEntranceY(x) - top) * Math.min(1, (distance - 39) / 19);
+      const exit = plan.exits.find(e => dx * e.side > 0 && Math.abs(across - e.z) <= 2.7);
+      if (!exit) return;
+      const rise = lobby - plan.lobby;
+      for (const f of exit.flights) {
+        const t = (dx - f.from) / (f.to - f.from);
+        if (distance > 59 && f !== exit.flights.at(-1)) continue;
+        if (t > 0 && t < 1 && Math.abs(across - f.z) > 1.36) continue;
+        const y = rise + f.top + (f.bottom - f.top) * Math.max(0, Math.min(1, t));
+        if (y <= ceiling) return y;
+      }
+      return;
     }
-    if (across < left || across > right) return;
-    for (const gap of openings) {
-      if (dx <= gap.start || dx >= gap.end || Math.abs(across - gap.z) >= gap.halfWidth) continue;
-      const platform = this.railY(x) + PLATFORM_HEIGHT;
-      return platform + (this.hallY(x) - platform) * ((distance - 3) / 30);
-    }
-    return this.hallY(x);
+    const transfer = plan.transfers.find(t => Math.abs(across - t.z) < t.halfWidth && dx * t.from > 0
+      && distance > Math.abs(t.from) && distance < Math.abs(t.to));
+    const upper = transfer ? level + (lobby - level) * (dx - transfer.from) / (transfer.to - transfer.from) : lobby;
+    if (upper <= ceiling) return upper;
+    const opening = plan.openings.find(g => dx > g.start && dx < g.end && Math.abs(across - g.z) < g.halfWidth);
+    const floor = this.railY(x) + PLATFORM_HEIGHT;
+    const y = opening ? floor + (level - floor) * (distance - 3) / 30 : level;
+    if (y <= ceiling) return y;
   }
 
   stationRamp(station: MetroStation, x = station.x, lane = 0) {
@@ -609,16 +701,16 @@ export class MetroLine {
     }
   }
 
-  private rollingElevation(x: number): number {
+  private rollingProfile(x: number, margin = 0) {
     const { rise, fall, grade, downhillGrade, altitudeMode, altitudeMin, altitudeMax, structure, bridgeHeight } = this.geometry;
     const airportEnd = this.airport.tunnelEnd + this.airportRampRun + 40;
-    if ((altitudeMode === 'relative' && !rise && !fall) || x <= airportEnd) return 0;
+    if (this.altitude || (altitudeMode === 'relative' && !rise && !fall) || x + margin <= airportEnd) return;
     const id = this.previousStationId(x);
     const padding = structure === 'surface' || structure === 'viaduct' ? 0
       : this.geometry.tunnelLength / 2 + Math.max(345, this.exitRun + 20, this.tunnelRampRun + 6);
     const start = Math.max(this.stationX(id) + Math.max(padding, this.stationClearance(id)), airportEnd);
     const end = this.stationX(id + 1) - Math.max(padding, this.stationClearance(id + 1));
-    if (x <= start || x >= end || this.isDepotGap(id) || this.flyoverBetween(id)) return 0;
+    if (end <= start || x + margin <= start || x - margin >= end || this.isDepotGap(id) || this.flyoverBetween(id)) return;
     const high = id % 2 === 0;
     const base = this.elevation + .38 + (structure === 'viaduct' ? bridgeHeight : 0);
     const target = altitudeMode === 'absolute' ? (high ? altitudeMax : altitudeMin) - base : high ? rise : -fall;
@@ -626,7 +718,14 @@ export class MetroLine {
     const uphill = grade / (grade + downhillGrade);
     const split = start + length * (target >= 0 ? 1 - uphill : uphill);
     const peak = Math.min(Math.abs(target), length / (187.5 * (1 / grade + 1 / downhillGrade)));
-    return Math.sign(target) * peak * railBlend(x < split ? (x - start) / (split - start) : (end - x) / (end - split));
+    return { start, split, end, peak: Math.sign(target) * peak };
+  }
+
+  private rollingElevation(x: number): number {
+    const roll = this.rollingProfile(x);
+    if (!roll) return 0;
+    const { start, split, end, peak } = roll;
+    return peak * railBlend(x < split ? (x - start) / (split - start) : (end - x) / (end - split));
   }
 
   airportMainLane(lane: number): number { return lane < AIRPORT_METRO_MODELS.length ? 0 : this.trackCount - 1; }
@@ -674,7 +773,7 @@ export class MetroLine {
     return true;
   }
 
-  datum(x: number): number { return this.guide?.height(x) ?? 0; }
+  datum(x: number): number { return this.altitude?.height(x) ?? this.guide?.height(x) ?? 0; }
 
   railY(x: number, route: RailRoute = 'main', lane = 0): number {
     if (!lane && x < this.openStart) return this.link.height(x);
@@ -778,7 +877,7 @@ export class MetroLine {
   }
 
   stationEntranceY(x: number): number {
-    return this.bridgeLift(x) > 0 || !!this.guide && !this.inTunnel(x) ? this.railY(x) - .08 : this.datum(x) + .3;
+    return this.bridgeLift(x) > 0 ? this.railY(x) - this.bridgeLift(x) - .65 : this.datum(x) + .3;
   }
 
   inTunnel(x: number): boolean { return this.tunnelOverlaps(x, x); }
@@ -936,8 +1035,30 @@ export class MetroLine {
 
   private stationForecourtGround(x: number, z: number, elevation: number, ground: number): number {
     const id = this.nearestStationId(x), delta = Math.abs(x - this.stationX(id));
+    if (delta >= 76) return ground;
+    const station = this.stationAt(id);
+    const across = z - this.centerZ(x);
+    // Keep a full terrain cell beyond each bore wall clear of raised exit pads.
+    if (this.inTunnel(x)) {
+      if (across >= -13 && across <= this.extraWidth + 13) return Math.min(ground, elevation + this.railY(x) - .65);
+      if (across > 0 && x >= this.airport.tunnelStart && x <= this.underpass.end) {
+        const { inner, outer } = this.airportTunnelSection(x);
+        if (z >= inner - 6 && z <= outer + 6) return ground;
+      }
+    }
+    if (Math.abs(across) <= this.extraWidth + 32 && (delta > 30 || across < -10)) {
+      const plan = this.hallPlan(station), center = this.centerZ(station.x);
+      const near = Math.abs(across - (plan.left + 3.2 - center));
+      const far = Math.abs(across - (plan.right - 3.2 - center));
+      const reach = Math.min(near - 3.8, Math.abs(across - (plan.path - center)) - 2.1,
+        this.geometry.stationExits > 2 ? Math.max(far - 3.8, 39 - delta) : Infinity);
+      if (reach < 6) {
+        const target = elevation + plan.street + plan.rise(x - station.x);
+        ground += (target - ground) * (1 - smooth(Math.max(reach / 6, (delta - 69) / 7)));
+      }
+    }
     if (delta >= 16) return ground;
-    const station = this.stationAt(id), court = this.stationForecourt(station);
+    const court = this.stationForecourt(station);
     const reach = Math.max(delta - 7, court.startZ - z, z - station.roadEnd);
     const deck = court.startY + (court.endY - court.startY) * Math.max(0, Math.min(1, (z - court.startZ) / (court.endZ - court.startZ)));
     let height = ground + (elevation + Math.min(this.datum(x), deck - .3) - ground) * (1 - smooth(reach / 9));
@@ -970,7 +1091,9 @@ export class MetroLine {
     const wall = margin * Math.hypot(1, this.centerZ(x + .5, 'airport') - this.centerZ(x - .5, 'airport'));
     const inner = Math.max(south, this.centerZ(x, 'airport', 0) - wall);
     const outer = Math.max(south, this.centerZ(x, 'airport', AIRPORT_PLATFORM_COUNT - 1) + wall);
-    return { north, south, inner, outer };
+    const deck = this.geometry.stationExits > 2 && station < 86 && inner < main + this.extraWidth + 44
+      ? south + (main + this.extraWidth + 30 - south) * (1 - smooth((station - 70) / 16)) : south;
+    return { north, south, inner, outer, deck };
   }
 
   get linkRadius(): number { return Math.min(4.17, Math.max(this.geometry.tunnelMargin, this.geometry.bedWidth / 2 + .75)); }
@@ -1006,8 +1129,9 @@ export class MetroLine {
 
   roofSurface(x: number, z: number, trainLength = 0): number | undefined {
     if (x >= this.underpass.start && x <= this.underpass.end) {
-      const { north, south, inner, outer } = this.airportTunnelSection(x);
+      const { north, south, inner, outer, deck } = this.airportTunnelSection(x);
       if ((z >= north && z <= south || x >= this.airport.tunnelStart && z >= inner && z <= outer) && !this.inRampOpening(x, z)) return TUNNEL_ROOF;
+      if (z > south && z <= deck) return .3;
       return;
     }
     const bore = this.railBore(x, trainLength);
@@ -1044,7 +1168,12 @@ export class MetroLine {
   stationAccess(station: MetroStation) {
     const underground = this.inTunnel(station.x);
     const platform = this.platform(station);
-    return { startZ: Math.max(station.roadEnd - 3, this.stationForecourt(station).startZ), endZ: platform.z, halfWidth: 3,
+    const startZ = Math.max(underground ? this.hallPlan(station).path - 2 : station.roadEnd - 3, this.stationForecourt(station).startZ);
+    if (this.bridgeLift(station.x) > 0) {
+      const y = this.stationEntranceY(station.x);
+      return { startZ, endZ: station.roadEnd, halfWidth: 3, startY: y, endY: y };
+    }
+    return { startZ, endZ: platform.z, halfWidth: 3,
       startY: this.stationEntranceY(station.x), endY: underground ? TUNNEL_ROOF + this.datum(station.x) : platform.y };
   }
 
@@ -1084,7 +1213,7 @@ export class MetroLine {
       && z <= this.centerZ(x, 'airport', AIRPORT_PLATFORM_COUNT - 1) + 13) return true;
     if (!this.geometry.mainOnly && x >= this.yardStart - 12 && x <= this.turnout && Math.abs(z - this.centerZ(x, 'yard')) < 29) return true;
     const id = this.nearestStationId(x), distance = Math.abs(x - this.stationX(id));
-    if (distance <= 68 && z >= main - 26 && z <= main + this.extraWidth + 23) return true;
+    if (distance <= 76 && z >= main - 29 && z <= main + this.extraWidth + 26) return true;
     return distance <= 12 && z <= main && z >= this.stationForecourt(this.stationAt(id)).startZ - 5;
   }
 

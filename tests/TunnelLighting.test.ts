@@ -35,11 +35,14 @@ it.each([6, 13, 24])('keeps %i metre rail lights aligned across airport sections
   for (const x of [lamp - 2, lamp - 1]) expect(strength(left, x)).toBe(strength(right, x));
   expect(strength(right, lamp)).toBeGreaterThan(strength(right, lamp + Math.floor(spacing / 2)));
   expect(railTunnelLighting(line, line.airport.platformEnd, line.airport.tunnelStart - 1, true)).toBeUndefined();
+  const stop = line.nearestStation((line.underpass.start + line.underpass.end) / 2);
+  const stationLight = railTunnelLighting(line, stop.x - 100, stop.x + 100)!;
+  expect(strength(stationLight, Math.round(stop.x))).toBeGreaterThan(240);
   const x = line.stationAt(1).x, half = line.geometry.tunnelLength / 2;
   const bore = railTunnelLighting(line, x - half - 60, x + half + 60)!;
   expect(strength(bore, Math.round(x - half + 9))).toBeGreaterThan(180);
   expect(strength(bore, Math.round(x - half - 20))).toBe(0);
-  expect(strength(bore, Math.round(x))).toBe(0);
+  expect(strength(bore, Math.round(x))).toBeGreaterThan(100);
 });
 
 it('keeps running lights inside the bore and clear of the paired portal fixtures', () => {

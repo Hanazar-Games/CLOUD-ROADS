@@ -26,6 +26,17 @@ it.each([[0, 32], [4, 120]] as const)('anticipates the road on long climbs and d
   for (let x = 8000; x < 46000; x += 13) expect(Math.abs(line.grade(x))).toBeLessThan((grade || 6) / 100 + .0001);
 });
 
+it.each(['ground', 'underground'])('reserves grade for short rises between %s tunnel approaches', structure => {
+  const track = readRailGeometry({ structure, grade: 4, downhillGrade: 5, rise: 34, fall: 25, curve: 65 });
+  const line = new HeightFunction('RAIL-ELEVATION', 'alpine', 'mountain', undefined,
+    { firstGap: 1359, secondGap: 1425, track }).metroLine;
+  const slopes = [];
+  for (let x = line.stationX(9); x < line.stationX(13); x++) slopes.push(line.grade(x));
+  expect(Math.max(...slopes)).toBeLessThanOrEqual(.0401);
+  expect(Math.min(...slopes)).toBeGreaterThanOrEqual(-.0501);
+  expect(Math.abs(line.datum(line.stationX(13)) - line.datum(line.stationX(9)))).toBeGreaterThan(1);
+});
+
 it('plans the same heights when visiting distant stations first or cancelling a jump', () => {
   const a = terrain().metroLine, b = terrain().metroLine;
   const stops = [9250, 12300, 25650, 36530, 43120];

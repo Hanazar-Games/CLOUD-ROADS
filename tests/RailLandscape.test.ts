@@ -38,7 +38,8 @@ it('restores soil on covered railway segments without filling the bore, entrance
   expect(world.surface(p.x, p.z, 200 + line.railY(x) + 2)).toBeUndefined();
   for (const at of [station.x, line.tunnelStart - 1, line.tunnelEnd + 1]) {
     const point = railWorld(at, line.centerZ(at));
-    expect(world.surface(point.x, point.z) ?? 0).toBeLessThanOrEqual(200 + TUNNEL_ROOF + .01);
+    if (at === station.x) expect(world.surface(point.x, point.z)).toBeCloseTo(200 + line.lobbyY(at));
+    else expect(world.surface(point.x, point.z) ?? 0).toBeLessThanOrEqual(200 + TUNNEL_ROOF + .01);
   }
   const cover = scene.getObjectByName('rail-tunnel-land') as Mesh;
   expect(cover.geometry.attributes.position.count).toBeGreaterThan(90);
@@ -96,14 +97,14 @@ it.each([['metro', 'underground', 4, 2], ['metro', 'surface', 2, 1], ['terminal'
       if (structure === 'underground') expect(line.roofSurface(x, gap.z)).toBeUndefined();
       const z = gap.z + line.centerZ(x) - line.centerZ(station.x), s = railWorld(x, z);
       const height = (line.platform(station).y + line.hallY(x)) / 2;
-      expect(world.surface(s.x, s.z)).toBeCloseTo(height);
+      expect(world.surface(s.x, s.z, height + .4)).toBeCloseTo(height);
       const body = { ...railWorld(x, z + gap.halfWidth), y: height };
       expect(world.constrainWalker(body, s.x + gap.halfWidth - .36)).toBe(true);
       expect(body.x).toBeLessThan(s.x + gap.halfWidth - .3);
     }
     const at = station.x - 16, platform = line.platform(station, 0, at);
     const point = railWorld(at, platform.z);
-    const mid = world.surface(point.x, point.z)!;
+    const mid = world.surface(point.x, point.z, line.hallY(at) + .4)!;
     expect(mid).toBeGreaterThan(platform.y + 1);
     expect(mid).toBeLessThan(line.hallY(at) - 1);
     expect(line.pedestrianSurface(at, platform.z, 98, platform.y + .1)).toBeCloseTo(platform.y);

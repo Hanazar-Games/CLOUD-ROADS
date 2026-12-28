@@ -510,6 +510,8 @@ export class World {
   private buildingShelter(x: number, y: number, z: number): number {
     const hub = this.airports.sites[0];
     if (inHall(x - hub.worldX, z - hub.worldZ) && y >= hub.elevation && y <= hub.elevation + 16) return 1;
+    const rail = railLocal(x, z);
+    if (this.metro.line.stationCeiling(rail.x, rail.z, y - this.metro.elevation) !== undefined) return 1;
     if (this.garages.some(garage => garage.shelter(x, y, z))) return 1;
     return this.renderServices.reduce((best, site) => Math.max(best, crossoverShelter(site.ground.crossover, x, y, z)), 0);
   }

@@ -69,7 +69,8 @@ export interface RailGeometry {
   readonly platformLength: number; readonly stationStyle: 'metro' | 'terminal'; readonly stationExits: number;
   readonly curveDirection: 'alternating' | 'away' | 'toward'; readonly curveCoverage: number;
   readonly curveBends: number; readonly downhillGrade: number; readonly rise: number; readonly fall: number;
-  readonly altitudeMode: 'relative' | 'absolute'; readonly altitudeMin: number; readonly altitudeMax: number;
+  readonly altitudeMode: 'relative' | 'absolute' | 'cycles' | 'fixed' | 'random';
+  readonly elevationDirection: 'up' | 'down' | 'random'; readonly climbMin: number; readonly climbMax: number; readonly altitudeMin: number; readonly altitudeMax: number;
   readonly mainOnly: boolean; readonly airportMergeSpacing: number; readonly tunnelMargin: number; readonly tunnelLightSpacing: number;
   readonly airportSpeed: number; readonly yardSpeed: number; readonly turnoutSpeed: number;
   readonly sidingInterval: number; readonly sidingOffset: number;
@@ -80,7 +81,7 @@ export interface RailGeometry {
 }
 export const RAIL_GEOMETRY_RANGES = {
   radius: [100.1, 1600], grade: [1, 40], downhillGrade: [1, 40], curve: [0, 120], curveBends: [1, 6], curveCoverage: [10, 100], rise: [0, 45], fall: [0, 45],
-  altitudeMin: [0, 6000], altitudeMax: [0, 6000],
+  altitudeMin: [0, 6000], altitudeMax: [0, 6000], climbMin: [50, 2000], climbMax: [50, 2000],
   airportMergeSpacing: [80, 200], tunnelMargin: [3.6, 7], tunnelLightSpacing: [6, 24],
   tunnelLength: [360, 620], depth: [6, 10], speed: [0, Infinity], tunnelSpeed: [0, Infinity], airportSpeed: [0, Infinity],
   yardSpeed: [0, Infinity], turnoutSpeed: [0, Infinity], yardOffset: [24, 85], tracks: [1, 4], hubInterval: [0, 20],
@@ -93,7 +94,7 @@ export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, stationCurve: 100,
   platformLength: 0, stationStyle: 'metro', stationExits: 4, curveDirection: 'alternating', curveCoverage: 100,
   curveBends: 1, downhillGrade: 6, rise: 0, fall: 0,
-  altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500,
+  altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up', climbMin: 300, climbMax: 900,
   mainOnly: false, airportMergeSpacing: 110, tunnelMargin: 4.2, tunnelLightSpacing: 12,
   airportSpeed: 35, yardSpeed: 25, turnoutSpeed: 55, sidingInterval: 4, sidingOffset: 5.4, depotInterval: 10, hubInterval: 0, flyovers: false,
   cityDensity: 35, cityStyle: 'mixed',
@@ -238,13 +239,15 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   const curveDirection = raw.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
   if (curveDirection !== 'alternating' && curveDirection !== 'away' && curveDirection !== 'toward') return;
   const altitudeMode = raw.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
-  if (altitudeMode !== 'relative' && altitudeMode !== 'absolute') return;
+  if (!['relative', 'absolute', 'cycles', 'fixed', 'random'].includes(altitudeMode)) return;
+  const elevationDirection = raw.elevationDirection ?? DEFAULT_RAIL_GEOMETRY.elevationDirection;
+  if (!['up', 'down', 'random'].includes(elevationDirection)) return;
   const stationStyle = raw.stationStyle ?? DEFAULT_RAIL_GEOMETRY.stationStyle;
   if (stationStyle !== 'metro' && stationStyle !== 'terminal') return;
   const cityStyle = raw.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
   if (!['mixed', 'residential', 'commercial', 'industrial'].includes(cityStyle)) return;
   for (const flag of [raw.flyovers, raw.mainOnly]) if (flag !== undefined && typeof flag !== 'boolean') return;
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, structure, curveDirection, altitudeMode, cityStyle, stationStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, structure, curveDirection, altitudeMode, elevationDirection, cityStyle, stationStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];
@@ -255,10 +258,11 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
       continue;
     }
     if (integerRailGeometry(key) && !integer(n, min, max)) return;
+    if ((key === 'climbMin' || key === 'climbMax') && n % 50 !== 0) return;
     if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max || Math.abs(n * 10 - Math.round(n * 10)) > 1e-7) return;
     geometry[key] = Math.round(n * 10) / 10;
   }
-  if (geometry.altitudeMin <= geometry.altitudeMax) return geometry;
+  if (geometry.altitudeMin <= geometry.altitudeMax && geometry.climbMin <= geometry.climbMax) return geometry;
 }
 
 export function readRailFreight(value: unknown): RailFreight | undefined {

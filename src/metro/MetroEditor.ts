@@ -65,6 +65,7 @@ export class MetroEditor {
   private readonly structure = element<HTMLSelectElement>('rail-structure');
   private readonly curveDirection = element<HTMLSelectElement>('rail-curve-direction');
   private readonly altitudeMode = element<HTMLSelectElement>('rail-altitude-mode');
+  private readonly direction = element<HTMLSelectElement>('rail-elevation-direction');
   private readonly profile = element<HTMLSelectElement>('rail-profile-preset');
   private readonly cityStyle = element<HTMLSelectElement>('rail-city-style');
   private readonly mainOnly = element<HTMLInputElement>('rail-mainOnly');
@@ -125,7 +126,7 @@ export class MetroEditor {
     const { carLength, cars, doors, firstGap, secondGap } = this.fields;
     const ranges = [[carLength, METRO_CAR_MIN, METRO_CAR_MAX, .1], [cars, 1, METRO_CAR_COUNT_MAX, 1], [doors, 1, METRO_DOOR_MAX, 1],
       [firstGap, METRO_GAP_MIN, METRO_GAP_MAX, 1], [secondGap, METRO_GAP_MIN, METRO_GAP_MAX, 1],
-      ...this.trackFields.map(([key, input]) => [input, ...RAIL_GEOMETRY_RANGES[key], integerRailGeometry(key) ? 1 : .1] as const)] as const;
+      ...this.trackFields.map(([key, input]) => [input, ...RAIL_GEOMETRY_RANGES[key], key === 'climbMin' || key === 'climbMax' ? 50 : integerRailGeometry(key) ? 1 : .1] as const)] as const;
     for (const [input, min, max, step] of ranges) {
       if (!Number.isFinite(max)) { input.min = '0'; input.step = 'any'; continue; }
       input.min = String(min); input.max = String(max); input.step = String(step);
@@ -196,12 +197,14 @@ export class MetroEditor {
     const current = this.host.settings();
     const existingTrack = current.layout.track ?? DEFAULT_RAIL_GEOMETRY;
     const track = { ...Object.fromEntries(this.trackFields.map(([key, input]) => {
+      if (input.disabled && (key === 'climbMin' || key === 'climbMax' || key === 'altitudeMin' || key === 'altitudeMax'))
+        return [key, existingTrack[key]];
       const value = input.valueAsNumber, [min, max] = RAIL_GEOMETRY_RANGES[key];
       return [key, input.disabled && !(value >= min && value <= max && (!Number.isFinite(max) || Math.abs(value * 10 - Math.round(value * 10)) < 1e-7))
         ? existingTrack[key] : value];
     })),
       supply: this.supply.value, structure: this.structure.value, stationStyle: this.stationStyle.value, curveDirection: this.curveDirection.value,
-      altitudeMode: this.altitudeMode.value, cityStyle: this.cityStyle.value, mainOnly: this.mainOnly.checked, flyovers: this.flyovers.checked };
+      altitudeMode: this.altitudeMode.value, elevationDirection: this.direction.value, cityStyle: this.cityStyle.value, mainOnly: this.mainOnly.checked, flyovers: this.flyovers.checked };
     const layout = this.host.layoutLocked() ? current.layout
       : readMetroLayout({ firstGap: firstGap.valueAsNumber, secondGap: this.spacing.value === 'fixed' ? firstGap.valueAsNumber : secondGap.valueAsNumber,
         spacing: this.spacing.value, spacingSeed: this.spacingSeed.valueAsNumber, track });
@@ -238,6 +241,7 @@ export class MetroEditor {
     this.structure.value = settings.layout.track?.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
     this.curveDirection.value = settings.layout.track?.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
     this.altitudeMode.value = settings.layout.track?.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
+    this.direction.value = settings.layout.track?.elevationDirection ?? DEFAULT_RAIL_GEOMETRY.elevationDirection;
     this.cityStyle.value = settings.layout.track?.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
     this.mainOnly.checked = settings.layout.track?.mainOnly ?? DEFAULT_RAIL_GEOMETRY.mainOnly;
     this.flyovers.checked = settings.layout.track?.flyovers ?? DEFAULT_RAIL_GEOMETRY.flyovers;
@@ -302,8 +306,20 @@ export class MetroEditor {
     const language = document.documentElement.lang as Language;
     secondGap.setCustomValidity(invalidRange ? translate('最大站距不能小于最小站距。', language) : '');
     const altitudeMin = element<HTMLInputElement>('rail-altitudeMin'), altitudeMax = element<HTMLInputElement>('rail-altitudeMax');
-    const invalidAltitude = altitudeMin.valueAsNumber > altitudeMax.valueAsNumber;
-    altitudeMax.setCustomValidity(invalidAltitude ? translate('上限不能低于下限。', language) : '');
+    const mode = this.altitudeMode.value, range = mode === 'fixed' || mode === 'random';
+    this.direction.disabled = this.host.layoutLocked() || !range;
+    for (const [key, input] of this.trackFields) {
+      if (key === 'rise' || key === 'fall') input.disabled = this.host.layoutLocked() || mode !== 'relative';
+      if (key === 'climbMin' || key === 'climbMax') input.disabled = this.host.layoutLocked() || mode !== 'cycles';
+      if (key === 'altitudeMin' || key === 'altitudeMax') input.disabled = this.host.layoutLocked() || !range && mode !== 'absolute';
+    }
+    const invalid = (low: HTMLInputElement, high: HTMLInputElement) => {
+      const error = !high.disabled && low.valueAsNumber > high.valueAsNumber;
+      high.setCustomValidity(error ? translate('上限不能低于下限。', language) : '');
+      return error;
+    };
+    const invalidClimb = invalid(element('rail-climbMin'), element('rail-climbMax'));
+    const invalidAltitude = invalid(altitudeMin, altitudeMax) || invalidClimb;
     const wagons = this.mix.checked ? [...this.cargoFields.values()].reduce((sum, input) => sum + input.valueAsNumber, 0) : this.freightFields.wagons.valueAsNumber;
     const tooLong = wagons + this.freightFields.locomotives.valueAsNumber > FREIGHT_VEHICLE_MAX;
     this.freightFields.locomotives.setCustomValidity(tooLong ? translate('货运整列最多 102 节，包含机车。', language) : '');

@@ -53,13 +53,19 @@ export class TunnelLightStrip {
           #ifdef USE_INSTANCING
             along = ${curved ? 'stripMeter - position.z * length(instanceMatrix[2].xyz)' : '(instanceMatrix * vec4(position, 1.0)).x'};
           #endif
-          vStrip = vec2((along + stripGrid.x) * stripGrid.y, max(0., -normal.y));
+          float facing = normal.y;
+          #ifdef USE_INSTANCING
+            facing = dot(normal, vec3(normalize(instanceMatrix[0].xyz).y, normalize(instanceMatrix[1].xyz).y, normalize(instanceMatrix[2].xyz).y));
+          #endif
+          vStrip = vec2((along + stripGrid.x) * stripGrid.y, facing);
         `);
         shader.fragmentShader = `uniform sampler2D tunnelStrip; uniform vec3 stripTint; varying vec2 vStrip;
           ${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `
           #include <lights_fragment_end>
           vec2 lightStrip = texture2D(tunnelStrip, vec2(vStrip.x, .5)).rg;
-          totalEmissiveRadiance += diffuseColor.rgb * stripTint * (.78 * lightStrip.r + 1.3 * lightStrip.g * vStrip.y);
+          float crown = max(0., -vStrip.y), floorLight = max(0., vStrip.y);
+          float wash = lightStrip.r * (.6 + .27 * floorLight) + lightStrip.g * (.74 * crown + .14 * floorLight);
+          totalEmissiveRadiance += diffuseColor.rgb * stripTint * wash;
         `);
       };
       material.customProgramCacheKey = () => key + (curved ? ':curved-strip' : ':tunnel-strip');

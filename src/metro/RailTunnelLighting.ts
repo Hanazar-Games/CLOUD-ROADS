@@ -25,6 +25,7 @@ export function lightTerminalTube(line: MetroLine, tube: Group, start: number, e
   strip.bind([...materials], 0, true, true);
 }
 
+export const platformLights = [-30, -22, -14, -6, 0, 6, 14, 22, 30];
 export const RUNNING_LAMP_LENGTH = 2.75, PORTAL_LAMP_LENGTH = 1.6;
 export const portalLamps = [2.4, 6.4, 12.4, 20.4];
 
@@ -48,8 +49,13 @@ export function railTunnelLighting(line: MetroLine, start: number, end: number, 
       strip.lamp(d, from, to);
   }
   if (!airport) for (const { id, x } of line.stationsIn(start - half, end + half)) {
-    if (!line.isCoveredStation(id) || x >= from && x <= to) continue;
+    if (x >= from && x <= to) {
+      if (strip) for (const d of platformLights) strip.lamp(x + d, from, to);
+      continue;
+    }
+    if (!line.isCoveredStation(id)) continue;
     strip ??= new TunnelLightStrip(start, end);
+    for (const d of platformLights) strip.lamp(x + d, x - half, x + half);
     for (const d of stationLamps(line)) strip.lamp(x + d, x - half, x + half);
     for (const d of portalLamps) {
       strip.lamp(x - half + d, x - half, x + half);
