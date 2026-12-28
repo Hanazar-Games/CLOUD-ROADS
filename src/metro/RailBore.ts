@@ -2,7 +2,7 @@ import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttrib
 import { TUNNEL_ROOF, type MetroLine, type MetroStation } from './MetroLine';
 import { LINK_RISE, LINK_SPRING } from './TerminalLink';
 
-export const HALL_HALF = 36;
+export const HALL_HALF = 39;
 const divisions = 12;
 
 export function terminalVault(radius: number) {
@@ -25,7 +25,7 @@ export function railBoreLining(line: MetroLine, station: MetroStation, trainLeng
   const tint = new Color();
   const row = (dx: number, rib: boolean) => {
     const x = station.x + dx, bore = line.stationBore(station, x, trainLength);
-    const y = line.railY(x), roof = TUNNEL_ROOF + line.datum(x);
+    const y = line.railY(x), roof = Math.abs(dx) <= HALL_HALF ? line.hallY(x) : TUNNEL_ROOF + line.datum(x);
     const vertex = (z: number, h: number, color: number, along = dx) => {
       positions.push(along, h, z);
       tint.setHex(color);
@@ -96,6 +96,8 @@ export function railBoreLining(line: MetroLine, station: MetroStation, trainLeng
   const n = Math.ceil(half / 4);
   for (let i = -n; i <= n; i++) {
     const dx = Math.max(-half, Math.min(half, i * 4));
+    if (dx === -40) { append(dx); append(-HALL_HALF); continue; }
+    if (dx === 40) append(HALL_HALF);
     if (Math.abs(dx) > HALL_HALF && Math.abs(dx) < half - .5 && i % 3 === 0) {
       append(dx - .22); append(dx - .13, true); append(dx + .13, true); append(dx + .22);
     } else append(dx);

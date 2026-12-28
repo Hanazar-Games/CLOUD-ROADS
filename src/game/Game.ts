@@ -120,7 +120,8 @@ export class Game {
     this.sky.sun.setTerrain(this.world.options.terrain);
     element<HTMLInputElement>('seed').value = this.initialSeed;
     this.driving = new DrivingSystem(this.scene, this.camera, this.input, () => this.world, () => this.walking?.active ? this.walking.person : undefined);
-    this.walking = new WalkingSystem(this.camera, this.input, () => this.world, () => this.driving.parked ? this.driving.car : undefined);
+    this.walking = new WalkingSystem(this.camera, this.input, () => this.world, () => this.driving.parked ? this.driving.car : undefined,
+      event => this.audio.stationEffect(event));
     this.multiplayer = new Multiplayer(this.scene, {
       getWorld: () => ({ seed: this.world.seed, options: this.world.options, metroLayout: this.world.metro.line.layout }),
       useWorld: room => sameRoomWorld(room, { seed: this.world.seed, options: this.world.options, metroLayout: this.world.metro.line.layout }) ||
@@ -907,6 +908,7 @@ export class Game {
       : this.railDeparture === 'station' && line.platformLanesAt(station.id).includes(lane)
         || this.railDeparture === 'mainline' && lane < line.trackCount ? lane : 0;
     const departure = line.departure(this.railDeparture, station, 1, train.lane, train.length);
+    this.world.metro.resetTraffic();
     train.resetAt(departure.x, departure.route);
     train.direction = departure.direction;
     if (this.railDeparture === 'station') this.placeAtMetroStation(station);
@@ -943,7 +945,7 @@ export class Game {
 
   private boardMetro(): void {
     if (this.metro || this.aviation || this.contextLost || this.aviationLoading || !this.input.enabled) return;
-    if (this.railTarget || !this.railDepartureReady() || !this.nearRailDeparture()) return;
+    if (this.world.metro.transit.riding || this.railTarget || !this.railDepartureReady() || !this.nearRailDeparture()) return;
     this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
     element<HTMLDialogElement>('roadbook-dialog').close();
     this.resumeGround = undefined;
@@ -952,7 +954,6 @@ export class Game {
     element('app').inert = true;
     document.body.classList.add('metro-driving');
     this.world.metro.load();
-    this.world.metro.resetTraffic();
     this.metroSceneryAnchor.x = -Infinity;
     this.metro = new MetroSession(this.world.metro, this.camera, this.world.origin, () => this.stopMetro(true), (controls, tuning) => {
       this.metroPreference = { ...this.metroPreference, controls, tuning };
@@ -1319,7 +1320,7 @@ export class Game {
       Math.hypot(eye.x + this.world.origin.x - hub.worldX - lift.x, eye.z + this.world.origin.z - hub.worldZ - lift.z, eye.y - hub.elevation - 2) > 9;
     const station = this.world.metro.train.station;
     const dock = element('metro-dock');
-    const nearDeparture = this.input.enabled && !this.world.searching && this.nearRailDeparture();
+    const nearDeparture = this.input.enabled && !this.world.searching && !this.world.metro.transit.riding && this.nearRailDeparture();
     if (dock.hidden === nearDeparture) dock.hidden = !nearDeparture;
     if (nearDeparture) {
       this.syncMetroModel();

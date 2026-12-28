@@ -23,6 +23,22 @@ describe('seeded terrain', () => {
     }
   });
 
+  it('reuses rail cross sections while sampling adjacent terrain vertices and their normals', () => {
+    const line = new TerrainGenerator('CLOUD-ROAD-001').height.metroLine;
+    const at = line.stationX(12) + 375, z = line.centerZ(at);
+    const datum = vi.spyOn(line, 'datum');
+    const samples = [];
+    for (let i = 0; i < 32; i++) for (const x of [at - 2, at, at + 2])
+      samples.push(line.terrainHeight(x, z + i, 200, 900));
+    expect(datum.mock.calls.length).toBeLessThan(12);
+    const other = new TerrainGenerator('CLOUD-ROAD-001').height.metroLine;
+    for (let i = 0; i < samples.length; i++) {
+      const x = at + (i % 3 - 1) * 2;
+      expect(samples[i]).toBe(other.terrainHeight(x, z + Math.floor(i / 3), 200, 900));
+      other.terrainHeight(x + 1500 + i, z, 200, 900);
+    }
+  });
+
   it('skips terrain noise under the flat airport and keeps the approach continuous', () => {
     const height = new HeightFunction('AIRFIELD', 'mixed');
     const natural = vi.spyOn(height, 'naturalSample');

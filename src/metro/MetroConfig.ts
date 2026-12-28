@@ -163,7 +163,7 @@ export interface RailTrafficSettings {
   readonly stock: 'player' | 'mixed' | MetroModelId | FreightModelId;
   readonly livery: 'player' | 'factory' | 'varied';
 }
-export const DEFAULT_RAIL_TRAFFIC: RailTrafficSettings = Object.freeze({ count: 1, density: 50, stock: 'player', livery: 'player' });
+export const DEFAULT_RAIL_TRAFFIC: RailTrafficSettings = Object.freeze({ count: 2, density: 50, stock: 'player', livery: 'player' });
 export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
 export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({
   speedMode: 'line', maxSpeed: 130, minSpeed: 0, acceleration: 0, deceleration: 0, freightSpeed: 130, color: '', derailment: false,

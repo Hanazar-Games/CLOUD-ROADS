@@ -33,6 +33,10 @@ function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number
   // A short quintic ramp can reach its steepest point between two samples.
   if (roll) {
     const { start, split, end, peak } = roll;
+    if ([start, split, end].some(at => at >= x - 2 * CELL && at <= x + CELL)) {
+      up = Math.max(0, up);
+      down = Math.max(0, down);
+    }
     for (const [a, b, rise] of [[start, split, peak], [split, end, -peak]]) {
       if (b <= x - 2 * CELL || a >= x + CELL) continue;
       const at = Math.max(x - 2 * CELL, Math.min(x + CELL, (a + b) / 2));
@@ -160,7 +164,7 @@ export class MainRoadGuide {
       high = Math.min(high, next.goal + down);
     }
     const previous = cells.get(i - 1)?.y ?? 0;
-    const target = current.goal + (low + high - 2 * current.goal) * 2 / 3;
+    const target = current.goal + (low + high - 2 * current.goal) * .8;
     const y = Math.max(previous - current.down, Math.min(previous + current.up, target));
     cells.set(i, { ...current, y });
   }

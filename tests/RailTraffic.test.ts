@@ -30,6 +30,24 @@ test('assigns stable individual cruise speeds and driving styles without overrid
   expect(profiles.every(p => p.cruise > .6 && p.cruise <= 1 && p.dwell >= 4 && p.dwell <= 10)).toBe(true);
 });
 
+test('varies following headways by seed while preserving the dispatch gap', () => {
+  const intervals = (seed: number) => {
+    const player = new MetroPhysics(new MetroLine({ firstGap: 1400, secondGap: 1400 }, 0, undefined, seed));
+    player.resetAt(25000);
+    const traffic = new RailTraffic();
+    traffic.step(player, DEFAULT_RAIL_FREIGHT, { ...service, count: 5 }, 0);
+    return traffic.services.slice(1).map(({ train }, i) => {
+      const ahead = traffic.services[i].train;
+      return Math.round(train.x - ahead.x - (train.length + ahead.length) / 2);
+    });
+  };
+  const gaps = intervals(42);
+  expect(gaps).toEqual(intervals(42));
+  expect(gaps).not.toEqual(intervals(21));
+  expect(new Set(gaps).size).toBeGreaterThan(1);
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(300);
+});
+
 test('validates traffic independently of the player train', () => {
   expect(readRailTraffic(service)).toEqual(service);
   for (const invalid of [{ count: 7 }, { count: 1.5 }, { density: 0 }, { density: 101 }, { stock: 'constructor' }, { livery: 'bad' }])
@@ -72,7 +90,8 @@ test('default opponents use the active freight consist even with a different sto
 test('default traffic upgrades a matching train from the loaded kit with independent doors', async () => {
   const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line, consist, 'steel');
   world.stepTraffic(.05);
-  expect(world.opposingTrains).toHaveLength(1);
+  expect(world.opposingTrains).toHaveLength(2);
+  expect(world.opposingTrains[1].consist).toEqual(consist);
   const npc = world.opposingTrain!;
   expect(npc.model).toBe('steel');
   const view = railPose(line.track(npc.x));

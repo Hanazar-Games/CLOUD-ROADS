@@ -1,3 +1,4 @@
+import type { StationEffect } from '../metro/StationTransit';
 import type { Powertrain } from '../vehicle/Transmission';
 import { driveScore, radioBpm, radioStations } from './RadioStations';
 import { HornVoice, type HornSound } from './VehicleHorn';
@@ -560,6 +561,26 @@ export class AudioSystem {
     if (!this.context || this.activationBlocked) return false;
     this.previewRequested = true; this.previewKind = kind; this.sync();
     return !this.error;
+  }
+
+  stationEffect(event: StationEffect): void {
+    const context = this.context, bus = this.sfx;
+    if (!context || !bus || !this.audible || !this.active || !this.enabled || this.disposed || context.state !== 'running'
+      || this.sfxVolume <= 0 || this.effectsVolume <= 0) return;
+    const beep = (frequency: number, delay: number, duration: number, level: number) => {
+      const start = context.currentTime + delay, osc = context.createOscillator(), gain = context.createGain();
+      osc.frequency.value = frequency;
+      osc.type = event === 'security' ? 'triangle' : 'sine';
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(level * this.effectsVolume, start + .008);
+      gain.gain.setTargetAtTime(0, start + duration * .36, duration * .12);
+      osc.connect(gain); gain.connect(bus);
+      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+      osc.start(start); osc.stop(start + duration);
+    };
+    if (event === 'security') { beep(1650, 0, .082, .13); beep(1650, .11, .082, .11); }
+    else if (event === 'gate') { this.pulse(this.clickGain!, .12 * this.effectsVolume, .04); beep(1170, .025, .18, .14); }
+    else { beep(775, 0, .46, .14); beep(1554, 0, .21, .044); }
   }
 
   private pulse(channel: GainNode, level: number, decay: number): void {

@@ -102,6 +102,41 @@ it.each([6, 12, 80])('connects each exit of a %i m viaduct to the pavement via a
   world.dispose();
 });
 
+it('keeps the selected depth outside the airport road clearance envelope', () => {
+  const values = [6, 8.4, 10].map(depth => {
+    const line = route({ depth, grade: 4, structure: 'underground' });
+    const outside = line.stationX(12);
+    expect(line.railY(3584)).toBeGreaterThan(-13.7);
+    for (let x = line.stationX(0); x <= outside; x += 3)
+      if (Math.abs(line.grade(x)) > .0401) throw Error('grade ' + line.grade(x));
+    return line.datum(outside) + .38 - line.railY(outside);
+  });
+  expect(values).toEqual([11.4, 13.8, 15.4]);
+});
+
+it.each([1, 4])('aligns underground station %i with the street above both clear lower levels', id => {
+  const line = new MetroLine({ firstGap: 1359, secondGap: 1425 }), station = line.stationAt(id);
+  const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const plan = line.hallPlan(station), level = line.hallY(station.x), floor = line.platform(station).y;
+  expect(plan.lobby).toBeCloseTo(plan.street);
+  expect(plan.street - level).toBeCloseTo(5.4);
+  expect(level - floor).toBeGreaterThan(4.5);
+  for (const exit of plan.exits) {
+    expect(exit.flights).toHaveLength(0);
+    for (let d = 38; d <= 64; d++) {
+      const x = station.x + d * exit.side;
+      const z = exit.z + line.centerZ(x) - line.centerZ(station.x);
+      expect(line.concourseSurface(x, z)).toBeCloseTo(plan.street + plan.rise(d * exit.side));
+    }
+  }
+  expect(line.terrainHeight(station.x, plan.left + 7, 0, 800)).toBeLessThan(level);
+  world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
+  const hall = scene.getObjectByName('metro-station-' + id)!;
+  expect(hall.getObjectByName('rail-exit-steps')).toBeUndefined();
+  expect(hall.getObjectsByProperty('name', 'rail-exit')).toHaveLength(plan.exits.length);
+  world.dispose();
+});
+
 it('keeps the rendered terrain below both underground platforms while supporting the four exits', () => {
   const generator = new TerrainGenerator('CLOUD-ROAD-001'), line = generator.height.metroLine;
   const station = line.stationAt(1), plan = line.hallPlan(station), tiles = new Map<string, TerrainSurface>();

@@ -1,5 +1,8 @@
+import { railLocal } from '../metro/RailFrame';
+import type { StationEffect } from '../metro/StationTransit';
 import type { PerspectiveCamera } from 'three';
 import { element } from '../debug/DebugUI';
+import { sourceText } from '../i18n/DomLocalizer';
 import type { InputManager } from '../input/InputManager';
 import { DrivingSurface } from '../vehicle/DrivingSurface';
 import type { World } from '../world/World';
@@ -22,13 +25,20 @@ export class WalkingSystem {
   private readonly speedLabel = element('walking-speed');
   private readonly statusLabel = element('walking-status');
 
+  private readonly lift = element<HTMLButtonElement>('station-lift');
+  private readonly hint = element('station-hint');
+  private readonly callLift = () => { this.canvas.focus(); this.action('Digit1'); };
+
   constructor(private readonly camera: PerspectiveCamera, private readonly input: InputManager, private readonly getWorld: () => World,
-    private readonly getParkedVehicle: () => VehiclePhysics | undefined) {}
+    private readonly getParkedVehicle: () => VehiclePhysics | undefined, private readonly sound: (event: StationEffect) => void) {
+    this.lift.addEventListener('click', this.callLift);
+  }
 
   start(position?: { x: number; y: number; z: number; heading: number }, railWalk = false): boolean {
     const world = this.getWorld();
     if ((!world.roadReady && !(railWalk && position && world.chunks.readyAt(position.x, position.z).ready))
       || world.searching || !this.input.enabled) return false;
+    world.metro.transit.reset();
     this.railWalk = railWalk;
     this.person.gravity = 18 * surfaceGravity(world.options.terrain) / 9.81;
     this.surface = new DrivingSurface(world);
@@ -57,17 +67,23 @@ export class WalkingSystem {
 
   stop(): void {
     if (!this.active) return;
+    this.getWorld().metro.transit.reset();
     this.active = false; this.surface = undefined; this.jumpRequested = false; this.input.clear(); this.person.releaseInput();
     this.camera.fov = 65; this.camera.near = 0.5; this.camera.updateProjectionMatrix();
     this.setUI();
   }
 
   action(code: string): void {
-    if (!this.active || !this.surface || !this.getWorld().roadReady) return;
+    if (!this.active || !this.surface) return;
+    const world = this.getWorld(), transit = world.metro.transit;
+    if (transit.riding) return;
+    if (code === 'Digit1') { transit.call(); return; }
+    if (!world.roadReady && !this.railWalk) return;
     if (code === 'Space') this.jumpRequested = true;
-    if (code !== 'KeyR') return;
+    if (code !== 'KeyR' || !world.roadReady) return;
     const spawn = this.surface.spawn(this.person.x, this.person.z);
     if (spawn) {
+      transit.reset();
       this.person.reset(spawn.x, this.surface.sample(spawn.x, spawn.z).height, spawn.z, spawn.heading);
       this.pitch = this.stride = 0; this.jumpRequested = false; this.input.clear();
     }
@@ -79,17 +95,23 @@ export class WalkingSystem {
     this.surface.parkedVehicle = this.getParkedVehicle();
     const focused = document.activeElement === this.canvas && document.hasFocus();
     const ready = world.roadReady || this.railWalk && world.chunks.readyAt(person.x, person.z).ready;
+    const { metro } = world, { transit } = metro;
     const held = frozen || !ready || !focused;
     if (held) { this.jumpRequested = false; person.releaseInput(); }
     else {
       person.heading += look[0] * 0.002;
       this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - look[1] * 0.002));
-      person.update(dt, {
+      if (!transit.riding) person.update(dt, {
         forward: Number(this.input.down('KeyW')) - Number(this.input.down('KeyS')),
         lateral: Number(this.input.down('KeyD')) - Number(this.input.down('KeyA')),
         run: this.input.down('ShiftLeft') || this.input.down('ShiftRight'),
         sprint: this.input.down('KeyE'), jump: this.jumpRequested || this.input.down('Space'),
       }, this.surface);
+      transit.update(person, dt, this.sound);
+      if (this.railWalk && metro.npcTraffic && metro.train.station) {
+        const { x, z } = railLocal(person.x, person.z);
+        if (Math.abs(x - metro.train.x) < 450 && Math.abs(z - metro.line.centerZ(x)) < 110) metro.stepTraffic(dt);
+      }
       this.jumpRequested = false;
       if (person.grounded) this.stride = (this.stride + person.speed * dt * 8) % (Math.PI * 2);
     }
@@ -102,6 +124,16 @@ export class WalkingSystem {
     this.hudTime += dt;
     if (this.hudTime >= 0.1) {
       this.hudTime = 0;
+      const destination = transit.destination;
+      this.lift.hidden = !destination || transit.riding;
+      this.lift.disabled = frozen || !ready;
+      if (!this.lift.hidden) {
+        const label = this.input.bindings.label('Digit1') + '  乘电梯到' + destination;
+        if (sourceText(this.lift) !== label) this.lift.textContent = label;
+      }
+      const hint = transit.riding ? '电梯运行中 · 前往' + destination : destination ? '' : transit.hint;
+      this.hint.hidden = !hint;
+      if (sourceText(this.hint) !== hint) this.hint.textContent = hint;
       const speed = `${(person.speed * 3.6).toFixed(1)} km/h`;
       const status = frozen ? '已暂停' : !ready ? '等待地形生成' : !focused ? '点击画面继续步行'
         : !person.grounded ? '腾空' : person.speed > 5 ? '疾跑' : person.speed > 2.5 ? '跑步' : person.speed > 0.1 ? '行走' : '站立';
@@ -124,5 +156,5 @@ export class WalkingSystem {
     element('world').setAttribute('aria-label', this.active ? '步行探索；WASD 移动，Shift 跑步，E 疾跑，Space 跳跃，F 靠近驾驶室上车，R 回到道路' : '无限山地 3D 视图；拖动鼠标观察，WASD 飞行');
   }
 
-  dispose(): void { this.stop(); }
+  dispose(): void { this.lift.removeEventListener('click', this.callLift); this.stop(); }
 }

@@ -29,6 +29,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .header-actions button, #release-notes button, #error button { min-height: 34px; padding: 7px 12px; border: 1px solid #79e5ed55; border-radius: 4px; background: var(--panel); color: #e7f4f8; font-size: 11px; box-shadow: inset 0 1px #c8f4ff12; }
 .eyebrow { font-size: 10px; letter-spacing: 3px; color: #d6e6c1; margin: 0 0 12px; }
 #walk-hud { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; width: min(330px, calc(100vw - 32px)); padding: 12px 16px; background: #14232acc; border-top: 1px solid #d6e6c180; border-radius: 3px; pointer-events: none; font-size: 12px; }
+#station-lift { pointer-events: auto; width: 100%; min-height: 44px; background: #d3efc3; color: #102921; border-radius: 6px; font-weight: 700; }
+#station-hint { width: 100%; text-align: center; color: #d3efc3; }
 #walk-hud small { width: 100%; text-align: center; font-size: 10px; color: #d0d9d8; }
 .walking #notice { display: none; }
 label { display: block; font-size: 10px; }

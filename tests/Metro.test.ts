@@ -249,7 +249,7 @@ test('custom track geometry shapes the shared terrain and the depot route joins 
   const generator = new TerrainGenerator('CLOUD-RAIL-YARD', DEFAULT_OPTIONS, layout);
   const line = generator.height.metroLine, departure = line.departure('yard');
   expect(line.tunnelEnd - line.tunnelStart).toBe(420);
-  expect(line.tunnelDepth).toBeLessThan(track.depth);
+  expect(line.hallY(line.stationX(1)) - line.platform(line.stationAt(1)).y).toBeGreaterThan(4.5);
   for (let x = line.start; x < line.firstSectionEnd; x += 2) expect(Math.abs(line.grade(x))).toBeLessThanOrEqual(track.grade / 100 + 1e-8);
   expect(line.centerZ(departure.x, departure.route) - line.centerZ(departure.x)).toBe(track.yardOffset);
   expect(line.track(line.turnout, 'yard').z).toBe(line.track(line.turnout).z);

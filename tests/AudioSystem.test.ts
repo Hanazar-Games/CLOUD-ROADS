@@ -31,6 +31,22 @@ class AudioContextStub {
 }
 afterEach(() => vi.unstubAllGlobals());
 
+it('plays distinct station cues through the effects bus and respects mute and pause', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem();
+  audio.unlock(); await Promise.resolve();
+  const start = context.oscillators.length;
+  for (const event of ['security', 'gate', 'lift'] as const) audio.stationEffect(event);
+  const tones = context.oscillators.slice(start);
+  expect(new Set(tones.map(t => t.frequency.value)).size).toBeGreaterThanOrEqual(3);
+  expect(tones.every(t => t.stop.mock.calls.length === 1)).toBe(true);
+  audio.sfxVolume = 0; audio.stationEffect('security');
+  audio.sfxVolume = 1; audio.effectsVolume = 0; audio.stationEffect('gate');
+  audio.effectsVolume = 1; audio.setActive(false); audio.stationEffect('lift');
+  expect(context.oscillators).toHaveLength(start + tones.length);
+  audio.dispose();
+});
+
 it('clears transient effects on SFX mute and does not replay events collected while muted', async () => {
   const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
   const audio = new AudioSystem(); audio.musicVolume = .3; audio.unlock(); await Promise.resolve();

@@ -16,6 +16,7 @@ import { createBallastProfile, createConcreteSleeper, createRailProfile } from '
 import { HALL_HALF, railBoreLining, terminalVault } from './RailBore';
 import { RailTunnelLand, type RailLandscape } from './RailTunnelLand';
 import { stationHall } from './StationHall';
+import { StationTransit } from './StationTransit';
 import type { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { PORTAL_LAMP_LENGTH, RUNNING_LAMP_LENGTH, lightTerminalTube, platformLights, portalLamps, railTunnelLighting, stationLamps, terminalLamps } from './RailTunnelLighting';
 import { airportRailTunnel } from './AirportRailTunnel';
@@ -56,8 +57,10 @@ interface Formation {
 
 export class MetroWorld {
   train: MetroPhysics;
+  readonly transit: StationTransit;
   private root?: Group;
   private readonly linkChunks = new Map<number, Group>();
+  private readonly halls = new WeakMap<Object3D, ReturnType<typeof stationHall>>();
   private readonly chunks = new Map<number, Group>();
   private readonly airportTracks = new Map<number, Group>();
   private airportPlatforms?: Group;
@@ -88,6 +91,7 @@ export class MetroWorld {
     tuning: RailTuning = DEFAULT_RAIL_TUNING, public trafficSettings: RailTrafficSettings = DEFAULT_RAIL_TRAFFIC,
     landscape?: RailLandscape) {
     if (kind === 'freight') this.freightSetup = freightForSupply(freightSetup, line.geometry.supply);
+    this.transit = new StationTransit(line, elevation);
     this.tunnelLand = new RailTunnelLand(line, elevation, landscape);
     this.train = new MetroPhysics(line, consist, kind === 'freight' ? this.freightSetup : undefined, tuning, model);
     this.tunnelLand.trainLength = this.train.length;
@@ -150,7 +154,7 @@ export class MetroWorld {
     const hall = this.line.concourseSurface(x, z, limit);
     const land = this.tunnelLand.surface(x, z);
     const below = (y?: number) => y !== undefined && y <= limit ? y : -Infinity;
-    const relative = Math.max(below(land), below(hall), pedestrian ?? -Infinity, below(road), below(roof));
+    const relative = Math.max(below(land), below(hall), pedestrian ?? -Infinity, below(road), hall === undefined ? below(roof) : -Infinity);
     if (relative !== -Infinity) return this.elevation + relative;
   }
 
@@ -198,6 +202,7 @@ export class MetroWorld {
       body.z = RAIL_ORIGIN.z - link.x - along;
       return Math.abs(z - link.z - across) > .0001 || Math.abs(x - link.x - along) > .0001;
     }
+    if (this.transit.constrain(body, previousX)) return true;
     const ramp = this.line.rampAt(x, z);
     if (!ramp) return false;
     const height = body.y - this.elevation, floor = this.line.rampHeight(x, ramp);
@@ -393,6 +398,11 @@ export class MetroWorld {
         if (land) for (const plants of land.children) plants.visible = vegetation;
       } else if (track.name.startsWith('metro-station-')) {
         const detailed = Math.abs(track.position.x - x) < 300 && Math.abs(this.line.centerZ(track.position.x) - z) < 300;
+        const active = this.transit.station?.x === track.position.x;
+        if (active || track.userData.activeHall) {
+          this.halls.get(track)?.(active ? this.transit : undefined);
+          track.userData.activeHall = active;
+        }
         if (track.userData.hallDetail !== detailed) {
           track.userData.hallDetail = detailed;
           track.getObjectByName('rail-hall-details')!.visible = detailed;
@@ -1258,8 +1268,8 @@ export class MetroWorld {
     const bend = line.platformBend(station), center = line.stationBore(station, station.x, length);
     const lining = railBoreLining(line, station, length);
     line.hallSlabs(station, HALL_HALF, center.north - .55, center.south + .55, (west, east, left, right) =>
-      this.box(root, concrete, (west + east) / 2, TUNNEL_ROOF + level - .625, (left + right) / 2,
-        east - west, 1.25, right - left, bend ? Math.ceil((east - west) / 4) : 1));
+      this.box(root, concrete, (west + east) / 2, line.hallY(station.x) - .29, (left + right) / 2,
+        east - west, .58, right - left, bend ? Math.ceil((east - west) / 4) : 1));
     const lamps = (dx: number, portal = false) => {
       const x = station.x + dx, span = portal ? PORTAL_LAMP_LENGTH : RUNNING_LAMP_LENGTH;
       const edge = (at: number) => {
@@ -1430,8 +1440,8 @@ export class MetroWorld {
         const trackX = station.x + along;
         if (Math.abs(along) < 36 || !this.line.inTunnel(trackX - 2.5) || !this.line.inTunnel(trackX + 2.5) ||
           this.line.inRampOpening(trackX - 2.5, center) || this.line.inRampOpening(trackX + 2.5, center)) continue;
-        this.box(group, canopy, along, TUNNEL_ROOF + this.line.datum(trackX) - 1.28, center, 4.9, .08, .55);
-        this.box(group, streetLight, along, TUNNEL_ROOF + this.line.datum(trackX) - 1.325, center, 4.65, .025, .41);
+        this.box(group, canopy, along, TUNNEL_CEILING + this.line.datum(trackX) - .04, center, 4.9, .08, .55);
+        this.box(group, streetLight, along, TUNNEL_CEILING + this.line.datum(trackX) - .093, center, 4.65, .025, .41);
       }
     };
     const buildPlatform = (parent: Group, center: number, side: number, lane: number) => {
@@ -1491,7 +1501,7 @@ export class MetroWorld {
     if (underground) { glazing.dispose(); roofing.dispose(); }
     const access = this.line.stationAccess(station);
     this.walkway(staticParts, platform, x, access.startZ, access.endZ, access.startY, access.endY, access.halfWidth * 2, false);
-    root.add(stationHall(this.line, station, this.sign.bind(this)));
+    this.halls.set(root, stationHall(root, this.line, station, this.sign.bind(this)));
     const court = this.line.stationForecourt(station), entrance = access.startY - .3;
     this.walkway(staticParts, paving, x, court.startZ, court.endZ, court.startY, court.endY, 12, false);
     const run = court.endZ - court.startZ;

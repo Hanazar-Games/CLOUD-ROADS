@@ -35,6 +35,17 @@ export const interfaceMessages = `水面	Water surface	水面	수면	Superficie 
 中央航站楼	Central terminal	中央ターミナル	중앙 터미널	Terminal central
 直达航站楼	To terminal	ターミナル直行	터미널 직행	Ir a la terminal
 航站楼方向	To terminal	ターミナル方面	터미널 방면	Hacia la terminal
+乘电梯到安检 · 检票	Lift to security and gates	検査・改札階へ	보안 검색대와 개찰구로 이동	Ascensor al control y los tornos
+乘电梯到站台	Lift to platform	ホームへ	승강장으로 이동	Ascensor al andén
+乘电梯到大厅	Lift to lobby	ロビーへ	로비로 이동	Ascensor al vestíbulo
+电梯运行中 · 前往安检 · 检票	Lift in motion · Security and gates	移動中 · 検査・改札階へ	이동 중 · 보안 검색대와 개찰구	En movimiento · Control y tornos
+电梯运行中 · 前往站台	Lift in motion · Platform	移動中 · ホームへ	이동 중 · 승강장	En movimiento · Andén
+电梯运行中 · 前往大厅	Lift in motion · Lobby	移動中 · ロビーへ	이동 중 · 로비	En movimiento · Vestíbulo
+G 导览大厅 · 乘电梯或走两侧楼梯到 B1 安检	G Lobby · Take the lift or side stairs to security on B1	G 案内ロビー · エレベーターか両側の階段で B1 検査場へ	G 안내 로비 · 승강기나 양쪽 계단으로 B1 보안 검색대로 이동하세요	G Vestíbulo · Usa el ascensor o las escaleras laterales para ir al control en B1
+请从安检门通过	Walk through the security scanner	検査ゲートを通ってください	보안 검색대를 통과하세요	Pasa por el control de seguridad
+安检通过 · 请沿通道检票	Security cleared · Continue to the ticket gates	検査完了 · 改札へ進んでください	검색 완료 · 개찰구로 이동하세요	Control superado · Sigue hasta los tornos
+检票层 · 乘电梯或走两端楼梯前往站台	Ticket hall · Take the lift or stairs at either end to the platform	改札階 · エレベーターか両端の階段でホームへ	개찰층 · 승강기나 양쪽 계단을 이용해 승강장으로 이동하세요	Control de billetes · Usa el ascensor o las escaleras de los extremos para ir al andén
+出站 · 前往大厅	Exit · Continue to the lobby	出口 · ロビーへ	출구 · 로비로 이동	Salida · Sigue hacia el vestíbulo
 乘电梯到地铁站台	Lift to metro platform	エレベーターで地下鉄ホームへ	승강기로 지하철 승강장 이동	Ascensor al andén
 乘电梯到值机大厅	Lift to check-in hall	エレベーターで出発ロビーへ	승강기로 탑승 수속장 이동	Ascensor a facturación
 请先驶回正线一股道。	Return to main track 1 first.	本線の1番線に戻ってください。	먼저 본선 1번 선로로 돌아가세요.	Vuelve a la vía principal 1.
@@ -502,7 +513,7 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 铁路海拔下目标	Low rail altitude target	鉄道の低い標高目標	철도 최저 고도 목표	Objetivo bajo de altitud ferroviaria
 铁路海拔上目标	High rail altitude target	鉄道の高い標高目標	철도 최고 고도 목표	Objetivo alto de altitud ferroviaria
 隧道长度	Tunnel length	トンネルの長さ	터널 길이	Longitud del túnel
-目标下沉深度	Target depth	目標深さ	목표 깊이	Profundidad objetivo
+检票层以下目标深度	Target depth below ticket hall	改札階からの目標深度	개찰층 아래 목표 깊이	Profundidad bajo la zona de control
 正线限速	Main-line speed limit	本線制限速度	본선 제한 속도	Límite de la vía principal
 隧道限速	Tunnel speed limit	トンネル制限速度	터널 제한 속도	Límite del túnel
 机场支线限速	Airport branch speed limit	空港支線の制限速度	공항 지선 제한 속도	Límite del ramal al aeropuerto

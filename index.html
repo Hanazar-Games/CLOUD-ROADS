@@ -542,7 +542,7 @@
               <label for="rail-altitudeMin">铁路海拔下目标 <span>m</span></label><input id="rail-altitudeMin" type="number" required />
               <label for="rail-altitudeMax">铁路海拔上目标 <span>m</span></label><input id="rail-altitudeMax" type="number" required />
               <label for="rail-tunnelLength">隧道长度 <span>m</span></label><input id="rail-tunnelLength" type="number" required />
-              <label for="rail-depth">目标下沉深度 <span>m</span></label><input id="rail-depth" type="number" required />
+              <label for="rail-depth">检票层以下目标深度 <span>m</span></label><input id="rail-depth" type="number" required />
               <label for="rail-speed">正线限速 <span>km/h</span></label><input id="rail-speed" type="number" required />
               <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
               <label for="rail-airportMergeSpacing">机场道岔间距 <span>m</span></label><input id="rail-airportMergeSpacing" type="number" required />
@@ -907,7 +907,9 @@
         <div class="hud-actions"><button id="hud-vehicle-panel" type="button" aria-haspopup="dialog">载具面板</button><button id="hud-seats" type="button" aria-haspopup="dialog">座位</button><button id="hud-equipment" type="button" aria-haspopup="dialog">设备</button></div>
       </section>
       <p id="traffic-warning" role="status" aria-live="polite" hidden></p>
-      <section id="walk-hud" aria-label="步行状态" hidden><strong id="walking-status">站立</strong><span id="walking-speed">0.0 km/h</span><small>Shift 跑步 · E 疾跑 · Space 跳跃 · R 回到道路</small><small id="boarding-help" hidden>F 上车</small></section>
+      <section id="walk-hud" aria-label="步行状态" hidden><strong id="walking-status">站立</strong><span id="walking-speed">0.0 km/h</span><small>Shift 跑步 · E 疾跑 · Space 跳跃 · R 回到道路</small><small id="boarding-help" hidden>F 上车</small>
+        <span id="station-hint" role="status" hidden></span><button type="button" id="station-lift" hidden></button>
+      </section>
       <footer>
         <section id="shortcut-dock" aria-label="当前可用快捷键" hidden><p id="shortcut-context"></p><div id="shortcut-items" tabindex="0" aria-label="滚动查看全部可用快捷键"></div></section>
         <div class="telemetry"><span><small>海拔 ALTITUDE</small><b id="altitude">0</b> <em>m</em></span><span><small>坐标 POSITION</small><b id="position">0 / 0</b></span><span><small>渲染 FRAME RATE</small><b id="fps">—</b> <em>fps</em></span></div>

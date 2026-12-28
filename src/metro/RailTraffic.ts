@@ -62,7 +62,8 @@ export class RailTraffic {
       const train = this.createTrain(player, freight, settings), profile = driverProfile(line.bendSeed, this.serial);
       const last = queue.at(-1)?.train;
       const previousEnd = last ? (last.x - x) * direction + last.length / 2 : 0;
-      const position = x + direction * (Math.max(170, previousEnd) + spacing + train.length / 2);
+      const gap = last ? spacing * (1 + .2 * createRng(line.bendSeed ^ Math.imul(this.serial, 0x85ebca6b))()) : spacing;
+      const position = x + direction * (Math.max(170, previousEnd) + gap + train.length / 2);
       if (single) {
         const station = line.nextStation(last ? position : x + direction * 270, direction, train.lane);
         const approach = Math.min(67, PASSING_STRAIGHT_HALF - train.length / 2 - 5);
@@ -85,7 +86,9 @@ export class RailTraffic {
       driver.step(dt, single || train.direction < 0 && train.station?.id === 0);
       if (ahead) {
         const clearance = (ahead.x - train.x) * train.direction - (ahead.length + train.length) / 2;
-        if (clearance < 35 + train.stoppingDistance + train.speed * 1.5) train.setNotch(-3);
+        const reserve = clearance - 35 - train.stoppingDistance - train.speed * 1.5;
+        if (reserve < 0) train.setNotch(-3);
+        else if (train.speed > ahead.speed && reserve < train.speed * 3 && train.notch > 0) train.setNotch(0);
       }
       train.step(dt);
       if (ahead) {
