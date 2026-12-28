@@ -159,8 +159,8 @@ export class MetroWorld {
   }
 
   entrance(station: MetroStation) {
-    const access = this.line.stationAccess(station);
-    return railPose({ x: station.x, y: this.elevation + access.startY, z: access.startZ, heading: Math.PI });
+    const point = this.line.departure('station', station);
+    return railPose({ ...point, y: this.elevation + point.y });
   }
 
   terminalFloor(x: number, z: number, ceiling: number) {
@@ -203,7 +203,19 @@ export class MetroWorld {
       return Math.abs(z - link.z - across) > .0001 || Math.abs(x - link.x - along) > .0001;
     }
     if (this.transit.constrain(body, previousX)) return true;
-    const ramp = this.line.rampAt(x, z);
+    const station = this.line.platformStationAt(x, this.train.length);
+    if (!station) return false;
+    if (!this.line.inTunnel(station.x)) {
+      const offset = this.line.platformWidth(station) / 2 - .06;
+      for (const lane of this.line.platformLanesAt(station.id)) {
+        const platform = this.line.platform(station, lane, x), feet = body.y - this.elevation - platform.y;
+        const edge = platform.z + (lane ? offset : -offset);
+        if (feet < -1.7 || feet > 1.4 || Math.abs(z - edge) >= .36) continue;
+        body.x += edge - z + (Math.sign(z - edge + previousX - body.x) || (lane ? -1 : 1)) * .36;
+        return true;
+      }
+    }
+    const ramp = this.line.rampAt(x, z, station);
     if (!ramp) return false;
     const height = body.y - this.elevation, floor = this.line.rampHeight(x, ramp);
     if ((height < floor - .16 || height > floor + 1.12) && (height < ramp.highY - .16 || height > ramp.highY + 1.12)) return false;
@@ -1395,6 +1407,12 @@ export class MetroWorld {
     };
     const deck = (group: Group, center: number, side: number) => {
       strip(group, platform, center, platformLength, platformWidth, 1.16, .46);
+      if (!underground) {
+        const back = center - side * (platformWidth / 2 - .06);
+        strip(group, glazing, back, platformLength, .07, 1.29, 1.69);
+        strip(group, trim, back, platformLength, .13, .1, 2.36);
+        strip(group, canopy, back, platformLength, .15, .16, 1.13);
+      }
       strip(group, canopy, center + side * platformWidth / 2, platformLength, .045, .18, .87);
       strip(group, trim, center + side * platformWidth / 2, platformLength, .052, .12, .54);
       strip(group, streetLight, center + side * platformWidth / 2, platformLength, .054, .035, .75);
@@ -1531,7 +1549,7 @@ export class MetroWorld {
     for (const side of [-1, 1])
       this.box(staticParts, streetLight, x + side * 3.3, entrance + 3.92, station.roadEnd - 2.42, .12, .08, 2.32);
     root.add(batchMeshes(staticParts));
-    const stationSign = this.sign(station.name + '站');
+    const stationSign = this.sign(station.name + (underground ? '站  3F 大厅' : '站  ↑ 3F 大厅'));
     if (stationSign) {
       stationSign.position.set(x, entrance + 3.52, station.roadEnd - 2.012);
       stationSign.rotation.y = Math.PI;

@@ -1,12 +1,14 @@
 import { expect, it } from 'vitest';
 import { Scene } from 'three';
+import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { railLocal, railWorld } from '../src/metro/RailFrame';
 import { WalkingPhysics } from '../src/walking/WalkingPhysics';
 
-function setup() {
-  const line = new MetroLine(), station = line.stationAt(1), plan = line.hallPlan(station);
+function setup(structure = 'underground') {
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track: readRailGeometry({ structure, bridgeHeight: 12 }) });
+  const station = line.stationAt(1), plan = line.hallPlan(station);
   const scene = new Scene(), world = new MetroWorld(scene, 200, line), transit = world.transit;
   const person = new WalkingPhysics(), effects: string[] = [];
   const move = (dx: number, across: number, y: number) => {
@@ -15,7 +17,12 @@ function setup() {
     person.reset(point.x, 200 + y + plan.rise(dx), point.z, 0);
   };
   const tick = (dt = .05) => transit.update(person, dt, event => effects.push(event));
-  return { scene, line, station, plan, person, transit, effects, move, tick, world };
+  const blocked = (dx: number, across: number, y = plan.lobby) => {
+    move(dx, across, y);
+    tick();
+    return world.constrainWalker(person, person.x);
+  };
+  return { scene, line, station, plan, person, transit, effects, move, tick, world, blocked };
 }
 
 it('calls, boards and rides separate public and paid lifts in both directions', () => {
@@ -50,6 +57,101 @@ it('calls, boards and rides separate public and paid lifts in both directions', 
     expect(world.surface(person.x, person.z, person.y + .3)).toBeCloseTo(person.y, 1);
   }
   expect(effects.filter(e => e === 'lift').length).toBeGreaterThanOrEqual(2 * plan.lifts.length);
+  world.dispose();
+});
+
+it.each(['surface', 'viaduct'])('takes a street lift straight to the protected 3F entrance at a %s station', structure => {
+  const { plan, person, transit, effects, move, tick, world, blocked } = setup(structure);
+  const lift = plan.streetLift!;
+  expect(lift).toMatchObject({ bottom: plan.street, top: plan.lobby });
+  move(lift.x, lift.z - 2.36, plan.street);
+  for (const y of [plan.lobby, plan.street]) {
+    tick();
+    expect(transit.destination).toContain(y === plan.lobby ? '3F' : '街面');
+    expect(transit.call()).toBe(true);
+    for (let i = 0; i < 650 && transit.riding; i++) tick();
+    expect(transit.riding).toBe(false);
+    expect(person.y).toBeCloseTo(200 + y + plan.rise(lift.x));
+    expect(Math.sin(person.heading)).toBeCloseTo(y === plan.lobby ? 1 : -1);
+    const across = railLocal(person.x, person.z).z;
+    if (y === plan.lobby) expect(across).toBeGreaterThan(plan.left);
+    else expect(across).toBeLessThan(plan.left);
+    expect(world.surface(person.x, person.z, person.y + .3)).toBeCloseTo(person.y, 1);
+    expect(world.constrainWalker(person, person.x)).toBe(false);
+  }
+  expect(effects).not.toContain('gate');
+  expect(blocked(0, plan.left + .1)).toBe(true);
+  expect(blocked(1.5, plan.left + .1)).toBe(true);
+  expect(blocked(8, plan.left + .1)).toBe(true);
+  expect(blocked(8, plan.right - .1)).toBe(true);
+  expect(blocked(38.9, plan.gateZ)).toBe(true);
+  for (const exit of plan.exits) expect(blocked(39 * exit.side, exit.z)).toBe(false);
+  expect(blocked(0, plan.left + 1)).toBe(false);
+  expect(transit.hint).toContain('3F');
+  expect(blocked(39.1, plan.exits[1].z, plan.level)).toBe(true);
+  expect(railLocal(person.x, person.z).x - transit.station!.x).toBeGreaterThan(39);
+  world.dispose();
+});
+
+it('keeps only the underground street entrance and configured 3F side exits open', () => {
+  const { plan, blocked, world } = setup();
+  expect(blocked(0, plan.left)).toBe(false);
+  expect(blocked(4, plan.left - .1)).toBe(true);
+  expect(blocked(4, plan.left + .1)).toBe(true);
+  for (const exit of plan.exits) expect(blocked(exit.side * 39, exit.z)).toBe(false);
+  expect(blocked(-38.9, plan.gateZ)).toBe(true);
+  world.dispose();
+});
+
+it('protects the closed ends and sides of stairwells while keeping both landings walkable', () => {
+  const { plan, blocked, world } = setup();
+  for (const { from, to, z, halfWidth } of plan.transfers) {
+    expect(blocked(from, z, plan.lobby)).toBe(true);
+    expect(blocked(from, z, plan.level)).toBe(false);
+    expect(blocked(to, z, plan.lobby)).toBe(false);
+    for (const side of [-1, 1]) {
+      const rail = z + side * (halfWidth + .1);
+      expect(blocked((from + to) / 2, rail, plan.lobby)).toBe(true);
+      expect(blocked((from + to) / 2, rail, plan.level)).toBe(false);
+    }
+  }
+  for (const { start, end, z } of plan.openings) {
+    const entrance = start > 0 ? end : start, foot = start > 0 ? start : end;
+    expect(blocked(foot, z, plan.level)).toBe(true);
+    expect(blocked(foot, z, plan.floor)).toBe(false);
+    expect(blocked(entrance, z, plan.level)).toBe(false);
+  }
+  world.dispose();
+});
+
+it('guides passengers from the platform to the exit gates and back up to 3F', () => {
+  const { plan, move, tick, transit, world } = setup();
+  move(0, plan.openings[0].z, plan.floor);
+  tick();
+  expect(transit.hint).toContain('出站');
+  move(34, plan.openings[0].z, plan.level);
+  tick();
+  expect(transit.hint).toContain('出闸');
+  move(0, plan.gateZ + .5, plan.level);
+  tick(.25);
+  move(0, plan.gateZ - .5, plan.level);
+  tick();
+  expect(transit.hint).toContain('3F');
+  world.dispose();
+});
+
+it('guards the street-facing edge of each surface platform without blocking the train side', () => {
+  const { line, station, person, move, tick, world } = setup('surface');
+  for (const lane of line.platformLanesAt(station.id)) {
+    const { z, y } = line.platform(station, lane);
+    const edge = (lane ? 1 : -1) * (line.platformWidth(station) / 2 - .1);
+    move(0, z + edge, y);
+    tick();
+    expect(world.constrainWalker(person, person.x - edge)).toBe(true);
+    move(0, z - edge, y);
+    tick();
+    expect(world.constrainWalker(person, person.x + edge)).toBe(false);
+  }
   world.dispose();
 });
 
@@ -91,6 +193,15 @@ it('routes foot traffic through security and an opening gate without replaying s
   expect(effects).toEqual(['security', 'gate']);
   for (let z = plan.gateZ + 1.2; z >= plan.securityZ - 1; z -= .1) walk(0, z);
   expect(effects).toEqual(['security', 'gate', 'gate']);
+  expect(transit.hint).toContain('3F');
+  move(0, plan.left + 1, plan.lobby);
+  tick();
+  expect(transit.hint).toContain('3F');
+  expect(transit.hint).toContain('出站');
+  walk(0, plan.securityZ - .5);
+  expect(transit.hint).toContain('安检');
+  walk(0, plan.securityZ + .1);
+  expect(effects).toEqual(['security', 'gate', 'gate', 'security']);
   transit.reset();
   move(0, plan.gateZ - .8, level);
   tick();

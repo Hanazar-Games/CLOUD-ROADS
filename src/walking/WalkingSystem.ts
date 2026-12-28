@@ -131,7 +131,7 @@ export class WalkingSystem {
         const label = this.input.bindings.label('Digit1') + '  乘电梯到' + destination;
         if (sourceText(this.lift) !== label) this.lift.textContent = label;
       }
-      const hint = transit.riding ? '电梯运行中 · 前往' + destination : destination ? '' : transit.hint;
+      const hint = transit.riding ? '电梯运行中 · 前往' + destination : transit.hint;
       this.hint.hidden = !hint;
       if (sourceText(this.hint) !== hint) this.hint.textContent = hint;
       const speed = `${(person.speed * 3.6).toFixed(1)} km/h`;

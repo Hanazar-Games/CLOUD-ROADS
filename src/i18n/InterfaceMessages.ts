@@ -35,17 +35,22 @@ export const interfaceMessages = `水面	Water surface	水面	수면	Superficie 
 中央航站楼	Central terminal	中央ターミナル	중앙 터미널	Terminal central
 直达航站楼	To terminal	ターミナル直行	터미널 직행	Ir a la terminal
 航站楼方向	To terminal	ターミナル方面	터미널 방면	Hacia la terminal
-乘电梯到安检 · 检票	Lift to security and gates	検査・改札階へ	보안 검색대와 개찰구로 이동	Ascensor al control y los tornos
-乘电梯到站台	Lift to platform	ホームへ	승강장으로 이동	Ascensor al andén
-乘电梯到大厅	Lift to lobby	ロビーへ	로비로 이동	Ascensor al vestíbulo
-电梯运行中 · 前往安检 · 检票	Lift in motion · Security and gates	移動中 · 検査・改札階へ	이동 중 · 보안 검색대와 개찰구	En movimiento · Control y tornos
-电梯运行中 · 前往站台	Lift in motion · Platform	移動中 · ホームへ	이동 중 · 승강장	En movimiento · Andén
-电梯运行中 · 前往大厅	Lift in motion · Lobby	移動中 · ロビーへ	이동 중 · 로비	En movimiento · Vestíbulo
-G 导览大厅 · 乘电梯或走两侧楼梯到 B1 安检	G Lobby · Take the lift or side stairs to security on B1	G 案内ロビー · エレベーターか両側の階段で B1 検査場へ	G 안내 로비 · 승강기나 양쪽 계단으로 B1 보안 검색대로 이동하세요	G Vestíbulo · Usa el ascensor o las escaleras laterales para ir al control en B1
+乘电梯到2F 安检 · 检票	Lift to 2F · Security and gates	2F 検査・改札階へ	2F 보안 검색대와 개찰구로 이동	Ascensor a 2F · Control y tornos
+乘电梯到1F 站台	Lift to 1F · Platform	1F ホームへ	1F 승강장으로 이동	Ascensor a 1F · Andén
+乘电梯到3F 大厅	Lift to 3F · Lobby	3F ロビーへ	3F 로비로 이동	Ascensor a 3F · Vestíbulo
+乘电梯到街面	Lift to street level	地上へ	지상으로 이동	Ascensor a la calle
+电梯运行中 · 前往2F 安检 · 检票	Lift in motion · 2F Security and gates	移動中 · 2F 検査・改札階へ	이동 중 · 2F 보안 검색대와 개찰구	En movimiento · 2F Control y tornos
+电梯运行中 · 前往1F 站台	Lift in motion · 1F Platform	移動中 · 1F ホームへ	이동 중 · 1F 승강장	En movimiento · 1F Andén
+电梯运行中 · 前往3F 大厅	Lift in motion · 3F Lobby	移動中 · 3F ロビーへ	이동 중 · 3F 로비	En movimiento · 3F Vestíbulo
+电梯运行中 · 前往街面	Lift in motion · Street level	移動中 · 地上へ	이동 중 · 지상	En movimiento · Calle
+3F 进出站大厅 · 进站下至 2F 安检，出站沿绿色指引	3F Lobby · Go down to 2F for security or follow green signs to exit	3F ロビー · 入場は2Fの検査場へ、出口は緑の案内に従ってください	3F 로비 · 입장 시 2F 보안 검색대로 내려가고 나갈 때는 녹색 안내를 따르세요	3F Vestíbulo · Baja a 2F para el control o sigue las señales verdes para salir
+进站 · 乘直梯或走两侧楼梯到 3F 大厅	Entrance · Take the lift or side stairs to the 3F lobby	入口 · エレベーターか両側の階段で3Fロビーへ	입구 · 승강기나 양쪽 계단으로 3F 로비로 이동하세요	Entrada · Sube al vestíbulo de 3F en ascensor o por las escaleras laterales
+1F 站台 · 出站请先上 2F 检票层	1F Platform · Go up to the gates on 2F to exit	1F ホーム · 出口は2Fの改札へ	1F 승강장 · 나가려면 2F 개찰구로 올라가세요	1F Andén · Para salir, sube a los tornos de 2F
 请从安检门通过	Walk through the security scanner	検査ゲートを通ってください	보안 검색대를 통과하세요	Pasa por el control de seguridad
 安检通过 · 请沿通道检票	Security cleared · Continue to the ticket gates	検査完了 · 改札へ進んでください	검색 완료 · 개찰구로 이동하세요	Control superado · Sigue hasta los tornos
-检票层 · 乘电梯或走两端楼梯前往站台	Ticket hall · Take the lift or stairs at either end to the platform	改札階 · エレベーターか両端の階段でホームへ	개찰층 · 승강기나 양쪽 계단을 이용해 승강장으로 이동하세요	Control de billetes · Usa el ascensor o las escaleras de los extremos para ir al andén
-出站 · 前往大厅	Exit · Continue to the lobby	出口 · ロビーへ	출구 · 로비로 이동	Salida · Sigue hacia el vestíbulo
+2F 检票层 · 乘电梯或走两端楼梯前往 1F 站台	2F Gates · Take the lift or stairs at either end to the 1F platform	2F 改札階 · エレベーターか両端の階段で1Fホームへ	2F 개찰층 · 승강기나 양쪽 계단을 이용해 1F 승강장으로 이동하세요	2F Tornos · Usa el ascensor o las escaleras de los extremos para ir al andén de 1F
+2F 检票层 · 出闸后上 3F 大厅	2F Gates · Pass through the exit gates and go up to the 3F lobby	2F 改札階 · 改札を出て3Fロビーへ	2F 개찰층 · 개찰구를 지나 3F 로비로 올라가세요	2F Tornos · Pasa por los tornos de salida y sube al vestíbulo de 3F
+出站 · 请上 3F 大厅	Exit · Go up to the 3F lobby	出口 · 3Fロビーへ	출구 · 3F 로비로 올라가세요	Salida · Sube al vestíbulo de 3F
 乘电梯到地铁站台	Lift to metro platform	エレベーターで地下鉄ホームへ	승강기로 지하철 승강장 이동	Ascensor al andén
 乘电梯到值机大厅	Lift to check-in hall	エレベーターで出発ロビーへ	승강기로 탑승 수속장 이동	Ascensor a facturación
 请先驶回正线一股道。	Return to main track 1 first.	本線の1番線に戻ってください。	먼저 본선 1번 선로로 돌아가세요.	Vuelve a la vía principal 1.

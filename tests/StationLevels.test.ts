@@ -102,6 +102,26 @@ it.each([6, 12, 80])('connects each exit of a %i m viaduct to the pavement via a
   world.dispose();
 });
 
+it.each(['surface', 'underground', 'viaduct'])('uses a single 3F entrance for every track at a %s station', structure => {
+  const line = route({ structure, tracks: 4 }), station = line.stationAt(1), plan = line.hallPlan(station);
+  const world = new MetroWorld(new Scene(), 200, line), entrance = world.entrance(station);
+  expect(entrance.y).toBeCloseTo(200 + plan.lobby);
+  expect(world.surface(entrance.x, entrance.z, entrance.y + .3)).toBeCloseTo(entrance.y);
+  for (const lane of line.platformLanesAt(station.id)) {
+    const start = line.departure('station', station, 1, lane);
+    expect(start.z).toBeGreaterThan(plan.left);
+    expect(start.z).toBeLessThan(plan.securityZ);
+    expect(railPose({ ...start, y: start.y + 200 })).toEqual(entrance);
+  }
+  const access = line.stationAccess(station);
+  expect(station.roadEnd).toBeLessThanOrEqual(plan.path);
+  expect(access.startY).toBeCloseTo(plan.street);
+  expect(access.endY).toBeCloseTo(plan.street);
+  expect(access.endZ).toBeLessThanOrEqual(plan.left);
+  expect(line.pedestrianSurface(station.x, plan.left + 5, 96, plan.street + 2)).toBeUndefined();
+  world.dispose();
+});
+
 it('keeps the selected depth outside the airport road clearance envelope', () => {
   const values = [6, 8.4, 10].map(depth => {
     const line = route({ depth, grade: 4, structure: 'underground' });

@@ -196,7 +196,15 @@ test('boards from the outer platform, changes metro model and queues a skipped s
   await page.locator('#rail-jump button').click();
   const track = page.locator('#rail-station-track');
   await expect(track.locator('option')).toHaveCount(2);
+  const lobby = page.locator('#station-hint');
+  await expect(lobby).toContainText('3F');
+  const position = page.locator('[data-metric="Walking position"]');
+  await expect(page.locator('#metro-departure')).toHaveValue('0');
+  await expect(position).toHaveText(/, 2756\.00$/);
+  const entrance = (await position.textContent())!;
   await track.selectOption('3');
+  await expect(lobby).toContainText('3F');
+  await expect(position).toHaveText(entrance);
   for (const model of ['urban', 'rapid']) {
     await page.locator('#metro-model').selectOption(model);
     await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'glb');
@@ -212,6 +220,8 @@ test('boards from the outer platform, changes metro model and queues a skipped s
   await expect(skip).toHaveAttribute('aria-pressed', 'false');
   await hud.locator('[data-metro-action="return"]').click();
   await expect(track).toHaveValue('3');
+  await expect(lobby).toContainText('3F');
+  await expect(position).toHaveText(entrance);
 
   await page.locator('#rail-departure').selectOption('mainline');
   await expect(track.locator('option')).toHaveCount(4);

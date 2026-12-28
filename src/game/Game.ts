@@ -895,7 +895,7 @@ export class Game {
 
   private placeAtMetroStation(station: MetroStation, onPlatform = false): void {
     const subway = this.world.metro;
-    this.placeAtRailPoint(onPlatform || subway.train.lane > 0 ? subway.platform(station, subway.train.lane) : subway.entrance(station));
+    this.placeAtRailPoint(onPlatform ? subway.platform(station, subway.train.lane) : subway.entrance(station));
   }
 
   private placeAtRailDeparture(station: MetroStation, airportLane = this.world.metro.train.airportLane): void {
@@ -967,7 +967,7 @@ export class Game {
     if (this.railDeparture === 'station' && !station) return false;
     const point = subway.line.departure(this.railDeparture, subway.line.stationAt(this.railDepartureStation), 1, subway.train.lane, subway.train.length);
     const spawns = this.railDeparture === 'station' && station
-      ? (train.lane > 0 ? [subway.platform(station, train.lane)] : [subway.entrance(station), subway.platform(station)])
+      ? [subway.entrance(station), subway.platform(station, train.lane)]
       : [railPose({ ...point, x: point.accessX, y: point.y + subway.elevation })];
     return spawns.some(spawn => Math.abs(position.y - spawn.y - 1.65) < 3
       && Math.hypot(position.x + origin.x - spawn.x, position.z + origin.z - spawn.z) < 25);

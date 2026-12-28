@@ -2,7 +2,7 @@ import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Me
 import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { bendPlatformMeshes } from './MetroStationKit';
-import { GATE_LANES, type StationTransit } from './StationTransit';
+import { GATE_LANES, liftDestination, liftDoorSide, type StationTransit } from './StationTransit';
 import type { MetroLine, MetroStation } from './MetroLine';
 
 type Sign = (label: string, width: number, height: number, background?: string) => Mesh | undefined;
@@ -11,9 +11,9 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   const animate: ((state?: StationTransit) => void)[] = [];
   const hall = new Group(), structure = new Group(), plan = line.hallPlan(station);
   const terminal = line.geometry.stationStyle === 'terminal', { left, right, openings, securityZ, gateZ } = plan;
-  const at = station.x, level = line.hallY(at), floor = line.platform(station).y, span = right - left, center = (left + right) / 2;
-  const { lobby, street } = plan, eaves = lobby + (terminal ? 7.8 : 4.85);
-  const { rise } = plan;
+  const span = right - left, center = (left + right) / 2;
+  const { lobby, level, floor, street, rise } = plan, eaves = lobby + (terminal ? 7.8 : 4.85);
+  const [third, second, first] = plan.tunnel ? ['3F/G', '2F/B1', '1F/B2'] : ['3F', '2F', '1F'];
   const bend = line.platformBend(station) ?? (Math.abs(rise(39) - rise(-39)) > .001 ? () => 0 : undefined);
   hall.name = 'rail-hall-' + line.geometry.stationStyle;
   const details = new Group();
@@ -117,11 +117,11 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     box(light, marker, floor + 2.94, gap.z, .14, .032, 2.78);
     for (const edge of [-1.46, 1.46])
       box(silver, marker, (floor + 3.65 + level) / 2, gap.z + edge, .052, level - floor - 3.65, .052);
-    label(plan.tunnel ? '↑  B1  检票 · 出站' : '↑  检票 · 出站', marker - signX * .08, floor + 3.32, gap.z, 3.04, -signX * Math.PI / 2, '#10644e');
+    label('↑  ' + second + '  检票 · 出站', marker - signX * .08, floor + 3.32, gap.z, 3.04, -signX * Math.PI / 2, '#10644e');
     box(trim, x2, level + 2.9, gap.z, .1, .78, 3.67);
     const post = lobby - level - 3.26;
     for (const side of [-1, 1]) box(silver, x2, lobby - post / 2, gap.z + side * 1.42, .045, post, .045);
-    label(plan.tunnel ? '↓  B2  站台  Platform' : '↓  站台  Platform', x2 + signX * .06, level + 2.9, gap.z, 3.6, signX * Math.PI / 2);
+    label('↓  ' + first + '  站台  Platform', x2 + signX * .06, level + 2.9, gap.z, 3.6, signX * Math.PI / 2);
   }
 
   const tile = metal(0x9ca9ad, .46);
@@ -151,8 +151,8 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       const top = x === from ? lobby - .38 : eaves;
       for (const dz of [-1.52, 1.52]) box(frame, x, (top + y + 3.45) / 2, z + dz, .055, top - y - 3.4, .055);
     }
-    label(plan.tunnel ? '↑ G  大厅 · 出口' : '↑  大厅 · 出口  Exit', from, level + 3.04, z, 3.7, -side * Math.PI / 2, '#10644e');
-    label(plan.tunnel ? '↓ B1  安检 · 检票' : '↓  检票 · 站台', to, lobby + 3.04, z, 3.7, side * Math.PI / 2);
+    label('↑  ' + third + '  进出站大厅', from, level + 3.04, z, 3.7, -side * Math.PI / 2, '#10644e');
+    label('↓  ' + second + '  安检 · 检票', to, lobby + 3.04, z, 3.7, side * Math.PI / 2);
     for (const across of [left + 6, right - 4.5]) {
       box(frame, side * 19, lobby - .5, across, 36, .18, .46);
       box(light, side * 19, lobby - .61, across, 35, .065, .32);
@@ -170,15 +170,18 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     return group;
   };
   for (const [index, lift] of plan.lifts.entries()) {
-    const { x, z, top, bottom, side, upper } = lift;
+    const { x, z, top, bottom, side } = lift;
     const height = top - bottom + 3.08, mid = bottom + height / 2;
-    box(glass, x, mid, z - side * .99, 2.08, height, .06, 'rail-lift');
+    const through = lift.kind === 'street';
+    const backHeight = through ? top - bottom : height;
+    box(glass, x, bottom + backHeight / 2, z - side * .99, 2.08, backHeight, .06, 'rail-lift');
     for (const edge of [-1, 1]) {
       box(glass, x + edge * 1.02, mid, z, .055, height, 2.02);
       for (const dz of [-.97, .97]) box(frame, x + edge, mid, z + dz, .1, height, .1);
       box(silver, x + edge * .66, mid, z - side * .92, .06, height, .08);
     }
-    box(glass, x, (bottom + 2.78 + top) / 2, z + side, 1.96, top - bottom - 2.78, .055);
+    const frontHeight = (through ? height : top - bottom) - 2.78;
+    box(glass, x, bottom + 2.78 + frontHeight / 2, z + side, 1.96, frontHeight, .055);
     box(trim, x, top + 3, z, 2.16, .19, 2.14);
     const cab = moving(x, top, z);
     cab.name = 'station-cab-' + index;
@@ -188,8 +191,10 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     part(stone, 0, .018, 0, 1.85, .022, 1.8);
     part(silver, 0, 2.36, 0, 1.92, .13, 1.88);
     part(light, 0, 2.28, 0, 1.58, .055, 1.36);
-    part(glass, 0, 1.17, -.84, 1.82, 2.29, .05);
-    part(silver, 0, .95, -.76, 1.75, .052, .07);
+    if (!through) {
+      part(glass, 0, 1.17, -.84, 1.82, 2.29, .05);
+      part(silver, 0, .95, -.76, 1.75, .052, .07);
+    }
     for (const edge of [-1, 1]) {
       part(silver, edge * .86, 1.15, 0, .07, 2.28, 1.76);
       part(wood, edge * .8, .96, 0, .07, .065, 1.68);
@@ -199,10 +204,10 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     batchMeshes(cab);
     animate.push(state => { cab.position.y = (state?.cars[index].y ?? top) + rise(x); });
     for (const y of [top, bottom]) {
+      const side = liftDoorSide(lift, y);
       const door = moving(x, y, z + side);
       door.name = 'station-lift-doors';
-      const here = y === level ? 'B1' : upper ? 'G' : 'B2';
-      const target = upper ? y === top ? '安检' : '大厅' : y === top ? '站台' : '检票';
+      const target = liftDestination(lift, y === bottom);
       for (const d of [-1, 1]) {
         box(silver, x + d * .88, y + 1.15, z + side, .27, 2.32, .15);
         const leaf = new Mesh(new BoxGeometry(.36, 2.24, .046), brushed);
@@ -226,7 +231,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
         });
       }
       box(frame, x, y + 2.54, z + side, 2.08, .51, .2);
-      label((plan.tunnel ? here + '  ' : '') + '电梯 · ' + target, x, y + 2.54, z + side * 1.11, 2, side > 0 ? 0 : Math.PI);
+      label((y === top ? '↓  ' : '↑  ') + target, x, y + 2.54, z + side * 1.11, 2, side > 0 ? 0 : Math.PI);
       box(light, x, y + 2.26, z + side * 1.08, 1.46, .035, .06);
       box(dark, x + .87, y + 1.1, z + side * 1.09, .18, .38, .065);
       box(mint, x + .87, y + 1.1, z + side * 1.13, .11, .11, .025);
@@ -238,21 +243,21 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       for (let j = -3; j <= 3; j++) box(yellow, x + j * .18, y + .048, z + side * 1.52, .083, .024, .32);
     }
   }
-  for (const [i, lift] of plan.lifts.entries()) {
+  for (const lift of plan.lifts) {
+    if (lift.kind === 'street') continue;
     const at = lift.z + lift.side * 2.65;
-    const floor = lift.upper ? lobby : level;
-    const text = lift.upper ? '↓  电梯 · 安检' : '↓  电梯 · ' + (line.platformLanesAt(station.id)[i - 1] + 1) + ' 站台';
-    const y = floor + 3.24;
+    const text = lift.kind === 'public' ? '↓  电梯 · 2F 安检' : '↓  1F · ' + (lift.lane + 1) + ' 站台';
+    const y = lift.top + 3.24;
     box(frame, lift.x, y, at, 3.22, .72, .12);
     for (const end of [-1, 1]) {
-      const top = lift.upper ? eaves - .38 : lobby - .38;
+      const top = (lift.kind === 'public' ? eaves : lobby) - .38;
       box(silver, lift.x + end * 1.25, (y + top) / 2, at, .04, top - y, .04);
       label(text, lift.x, y, at + end * .071, 3.1, end === 1 ? 0 : Math.PI);
     }
   }
-  const guideX = plan.lifts[0].x;
+  const guideX = plan.publicLift.x;
   let previous = gateZ + 1.52;
-  for (const lift of plan.lifts.slice(1)) {
+  for (const lift of plan.platformLifts) {
     const target = lift.z + lift.side * 2.48;
     box(yellow, guideX, level + .045, (previous + target) / 2, .14, .02, target - previous);
     box(yellow, (guideX + lift.x) / 2, level + .045, target, guideX - lift.x, .02, .14);
@@ -338,7 +343,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     box(frame, 0, level + 3.17, row, 5.3, 1.14, .2);
     for (const x of [-2, 2]) box(frame, x, level + 4.35, row, .075, 1.3, .075);
     label(row === gateZ ? '检票口  Gates' : '安检  Security', 0, level + 3.17, row - .11, 4.96, Math.PI);
-    label('出站  ↑  大厅', 0, level + 3.17, row + .11, 4.96, 0, '#10644e');
+    label('出站  ↑  3F 大厅', 0, level + 3.17, row + .11, 4.96, 0, '#10644e');
   }
   box(stone, 0, street - .105, plan.path, 136, .29, 3.3);
   box(yellow, 0, street + .049, plan.path, 132, .018, .21);
@@ -405,7 +410,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     }
     box(light, side * 61.5, street + 3.49, z, 4.46, .09, .32);
     box(frame, side * 63.84, street + 3.22, z, .13, 1, 5.65);
-    label(code + '  ' + station.name + '站', side * 63.92, street + 3.22, z, 4.72, side * Math.PI / 2);
+    label(code + '  ' + station.name + '站 · 3F 大厅', side * 63.92, street + 3.22, z, 4.72, side * Math.PI / 2);
     label('出口  ' + code + '  Exit', side * 38.75, lobby + 3.16, z, 4.4, -side * Math.PI / 2, '#10644e');
     box(trim, side * 39, lobby + 3.16, z, .23, 1.05, 5.86);
     for (const dz of [-2.78, 2.78]) box(frame, side * 39, lobby + 1.86, z + dz, .22, 3.8, .22);
@@ -413,13 +418,31 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   for (const z of [left, right]) {
     for (let x = -39; x <= 39; x += 6) {
       box(frame, x, (eaves + level) / 2, z, .25, eaves - level, .28);
-      if (x < 39 && (z === right || Math.abs(x + 3) > 5))
-        box(glass, x + 3, (eaves + level) / 2, z, 5.85, eaves - level, .08);
+      if (x === 39) continue;
+      const top = z === left && x === -3 ? lobby : eaves;
+      box(glass, x + 3, (top + level) / 2, z, 5.85, top - level, .08);
     }
     box(trim, 0, eaves - .23, z, 78.5, .48, .45);
     box(light, 0, eaves - .55, z, 78.4, .09, .3);
-    label(station.name + (terminal ? '站  RAIL' : '  地铁站'), 0, eaves - .75, z + (z === left ? -.28 : .28), 7.4, z === left ? Math.PI : 0);
+    const name = station.name + (terminal ? '站  RAIL' : '  地铁站');
+    if (z === left) label(name + ' · ' + third + ' 大厅', 0, lobby + 3.43, z - .28, 5.7, Math.PI);
+    else label(name, 0, eaves - .75, z + .28, 7.4);
   }
+  if (plan.streetLift) {
+    for (const side of [-1, 1]) box(glass, side * 2, (lobby + eaves) / 2, left, 1.89, eaves - lobby, .08);
+    box(glass, 0, (lobby + 3.08 + eaves) / 2, left, 2.14, eaves - lobby - 3.08, .08);
+  }
+  box(frame, 0, lobby + 3.43, left, 5.9, 1.05, .2);
+  label(plan.tunnel ? '出口  ↑  街面' : '出口  ↑  直梯', -.96, lobby + 3.43, left + .11, 3.72, 0, '#10644e');
+  const guideZ = left + 13.2;
+  box(frame, 0, lobby + 3.24, guideZ, 5.4, 1.86, .22);
+  for (const x of [-2.2, 2.2]) box(silver, x, (lobby + 4.1 + eaves) / 2, guideZ, .08, eaves - lobby - 4.1, .08);
+  label(third + '  进出站大厅', 0, lobby + 3.6, guideZ - .12, 5, Math.PI);
+  label('←  2F 安检 · 电梯', 0, lobby + 2.74, guideZ - .12, 3.5, Math.PI, '#13565a');
+  label('出口  ↑  街面  Exit', 0, lobby + 3.24, guideZ + .12, 5, 0, '#10644e');
+  box(yellow, 0, lobby + .035, left + 3.3, .17, .024, 6.6);
+  box(yellow, 0, lobby + .035, left + 6.6, 52, .024, .17);
+  box(yellow, guideX / 2, lobby + .035, left + 4.2, guideX, .024, .17);
   for (const x of [-36, -12, 12, 36]) for (const z of [left + 1, right - 1]) {
     const base = Math.min(floor, street);
     box(frame, x, (eaves + base) / 2, z, .61, eaves - base, .64);
@@ -443,12 +466,16 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     const arrow = side > 0 ? '←' : '→';
     label(arrow + '  ' + codes[0] + '  出口  Exit' + (codes[1] ? '  ' + codes[1] + '  ' + (side > 0 ? '→' : '←') : ''),
       x - side * .2, lobby + 2.93, center, 6.2, -side * Math.PI / 2, '#16654c');
-    const guideZ = left + 9.6;
     box(frame, side * 7.1, lobby + 1.55, guideZ, 4.42, 3.06, .23);
     box(trim, side * 7.1, lobby + .19, guideZ, 4.64, .38, .56);
     label('出口导览  Exit ' + codes.join(' · '), side * 7.1, lobby + 2.51, guideZ + .13, 4.1, 0, '#10644e');
     label((side > 0 ? '→  ' : '←  ') + '大厅 · 街道', side * 7.1, lobby + 1.61, guideZ + .13, 4.1);
-    label(plan.tunnel ? 'B1 安检检票  |  B2 站台' : '↓ 检票  |  ↓↓ 站台', side * 7.1, lobby + .73, guideZ + .13, 4.1);
+    label(second + ' 安检  |  ' + first + ' 站台', side * 7.1, lobby + .73, guideZ + .13, 4.1);
+    label(second + '  安检 · 检票', side * 7.1, lobby + 2.51, guideZ - .13, 4.1, Math.PI);
+    label(first + '  站台  Platform', side * 7.1, lobby + 1.61, guideZ - .13, 4.1, Math.PI);
+    label(side > 0 ? '←  楼梯 · 扶梯' : '楼梯 · 扶梯  →', side * 7.1, lobby + .73, guideZ - .13, 4.1, Math.PI);
+    box(yellow, side * 26, lobby + .035, left + 4.9, .17, .024, 3.4);
+    box(yellow, side * 26.5, lobby + .035, left + 3.2, 5, .024, .17);
     for (const z of [left + 3.2, right - 3.2]) {
       if (z > center && codes.length < 2) continue;
       box(yellow, side * 29, lobby + .031, (z + plan.transfers[0].z) / 2, .17, .018, Math.abs(z - plan.transfers[0].z));
