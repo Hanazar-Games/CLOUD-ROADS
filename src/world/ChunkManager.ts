@@ -209,8 +209,8 @@ export class ChunkManager {
     const corridor = this.plannedRoad, capacity = this.backend.capacity;
     if ((!this.dispatchNeeded && this.ready.length === bufferedResults) || this.error || !corridor) return;
     this.dispatchNeeded = false;
-    // Flight streaming can fill worker slots while finished tiles wait to upload.
-    const buffered = this.flightAhead ? capacity * 2 : capacity;
+    // Generate the next batch while the renderer uploads the previous one.
+    const buffered = capacity * 2;
     for (const request of this.queue) {
       if (this.pending.size >= capacity || this.pending.size + this.ready.length >= buffered) break;
       if (matches(this.applied.get(request.key), request) || this.pending.has(request.key) || matches(this.prefetched.get(request.key)?.request, request)

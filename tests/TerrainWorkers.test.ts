@@ -45,11 +45,25 @@ it('terminates failed workers and rejects all pending jobs on timeout', async ()
   const workers = new TerrainWorkers();
   const first = expect(workers.generate(request, 'test', [])).rejects.toThrow('timed out');
   const second = expect(workers.generate(request, 'test', [])).rejects.toThrow('timed out');
-  await vi.advanceTimersByTimeAsync(15_000);
+  await vi.advanceTimersByTimeAsync(299_999);
+  expect(FakeWorker.instances.every(worker => !worker.terminate.mock.calls.length)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
   await Promise.all([first, second]);
   expect(FakeWorker.instances.every((worker) => worker.terminate.mock.calls.length === 1)).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
   await expect(workers.generate(request, 'test', [])).rejects.toThrow('timed out');
+  workers.dispose();
+});
+
+it('allows a slow cold start and reuses the initialized worker for the same world', async () => {
+  const workers = new TerrainWorkers(), worker = FakeWorker.instances[0];
+  for (const id of [0, 1]) {
+    const job = workers.generate(request, 'test', []);
+    await vi.advanceTimersByTimeAsync(20_000);
+    worker.onmessage!({ data: { id, data: {} } } as MessageEvent);
+    await expect(job).resolves.toEqual({});
+  }
+  expect(worker.postMessage.mock.calls[1][0]).not.toHaveProperty('options');
   workers.dispose();
 });
 

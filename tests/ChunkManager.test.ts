@@ -104,6 +104,18 @@ describe('ChunkManager lifecycle', () => {
     manager.dispose();
   });
 
+  it('uses a bounded second batch when ground uploads lag behind the workers', async () => {
+    const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
+    manager.uploadLimit = 1; manager.uploadBudget = Infinity;
+    manager.update(128, 128, { x: 0, z: -1 }, emptyCorridor);
+    await backend.complete();
+    manager.pump();
+    expect(backend.jobs).toHaveLength(2);
+    expect(manager.stats.pending).toBe(3);
+    expect(manager.stats.active).toBe(1);
+    manager.dispose();
+  });
+
   it('keeps flight terrain workers busy without exceeding the upload or result budget', async () => {
     const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
     manager.setViewRadius(3); manager.uploadLimit = 1; manager.uploadBudget = Infinity;

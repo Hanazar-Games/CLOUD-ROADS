@@ -10,7 +10,7 @@ export interface TerrainBackend {
   generate(request: ChunkRequest, seed: string, road: readonly CorridorEdge[], services: readonly ServiceGround[]): Promise<TerrainData>;
   dispose(): void;
 }
-export interface TerrainJob { id: number; seed: string; request: ChunkRequest; road: readonly CorridorEdge[]; services: readonly ServiceGround[]; options: Readonly<WorldOptions>; metroLayout?: MetroLayout }
+export interface TerrainJob { id: number; seed: string; request: ChunkRequest; road: readonly CorridorEdge[]; services: readonly ServiceGround[]; options?: Readonly<WorldOptions>; metroLayout?: MetroLayout }
 export type TerrainReply = { id: number; data: TerrainData } | { id: number; error: string };
 interface PendingJob {
   id: number;
@@ -18,7 +18,8 @@ interface PendingJob {
   reject: (error: Error) => void;
   timeout: ReturnType<typeof setTimeout>;
 }
-interface WorkerSlot { worker: Worker; pending?: PendingJob }
+interface WorkerSlot { worker: Worker; pending?: PendingJob; seed?: string }
+const TERRAIN_TIMEOUT_MS = 5 * 60_000;
 
 export class TerrainWorkers implements TerrainBackend {
   readonly capacity = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 2));
@@ -55,10 +56,14 @@ export class TerrainWorkers implements TerrainBackend {
     if (!slot) return Promise.reject(new Error('Terrain worker capacity exceeded'));
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
-      const timeout = setTimeout(() => this.fail(new Error('Terrain worker timed out')), 15_000);
+      const timeout = setTimeout(() => this.fail(new Error(`Terrain worker timed out after 300s (${request.key}, ${request.cells} cells)`)), TERRAIN_TIMEOUT_MS);
       slot.pending = { id, resolve, reject, timeout };
-      try { slot.worker.postMessage({ id, seed, request, road, services, options: this.options, metroLayout: this.metroLayout } satisfies TerrainJob); }
-      catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+      try {
+        const job: TerrainJob = { id, seed, request, road, services };
+        if (slot.seed !== seed) { job.options = this.options; job.metroLayout = this.metroLayout; }
+        slot.worker.postMessage(job);
+        slot.seed = seed;
+      } catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
     });
   }
 
