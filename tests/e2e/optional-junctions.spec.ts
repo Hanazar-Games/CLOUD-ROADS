@@ -1,3 +1,4 @@
+import { ROAD_START } from '../../src/road/RoadSegment';
 import { expect, test } from '@playwright/test';
 import { control } from './settings';
 
@@ -12,7 +13,9 @@ test('invalidates old travel buttons synchronously when replacing the world', as
   expect(states.every(Boolean)).toBe(true);
   await expect(page.locator('#service-view')).toBeEnabled({ timeout: 30000 });
   await (await control(page, page.locator('#service-view'))).click();
-  await expect.poll(async () => Number((await page.locator('[data-metric="Coordinates"]').textContent())!.split(',')[0]), { timeout: 30000 }).toBeGreaterThan(5000);
+  await expect(page.locator('[data-metric="Service areas"]')).toHaveText('1', { timeout: 30000 });
+  const [x, , z] = (await page.locator('[data-metric="Coordinates"]').textContent())!.split(',').map(Number);
+  expect(Math.hypot(x - ROAD_START.x, z - ROAD_START.z)).toBeGreaterThan(5000);
 });
 
 test('applies optional junctions and interchanges, preserves choices on new trips and fits mobile controls', async ({ page }) => {

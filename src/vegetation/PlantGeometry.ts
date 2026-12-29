@@ -9,16 +9,17 @@ function colored(geometry: BufferGeometry, color: string): BufferGeometry {
   return geometry;
 }
 
-function crown(radius: number, color: string, subdivisions = 1): BufferGeometry {
+function crown(radius: number, color: string, subdivisions = 1, phase = 0): BufferGeometry {
   const geometry = new IcosahedronGeometry(radius, subdivisions), position = geometry.getAttribute('position');
   const colors = new Float32Array(position.count * 3), base = new Color(color), tint = new Color();
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i) / radius, y = position.getY(i) / radius, z = position.getZ(i) / radius;
     const variation = Math.sin(x * 7 + z * 4) * Math.cos(y * 5 - z * 3);
-    const lobes = Math.sin(Math.atan2(z, x) * 3 + y * 2) * Math.max(0, 1 - y * y);
-    const scale = 0.93 + variation * 0.05 + lobes * 0.09;
+    const lobes = Math.sin(Math.atan2(z, x) * 3 + y * 2 + phase) * Math.max(0, 1 - y * y);
+    const scale = subdivisions ? .915 + variation * .085 + lobes * .115 : .93 + variation * .05 + lobes * .09;
     position.setXYZ(i, x * radius * scale, y * radius * scale, z * radius * scale);
-    tint.copy(base).multiplyScalar(0.96 + variation * 0.1 + y * 0.04).toArray(colors, i * 3);
+    const light = subdivisions ? 1 + y * .38 + variation * .14 + lobes * .21 + x * .085 : .96 + variation * .1 + y * .04;
+    tint.copy(base).multiplyScalar(light).toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new BufferAttribute(colors, 3)); geometry.computeVertexNormals();
   return geometry;
@@ -51,15 +52,19 @@ function weatheredRock(): BufferGeometry {
   return geometry;
 }
 
-function pineTier(radius: number, height: number, color: string): BufferGeometry {
-  const geometry = new ConeGeometry(radius, height, 16), position = geometry.getAttribute('position');
+function pineTier(radius: number, height: number, color: string, tier: number): BufferGeometry {
+  const branches = [7, 6, 6, 6, 5, 5][tier];
+  const geometry = new ConeGeometry(radius, height, branches * 2, 2), position = geometry.getAttribute('position');
   const colors = new Float32Array(position.count * 3), base = new Color(color), tint = new Color();
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i), angle = Math.atan2(x, z);
-    const branch = Math.cos(angle * 8), reach = 0.87 + branch * 0.13;
-    const edge = Math.hypot(x, z) > radius * 0.5;
-    position.setXYZ(i, x * reach, y + (edge ? height * (0.065 - branch * 0.045) : 0), z * reach);
-    tint.copy(base).multiplyScalar(edge ? 0.8 + branch * 0.12 : y > 0 ? 1.08 : 0.68).toArray(colors, i * 3);
+    const branch = Math.cos(angle * branches), growth = Math.sin(2 * angle + tier) * .6 + Math.cos(3 * angle - tier) * .4;
+    const edge = y < 0 && Math.hypot(x, z) > radius * .5;
+    const reach = (edge ? .79 + .18 * branch : 1.07 + .32 * branch) + .11 * growth;
+    const lift = edge ? .09 - .125 * branch + .075 * growth : y === 0 ? -.05 - .06 * branch + .04 * growth : 0;
+    position.setXYZ(i, x * reach, y + height * lift, z * reach);
+    const light = edge ? 1.09 + .36 * branch + .15 * growth : y === 0 ? .98 + .24 * branch : y > 0 ? 1.1 : .53;
+    tint.copy(base).multiplyScalar(light).toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new BufferAttribute(colors, 3)); geometry.computeVertexNormals();
   return geometry;
@@ -176,17 +181,13 @@ export function plantGeometry(kind: Plant, detail: 'near' | 'middle' | 'distant'
   } else if (kind === 'pine') {
     pieces = [trunk(0.17, 0.46, 10.5, '#716048')];
     for (let i = 0; i < 6; i++) {
-      const angle = i * 2.4;
-      pieces.push(pineTier(3.4 - i * 0.46, 3.8 - i * 0.17, ['#486741', '#5b7b49', '#718d58'][Math.floor(i / 2)])
+      const angle = i * 2.4, radius = 3.4 - i * .46;
+      pieces.push(pineTier(radius, 3.8 - i * 0.17, ['#486741', '#5b7b49', '#718d58'][Math.floor(i / 2)], i)
         .rotateY(angle).translate(Math.sin(angle) * 0.25, 4.5 + i * 1.5, Math.cos(angle) * 0.25));
-      if (i < 3) pieces.push(colored(new CylinderGeometry(0.045, 0.12, 2.8, 4).rotateZ(-0.95).rotateY(angle)
-        .translate(Math.cos(angle) * 0.85, 3.3 + i * 1.4, -Math.sin(angle) * 0.85), '#77634b'));
-      if (i < 4) pieces.push(colored(new ConeGeometry(0.85 - i * 0.1, 2, 5).scale(1, 1, 0.8).rotateZ(0.25).rotateY(angle)
-        .translate(Math.cos(angle) * (2.4 - i * 0.35), 4.2 + i * 1.5, Math.sin(angle) * (2.4 - i * 0.35)), i % 2 ? '#577b45' : '#75915a'));
-      if (i < 3) for (const side of [-1, 1]) {
-        const a = angle + side * 0.4, reach = 2.7 - i * 0.4;
-        pieces.push(colored(new ConeGeometry(0.48, 1.35, 4).scale(1, 1, 0.65).rotateZ(side * 0.45).rotateY(a)
-          .translate(Math.cos(a) * reach, 3.8 + i * 1.5, Math.sin(a) * reach), side < 0 ? '#456b42' : '#769354'));
+      if (i < 3) {
+        const reach = .25 + radius * .52;
+        pieces.push(colored(new CylinderGeometry(.045, .12, reach / Math.sin(.95), 4).rotateZ(-.95).rotateY(angle - Math.PI / 2)
+          .translate(Math.sin(angle) * reach / 2, 3.23 + i * 1.5, Math.cos(angle) * reach / 2), '#77634b'));
       }
     }
   } else if (kind === 'broadleaf' || kind === 'autumn' || kind === 'blossom') {
@@ -197,15 +198,15 @@ export function plantGeometry(kind: Plant, detail: 'near' | 'middle' | 'distant'
       if (detail === 'near') pieces.push(colored(new CylinderGeometry(0.07, 0.19, 4.2, 5).rotateZ(-0.6).rotateY(angle)
         .translate(Math.cos(angle), 6.1, -Math.sin(angle)), '#806b50'));
       const radius = i === 0 ? 3.3 : 2.4, tint = (kind === 'autumn' ? ['#c9903d', '#d8b354', '#ae6340', '#cba252'] : ['#728d49', '#839b56', '#607b43', '#8e9e5e'])[i];
-      pieces.push((detail === 'near' ? crown(radius, tint) : colored(new IcosahedronGeometry(radius * 0.94, 0), tint))
+      pieces.push((detail === 'near' ? crown(radius, tint, 1, angle) : colored(new IcosahedronGeometry(radius * 0.94, 0), tint))
         .scale(1, 1.12, 0.9).rotateY(angle).translate(Math.cos(angle) * (i ? 2 : 0), i ? 7.5 : 9.1, -Math.sin(angle) * (i ? 1.8 : 0)));
       if (detail === 'near') {
         pieces.push(colored(new CylinderGeometry(0.025, 0.075, 1.8, 4).rotateZ(-0.85).rotateY(angle)
           .translate(Math.cos(angle) * 2.15, 6.5, -Math.sin(angle) * 2.15), '#89735a'));
         for (const side of [-1, 1]) {
-          const a = angle + side * 0.23;
-          pieces.push(colored(new IcosahedronGeometry(0.85, 0).scale(1, 0.65, 0.85).rotateY(a)
-            .translate(Math.cos(a) * 3.15, 6.3 + i * 0.25, -Math.sin(a) * 3.15), tint));
+          const a = angle + side * .34, reach = i ? 3.33 : 2.74;
+          pieces.push(crown(side < 0 ? 1.08 : .88, tint, 0, angle).scale(1, .84, .89).rotateY(a)
+            .translate(Math.cos(a) * reach, (i ? 7.5 : 8.6) + side * .91 + .4 * Math.sin(angle), -Math.sin(a) * reach));
         }
       }
       if (kind === 'blossom') for (let j = 0; j < (detail === 'near' ? 5 : 2); j++) {

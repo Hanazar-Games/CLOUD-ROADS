@@ -102,7 +102,7 @@ export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   airportSpeed: 35, yardSpeed: 25, turnoutSpeed: 55, sidingInterval: 4, sidingOffset: 5.4, depotInterval: 10, hubInterval: 0, flyovers: false,
   cityDensity: 35, cityStyle: 'mixed',
 });
-export const railGradeFromRoad = (grade: number) => Math.max(1, Math.round(grade * 100));
+export const railGradeFromRoad = (grade: number) => Math.max(1, Math.min(6, Math.round(grade * 100)));
 export const railSpeed = (kmh: number): number => kmh === 0 ? Infinity : kmh / 3.6;
 export const integerRailGeometry = (key: string): boolean => ['airportMergeSpacing', 'tunnelLightSpacing', 'tracks', 'curveBends', 'curveCoverage', 'hubInterval', 'platformLength', 'stationExits', 'cityDensity', 'sidingInterval', 'depotInterval'].includes(key);
 export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
@@ -167,7 +167,7 @@ export interface RailTrafficSettings {
   readonly stock: 'player' | 'mixed' | MetroModelId | FreightModelId;
   readonly livery: 'player' | 'factory' | 'varied';
 }
-export const DEFAULT_RAIL_TRAFFIC: RailTrafficSettings = Object.freeze({ count: 2, density: 50, stock: 'player', livery: 'player' });
+export const DEFAULT_RAIL_TRAFFIC: RailTrafficSettings = Object.freeze({ count: 3, density: 50, stock: 'player', livery: 'player' });
 export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
 export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({
   speedMode: 'line', maxSpeed: 130, minSpeed: 0, acceleration: 0, deceleration: 0, freightSpeed: 130, color: '', derailment: false,
@@ -197,7 +197,8 @@ export function readMetroModel(value: unknown): MetroModelId | undefined {
 export const METRO_GAP_MIN = 700;
 export const METRO_GAP_MAX = 5000;
 export const METRO_CAR_MIN = 14;
-export const METRO_CAR_MAX = 24;
+export const METRO_CAR_MAX = 25;
+export const METRO_DOOR_WIDTH = 1.2;
 export const METRO_CAR_COUNT_MAX = 25;
 export const METRO_DOOR_MAX = 5;
 export const METRO_COUPLER_GAP = .8;
@@ -333,11 +334,17 @@ export const carOffset = ({ carLength, cars }: MetroConsist, index: number): num
 
 export const cabPartitionDepth = (model: MetroModelId) => METRO_CABS[model].deskDepth + 2.02;
 
+export const inwardDoors = (centers: readonly number[]) =>
+  centers.length > 1 && centers[1] - centers[0] < 2 * METRO_DOOR_WIDTH + .05;
+
 export function carDoors({ carLength, doors }: MetroConsist, model: MetroModelId = DEFAULT_METRO_MODEL, cabEnds: readonly number[] = []) {
   const clearance = cabPartitionDepth(model) + .08;
-  const start = cabEnds.includes(-1) ? clearance : 1.9, end = cabEnds.includes(1) ? clearance : 1.9;
-  const spacing = (carLength - start - end) / doors;
-  const width = Math.min(1.96, (spacing - .14) / 2);
-  const centers = Array.from({ length: doors }, (_, i) => start - carLength / 2 + (i + .5) * spacing);
+  const start = cabEnds.includes(-1) ? clearance : .9, end = cabEnds.includes(1) ? clearance : .9;
+  const width = METRO_DOOR_WIDTH;
+  const spacing = doors === 1 ? 0 : Math.min((carLength + METRO_COUPLER_GAP) / doors,
+    (carLength - start - end - width) / (doors - 1));
+  const margin = (carLength - width - (doors - 1) * spacing) / 2;
+  const center = Math.max(start - margin, Math.min(0, margin - end));
+  const centers = Array.from({ length: doors }, (_, i) => center + (i - (doors - 1) / 2) * spacing);
   return { centers, width };
 }

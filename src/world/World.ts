@@ -456,7 +456,8 @@ export class World {
       if (segment) {
         const sample = segment.sample(0); this.placeOnRoad(camera, sample, 6); this.roadReady = false;
         this.serviceView = { heading: sample.heading, pitch: -0.03 };
-        this.viewStatus = `已到达 ${(sample.distance / 1000).toFixed(1)} km · ${(sample.structure!.end - sample.structure!.start).toFixed(0)} m 双塔斜拉桥。`;
+        const shared = this.height.railDeckWidth(sample.position.x, sample.position.z - 1) > 0;
+        this.viewStatus = `已到达 ${(sample.distance / 1000).toFixed(1)} km · ${(sample.structure!.end - sample.structure!.start).toFixed(0)} m 双塔斜拉桥${shared ? ' · 上层公路，下层铁路' : ''}。`;
         this.scout = undefined;
       } else if (distance > limit) {
         this.scout = undefined; this.viewStatus = '当前范围未找到可衔接桥位，请提高最大坡度或使用自然起伏。';
@@ -522,7 +523,7 @@ export class World {
     const hub = this.airports.sites[0];
     if (inHall(x - hub.worldX, z - hub.worldZ) && y >= hub.elevation && y <= hub.elevation + 16) return 1;
     const rail = railLocal(x, z);
-    if (this.metro.line.stationCeiling(rail.x, rail.z, y - this.metro.elevation) !== undefined) return 1;
+    if (this.metro.line.stationCeiling(rail.x, rail.z, y - this.metro.elevation, this.metro.train.length) !== undefined) return 1;
     if (this.garages.some(garage => garage.shelter(x, y, z))) return 1;
     return this.renderServices.reduce((best, site) => Math.max(best, crossoverShelter(site.ground.crossover, x, y, z)), 0);
   }

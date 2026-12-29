@@ -6,6 +6,8 @@ test('restores explicit local startup settings, honors shared seeds and cancels 
   await page.goto('/?seed=STARTUP-054'); await openSettings(page);
   await (await control(page, page.locator('#terrain-follow'))).fill('95');
   await page.locator('#bridge-height').fill('80');
+  await expect(page.locator('#landmark-first')).toHaveValue('5');
+  await page.locator('#landmark-first').fill('7.5');
   await page.locator('#landmark-min').fill('60'); await page.locator('#landmark-max').fill('90');
   await page.locator('#landmark-length').fill('1600'); await page.locator('#landmark-clearance').fill('100');
   await (await control(page, page.locator('#vehicle-kind'))).selectOption('truck8');
@@ -19,6 +21,7 @@ test('restores explicit local startup settings, honors shared seeds and cancels 
   await page.reload(); await openSettings(page);
   await expect(page.locator('#terrain-follow')).toHaveValue('95');
   await expect(page.locator('#bridge-height')).toHaveValue('80');
+  await expect(page.locator('#landmark-first')).toHaveValue('7.5');
   await expect(page.locator('#landmark-min')).toHaveValue('60'); await expect(page.locator('#landmark-max')).toHaveValue('90');
   await expect(page.locator('#landmark-length')).toHaveValue('1600');
   await page.goto('/?seed=SHARED-054'); await openSettings(page);

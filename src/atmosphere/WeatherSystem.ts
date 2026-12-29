@@ -1,6 +1,9 @@
 import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Points, PointsMaterial, Vector2, type DepthTexture, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { filmUniforms } from './VisualEffects';
+import { filmShader } from './VisualShader';
 import { createRng } from '../world/WorldSeed';
 import type { SeasonState } from '../season/SeasonState';
+import type { SunSystem } from './SunSystem';
 import { InteriorVolume, interiorShader } from '../render/InteriorVolume';
 
 export type WeatherKind = 'clear' | 'overcast' | 'drizzle' | 'rain' | 'storm' | 'fog' | 'denseFog';
@@ -19,6 +22,9 @@ export const weatherProfiles: Record<WeatherKind, Readonly<WeatherProfile>> = {
 export class WeatherSystem {
   readonly rain: LineSegments<BufferGeometry, LineBasicMaterial>;
   readonly snow: Points<BufferGeometry, PointsMaterial>;
+  readonly dust: Points<BufferGeometry, PointsMaterial>;
+  private particleDensity = 1;
+  private dustDensity = .45;
   private season?: SeasonState;
   private frozenFraction = 0;
   private readonly time = { value: 0 };
@@ -35,7 +41,7 @@ export class WeatherSystem {
   wetness = 0;
   kind: WeatherKind = 'clear';
 
-  constructor(private readonly scene: Scene, interior = new InteriorVolume()) {
+  constructor(private readonly scene: Scene, interior = new InteriorVolume(), private readonly sun?: SunSystem, film = filmUniforms()) {
     const rng = createRng(0x72a19), positions = new Float32Array(1400 * 6), phases = new Float32Array(2800), seeds = new Float32Array(5600);
     for (let i = 0; i < positions.length; i += 6) {
       const x = rng() * 100 - 50, y = rng() * 70 - 25, z = rng() * 100 - 50;
@@ -54,46 +60,66 @@ export class WeatherSystem {
     snowGeometry.setAttribute('rainPhase', new BufferAttribute(phases.filter((_, i) => i % 2 === 0), 1));
     snowGeometry.setAttribute('rainSeed', new BufferAttribute(seeds.filter((_, i) => i % 4 < 2), 2));
     const snowMaterial = new PointsMaterial({ color: 0xe5edf5, size: 0.2, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false });
-    for (const [particleMaterial, snow] of [[material, false], [snowMaterial, true]] as const) particleMaterial.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, interior.uniforms);
-      shader.uniforms.rainTime = this.time;
-      shader.uniforms.rainDepth = this.depth;
-      shader.uniforms.rainResolution = this.resolution;
-      shader.uniforms.rainAnchor = this.anchor; shader.uniforms.rainAltitude = this.altitude;
-      shader.uniforms.rainDrift = this.drift; shader.uniforms.rainWind = this.wind;
-      shader.uniforms.rainVisibility = this.visibilityRange;
-      shader.vertexShader = `uniform float rainTime, rainAltitude, rainWind;\nuniform vec2 rainAnchor, rainDrift;\nattribute float rainPhase;\nattribute vec2 rainSeed;\nvarying float rainDistance;\nvarying vec3 rainWorld;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `
-        #include <begin_vertex>
-        transformed.y += mod(rainPhase - rainTime * ${snow ? '3.0' : '23.0'} - rainAltitude, 70.0) - rainPhase;
-        transformed.xz += mod(rainSeed + rainDrift - rainAnchor + 50.0, 100.0) - 50.0 - rainSeed;
-        ${snow ? 'transformed.xz += vec2(sin(rainTime * 0.62831853 + rainPhase), cos(rainTime * 0.44879895 + rainSeed.x)) * 0.6;' : 'transformed.x -= (position.y - rainPhase + 25.0) * rainWind / 23.0;'}
-      `).replace('#include <project_vertex>', '#include <project_vertex>\nrainDistance = length(mvPosition.xyz);\nrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = `${interiorShader}\nuniform sampler2D rainDepth;\nuniform vec2 rainResolution;\nuniform float rainVisibility;\nvarying float rainDistance;\nvarying vec3 rainWorld;\n${shader.fragmentShader}`
-        .replace('#include <color_fragment>', `
-          if (gl_FragCoord.z > texture2D(rainDepth, gl_FragCoord.xy / rainResolution).r) discard;
-          if (rainDistance < indoorDistance(cameraPosition, normalize(rainWorld - cameraPosition))) discard;
-          #include <color_fragment>
-          diffuseColor.a *= smoothstep(1.5, 5.0, rainDistance) * (1.0 - smoothstep(35.0, 65.0, rainDistance));
-          diffuseColor.a *= exp(-3.912 * rainDistance / max(2.0, rainVisibility));
-          ${snow ? 'diffuseColor.a *= 1.0 - smoothstep(0.2, 0.5, length(gl_PointCoord - 0.5));' : ''}
-        `);
-    };
+    const dustGeometry = new BufferGeometry();
+    for (const key of ['position', 'rainPhase', 'rainSeed']) dustGeometry.setAttribute(key, snowGeometry.getAttribute(key));
+    const dustMaterial = new PointsMaterial({ color: 0xffe6ae, size: .045, transparent: true, depthWrite: false, depthTest: false });
+    for (const [particleMaterial, kind] of [[material, 'rain'], [snowMaterial, 'snow'], [dustMaterial, 'dust']] as const) {
+      particleMaterial.customProgramCacheKey = () => 'weather-' + kind;
+      particleMaterial.onBeforeCompile = shader => {
+        const snow = kind === 'snow', dust = kind === 'dust';
+        Object.assign(shader.uniforms, interior.uniforms, film);
+        shader.uniforms.rainTime = this.time;
+        shader.uniforms.rainDepth = this.depth;
+        shader.uniforms.rainResolution = this.resolution;
+        shader.uniforms.rainAnchor = this.anchor; shader.uniforms.rainAltitude = this.altitude;
+        shader.uniforms.rainDrift = this.drift; shader.uniforms.rainWind = this.wind;
+        shader.uniforms.rainVisibility = this.visibilityRange;
+        const motion = dust ? `
+          transformed.xz = mod(rainSeed + rainDrift - rainAnchor + 12.5, 25.0) - 12.5;
+          transformed.y = mod(rainPhase - rainAltitude + 7.0, 14.0) - 7.0;
+          transformed += vec3(sin(rainPhase + rainTime * .62831853), cos(rainSeed.x + rainTime * .44879895), sin(rainSeed.y + rainTime * .8975979)) * .26;
+        ` : `
+          transformed.y += mod(rainPhase - rainTime * ${snow ? '3.0' : '23.0'} - rainAltitude, 70.0) - rainPhase;
+          transformed.xz += mod(rainSeed + rainDrift - rainAnchor + 50.0, 100.0) - 50.0 - rainSeed;
+          ${snow ? 'transformed.xz += vec2(sin(rainTime * 0.62831853 + rainPhase), cos(rainTime * 0.44879895 + rainSeed.x)) * 0.6;' : 'transformed.x -= (position.y - rainPhase + 25.0) * rainWind / 23.0;'}
+        `;
+        shader.vertexShader = `uniform float rainTime, rainAltitude, rainWind;\nuniform vec2 rainAnchor, rainDrift;\nattribute float rainPhase;\nattribute vec2 rainSeed;\nvarying float rainDistance;\nvarying vec3 rainWorld;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + motion)
+          .replace('#include <project_vertex>', '#include <project_vertex>\nrainDistance = length(mvPosition.xyz);\nrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = `${filmShader}\n${interiorShader}\nuniform sampler2D rainDepth;\nuniform vec2 rainResolution;\nuniform float rainVisibility;\nvarying float rainDistance;\nvarying vec3 rainWorld;\n${shader.fragmentShader}`
+          .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = filmGrade(gl_FragColor.rgb, gl_FragCoord.xy / rainResolution);\n#include <colorspace_fragment>')
+          .replace('#include <color_fragment>', `
+            if (gl_FragCoord.z > texture2D(rainDepth, gl_FragCoord.xy / rainResolution).r) discard;
+            if (rainDistance < indoorDistance(cameraPosition, normalize(rainWorld - cameraPosition))) discard;
+            #include <color_fragment>
+            diffuseColor.a *= ${dust ? 'smoothstep(.9, 2.8, rainDistance) * (1.0 - smoothstep(5., 10., rainDistance)) * (1.0 - smoothstep(5., 6.7, abs(rainWorld.y - cameraPosition.y)))' : 'smoothstep(1.5, 5.0, rainDistance) * (1.0 - smoothstep(35.0, 65.0, rainDistance))'};
+            diffuseColor.a *= exp(-3.912 * rainDistance / max(2.0, rainVisibility));
+            ${snow || dust ? 'diffuseColor.a *= 1.0 - smoothstep(0.1, 0.5, length(gl_PointCoord - 0.5));' : ''}
+          `);
+      };
+    }
     this.rain = new LineSegments(geometry, material);
     this.rain.frustumCulled = false;
     this.rain.visible = false;
     this.snow = new Points(snowGeometry, snowMaterial);
     this.snow.frustumCulled = false; this.snow.visible = false;
-    scene.add(this.rain, this.snow);
+    this.dust = new Points(dustGeometry, dustMaterial);
+    this.dust.frustumCulled = false; this.dust.visible = false;
+    scene.add(this.rain, this.snow, this.dust);
+  }
+
+  configureParticles(density: number, dust: number): void {
+    this.particleDensity = Math.max(0, Math.min(1, density));
+    this.dustDensity = Math.max(0, Math.min(1, dust));
   }
 
   render(renderer: WebGLRenderer, camera: PerspectiveCamera, depth: DepthTexture): void {
-    if (!this.rain.visible && !this.snow.visible) return;
+    if (!this.rain.visible && !this.snow.visible && !this.dust.visible) return;
     this.depth.value = depth;
     renderer.getDrawingBufferSize(this.resolution.value);
     const clear = renderer.autoClear;
     renderer.autoClear = false;
-    renderer.render(this.scene, camera);
-    renderer.autoClear = clear;
+    try { renderer.render(this.scene, camera); }
+    finally { renderer.autoClear = clear; }
   }
 
   get profile(): Readonly<WeatherProfile> { return this.current; }
@@ -104,7 +130,7 @@ export class WeatherSystem {
   get snowfall(): number { return this.profile.rain * this.frozenFraction; }
   setSeason(season: SeasonState): void {
     this.season = season; this.transition(1);
-    if (season.extraterrestrial) { this.wetness = this.frozenFraction = 0; this.rain.visible = this.snow.visible = false; }
+    if (season.extraterrestrial) { this.wetness = this.frozenFraction = 0; this.rain.visible = this.snow.visible = this.dust.visible = false; }
   }
   get phase(): number { return this.time.value; }
   setKind(kind: WeatherKind, immediate = false): void { this.kind = kind; if (immediate) this.transition(1); }
@@ -143,15 +169,28 @@ export class WeatherSystem {
     this.altitude.value = camera.position.y % 70;
     this.rain.position.copy(camera.position);
     this.rain.material.opacity = (0.16 + 0.25 * this.liquidRain) * (1 - shelter);
-    this.rain.geometry.setDrawRange(0, Math.floor(1400 * this.liquidRain) * 2);
-    this.rain.visible = this.liquidRain > 0.015 && shelter < 0.99;
+    const drops = Math.floor(1400 * this.particleDensity * this.liquidRain);
+    this.rain.geometry.setDrawRange(0, drops * 2);
+    this.rain.visible = drops > 0 && this.liquidRain > 0.015 && shelter < 0.99;
     this.snow.position.copy(camera.position);
     this.snow.material.opacity = 0.85 * (1 - shelter);
-    this.snow.geometry.setDrawRange(0, Math.floor(1400 * this.snowfall));
-    this.snow.visible = this.snowfall > 0.015 && shelter < 0.99;
+    const flakes = Math.floor(1400 * this.particleDensity * this.snowfall);
+    this.snow.geometry.setDrawRange(0, flakes);
+    this.snow.visible = flakes > 0 && this.snowfall > 0.015 && shelter < 0.99;
+    const height = Math.min(1, Math.max(0, (2400 - camera.position.y) / 1000));
+    const daylight = this.sun ? Math.min(1, this.sun.light.x) : 1;
+    const opacity = .34 * height * daylight * this.profile.sunlight * (1 - shelter) * Math.max(0, 1 - this.profile.rain * 5);
+    const grains = Math.floor(420 * this.dustDensity);
+    this.dust.visible = grains > 0 && opacity > .01 && !this.season?.extraterrestrial && this.season?.kind !== 'winter';
+    if (this.dust.visible) {
+      this.dust.position.copy(camera.position);
+      this.dust.geometry.setDrawRange(0, grains);
+      this.dust.material.opacity = opacity;
+      if (this.sun) this.dust.material.color.copy(this.sun.sunColor);
+    }
   }
 
   dispose(): void {
-    for (const particles of [this.rain, this.snow]) { particles.removeFromParent(); particles.geometry.dispose(); particles.material.dispose(); }
+    for (const particles of [this.rain, this.snow, this.dust]) { particles.removeFromParent(); particles.geometry.dispose(); particles.material.dispose(); }
   }
 }

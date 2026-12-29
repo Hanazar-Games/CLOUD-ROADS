@@ -1,3 +1,4 @@
+import { ROAD_START } from '../../src/road/RoadSegment';
 import { expect, test, type Page } from '@playwright/test';
 import { ignite, control, toggleSettings } from './settings';
 
@@ -202,7 +203,9 @@ test('boards on a bridge and a distant highway service area after origin rebasin
   await start(page);
   await expect(metric(page, 'Pending / queued')).toHaveText('0 / 0', { timeout: 30_000 });
   const position = await metric(page, 'Vehicle position').textContent();
-  expect(Number(position!.split(',')[0])).toBeGreaterThan(5000);
+  const [x, , z] = position!.split(',').map(Number);
+  expect(Math.hypot(x - ROAD_START.x, z - ROAD_START.z)).toBeGreaterThan(5000);
+  await expect(metric(page, 'Service areas')).toHaveText('1');
   await page.keyboard.down('KeyW');
   await expect(metric(page, 'Vehicle position')).not.toHaveText(position!);
   await page.keyboard.up('KeyW');

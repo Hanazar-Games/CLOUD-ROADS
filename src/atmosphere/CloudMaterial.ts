@@ -1,18 +1,47 @@
 import { Matrix4, ShaderMaterial, Vector2 } from 'three';
 import { CLOUD_BASE, CLOUD_RELIEF, CLOUD_TILE, CLOUD_TOP } from './CloudField';
 import type { SunSystem } from './SunSystem';
+import { visualShader } from './VisualShader';
+import { VisualEffects } from './VisualEffects';
 import { skyShader } from './SkyShader';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { InteriorVolume, interiorShader } from '../render/InteriorVolume';
 
 const fxaa = FXAAShader.fragmentShader.slice(FXAAShader.fragmentShader.indexOf('#define EDGE_STEP_COUNT'), FXAAShader.fragmentShader.lastIndexOf('void main()'));
 
+const fogShader = /* glsl */`
+  const float cloudTile = ${CLOUD_TILE.toFixed(1)};
+  vec3 fieldAt(vec2 point) { return texture2D(cloudField, point / cloudTile).rgb; }
+
+  float mistLayer(float distance, vec3 ray) {
+    if (mistStrength < 0.001) return 1.0;
+    float reach = min(distance, min(fogRange.y, 1200.0));
+    vec3 a = fieldAt((mistPhase + ray.xz * reach * 0.25) * 8.0);
+    vec3 b = fieldAt((mistPhase + ray.xz * reach * 0.75) * 16.0);
+    float eddies = clamp((a.r + b.b - 1.0) * 2.0, -1.0, 1.0);
+    float layer = clamp(exp(-max(0.0, ray.y) * reach * 0.003), 0.45, 1.0);
+    return mix(1.0, layer * (1.0 + eddies * 0.16), mistStrength);
+  }
+
+  float fogAmount(float distance, vec3 ray, float mist) {
+    if (planet == 1.0) return 0.0;
+    float linearFog = smoothstep(fogRange.x, fogRange.y, distance);
+    float extinction = 1.0 - exp(-3.912 * max(0.0, distance - fogRange.x) / max(0.5, fogRange.y - fogRange.x));
+    float base = mix(linearFog, extinction, 1.0 - smoothstep(0.5, 2.0, fogRange.x));
+    float falloff = clamp(ray.y * min(distance, fogRange.y) * 0.003, -1.2, 1.2);
+    float layer = abs(falloff) < 0.01 ? 1.0 : (1.0 - exp(-falloff)) / falloff;
+    return 1.0 - pow(max(0.0, 1.0 - base), mix(1.0, layer, weatherCover) * mist);
+  }
+`;
+
 export class CloudMaterial extends ShaderMaterial {
-  constructor(sun: SunSystem, interior = new InteriorVolume()) {
+  readonly fogShader = fogShader;
+
+  constructor(sun: SunSystem, interior = new InteriorVolume(), effects = new VisualEffects()) {
     super({
       name: 'CloudSea', depthTest: false, depthWrite: false,
       uniforms: {
-        ...interior.uniforms,
+        ...interior.uniforms, ...effects.uniforms,
         sceneColor: { value: null }, sceneDepth: { value: null }, cloudField: { value: null },
         inverseProjection: { value: new Matrix4() }, cameraWorld: { value: new Matrix4() },
         phase: { value: new Vector2() }, altitude: { value: 0 },
@@ -50,10 +79,9 @@ export class CloudMaterial extends ShaderMaterial {
         ${interiorShader}
         const float cloudBase = ${CLOUD_BASE.toFixed(1)};
         const float cloudTop = ${CLOUD_TOP.toFixed(1)};
-        const float cloudTile = ${CLOUD_TILE.toFixed(1)};
         const float cloudRelief = ${CLOUD_RELIEF.toFixed(1)};
 
-        vec3 fieldAt(vec2 point) { return texture2D(cloudField, point / cloudTile).rgb; }
+        ${fogShader}
 
         float densityAt(vec2 point, float height) {
           vec3 field = fieldAt(point);
@@ -63,25 +91,7 @@ export class CloudMaterial extends ShaderMaterial {
             * (1.0 - smoothstep(top - 90.0, top, height)) * banks;
         }
 
-        float mistLayer(float distance, vec3 ray) {
-          if (mistStrength < 0.001) return 1.0;
-          float reach = min(distance, min(fogRange.y, 1200.0));
-          vec3 a = fieldAt((mistPhase + ray.xz * reach * 0.25) * 8.0);
-          vec3 b = fieldAt((mistPhase + ray.xz * reach * 0.75) * 16.0);
-          float eddies = clamp((a.r + b.b - 1.0) * 2.0, -1.0, 1.0);
-          float layer = clamp(exp(-max(0.0, ray.y) * reach * 0.003), 0.45, 1.0);
-          return mix(1.0, layer * (1.0 + eddies * 0.16), mistStrength);
-        }
-
-        float fogAmount(float distance, vec3 ray, float mist) {
-          if (planet == 1.0) return 0.0;
-          float linearFog = smoothstep(fogRange.x, fogRange.y, distance);
-          float extinction = 1.0 - exp(-3.912 * max(0.0, distance - fogRange.x) / max(0.5, fogRange.y - fogRange.x));
-          float base = mix(linearFog, extinction, 1.0 - smoothstep(0.5, 2.0, fogRange.x));
-          float falloff = clamp(ray.y * min(distance, fogRange.y) * 0.003, -1.2, 1.2);
-          float layer = abs(falloff) < 0.01 ? 1.0 : (1.0 - exp(-falloff)) / falloff;
-          return 1.0 - pow(max(0.0, 1.0 - base), mix(1.0, layer, weatherCover) * mist);
-        }
+        ${visualShader}
 
         void main() {
           vec3 scene = antialias ? ApplyFXAA(sceneColor, pixelSize, vUv).rgb : texture2D(sceneColor, vUv).rgb;
@@ -91,9 +101,12 @@ export class CloudMaterial extends ShaderMaterial {
           float depth = texture2D(sceneDepth, vUv).x;
           float distanceToScene = depth < 1.0
             ? -perspectiveDepthToViewZ(depth, nearFar.x, nearFar.y) / -direction.z : 1e8;
+          vec3 point = direction * min(distanceToScene, nearFar.y * 2.);
+          float indoor = indoorDistance(cameraWorld[3].xyz, ray);
+          scene = cameraBlur(scene, point, interiorActive ? -(indoor + .12) * direction.z : 0.);
+          scene *= localShadow(point);
           vec3 gradient = skyGradient(ray);
           vec3 haze = mix(gradient, ambientColor * 0.7 + sunColor * 0.14, immersion);
-          float indoor = indoorDistance(cameraWorld[3].xyz, ray);
           float mist = mistLayer(distanceToScene, ray);
           if (cloudsEnabled && cloudShade > 0.0 && distanceToScene < fogRange.y && distanceToScene > indoor + 3.0) {
             float height = altitude + ray.y * distanceToScene;
@@ -135,7 +148,7 @@ export class CloudMaterial extends ShaderMaterial {
             start = max(start, indoor);
             float stepSize = max(0.0, end - start) / cloudSteps;
             float silver = pow(max(dot(ray, sunDirection), 0.0), 12.0);
-            for (int i = 0; i < 28; i++) {
+            for (int i = 0; i < 32; i++) {
               if (float(i) >= cloudSteps || stepSize <= 0.0 || clouds.a > 0.995) break;
               float t = start + (float(i) + 0.5) * stepSize;
               float height = altitude + ray.y * t;
@@ -159,8 +172,11 @@ export class CloudMaterial extends ShaderMaterial {
               clouds.a += (1.0 - clouds.a) * opacity;
             }
           }
-          gl_FragColor = vec4(clouds.rgb + scene * (1.0 - clouds.a), 1.0);
+          vec3 shafts = lightShafts(ray, distanceToScene, indoor) * (1. - clouds.a * .94);
+          gl_FragColor = vec4(clouds.rgb + scene * (1.0 - clouds.a) + shafts, 1.0);
+          if (glow > 0.) gl_FragColor.rgb += glow * (1. - clouds.a) * texture2D(bloomMap, vUv).rgb;
           #include <tonemapping_fragment>
+          gl_FragColor.rgb = filmGrade(gl_FragColor.rgb, vUv);
           #include <colorspace_fragment>
         }
       `,

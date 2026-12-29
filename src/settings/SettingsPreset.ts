@@ -6,6 +6,9 @@ export interface SettingsPreset {
   format: 'cloud-roads-preset'; version: 20; name: string; seed: string; world: WorldOptions;
   factorySpeed: boolean; settings: Record<string, string | number | boolean>;
 }
+export type PresetFile = SettingsPreset | {
+  format: 'cloud-roads-graphics'; version: 1; name: string; settings: SettingsPreset['settings'];
+};
 export const PRESET_STORAGE_KEY = 'cloud-roads.presets.v20';
 export const STARTUP_STORAGE_KEY = 'cloud-roads.startup.v20';
 export const PRESET_MAX_BYTES = 65536;
@@ -34,31 +37,58 @@ function fillPresetDefaults(value: unknown, rules: SettingRules): unknown {
   return { ...value, settings, world };
 }
 
-export function validatePreset(value: unknown, rules: SettingRules): value is SettingsPreset {
-  if (!record(value) || Object.keys(value).sort().join() !== 'factorySpeed,format,name,seed,settings,version,world'
-    || value.format !== 'cloud-roads-preset' || value.version !== 20 || typeof value.factorySpeed !== 'boolean'
-    || typeof value.name !== 'string' || !value.name.trim() || value.name.length > 60
-    || typeof value.seed !== 'string' || !value.seed.trim() || value.seed.length > 128
-    || !validWorldOptions(value.world) || !record(value.settings)) return false;
-  const settings = value.settings;
-  if (Object.keys(settings).length !== Object.keys(rules).length) return false;
+function validSettings(settings: unknown, rules: SettingRules): settings is SettingsPreset['settings'] {
+  if (!record(settings) || Object.keys(settings).length !== Object.keys(rules).length) return false;
   return Object.entries(rules).every(([key, rule]) => {
     if (!Object.hasOwn(settings, key)) return false;
     const v = settings[key];
     if ('boolean' in rule) return typeof v === 'boolean';
     if ('choices' in rule) return typeof v === 'string' && rule.choices.includes(v);
-    return typeof v === 'number' && Number.isFinite(v) && v >= rule.min && v <= rule.max
-      && (!rule.step || Math.abs((v - rule.min) / rule.step - Math.round((v - rule.min) / rule.step)) < 1e-7);
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < rule.min || v > rule.max) return false;
+    if (!rule.step) return true;
+    const steps = (v - rule.min) / rule.step;
+    return Number.isInteger(rule.min) && Number.isInteger(rule.step) ? Number.isInteger(steps) : Math.abs(steps - Math.round(steps)) < 1e-7;
   });
 }
 
-export function parsePreset(text: string, rules: SettingRules): SettingsPreset {
-  if (text.length > PRESET_MAX_BYTES) throw new Error('预设文件不能超过 64 KB。');
-  let data: unknown;
-  try { data = JSON.parse(text); } catch { throw new Error('文件不是有效的 JSON。'); }
-  data = fillPresetDefaults(data, rules);
+function validName(name: unknown): name is string {
+  return typeof name === 'string' && !!name.trim() && name.length <= 60;
+}
+
+export function validatePreset(value: unknown, rules: SettingRules): value is SettingsPreset {
+  return record(value) && Object.keys(value).sort().join() === 'factorySpeed,format,name,seed,settings,version,world'
+    && value.format === 'cloud-roads-preset' && value.version === 20 && typeof value.factorySpeed === 'boolean'
+    && validName(value.name) && typeof value.seed === 'string' && !!value.seed.trim() && value.seed.length <= 128
+    && validWorldOptions(value.world) && validSettings(value.settings, rules);
+}
+
+function readJSON(text: string): unknown {
+  if (text.length > PRESET_MAX_BYTES || new TextEncoder().encode(text).byteLength > PRESET_MAX_BYTES) throw new Error('预设文件不能超过 64 KB。');
+  try { return JSON.parse(text); } catch { throw new Error('文件不是有效的 JSON。'); }
+}
+
+function worldPreset(value: unknown, rules: SettingRules): SettingsPreset {
+  const data = fillPresetDefaults(value, rules);
   if (!validatePreset(data, rules)) throw new Error('预设格式或参数范围不正确，请使用本版（格式 20）导出的 JSON。当前设置未改变。');
   return data;
+}
+
+export function parsePreset(text: string, rules: SettingRules): SettingsPreset {
+  return worldPreset(readJSON(text), rules);
+}
+
+export function parsePresetFile(text: string, rules: SettingRules, graphics: SettingRules): PresetFile {
+  const data = readJSON(text);
+  if (!record(data) || data.format !== 'cloud-roads-graphics') return worldPreset(data, rules);
+  if (Object.keys(data).length !== 4 || data.version !== 1 || !validName(data.name) || !validSettings(data.settings, graphics))
+    throw new Error('画质预设格式或参数范围不正确。当前设置未改变。');
+  return { format: data.format, version: 1, name: data.name, settings: data.settings };
+}
+
+export function presetFilename(preset: PresetFile): string {
+  const name = preset.name.normalize().replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'preset';
+  const kind = preset.format === 'cloud-roads-graphics' ? 'graphics' : preset.world.terrain;
+  return `cloud-roads-${name}-${kind}-${preset.settings['render-scale']}pct.json`;
 }
 
 type StorageAccess = Pick<Storage, 'getItem' | 'setItem'>;

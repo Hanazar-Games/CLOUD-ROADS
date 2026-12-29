@@ -15,7 +15,7 @@ const fields: Record<keyof WorldOptions, [string, number?]> = {
   mountainHeight: ['mountain-height'], mountainMin: ['mountain-min'], mountainMax: ['mountain-max'],
   mountainDensity: ['mountain-density', 100], vegetationDensity: ['vegetation-density', 100], junctions: ['junctions'], interchanges: ['interchanges'],
   terrainFollow: ['terrain-follow', 100], bridgeHeight: ['bridge-height'], landmarkBridges: ['landmark-bridges'],
-  landmarkMin: ['landmark-min', 0.001], landmarkMax: ['landmark-max', 0.001], landmarkLength: ['landmark-length'], landmarkClearance: ['landmark-clearance'],
+  landmarkFirst: ['landmark-first', 0.001], landmarkMin: ['landmark-min', 0.001], landmarkMax: ['landmark-max', 0.001], landmarkLength: ['landmark-length'], landmarkClearance: ['landmark-clearance'],
 };
 
 export class WorldSettings {
@@ -93,7 +93,7 @@ export class WorldSettings {
     for (const id of ['water-level', 'bridge-height', 'landmark-length', 'landmark-clearance', 'road-swing', 'valley-width']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} m`;
     for (const id of ['road-period', 'road-north', 'region-size']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} km`;
     const landmarks = element<HTMLInputElement>('landmark-bridges').checked;
-    for (const id of ['landmark-min', 'landmark-max', 'landmark-length', 'landmark-clearance']) element<HTMLInputElement>(id).disabled = !landmarks;
+    for (const id of ['landmark-first', 'landmark-min', 'landmark-max', 'landmark-length', 'landmark-clearance']) element<HTMLInputElement>(id).disabled = !landmarks;
     element<HTMLInputElement>('landmark-max').setCustomValidity(landmarks && Number(element<HTMLInputElement>('landmark-min').value) > Number(element<HTMLInputElement>('landmark-max').value) ? '上限不能低于下限。' : '');
     const mode = element<HTMLSelectElement>('elevation-mode').value, absolute = mode === 'fixed' || mode === 'random';
     element<HTMLSelectElement>('elevation-direction').disabled = !absolute;

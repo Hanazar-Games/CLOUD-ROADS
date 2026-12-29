@@ -112,6 +112,7 @@ export class AviationWorld {
     const labelsTexture = new THREE.CanvasTexture(labels);labelsTexture.colorSpace = THREE.SRGBColorSpace;
     this.cockpit = createAircraftCockpit(aircraft, this.cockpitTexture, labelsTexture); this.cockpit.visible = false; this.cockpitScene.add(this.cockpit);
     const cockpit = this.cockpit;
+    this.host.prepareCockpit(cockpit);
     await this.renderer.compileAsync(model, this.camera, this.scene);
     if (this.disposed || controller !== this.loadController) return false;
     await this.renderer.compileAsync(cockpit, this.cockpitCamera, this.cockpitScene);
@@ -193,10 +194,15 @@ export class AviationWorld {
   resize() {
     const width = this.container.clientWidth, height = this.container.clientHeight;
     if (!width || !height) return;
-    const pixelRatio = Math.min(devicePixelRatio || 1, this.quality);
+    if (!this.drawingLimit) {
+      const gl = this.renderer.getContext();
+      this.drawingLimit = Math.min(this.renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
+    }
+    const pixelRatio = Math.min(devicePixelRatio || 1, this.quality, this.drawingLimit / Math.max(width, height));
     const resized = width !== this.width || height !== this.height;
     if (!resized && pixelRatio === this.pixelRatio) return;
-    this.renderer.setDrawingBufferSize(width, height, pixelRatio); this.host.resize(width * pixelRatio, height * pixelRatio);
+    this.renderer.setDrawingBufferSize(width, height, pixelRatio);
+    this.host.resize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.width = width; this.height = height; this.pixelRatio = pixelRatio;
     if (resized) {
       this.camera.aspect = width / height; this.camera.updateProjectionMatrix();

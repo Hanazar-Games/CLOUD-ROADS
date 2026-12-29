@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Raycaster, Scene, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Raycaster, Scene, ShaderLib, Vector2, Vector3 } from 'three';
 import { createAirportAccess } from '../src/aviation/AirportAccessView';
+import { createPavementMaterial } from '../src/road/PavementMaterial';
+import { seasonMaterial } from '../src/season/SeasonMaterial';
+import { SeasonState } from '../src/season/SeasonState';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { AirportWorld } from '../src/aviation/AirportWorld';
@@ -76,6 +79,30 @@ describe('starting airport ground access', () => {
       expect(hits.find(hit => Math.abs(hit.point.y - pavement) < .001)?.object).toHaveProperty('material', asphalt);
       expect(hits[0].point.y - pavement).toBeCloseTo(distance < 18 ? 0 : .015, 3);
     }
+  });
+
+  it('fades rain and snow at both airport portals without splitting the lit asphalt batch', () => {
+    const material = createPavementMaterial(new Vector2());
+    const approach = createAirportAccess(site.elevation, material);
+    approach.updateMatrixWorld(true);
+    const batches = approach.children.filter(mesh => mesh instanceof Mesh && mesh.material === material) as Mesh[];
+    expect(batches).toHaveLength(1);
+    const mesh = batches[0], exposure = mesh.geometry.getAttribute('seasonExposure');
+    expect(exposure?.count).toBe(mesh.geometry.getAttribute('position').count);
+    for (const [x, expected] of [[320, 1], [448, 1], [452, .5], [456, 0], [2000, 0], [3448, 0], [3452, .5], [3456, 1], [3600, 1]]) {
+      const eye = new Vector3(x - site.worldX, site.elevation + 2, 128 - site.worldZ);
+      const { face, barycoord } = new Raycaster(eye, new Vector3(0, -1, 0)).intersectObject(mesh)[0];
+      const values = new Vector3(exposure.getX(face!.a), exposure.getX(face!.b), exposure.getX(face!.c));
+      expect(values.dot(barycoord!)).toBeCloseTo(expected);
+    }
+    seasonMaterial(material, new SeasonState('alpine'), 'pavement');
+    const shader = { ...ShaderLib.standard, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
+    material.onBeforeCompile(shader, null!);
+    expect(shader.uniforms.tunnelStrip).toBeDefined();
+    expect(shader.vertexShader).toContain('vSeasonExposure = seasonExposure');
+    expect(shader.fragmentShader).toContain('surfaceWet *= vSeasonExposure');
+    expect(shader.fragmentShader).toContain('seasonalSnow *= vSeasonExposure');
+    for (const child of approach.children) if (child instanceof Mesh) { child.geometry.dispose(); child.material.dispose(); }
   });
 
   it('spawns outside buildings on visible pavement and blocks swept building crossings', () => {

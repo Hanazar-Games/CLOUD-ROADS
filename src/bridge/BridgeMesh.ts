@@ -179,7 +179,7 @@ export class BridgeMesh {
         }
         if (!span.openEnd) this.support(span.end, true, corridor, terrain);
       }
-      for (const cable of cables) for (const [i, tower] of cable.towers.entries())
+      for (const cable of cables) if (!cable.railWidth) for (const [i, tower] of cable.towers.entries())
         this.support(tower, false, corridor, terrain, 1.6, cablePylonWidth(cable.depths[i], (cable.end - cable.start) / 4));
       for (const distance of this.heights.keys()) if (!active.has(distance)) this.heights.delete(distance);
       if (this.railings.instanceColor) { this.railings.instanceColor.setUsage(DynamicDrawUsage); this.railings.instanceColor.needsUpdate = true; }

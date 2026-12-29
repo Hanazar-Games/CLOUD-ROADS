@@ -3,11 +3,12 @@ import { expect, test } from 'vitest';
 import { Box3, Group, Matrix4, Raycaster, Scene, Vector3, type InstancedMesh, type Mesh, type MeshBasicMaterial, type PointLight } from 'three';
 import { readFile } from 'node:fs/promises';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, DEFAULT_RAIL_TUNING, METRO_GAP_MAX,
-  RAIL_CARGO_TYPES, carDoors, freightCount, freightLength, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout,
+  METRO_MODELS, cabPartitionDepth, type MetroModelId, RAIL_CARGO_TYPES, carDoors, freightCount, freightLength, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout,
   type RailCargo } from '../src/metro/MetroConfig';
 import { MetroLine, ROAD_EDGE } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { MetroAutopilot } from '../src/metro/MetroAutopilot';
+import { MetroSession } from '../src/metro/MetroSession';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { MetroCarKit } from '../src/metro/MetroCarKit';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
@@ -61,6 +62,8 @@ test('train responds to throttle and brakes, protects open doors and can reverse
   expect(train.toggleDoors()).toBe(false);
   expect(train.reverse()).toBe(false);
   train.toggleEmergency();
+  train.toggleEmergency();
+  expect(train.emergency).toBe(true);
   advance(train, 11);
   expect(train.speed).toBe(0);
   train.toggleEmergency();
@@ -69,6 +72,42 @@ test('train responds to throttle and brakes, protects open doors and can reverse
   train.setNotch(2);
   advance(train, 2);
   expect(train.x).toBeLessThan(position);
+});
+
+test('emergency braking builds, stops and holds on a sustained 40% downgrade', () => {
+  const train = new MetroPhysics();
+  train.line.grade = () => -.4;
+  train.speed = 16;
+  train.toggleEmergency();
+  train.step(1 / 120);
+  expect(train.brake).toBeGreaterThan(0);
+  expect(train.brake).toBeLessThan(.2);
+  advance(train, 15);
+  expect(train.speed).toBe(0);
+  const stoppedAt = train.x;
+  advance(train, 2);
+  expect(train.x).toBe(stoppedAt);
+  expect(train.emergency).toBe(true);
+  train.toggleEmergency();
+  expect(train.emergency).toBe(false);
+});
+
+test.each([
+  ['freight', 'doors'], ['simple', 'air-apply'], ['simple', 'air-release'], ['simple', 'power'],
+  ['moving', 'doors'], ['moving', 'reverse'], ['moving', 'power'],
+])('keeps automatic operation on a %s train after invalid %s', (state, action) => {
+  const train = new MetroPhysics(undefined, undefined, state === 'freight' ? DEFAULT_RAIL_FREIGHT : undefined);
+  if (state === 'simple') train.setControls('simple');
+  if (state === 'moving') train.speed = 10;
+  const autopilot = new MetroAutopilot(train);
+  expect(autopilot.start()).toBe(true);
+  train.destination = train.line.stations[1];
+  const session = Object.assign(Object.create(MetroSession.prototype), { subway: { train }, autopilot, sync() {} });
+  session.perform(action);
+  expect(autopilot.active).toBe(true);
+  expect(train.destination).toBe(train.line.stations[1]);
+  session.perform('up');
+  expect(autopilot.active).toBe(false);
 });
 
 test('speed supervision slows the train in the tunnel and northbound track continues past the original stations', () => {
@@ -153,6 +192,33 @@ test('independent station gaps move entrances, underground terrain and the end o
   expect(left[vertex + 1]).toBeCloseTo(elevation + line.railY(1728) - .65);
 });
 
+test('dense door leaves rotate without stretching or colliding when open', () => {
+  const scene = new Scene(), line = new MetroLine();
+  const world = new MetroWorld(scene, 0, line, { carLength: 14, cars: 1, doors: 5 }, 'maglev');
+  const update = () => world.update({ x: 0, z: 0 }, world.platform(line.stations[0]));
+  update();
+  const doors = scene.getObjectByName('metro-sliding-doors') as InstancedMesh;
+  const matrix = new Matrix4();
+  doors.geometry.computeBoundingBox();
+  expect(world.train.toggleDoors()).toBe(true);
+  for (let frame = 0; frame < 20; frame++) {
+    advance(world.train, .1); update();
+    let last = -Infinity;
+    for (let i = 0; i < doors.count; i++) {
+      doors.getMatrixAt(i, matrix);
+      const size = new Vector3().setFromMatrixScale(matrix);
+      expect(size.y).toBeCloseTo(1.93);
+      expect(size.z).toBeCloseTo(.592);
+      const box = doors.geometry.boundingBox!.clone().applyMatrix4(matrix);
+      if (i % 2 === 0) expect(box.min.z).toBeGreaterThan(last);
+      last = box.max.z;
+    }
+  }
+  expect(world.train.doorPosition).toBe(1);
+  expect(Math.abs(matrix.elements[10])).toBeLessThan(.01);
+  world.dispose();
+});
+
 test('the longest train fits every station and renders the selected door count', () => {
   const scene = new Scene(), line = new MetroLine({ firstGap: 800, secondGap: 800 });
   const subway = new MetroWorld(scene, 0, line);
@@ -229,9 +295,28 @@ test('platform lamps and sliding panels switch sides together and one light foll
   world.dispose();
 });
 
+test('spaces uniform doorways clear of each cab, even for short double-ended cars', () => {
+  for (const model of Object.keys(METRO_MODELS) as MetroModelId[]) for (const carLength of [14, 18.4, 25])
+    for (const ends of [[], [-1], [1], [-1, 1]]) for (let doors = 1; doors <= 5; doors++) {
+      const { centers, width } = carDoors({ carLength, cars: 1, doors }, model, ends);
+      expect(width).toBe(1.2);
+      expect(centers).toHaveLength(doors);
+      const halfSpan = (centers[doors - 1] - centers[0] + width) / 2;
+      if (carLength / 2 - halfSpan >= cabPartitionDepth(model) + .08)
+        expect(centers[0] + centers[doors - 1]).toBeCloseTo(0);
+      for (let i = 1; i < doors; i++) {
+        expect(centers[i] - centers[i - 1]).toBeCloseTo(centers[1] - centers[0], 8);
+        expect(centers[i] - centers[i - 1]).toBeGreaterThan(width + .05);
+      }
+      for (const sign of ends) expect(carLength / 2 - sign * centers[sign < 0 ? 0 : doors - 1] - width / 2)
+        .toBeGreaterThan(cabPartitionDepth(model));
+    }
+});
+
 test('configuration protects the road corridor and leaves room for adjacent doors to slide', () => {
   expect(readMetroLayout({ firstGap: METRO_GAP_MAX + 1, secondGap: METRO_GAP_MAX })).toBeUndefined();
-  expect(readMetroConsist({ carLength: 24.1, cars: 8, doors: 5 })).toBeUndefined();
+  expect(readMetroConsist({ carLength: 25, cars: 25, doors: 5 })?.carLength).toBe(25);
+  expect(readMetroConsist({ carLength: 25.1, cars: 8, doors: 5 })).toBeUndefined();
   expect(readMetroConsist({ carLength: 18.41, cars: 3, doors: 3 })).toBeUndefined();
   const shortest = { carLength: 14, cars: 1, doors: 5 };
   expect(readMetroConsist(shortest)).toEqual(shortest);

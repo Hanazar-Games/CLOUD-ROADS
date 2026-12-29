@@ -2,12 +2,71 @@ import { expect, it } from 'vitest';
 import { RoadGenerator } from '../src/road/RoadGenerator';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { BridgeDetector } from '../src/bridge/BridgeDetector';
+import { railLocal } from '../src/metro/RailFrame';
+import { readRailGeometry } from '../src/metro/MetroConfig';
 import { cableSpans } from '../src/bridge/CableBridgeMesh';
 import { DEFAULT_OPTIONS, validWorldOptions } from '../src/world/WorldOptions';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { ServicePlanner } from '../src/service/ServicePlanner';
 import { serviceTarget } from '../src/service/ServiceSchedule';
 import { RoadSegment } from '../src/road/RoadSegment';
+
+it.each(['CLOUD-ROAD-001', 'CLOUD-PINES', 'CLOUD-RIDGE'])('carries real tracks below the first 5 km cable bridge on %s', seed => {
+  const height = new HeightFunction(seed), line = height.metroLine, road = height.mainRoad;
+  const samples = [];
+  let p = road.start, crossings = 0, last = NaN;
+  while (p.distance < 7000) {
+    const seg = road.next(p);
+    p = seg.end;
+    for (let n = 0; n < 12; n++) {
+      const sample = seg.sample(n / 12);
+      const { x, y, z } = sample.position;
+      const { x: at, z: offset } = railLocal(x, z);
+      const delta = line.centerZ(at) + line.extraWidth / 2 - offset;
+      if (sample.distance > 3900 && Math.abs(delta) < 35) {
+        expect(y - height.airports[0].elevation - line.track(at).y).toBeGreaterThan(10);
+        if (delta * last < 0) crossings++;
+      }
+      if (Math.abs(delta) > .001) last = delta;
+      if (!sample.structure?.landmark || sample.distance < sample.structure.start || sample.distance > sample.structure.end) continue;
+      samples.push(sample);
+      expect(Math.abs(delta)).toBeLessThan(.001);
+      expect(y - height.airports[0].elevation - line.track(at).y).toBeCloseTo(14, 1);
+      expect(line.bridgeClearance(at)).toBeGreaterThan(5);
+      expect(line.inTunnel(at)).toBe(false);
+      expect(Math.abs(line.nearestStation(at).x - at)).toBeGreaterThan(330);
+      expect(y - height.sample(x, z)).toBeGreaterThan(19);
+      expect(Math.abs(line.grade(at))).toBeLessThan(.0001);
+    }
+  }
+  expect(samples.length).toBeGreaterThan(100);
+  expect(samples[0].distance).toBeGreaterThan(4900);
+  expect(samples[0].distance).toBeLessThan(5100);
+  expect(crossings).toBeGreaterThanOrEqual(2);
+  const spans = new BridgeDetector(height).detect(samples);
+  const corridor = new RoadCorridor(RoadCorridor.fromSamples(samples, spans).edges, DEFAULT_OPTIONS, [],
+    (p, radius) => line.crossesBelow({ ...railLocal(p.x, p.z), y: p.y }, radius));
+  const span = cableSpans(spans, height, corridor, DEFAULT_OPTIONS)[0];
+  expect(span.towers).toHaveLength(2);
+  expect(span.railWidth).toBeGreaterThan(line.extraWidth + 4);
+  expect(span.towers.every(t => corridor.crossesBelow(t, 12))).toBe(true);
+});
+
+it('keeps the extended approaches within radius and station limits at a configurable bridge mileage', () => {
+  const options = { ...DEFAULT_OPTIONS, landmarkFirst: 7500 };
+  const height = new HeightFunction('CLOUD-PINES', 'forest', 'mountain', options, {
+    firstGap: 1359, secondGap: 1425, track: readRailGeometry({ radius: 400, curve: 110, roadOffset: 160, roadVariation: 100 }),
+  });
+  const line = height.metroLine, bridge = line.sharedBridge!;
+  expect(Math.abs(height.mainRoad.firstBridge!.distance - 7500)).toBeLessThan(50);
+  expect([...line.stationsIn(bridge.start - 340, bridge.end + 340)]).toEqual([]);
+  expect(line.nextStation(bridge.start, 1)?.id).toBe(bridge.gap + 1);
+  expect(line.nextStation(bridge.end, -1)?.id).toBe(bridge.gap);
+  for (let x = bridge.start - 1400; x <= bridge.end + 1850; x += 3) {
+    expect(Math.abs(line.curvature(x, 'main', 0))).toBeLessThan(1 / 400 + .000001);
+    expect(Math.abs(line.grade(x))).toBeLessThan(.0601);
+  }
+});
 
 it('keeps service ramps clear of nearby landmark approaches even when the service center is outside the bridge', () => {
   const seed = 'SERVICE-BRIDGE', target = serviceTarget(seed, 1), terrain = { sample: () => 500 };
@@ -82,7 +141,7 @@ it.each([0, 1, 2, 3, 4, 5] as const)('builds a straight 1.2 km two-tower landmar
 
 it('validates terrain-follow and bridge controls without accepting reversed intervals', () => {
   expect(validWorldOptions(DEFAULT_OPTIONS)).toBe(true);
-  for (const patch of [{ terrainFollow: -0.1 }, { bridgeHeight: 0 }, { landmarkMin: 250000, landmarkMax: 100000 }, { landmarkLength: 1201 }])
+  for (const patch of [{ landmarkFirst: 0 }, { landmarkFirst: 5250 }, { terrainFollow: -0.1 }, { bridgeHeight: 0 }, { landmarkMin: 250000, landmarkMax: 100000 }, { landmarkLength: 1201 }])
     expect(validWorldOptions({ ...DEFAULT_OPTIONS, ...patch })).toBe(false);
 });
 

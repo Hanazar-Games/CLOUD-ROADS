@@ -141,13 +141,16 @@ export function createMetroNose(model: MetroModelId, end: number, side: number,
   root.name = `metro-nose-${model}`;
   glazing.name = 'metro-nose-glazing';
   const glass = new MeshStandardMaterial({ color: 0x153951, roughness: .14, metalness: .28,
-    transparent: interior, opacity: interior ? .63 : 1, depthWrite: !interior });
+    transparent: interior, opacity: interior ? .34 : 1, depthWrite: !interior, side: DoubleSide, forceSinglePass: true });
   if (model === 'vintage') {
     const lamps = vintageShell(root, glazing, end, side, paint, lower, band, trim, glass);
     if (interior) lamps.windshield = vintageWindshield(root, (glazing.children[0] as Mesh).geometry, end, side);
     return { root, glazing, lamps };
   }
   const shape = noseShapes[model], depth = METRO_NOSE_DEPTH[model], express = model === 'express';
+  const shell = interior ? paint.clone() : paint;
+  const apron = interior ? trim.clone() : trim;
+  if (interior) shell.side = apron.side = DoubleSide;
   const mask = new MeshStandardMaterial({ color: 0x101e29, metalness: .24, roughness: .23, side: DoubleSide });
   const lamps = lampGroups(side, model === 'steel');
   const roof = express ? 3.50 : 3.60, streamlined = depth > 1.5;
@@ -189,20 +192,20 @@ export function createMetroNose(model: MetroModelId, end: number, side: number,
     });
   };
   for (const edge of [-1, 0, 1]) {
-    surface(root, trim, 0, 4, edge);
-    surface(root, paint, 4, 10, edge);
+    surface(root, apron, 0, 4, edge);
+    surface(root, shell, 4, 10, edge);
     surface(root, mask, 10, 11, edge);
     surface(edge ? root : glazing, edge ? mask : glass, 11, 17, edge);
     surface(root, mask, 17, 19, edge);
-    surface(root, paint, 19, sections.length - 1, edge);
+    surface(root, shell, 19, sections.length - 1, edge);
   }
-  patch(root, trim, -side, span, 1, (s, t) => {
+  patch(root, apron, -side, span, 1, (s, t) => {
     const p = point(2 * s - 1, .49);
     p.z += (end - side * depth - p.z) * t;
     return p;
   });
-  patch(root, trim, -side, 1, 4, (s, t) => {
-    const p = point(s * 2 - 1, sections[t * 4][0]);
+  patch(root, apron, -side, 1, 5, (s, t) => {
+    const p = point(s * 2 - 1, sections[t * 5][0]);
     p.z = end - side * depth;
     return p;
   });

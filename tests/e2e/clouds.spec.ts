@@ -77,18 +77,29 @@ test('keeps cloud preferences across seed changes and freezes the image while pa
   await expect(metric('Pending / queued')).toHaveText('0 / 0', { timeout: 20_000 });
   const clip = { x: 500, y: 200, width: 400, height: 400 };
   const before = await sceneShot(page, { clip });
-  const textures = await metric('GPU textures').textContent();
+  const textures = Number(await metric('GPU textures').textContent());
   await page.waitForTimeout(500);
   expect((await sceneShot(page, { clip })).equals(before)).toBe(true);
-  await page.locator('#world').evaluate((canvas) => {
-    const extension = (canvas as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
-    extension.loseContext();
-    setTimeout(() => extension.restoreContext(), 1000);
-  });
-  await expect(page.locator('#error')).toBeVisible();
-  await expect(page.locator('#error')).toBeHidden();
-  await expect(metric('GPU textures')).toHaveText(textures!);
-  expect((await sceneShot(page, { clip })).equals(before)).toBe(true);
+  // Three only restores textures used by the current view. At altitude the ground can be culled.
+  let previous: number | undefined;
+  for (let i = 0; i < 2; i++) {
+    await page.locator('#world').evaluate((canvas) => {
+      const extension = (canvas as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+      extension.loseContext();
+      setTimeout(() => extension.restoreContext(), 1000);
+    });
+    await expect(page.locator('#error')).toBeVisible();
+    await expect(page.locator('#error')).toBeHidden();
+    const restored = await metric('GPU textures').evaluate(node => new Promise<number>(resolve => {
+      const observer = new MutationObserver(() => { observer.disconnect(); resolve(Number(node.textContent)); });
+      observer.observe(node, { childList: true });
+    }));
+    expect(restored).toBeGreaterThan(0);
+    expect(restored).toBeLessThanOrEqual(textures);
+    if (previous !== undefined) expect(restored).toBe(previous);
+    previous = restored;
+    expect((await sceneShot(page, { clip })).equals(before)).toBe(true);
+  }
   await (await control(page, page.locator('#cloud-toggle'))).click();
   await expect(metric('Cloud region')).toHaveText('关闭');
   expect((await sceneShot(page, { clip })).equals(before)).toBe(false);

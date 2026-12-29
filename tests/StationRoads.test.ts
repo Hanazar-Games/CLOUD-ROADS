@@ -54,7 +54,7 @@ it.each([[0, false], [1, false], [2, false], [4, false], [14, false], [8, true]]
     for (const side of [-1, 1]) {
       const along = station.x + side * 66;
       const p = railWorld(along, line.centerZ(along) + plan.path - line.centerZ(station.x) - 1.65);
-      expect(level(p.x, p.z)).toBeCloseTo(elevation + plan.street + plan.rise(side * 66), 1);
+      expect(level(p.x, p.z)).toBeCloseTo(elevation + plan.street, 1);
     }
     for (const { a, b } of ground.access) {
       expect(Math.abs(a.y - b.y) / Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(.161);
@@ -68,6 +68,26 @@ it.each([[0, false], [1, false], [2, false], [4, false], [14, false], [8, true]]
     expect(surface.constrainWalker(body, ground.access[0].b.x, ground.access[0].b.z)).toBe(false);
   });
 
+it('levels road-following concourses and connects both rear exits across the tracks', () => {
+  for (const id of [5, 6]) {
+    const { line, station, connections } = setup(id);
+    const plan = line.hallPlan(station);
+    expect(connections.some(site => site.stationId === id)).toBe(true);
+    for (let dx = -39; dx <= 39; dx += 3) {
+      expect(line.hallY(station.x + dx)).toBeCloseTo(plan.level, 5);
+      expect(line.platform(station, 0, station.x + dx).y).toBeCloseTo(plan.floor, 4);
+    }
+    for (const exit of plan.exits.slice(2)) {
+      const front = plan.exits.find(e => e.side === exit.side)!;
+      const at = (d: number, z: number) => line.concourseSurface(station.x + exit.side * d,
+        z + line.centerZ(station.x + exit.side * d) - line.centerZ(station.x));
+      for (let d = 64; d <= exit.crossing; d += .25) expect(at(d, exit.z)).toBeDefined();
+      for (let z = front.z; z < exit.z; z += .25) expect(at(exit.crossing, z)).toBeDefined();
+      for (let d = exit.crossing; d >= 66; d -= .25) expect(at(d, front.z)).toBeDefined();
+    }
+  }
+});
+
 it('spreads a mountain station climb over the frontage while meeting the exit sidewalks', () => {
   const { connections, station, line, elevation, options } = setup(6, false, 'CLOUD-RIDGE');
   const road = connections.find(s => s.stationId === station.id)!;
@@ -76,7 +96,7 @@ it('spreads a mountain station climb over the frontage while meeting the exit si
     const d = railLocal(a.x, a.z).x - station.x;
     if (Math.abs(d) > 70 || Math.abs(railLocal(a.x, a.z).z - plan.path) > 25) continue;
     expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(Math.hypot(a.x - b.x, a.z - b.z) * options.maxGrade + .001);
-    if (Math.abs(d) === 66) expect(a.y).toBeCloseTo(elevation + plan.street + plan.rise(d));
+    if (Math.abs(d) === 66) expect(a.y).toBeCloseTo(elevation + plan.street);
   }
 });
 
@@ -121,13 +141,13 @@ it('reaches a road through a neighbouring station when a long tunnel blocks the 
   for (const side of [-1, 1]) {
     const end = road.ground.access.find(({ a, b }) => [a, b].some(p => railLocal(p.x, p.z).x === station.x + side * 70))!;
     const p = [end.a, end.b].find(p => railLocal(p.x, p.z).x === station.x + side * 70)!;
-    expect(p.y - elevation).toBeCloseTo(plan.street + plan.rise(side * 70));
+    expect(p.y - elevation).toBeCloseTo(plan.street);
   }
 });
 
 it('uses the available run between steep stations without an excessive midspan grade', () => {
-  const { connections } = setup(14, false, 'STEEP', { maxGrade: .4 });
-  const shared = connections.find(s => s.stationId === 14)!;
+  const { connections } = setup(15, false, 'STEEP', { maxGrade: .4 });
+  const shared = connections.find(s => s.stationId === 15)!;
   expect(shared.accessWindows).toEqual([]);
   expect(connections.some(s => s.sample === shared.sample && s.accessWindows?.length)).toBe(true);
   for (const { a, b } of shared.ground.access) {
@@ -150,8 +170,8 @@ it('does not fill the underground ticket hall between the lift, security and gat
   const { connections, height, line, station, elevation } = setup(4);
   const road = connections.find(s => s.stationId === station.id)!;
   const terrain = new ServiceTerrain([road.ground]), plan = line.hallPlan(station);
-  const x = station.x + plan.publicLift.x, center = line.centerZ(x) - line.centerZ(station.x);
-  for (let z = plan.publicLift.z + 1.8; z < plan.gateZ + 2; z += .1) {
+  const x = station.x + 1.68, center = line.centerZ(x) - line.centerZ(station.x);
+  for (let z = plan.left + 3.65; z < plan.gateZ + 2; z += .1) {
     const p = railWorld(x, z + center);
     const ground = terrain.height(p.x, p.z, height.sample(p.x, p.z), Infinity, 5);
     expect(ground).toBeLessThan(elevation + line.hallY(x));

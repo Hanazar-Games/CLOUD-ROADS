@@ -10,6 +10,8 @@ test('retains station entrances, hall type and the same reflection level on both
   await expect(echo).toHaveCount(1);
   await (await control(page, echo)).press('End');
   await expect(page.locator('#rail-echo-value')).toHaveText('100%');
+  const friction = page.locator('#rail-friction');
+  await (await control(page, friction)).fill('41');
   await closeSettings(page);
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
@@ -27,10 +29,14 @@ test('retains station entrances, hall type and the same reflection level on both
   await page.locator('[data-metro-action="mix"]').click();
   await expect(page.locator('#rail-audio-echo')).toHaveValue('100');
   await page.locator('#rail-audio-echo').fill('23');
+  await expect(page.locator('#rail-audio-friction')).toHaveValue('41');
+  await page.locator('#rail-audio-friction').fill('72');
   await page.locator('[data-metro-action="close-mix"]').click();
   await page.locator('[data-metro-action="return"]').click();
   await expect(echo).toHaveValue('23');
+  await expect(friction).toHaveValue('72');
   await page.reload();
+  await expect(friction).toHaveValue('72');
   await expect(echo).toHaveValue('23');
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();

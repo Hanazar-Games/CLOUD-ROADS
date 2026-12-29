@@ -462,6 +462,7 @@
               <input id="bridge-height" type="range" min="20" max="1000" step="10" value="120" />
               <p class="panel-help">贴山程度越高，越优先贴近天然山坡、缩短高架并减少深挖。目标高度是选线偏好，受坡度、直道和固定海拔约束，并非硬限高；想建高桥可降低贴山程度并提高目标高度。地形不因调节而被抬高填平。</p>
               <label for="landmark-bridges"><input id="landmark-bridges" type="checkbox" checked /> 定期生成双塔超级斜拉桥</label>
+              <label for="landmark-first">首桥目标里程 · km<input id="landmark-first" type="number" min="5" max="10" step="0.5" value="5" required /></label>
               <div class="climb-range">
                 <label for="landmark-min">地标间隔下限 · km<input id="landmark-min" type="number" min="50" max="300" step="10" value="100" required /></label>
                 <label for="landmark-max">地标间隔上限 · km<input id="landmark-max" type="number" min="50" max="300" step="10" value="200" required /></label>
@@ -470,7 +471,7 @@
               <input id="landmark-length" type="range" min="800" max="2000" step="100" value="1200" />
               <label class="speed-label" for="landmark-clearance">桥面目标净空 <output id="landmark-clearance-value">60 m</output></label>
               <input id="landmark-clearance" type="range" min="20" max="300" step="10" value="60" />
-              <p class="panel-help">默认每约 100–200 km 安排一次，0–5 档道路均适用。桥面完全拉直、水平，设两座主塔；提前缓坡接入，桥区避让岔路与服务区，过桥恢复蜿蜒。间隔按当前分支里程计算，地形难以衔接时继续寻找；0% 坡度或固定海拔可能无法满足净空。应用后重新生成。</p>
+              <p class="panel-help">纵向主路默认在约 5 km 处设置首桥，后续间隔约 100–200 km。自然起伏模式下，满足净空和转弯半径时，铁路从下层通过。桥区站点顺延。固定海拔、横向路线或互通冲突时，按地形寻找桥位。</p>
             </details>
             <label for="elevation-mode">上下坡节奏</label>
             <select id="elevation-mode" aria-describedby="climb-help altitude-help"><option value="natural">自然起伏 · 跟随地形</option><option value="cycles">上下山偏好 · 目标爬升</option><option value="fixed">固定海拔往返 · 上下山</option><option value="random">区间内随机升降</option></select>
@@ -501,6 +502,11 @@
             <label for="metro-car-length">单节车厢长度 <span>m</span></label><input id="metro-car-length" type="number" inputmode="decimal" required />
             <label for="metro-cars">车厢节数 <span></span></label><input id="metro-cars" type="number" inputmode="numeric" required />
             <label for="metro-doors">每节每侧车门组数 <span></span></label><input id="metro-doors" type="number" inputmode="numeric" required />
+            <div id="metro-door-layout" hidden>
+              <div id="metro-door-diagram" aria-hidden="true"></div>
+              <span>首车门位</span> · <span id="metro-door-action"></span> · <span id="metro-door-size"></span>
+              <span id="metro-door-spacing"> · <span>中心间距</span> <span id="metro-door-pitch"></span></span>
+            </div>
           </fieldset>
           <fieldset><legend>站间距</legend>
             <label for="metro-spacing">站距模式</label><select id="metro-spacing"><option value="fixed">固定站距</option><option value="random">区间随机站距</option><option value="alternating">交替站距</option></select>
@@ -534,7 +540,7 @@
               <label for="rail-curveBends">站间弯道数 <span></span></label><input id="rail-curveBends" type="number" required />
               <label for="rail-curve-direction">站间弯道方向</label><select id="rail-curve-direction"><option value="alternating">交替转弯</option><option value="away">向远离公路一侧弯曲</option><option value="toward">向公路一侧弯曲</option></select>
               <label for="rail-curveCoverage">弯道占用可用站间比例 <span>%</span></label><input id="rail-curveCoverage" type="number" required />
-              <label for="rail-syncRoadGrade">坡度上限跟随公路</label><input id="rail-syncRoadGrade" type="checkbox" />
+              <label for="rail-syncRoadGrade">跟随公路坡度 · 最高 6%</label><input id="rail-syncRoadGrade" type="checkbox" />
               <label for="rail-grade">最大上坡坡度 <span>%</span></label><div class="parameter-control rail-value"><input type="range" id="rail-grade-slider" aria-label="最大上坡坡度" /><input id="rail-grade" type="number" required /></div>
               <label for="rail-downhillGrade">最大下坡坡度 <span>%</span></label><div class="parameter-control rail-value"><input type="range" id="rail-downhillGrade-slider" aria-label="最大下坡坡度" /><input id="rail-downhillGrade" type="number" required /></div>
               <label for="rail-roadRelief">公路起伏跟随比例 <span>%</span></label><input id="rail-roadRelief" type="number" required />
@@ -547,7 +553,7 @@
               <label for="rail-altitudeMin">铁路海拔下目标 <span>m</span></label><input id="rail-altitudeMin" type="number" required />
               <label for="rail-altitudeMax">铁路海拔上目标 <span>m</span></label><input id="rail-altitudeMax" type="number" required />
               <label for="rail-tunnelLength">隧道长度 <span>m</span></label><input id="rail-tunnelLength" type="number" required />
-              <label for="rail-depth">检票层以下目标深度 <span>m</span></label><input id="rail-depth" type="number" required />
+              <label for="rail-depth">候车层以下目标深度 <span>m</span></label><input id="rail-depth" type="number" required />
               <label for="rail-speed">正线限速 <span>km/h</span></label><input id="rail-speed" type="number" required />
               <label for="rail-tunnelSpeed">隧道限速 <span>km/h</span></label><input id="rail-tunnelSpeed" type="number" required />
               <label for="rail-airportMergeSpacing">机场道岔间距 <span>m</span></label><input id="rail-airportMergeSpacing" type="number" required />
@@ -667,6 +673,65 @@
           <input id="frame-limit" type="range" min="0" max="7" step="1" value="1" data-discrete />
           <p class="panel-help">从左到右：30 / 60 / 90 / 120 / 144 / 165 / 240 FPS / 不限。帧率上限独立于画质预设；实际帧率取决于设备和屏幕。</p>
         </details>
+        <details class="world-options"><summary>自适应渲染</summary>
+          <label class="speed-label" for="adaptive-target">自适应目标帧率 <output id="adaptive-target-value">关闭</output></label>
+          <input id="adaptive-target" type="range" min="0" max="3" step="1" value="0" data-discrete />
+          <label class="speed-label" for="adaptive-floor">最低渲染比例 <output id="adaptive-floor-value">70%</output></label>
+          <input id="adaptive-floor" type="range" min="50" max="100" step="5" value="70" aria-describedby="adaptive-range" />
+          <div id="adaptive-range" hidden>
+            <i aria-hidden="true"></i>
+            <span>手动上限</span><output id="adaptive-max-size"></output>
+            <span>自适应下限</span><output id="adaptive-min-size"></output>
+          </div>
+        </details>
+        <details class="world-options"><summary>材质、阴影与倒影</summary>
+          <label class="speed-label" for="surface-detail">材质法线与粗糙度 <output id="surface-detail-value">100%</output></label>
+          <input id="surface-detail" type="range" min="0" max="150" step="5" value="100" />
+          <label class="speed-label" for="environment-reflections">环境反光 <output id="environment-reflections-value">65%</output></label>
+          <input id="environment-reflections" type="range" min="0" max="150" step="5" value="65" />
+          <label class="speed-label" for="shadow-softness">阴影柔和度 <output id="shadow-softness-value">1.2×</output></label>
+          <input id="shadow-softness" type="range" min="0" max="30" step="1" value="12" />
+          <label class="speed-label" for="ambient-occlusion">环境光遮蔽 <output id="ambient-occlusion-value">35%</output></label>
+          <input id="ambient-occlusion" type="range" min="0" max="100" step="5" value="35" />
+          <label class="speed-label" for="contact-shadows">接触阴影 <output id="contact-shadows-value">0%</output></label>
+          <input id="contact-shadows" type="range" min="0" max="100" step="5" value="0" />
+          <label class="speed-label" for="water-reflections">水面平面倒影 <output id="water-reflections-value">关闭</output></label>
+          <input id="water-reflections" type="range" min="0" max="2" step="1" value="0" data-discrete />
+          <label class="speed-label" for="reflection-interval">倒影刷新间隔 <output id="reflection-interval-value">3 帧</output></label>
+          <input id="reflection-interval" type="range" min="1" max="6" step="1" value="3" />
+        </details>
+        <details class="world-options"><summary>电影调色与镜头</summary>
+          <label class="speed-label" for="color-grade">ACES 调色风格 <output id="color-grade-value">自然原色</output></label>
+          <input id="color-grade" type="range" min="0" max="4" step="1" value="0" data-discrete />
+          <label class="speed-label" for="grade-strength">调色强度 <output id="grade-strength-value">100%</output></label>
+          <input id="grade-strength" type="range" min="0" max="100" step="5" value="100" />
+          <label class="speed-label" for="film-exposure">画面曝光 <output id="film-exposure-value">110%</output></label>
+          <input id="film-exposure" type="range" min="50" max="180" step="5" value="110" />
+          <label class="speed-label" for="bloom">高光泛光 <output id="bloom-value">20%</output></label>
+          <input id="bloom" type="range" min="0" max="100" step="5" value="20" />
+          <label class="speed-label" for="sun-shafts">逆光光束 <output id="sun-shafts-value">30%</output></label>
+          <input id="sun-shafts" type="range" min="0" max="100" step="5" value="30" />
+          <label class="speed-label" for="motion-blur">镜头动态模糊 <output id="motion-blur-value">0%</output></label>
+          <input id="motion-blur" type="range" min="0" max="100" step="5" value="0" />
+        </details>
+        <details class="world-options"><summary>色彩与胶片</summary>
+          <label class="speed-label" for="film-temperature">画面色温 <output id="film-temperature-value">100%</output></label>
+          <input id="film-temperature" type="range" min="0" max="200" step="5" value="100" />
+          <label class="speed-label" for="film-saturation">画面饱和度 <output id="film-saturation-value">100%</output></label>
+          <input id="film-saturation" type="range" min="0" max="160" step="5" value="100" />
+          <label class="speed-label" for="film-contrast">画面对比度 <output id="film-contrast-value">100%</output></label>
+          <input id="film-contrast" type="range" min="50" max="150" step="5" value="100" />
+          <label class="speed-label" for="vignette">镜头暗角 <output id="vignette-value">0%</output></label>
+          <input id="vignette" type="range" min="0" max="100" step="5" value="0" />
+          <label class="speed-label" for="film-grain">胶片颗粒 <output id="film-grain-value">0%</output></label>
+          <input id="film-grain" type="range" min="0" max="100" step="5" value="0" />
+        </details>
+        <details class="world-options"><summary>空气与天气粒子</summary>
+          <label class="speed-label" for="weather-particles">雨雪粒子数量 <output id="weather-particles-value">100%</output></label>
+          <input id="weather-particles" type="range" min="0" max="100" step="5" value="100" />
+          <label class="speed-label" for="air-particles">空气微粒数量 <output id="air-particles-value">45%</output></label>
+          <input id="air-particles" type="range" min="0" max="100" step="5" value="45" />
+        </details>
         <details class="world-options" open><summary>植被与点缀数量</summary>
           <label class="speed-label" for="tree-density">树木与仙人掌保留量 <output id="tree-density-value">100%</output></label>
           <input id="tree-density" type="range" min="0" max="100" step="5" value="100" aria-describedby="vegetation-retention-help" />
@@ -753,6 +818,8 @@
           <summary>音量与声道</summary>
           <button id="audio-toggle" type="button" aria-pressed="true">静音</button>
           <div class="audio-grid" id="audio-channels"></div>
+          <label class="speed-label" for="rail-friction">轮轨摩擦音量<output id="rail-friction-value">80%</output></label>
+          <input id="rail-friction" type="range" min="0" max="100" step="1" value="80" data-help="调整钢轮滚动的摩擦声和过弯时的轮缘啸叫，保留接缝敲击声。" />
           <label class="speed-label" for="rail-echo">行车回声<output id="rail-echo-value">64%</output></label>
           <input id="rail-echo" type="range" min="0" max="100" step="1" value="64" data-help="调整列车在站台和隧道中的反射声，设为 0 可关闭。" />
           </details><details class="world-options"><summary>环境隔音与鸣笛</summary>
@@ -808,8 +875,8 @@
         <p id="preset-summary" class="panel-help"></p>
         <div class="actions"><button id="preset-apply" type="button" disabled>应用预设并返回起点</button><button id="preset-delete" type="button" disabled>删除所选本机预设</button></div>
         <label for="preset-import-open">导入 JSON 预设</label><button id="preset-import-open" type="button" aria-controls="preset-import">选择 JSON 文件…</button><input id="preset-import" type="file" accept=".json,application/json" hidden />
-        <p class="panel-help">导入后先预览，再点击应用；应用会重新生成世界并返回起点。若要保留导入的预设，请应用后点击保存。同名保存会更新原预设。最多 32 个本机预设，单个 JSON 不超过 64 KB；清除网站数据会移除本机预设，可先导出备份。</p>
-        <p class="panel-help">本版使用格式 20，包含独立植被保留量、小物件距离、性能滑条及声音调校参数；早期预设需重新配置并保存。</p>
+        <p class="panel-help">导入后先看差异。「仅应用画质」保留当前旅程，应用完整预设会重新生成世界并返回起点。需要留存时请主动保存，同名预设会被更新。</p>
+        <p class="panel-help">完整预设使用格式 20。画质文件使用独立格式 1，只包含画质、帧率上限和云层开关。最多保存 32 个本机预设，单个文件不超过 64 KB。清除网站数据前请先导出备份。</p>
         <p id="preset-status" role="status" class="panel-help" aria-live="polite"></p>
 </section>
 <section class="settings-category" id="settings-explore" aria-labelledby="heading-explore"><h3 id="heading-explore">探索工具</h3>
@@ -841,7 +908,14 @@
         <div class="actions road-actions"><button id="pause" type="button" aria-pressed="false">暂停探索</button></div>
 </section>
         </div></div>
-        <div class="settings-footer"><span id="settings-context">参数即时生效 · 下次保留请保存预设</span><button id="settings-presets-shortcut" type="button">保存 / 预设 <span aria-hidden="true">→</span></button></div>
+        <div class="settings-footer">
+          <span id="settings-context">参数即时生效 · 下次保留请保存预设</span>
+          <span id="graphics-live" hidden title="设置期间的帧率、平均帧间隔和实际分辨率。曲线越高，帧率越高。行驶时的表现可能不同。">
+            <svg viewBox="0 0 96 24" aria-hidden="true"><polyline /></svg>
+            <span translate="no"></span>
+          </span>
+          <button id="settings-presets-shortcut" type="button">保存 / 预设 <span aria-hidden="true">→</span></button>
+        </div>
       </dialog>
       <dialog id="roadbook-dialog" class="cabin-dialog" aria-labelledby="roadbook-title" aria-describedby="roadbook-status">
         <header><div><p class="eyebrow" translate="no">CLOUD NAV / ROUTE COMPUTER</p><h2 id="roadbook-title">车载导航 · 路书</h2></div><button type="button" data-close autofocus>返回旅程 · Esc</button></header>
@@ -914,7 +988,12 @@
       </section>
       <p id="traffic-warning" role="status" aria-live="polite" hidden></p>
       <section id="walk-hud" aria-label="步行状态" hidden><strong id="walking-status">站立</strong><span id="walking-speed">0.0 km/h</span><small>Shift 跑步 · E 疾跑 · Space 跳跃 · R 回到道路</small><small id="boarding-help" hidden>F 上车</small>
-        <span id="station-hint" role="status" hidden></span><button type="button" id="station-lift" hidden></button>
+        <dl id="station-departures" hidden>
+          <div><dt>本次发车</dt><dd id="station-departure" translate="no"></dd></div>
+          <div><dt>对向发车</dt><dd id="station-standing" translate="no"></dd></div>
+          <div><dt>下一班到站</dt><dd id="station-next" translate="no"></dd></div>
+        </dl>
+        <span id="station-hint" role="status" hidden></span><button type="button" id="station-lift" hidden></button><button type="button" id="station-lift-alt" hidden></button>
       </section>
       <footer>
         <section id="shortcut-dock" aria-label="当前可用快捷键" hidden><p id="shortcut-context"></p><div id="shortcut-items" tabindex="0" aria-label="滚动查看全部可用快捷键"></div></section>

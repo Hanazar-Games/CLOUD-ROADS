@@ -1,0 +1,190 @@
+import { CubeUVReflectionMapping, DataTexture, PerspectiveCamera, Scene, WebGLRenderTarget } from 'three';
+import { expect, it, vi } from 'vitest';
+import { SkySystem } from '../src/atmosphere/SkySystem';
+import { WeatherSystem } from '../src/atmosphere/WeatherSystem';
+import { SeasonState } from '../src/season/SeasonState';
+
+const origin = { x: 0, z: 0 };
+
+it('reclaims shadow targets when resized or disabled and preserves the light grid while off', () => {
+  const sky = new SkySystem(new Scene()), { shadow } = sky.light;
+  shadow.map = new WebGLRenderTarget(2048, 2048);
+  const original = vi.spyOn(shadow.map, 'dispose');
+  sky.setShadowSize(2048);
+  expect(original).not.toHaveBeenCalled();
+  sky.setShadowSize(4096);
+  expect(original).toHaveBeenCalledOnce();
+  expect(shadow.map).toBeNull();
+  expect(shadow.mapSize.toArray()).toEqual([4096, 4096]);
+  shadow.map = new WebGLRenderTarget(4096, 4096);
+  const large = vi.spyOn(shadow.map, 'dispose');
+  sky.setShadowSize(0);
+  sky.setShadowSize(0);
+  expect(large).toHaveBeenCalledOnce();
+  expect(shadow.map).toBeNull();
+  expect(sky.light.castShadow).toBe(false);
+  sky.update(new PerspectiveCamera(), origin, 1, 0, undefined, true);
+  expect(sky.light.position.toArray().every(Number.isFinite)).toBe(true);
+  expect(Number.isFinite(shadow.normalBias)).toBe(true);
+  sky.setShadowSize(4096);
+  expect(sky.light.castShadow).toBe(true);
+  sky.dispose();
+});
+
+it('releases sky targets on context loss and allows shadow reallocation even in shelter', () => {
+  const scene = new Scene(), sky = new SkySystem(scene), camera = new PerspectiveCamera();
+  const { shadow } = sky.light;
+  shadow.map = new WebGLRenderTarget(2048, 2048);
+  sky.update(camera, origin, 1, 1);
+  expect(shadow.autoUpdate).toBe(false);
+  const release = vi.spyOn(shadow.map, 'dispose'), atlas = vi.spyOn(scene.environment!, 'dispose');
+  sky.releaseTargets();
+  expect(release).toHaveBeenCalledOnce();
+  expect(atlas).toHaveBeenCalledOnce();
+  expect(shadow.map).toBeNull();
+  expect(scene.environment).toBeNull();
+  expect(sky.light.castShadow).toBe(true);
+  sky.update(camera, origin, 1, 1);
+  expect(shadow.autoUpdate).toBe(true);
+  sky.update(camera, origin);
+  expect(scene.environmentIntensity).toBeCloseTo(.65);
+  sky.dispose();
+});
+
+it('rotates a broad warm sky reflection from morning to sunset, muted by roughness, cloud and night', () => {
+  const scene = new Scene(), sky = new SkySystem(scene), camera = new PerspectiveCamera();
+  sky.sun.setTime(-1);
+  sky.update(camera, origin);
+  const { data, width } = (scene.environment as DataTexture).image;
+  const red = (face: number, tile = 0, offset = 0) =>
+    Number(data![4 * ((face >= 3 ? 24 : 8) * width + (tile * 3 + face % 3) * 16 + 8 + offset)]);
+  expect(red(0) - red(3)).toBeGreaterThan(30);
+  sky.sun.setTime(.7);
+  sky.update(camera, origin);
+  const sunset = red(5) - red(2);
+  expect(sunset).toBeGreaterThan(30);
+  expect(red(5)).toBeGreaterThan(200);
+  expect(Math.abs(red(5, 0, 1) - red(5))).toBeLessThan(12);
+  expect(red(5, 6) - red(2, 6)).toBeLessThan(sunset / 3);
+  sky.update(camera, origin, .2);
+  expect(red(5) - red(2)).toBeLessThan(sunset / 5);
+  sky.sun.setTime(1.5);
+  sky.update(camera, origin);
+  expect(red(5)).toBe(red(2));
+  sky.dispose();
+});
+
+it('defers invisible and subthreshold atlas uploads while catching up after a tunnel or gradual changes', () => {
+  const scene = new Scene(), sky = new SkySystem(scene), camera = new PerspectiveCamera();
+  sky.update(camera, origin);
+  const map = scene.environment!;
+  const version = map.version;
+  for (let i = 1; i <= 10; i++) {
+    sky.sun.setTime(.7 + i * .00001);
+    sky.update(camera, origin, 1 - i * .00005);
+  }
+  expect(map.version).toBe(version);
+  sky.sun.setTime(.71);
+  sky.update(camera, origin);
+  expect(map.version).toBe(version + 1);
+  sky.sun.setTime(-.5);
+  sky.update(camera, origin, .25, 1);
+  expect(map.version).toBe(version + 1);
+  sky.update(camera, origin, .25, 0);
+  expect(map.version).toBe(version + 2);
+  sky.dispose();
+});
+
+it('reuses the sky reflection atlas, with bright sky, darker ground and rough surfaces averaging the difference', () => {
+  const scene = new Scene(), sky = new SkySystem(scene), camera = new PerspectiveCamera();
+  sky.sun.setTime(0);
+  sky.configureLighting(.8, 2.4);
+  sky.update(camera, origin);
+  const map = scene.environment as DataTexture;
+  expect(map.mapping).toBe(CubeUVReflectionMapping);
+  const { data, width } = map.image;
+  const light = (y: number, x = 24) => Number(data![(y * width + x) * 4 + 2]);
+  const blue = light(8), version = map.version;
+  expect(blue).toBeGreaterThan(light(24));
+  expect(blue - light(24)).toBeGreaterThan(light(8, 312) - light(24, 312));
+  expect(sky.light.shadow.radius).toBeCloseTo(2.4);
+  const intensity = scene.environmentIntensity;
+  sky.update(camera, origin, 1, 1);
+  expect(scene.environmentIntensity).toBe(0);
+  expect(map.version).toBe(version);
+  sky.update(camera, origin, .3);
+  expect(scene.environmentIntensity).toBeLessThan(intensity);
+  sky.sun.setTime(1.5);
+  sky.update(camera, origin);
+  expect(scene.environment).toBe(map);
+  expect(light(8)).toBeLessThan(blue);
+  const release = vi.spyOn(map, 'dispose');
+  sky.configureLighting(0, 0);
+  sky.update(camera, origin);
+  expect(scene.environment).toBeNull();
+  expect(sky.light.shadow.radius).toBe(0);
+  expect(release).toHaveBeenCalledOnce();
+  sky.configureLighting(.65, 1);
+  sky.sun.setTerrain('moon');
+  sky.update(camera, origin);
+  expect(scene.environment).toBeNull();
+  sky.sun.setTerrain('forest');
+  sky.update(camera, origin);
+  expect(scene.environment).not.toBeNull();
+  sky.dispose();
+  expect(scene.environment).toBeNull();
+});
+
+it('scales rendered precipitation without changing rain, wetness, or snowfall', () => {
+  const weather = new WeatherSystem(new Scene()), camera = new PerspectiveCamera();
+  weather.setKind('storm', true);
+  weather.configureParticles(.25, 1);
+  weather.update(.1, camera, 0);
+  expect(weather.rain.geometry.drawRange.count).toBe(700);
+  expect(weather.dust.visible).toBe(false);
+  weather.configureParticles(0, 1);
+  weather.update(.1, camera, 0);
+  expect(weather.rain.visible).toBe(false);
+  expect(weather.liquidRain).toBe(1);
+  expect(weather.wetness).toBeGreaterThan(0);
+  const season = new SeasonState('forest');
+  season.set('winter');
+  weather.setSeason(season);
+  weather.update(.1, camera, 0);
+  expect(weather.snowfall).toBe(1);
+  expect(weather.snow.visible).toBe(false);
+  weather.configureParticles(.5, 0);
+  weather.update(0, camera, 0);
+  expect(weather.snow.geometry.drawRange.count).toBe(700);
+  expect(weather.snow.visible).toBe(true);
+  weather.dispose();
+});
+
+it('fades airborne particles with daylight, shelter and altitude and frees them at shutdown', () => {
+  const scene = new Scene(), sky = new SkySystem(new Scene()), camera = new PerspectiveCamera();
+  const weather = new WeatherSystem(scene, undefined, sky.sun);
+  weather.configureParticles(0, 1);
+  weather.update(.1, camera, 0);
+  expect(weather.dust.visible).toBe(true);
+  const count = weather.dust.geometry.drawRange.count;
+  weather.configureParticles(0, .5);
+  weather.update(0, camera, 0);
+  expect(weather.dust.geometry.drawRange.count).toBe(count / 2);
+  expect(weather.dust.material.customProgramCacheKey()).not.toBe(weather.snow.material.customProgramCacheKey());
+  weather.update(0, camera, 1);
+  expect(weather.dust.visible).toBe(false);
+  camera.position.y = 5000;
+  weather.update(0, camera, 0);
+  expect(weather.dust.visible).toBe(false);
+  camera.position.y = 0;
+  sky.sun.setTime(1.5);
+  weather.update(0, camera, 0);
+  expect(weather.dust.visible).toBe(false);
+  sky.sun.setTime(0);
+  weather.setSeason(new SeasonState('mars'));
+  weather.update(0, camera, 0);
+  expect(weather.dust.visible).toBe(false);
+  weather.dispose();
+  sky.dispose();
+  expect(scene.children).toHaveLength(0);
+});

@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Uint8BufferAttribute } from 'three';
 import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { AIRPORT_ACCESS, airportAccessHeight } from './AirportAccess';
 import { batchMeshes } from './model-utils.js';
@@ -11,14 +11,19 @@ export function createAirportAccess(elevation: number, material: MeshStandardMat
   const lamp = new MeshStandardMaterial({ color: 0xfff5de, emissive: 0xffebca, emissiveIntensity: 1.6 });
   const guide = new MeshStandardMaterial({ color: 0x449eab, emissive: 0x176875 });
   const { start, verge, ramp, end, z, halfWidth, west, east, portal, clearance } = AIRPORT_ACCESS;
+  const entry = west + portal, exit = east - portal;
+  material.defines = { ...material.defines, PAVEMENT_EXPOSURE: 1 };
   const strip = (a: number, b: number, offset: number, width: number, finish: MeshStandardMaterial,
     bottom: number, top = bottom, levelTop = false) => {
     const geometry = bottom === top ? new PlaneGeometry(b - a, width).rotateX(-Math.PI / 2) : new BoxGeometry(b - a, 1, width);
     const positions = geometry.attributes.position;
+    const exposure = finish === material ? new Uint8BufferAttribute(positions.count, 1, true) : undefined;
     for (let i = 0; i < positions.count; i++) {
-      const floor = airportAccessHeight((a + b) / 2 + positions.getX(i));
+      const x = (a + b) / 2 + positions.getX(i), floor = airportAccessHeight(x);
+      exposure?.setX(i, 1 - Math.max(0, Math.min(1, (x - entry) / 8, (exit - x) / 8)));
       positions.setY(i, positions.getY(i) < 0 ? floor + bottom : (levelTop ? 0 : floor) + top);
     }
+    if (exposure) geometry.setAttribute('seasonExposure', exposure);
     geometry.computeVertexNormals();
     const mesh = new Mesh(geometry, finish);
     mesh.position.set((a + b) / 2, 0, z + offset); mesh.receiveShadow = true; root.add(mesh);
@@ -26,7 +31,6 @@ export function createAirportAccess(elevation: number, material: MeshStandardMat
   const cuts = [start, verge, ramp, west, east, end];
   for (let d = 8; d <= 2 * portal; d += 8) cuts.push(west + d, east - d);
   cuts.sort((a, b) => a - b);
-  const entry = west + portal, exit = east - portal;
   for (let i = 1; i < cuts.length; i++) {
     const a = cuts[i - 1], b = cuts[i], covered = a >= entry && b <= exit;
     strip(a, b, 0, halfWidth * 2, material, -.16, 0);

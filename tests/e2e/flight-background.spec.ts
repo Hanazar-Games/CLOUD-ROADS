@@ -24,8 +24,49 @@ test('can cancel initial boarding while the cockpit graphics prepare', async ({ 
   await expect(page.locator('#airport-board')).toBeEnabled();
 });
 
+const aircraftModule = /\/(?:assets\/AviationSession-[^/]+\.js|src\/aviation\/AviationSession\.ts)(?:\?.*)?$/;
+
+test('discards delayed boarding if the player selects another aircraft', async ({ page }) => {
+  await page.route(aircraftModule, async route => {
+    await page.locator('#airport-aircraft').selectOption('j20');
+    await route.continue();
+  });
+  await page.goto('/?seed=FLIGHT-CHANGE');
+  await page.locator('#aircraft-toggle').click();
+  await page.locator('#airport-board').click();
+  await expect(page.locator('#airport-aircraft')).toHaveValue('j20');
+  await expect(page.locator('#aircraft-toggle')).toBeEnabled();
+  await expect(page.locator('#aviation')).toBeHidden();
+  await page.locator('#airport-board').click();
+  await expect(page.locator('#aviation')).toHaveClass(/av-cockpit/);
+});
+
+test('allows boarding again after losing the graphics context during aircraft loading', async ({ page }) => {
+  const button = page.locator('#aircraft-toggle');
+  await page.route(aircraftModule, async route => {
+    await page.locator('#world').evaluate(canvas => {
+      const ext = (canvas as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+      Reflect.set(window, 'lostContext', ext);
+      ext.loseContext();
+    });
+    await expect(page.locator('#error')).toBeVisible();
+    await route.continue();
+  });
+  await page.goto('/?seed=FLIGHT-RESTORE');
+  await button.click();
+  await page.locator('#airport-board').click();
+  await expect(page.locator('#error')).toBeVisible();
+  await expect(button).not.toHaveAttribute('aria-busy', 'true');
+  await page.evaluate(() => Reflect.get(window, 'lostContext').restoreContext());
+  await expect(page.locator('#error')).toBeHidden();
+  await expect(button).toBeEnabled();
+  await button.click();
+  await page.locator('#airport-board').click();
+  await expect(page.locator('#aviation')).toBeVisible();
+});
+
 for (const event of ['visibility', 'focus']) test(`backgrounding during module loading cancels boarding (${event})`, async ({ page }) => {
-  await page.route(/\/(?:assets\/AviationSession-[^/]+\.js|src\/aviation\/AviationSession\.ts)(?:\?.*)?$/, async route => {
+  await page.route(aircraftModule, async route => {
     await page.evaluate(event => {
       if (event === 'visibility') {
         Object.defineProperty(document, 'hidden', { configurable: true, value: true });

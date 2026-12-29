@@ -1,7 +1,7 @@
-import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector2, type Object3D } from 'three';
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Uint8BufferAttribute, Vector2, type Object3D } from 'three';
 import { RoadIndex } from '../road/RoadIndex';
 import type { ServiceArea } from './ServicePlanner';
-import { padPoint, type ServicePad, type ServicePoint, type ServiceCrossover } from './ServiceTerrain';
+import { crossoverShelter, padPoint, type ServicePad, type ServicePoint, type ServiceCrossover } from './ServiceTerrain';
 import type { WorldOptions } from '../world/WorldOptions';
 import type { RoadTerrain } from '../road/RoadGenerator';
 import { createConcreteMaterial } from '../bridge/ConcreteMaterial';
@@ -20,6 +20,7 @@ import { NearbyDetails } from '../render/NearbyDetails';
 import { chargerDetailGeometry, picnicDetailGeometry } from '../render/InfrastructureGeometry';
 
 type Point = [number, number, number];
+type PavementQuad = (a: Point, b: Point, c: Point, d: Point, exposureA?: number, exposureB?: number) => void;
 const quad = (data: number[], a: Point, b: Point, c: Point, d: Point) => data.push(...a, ...b, ...c, ...b, ...d, ...c);
 
 function roofGeometry(): BufferGeometry {
@@ -41,6 +42,7 @@ export class ServiceMesh {
   readonly buildings = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ roughness: 0.78 }), 8000);
   readonly windows = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x395764, metalness: 0.3, roughness: 0.22, emissive: 0xffd6a1, emissiveIntensity: 0 }), 2000);
   readonly markings = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xece7ce, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 16000);
+  private readonly markingExposure = new InstancedBufferAttribute(new Uint8Array(this.markings.instanceMatrix.count * 2), 2, true);
   readonly lights = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xffebc7, emissive: 0xffd39a, emissiveIntensity: 1.6 }), 768);
   readonly roofs = new InstancedMesh(roofGeometry(), new MeshStandardMaterial({ roughness: 0.7, metalness: 0.2 }), 64);
   readonly landscaping = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 1, flatShading: true }), 512);
@@ -57,9 +59,12 @@ export class ServiceMesh {
 
   constructor(scene: Object3D, private readonly options: Readonly<WorldOptions>, private readonly terrain: RoadTerrain, textures?: PavementTextures) {
     this.pavement = new Mesh(new BufferGeometry(), createPavementMaterial(this.pavementOrigin, textures));
+    this.pavement.material.defines = { ...this.pavement.material.defines, PAVEMENT_EXPOSURE: 1 };
     this.chargerDetails = new NearbyDetails(scene, chargerDetailGeometry(), 'service-charger-details', 24);
     this.picnicDetails = new NearbyDetails(scene, picnicDetailGeometry(), 'service-picnic-details', 24);
     this.picnicDetails.mesh.material.metalness = 0; this.picnicDetails.mesh.material.roughness = 0.9;
+    this.markings.geometry.setAttribute('markingExposure', this.markingExposure);
+    this.markings.material.defines = { ...this.markings.material.defines, MARKING_EXPOSURE: 1 };
     addRetroreflection(this.markings.material);
     for (const mesh of [this.pavement, this.decks, ...this.batches]) {
       mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = mesh === this.buildings || mesh === this.roofs || mesh === this.landscaping || mesh === this.treeTrunks || mesh === this.structures;
@@ -77,6 +82,7 @@ export class ServiceMesh {
       this.chargerDetails.clear(this.anchorX, this.anchorZ); this.picnicDetails.clear(this.anchorX, this.anchorZ);
       this.pavementOrigin.set(this.anchorX % 40, this.anchorZ % 40);
       this.lampPositions.length = 0;
+      this.markingExposure.array.fill(255);
       for (const mesh of this.batches) mesh.count = 0;
       let capacity = 0;
       for (const site of sites) for (const rails of [site.ground.barriers, site.ground.crossover?.barriers ?? []])
@@ -86,14 +92,18 @@ export class ServiceMesh {
         this.railings.instanceMatrix = new InstancedBufferAttribute(new Float32Array(capacity * 16), 16);
         this.railings.instanceColor = null;
       }
-      const data: number[] = [], decks: number[] = [];
+      const data: number[] = [], decks: number[] = [], exposure: number[] = [];
+      const pavement: PavementQuad = (a, b, c, d, start = 255, end = 255) => {
+        quad(data, a, b, c, d);
+        exposure.push(start, start, end, start, end, end);
+      };
       const anchor = { x: this.anchorX, z: this.anchorZ };
       const vertex = (point: ServicePoint, height = 0): Point => [point.x - this.anchorX, point.y + height, point.z - this.anchorZ];
       let streetLights = 256;
       for (const site of sites) {
         const underpass = new RoadIndex(site.ground.crossover?.kind === 'under' ? site.ground.crossover.access : []);
         for (const pad of site.ground.pads) {
-          quad(data, vertex(padPoint(pad, -pad.halfWidth, -pad.halfLength)), vertex(padPoint(pad, pad.halfWidth, -pad.halfLength)), vertex(padPoint(pad, -pad.halfWidth, pad.halfLength)), vertex(padPoint(pad, pad.halfWidth, pad.halfLength)));
+          pavement(vertex(padPoint(pad, -pad.halfWidth, -pad.halfLength)), vertex(padPoint(pad, pad.halfWidth, -pad.halfLength)), vertex(padPoint(pad, -pad.halfWidth, pad.halfLength)), vertex(padPoint(pad, pad.halfWidth, pad.halfLength)));
           this.build(pad, serviceArchitecture(this.options.terrain, site.id), site);
           if (site.ground.elevated) for (let along = -Math.floor((pad.halfLength - 20) / 30) * 30; along < pad.halfLength; along += 30) {
             this.box(this.structures, pad, 0, along, -1.7, pad.halfWidth * 2, 0.6, 2, 0xffffff, true);
@@ -107,7 +117,7 @@ export class ServiceMesh {
           const aw = a.halfWidth ?? 3.5, bw = b.halfWidth ?? 3.5;
           const ay = a.slopeX * nx + a.slopeZ * nz, by = b.slopeX * nx + b.slopeZ * nz;
           const q = ribbons[index];
-          quad(data, vertex(q.leftA, 0.015), vertex(q.rightA, 0.015), vertex(q.leftB, 0.015), vertex(q.rightB, 0.015));
+          pavement(vertex(q.leftA, 0.015), vertex(q.rightA, 0.015), vertex(q.leftB, 0.015), vertex(q.rightB, 0.015));
           const insidePad = site.ground.pads.some(pad => Math.abs((a.x - pad.x) * Math.cos(pad.heading) + (a.z - pad.z) * Math.sin(pad.heading)) < pad.halfWidth
             && Math.abs((a.x - pad.x) * Math.sin(pad.heading) - (a.z - pad.z) * Math.cos(pad.heading)) < pad.halfLength);
           if (!insidePad) {
@@ -163,7 +173,8 @@ export class ServiceMesh {
           this.edge(this.markings, point(1, shift), tip, .22, .025, .045);
           for (const wing of [-1, 1]) this.edge(this.markings, point(1.3, shift + wing * .68), tip, .22, .025, .045);
         }
-        if (site.ground.crossover) this.crossover(site.ground.crossover, site.ground.pads[0], data, decks, vertex);
+        const firstMarking = this.markings.count, firstVertex = exposure.length;
+        if (site.ground.crossover) this.crossover(site.ground.crossover, site.ground.pads[0], pavement, decks, vertex);
         const rails = [...site.ground.barriers, ...site.ground.crossover?.barriers ?? []], joins = new Map<string, number>();
         const key = (p: ServicePoint) => `${Math.round(p.x * 10)},${Math.round(p.y * 10)},${Math.round(p.z * 10)}`;
         for (const rail of rails) for (const p of [rail.a, rail.b]) joins.set(key(p), (joins.get(key(p)) ?? 0) + 1);
@@ -191,10 +202,28 @@ export class ServiceMesh {
               z: a.z + (b.z - a.z) * t, heading: 0, grade: 0 }, 0, 0, 0.75, 0.17, 1.5, 0.17, 0xffffff);
           }
         }
+        const roof = site.ground.crossover?.roof;
+        if (roof !== undefined) for (let i = firstMarking; i < this.markings.count; i++) {
+          this.markings.getMatrixAt(i, this.matrix);
+          const m = this.matrix.elements;
+          if (m[13] >= roof) continue;
+          // Project both ends of each strip, arrow or reflector onto the same six-vertex pavement quad.
+          for (let end = 0; end < 2; end++) {
+            const z = .5 - end;
+            const hit = underpass.nearest(this.anchorX + m[12] + z * m[8], this.anchorZ + m[14] + z * m[10], 4.5);
+            if (!hit) continue;
+            const v = firstVertex + hit.index * 6;
+            this.markingExposure.array[2 * i + end] = Math.round(exposure[v] * (1 - hit.t) + exposure[v + 2] * hit.t);
+          }
+        }
       }
+      this.markingExposure.clearUpdateRanges();
+      this.markingExposure.addUpdateRange(0, this.markings.count * 2);
+      this.markingExposure.needsUpdate = true;
       for (const [mesh, positions] of [[this.pavement, data], [this.decks, decks]] as const) {
         const geometry = new BufferGeometry();
         geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+        if (mesh === this.pavement) geometry.setAttribute('seasonExposure', new Uint8BufferAttribute(exposure, 1, true));
         geometry.computeVertexNormals(); geometry.computeBoundingSphere();
         mesh.geometry.dispose(); mesh.geometry = geometry;
       }
@@ -213,11 +242,14 @@ export class ServiceMesh {
     this.landscaping.visible = this.treeTrunks.visible = sites.length > 0 && vegetation;
   }
 
-  private crossover(cross: ServiceCrossover, pad: ServicePad, data: number[], decks: number[], vertex: (p: ServicePoint, lift?: number) => Point): void {
-    const ribbons = accessQuads(cross.access), rims = accessQuads(cross.access, 0.6);
+  private crossover(cross: ServiceCrossover, pad: ServicePad, pavement: PavementQuad, decks: number[], vertex: (p: ServicePoint, lift?: number) => Point): void {
+    const ribbons = accessQuads(cross.access), rims = accessQuads(cross.access, 0.6), roof = cross.roof;
+    const exposure = (p: ServicePoint) => Math.round(255 * (1 - crossoverShelter(cross, p.x, p.y, p.z)));
     for (const [i, { a, b }] of cross.access.entries()) {
       const q = ribbons[i];
-      quad(data, vertex(q.leftA, 0.015), vertex(q.rightA, 0.015), vertex(q.leftB, 0.015), vertex(q.rightB, 0.015));
+      const covered = roof !== undefined && Math.abs(a.y - cross.deck) < .01 && Math.abs(b.y - cross.deck) < .01;
+      pavement(vertex(q.leftA, 0.015), vertex(q.rightA, 0.015), vertex(q.leftB, 0.015), vertex(q.rightB, 0.015),
+        covered ? exposure(a) : 255, covered ? exposure(b) : 255);
       const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz), nx = -dz / length, nz = dx / length;
       const shift = (p: ServicePoint, x: number) => ({ x: p.x + nx * x, y: p.y, z: p.z + nz * x });
       appendRibbonSlab(decks, q, rims[i], { x: this.anchorX, z: this.anchorZ }, 1.2);
@@ -230,18 +262,17 @@ export class ServiceMesh {
           for (const wing of [-1, 1]) this.edge(this.markings,
             { x: end.x - dx * side * 0.3 + nx * wing * 0.55, y: end.y - (b.y - a.y) * side * 0.3, z: end.z - dz * side * 0.3 + nz * wing * 0.55 }, end, 0.17, 0.02, 0.045);
         }
-        if (cross.kind === 'under') {
-          const covered = Math.abs(a.y - cross.deck) < 0.01 && Math.abs(b.y - cross.deck) < 0.01;
-          const top = covered ? cross.roof! : Math.min(cross.roof!, Math.max(this.terrain.sample(a.x, a.z), this.terrain.sample(b.x, b.z)) + 0.3);
+        if (roof !== undefined) {
+          const top = covered ? roof : Math.min(roof, Math.max(this.terrain.sample(a.x, a.z), this.terrain.sample(b.x, b.z)) + 0.3);
           const height = Math.max(0, top - Math.min(a.y, b.y));
           if (height > 0.4) this.edge(this.structures, shift(a, side * 4.3), shift(b, side * 4.3), 0.65, height, height / 2);
         }
       }
-      if (cross.roof !== undefined && Math.abs(a.y - cross.deck) < 0.01 && Math.abs(b.y - cross.deck) < 0.01) {
-        this.edge(this.structures, { ...a, y: cross.roof }, { ...b, y: cross.roof }, 9.3, 1.4, 0.7);
+      if (covered) {
+        this.edge(this.structures, { ...a, y: roof }, { ...b, y: roof }, 9.3, 1.4, 0.7);
         if (i % 6 === 0) {
-          this.edge(this.lights, { ...a, y: cross.roof }, { ...b, y: cross.roof }, 0.22, 0.06, -0.05);
-          this.lampPositions.push({ x: (a.x + b.x) / 2, y: cross.roof - 0.25, z: (a.z + b.z) / 2, covered: true });
+          this.edge(this.lights, { ...a, y: roof }, { ...b, y: roof }, 0.22, 0.06, -0.05);
+          this.lampPositions.push({ x: (a.x + b.x) / 2, y: roof - 0.25, z: (a.z + b.z) / 2, covered: true });
         }
       }
     }

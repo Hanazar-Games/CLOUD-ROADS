@@ -164,7 +164,7 @@ export class AudioSystem {
     return this.musicVolume > 0 && (this.harmonyVolume > 0 || this.bassVolume > 0 || this.melodyVolume > 0 || this.rhythmVolume > 0);
   }
   get musicPlaying(): boolean {
-    return this.audible && !this.disposed && this.state === 'running' && this.masterVolume > 0 && this.musicMixed;
+    return this.enabled && this.audible && !this.disposed && this.state === 'running' && this.masterVolume > 0 && this.musicMixed;
   }
   get previewing(): boolean {
     return (this.previewRequested || this.previewUntil > (this.context?.currentTime ?? 0) && this.state === 'running') && this.enabled && this.active && !this.disposed && !this.error
@@ -185,13 +185,13 @@ export class AudioSystem {
   }
 
   private fadeProgram(): void {
-    const now = this.context?.currentTime ?? 0, fading = this.audible && this.state === 'running';
+    const now = this.context?.currentTime ?? 0, fading = this.musicPlaying;
     this.retuneAt = now + (fading ? 0.12 : 0);
     if (this.program) {
       const level = this.program.gain.value;
       this.program.gain.cancelScheduledValues(now);
       this.program.gain.setValueAtTime(fading ? level : 0, now);
-      this.program.gain.linearRampToValueAtTime(0, this.retuneAt);
+      if (fading) this.program.gain.linearRampToValueAtTime(0, this.retuneAt);
     }
   }
 
@@ -199,11 +199,12 @@ export class AudioSystem {
     if (this.disposed) return;
     this.enabled = !this.enabled;
     if (this.enabled) { this.error = ''; this.unlock(); }
+    else this.stopTest();
     this.sync();
   }
 
   unlock(): void {
-    if (this.disposed || !this.enabled || this.context && !this.activationBlocked) return;
+    if (this.disposed || !this.enabled && !this.testRequested || this.context && !this.activationBlocked) return;
     if (typeof navigator !== 'undefined' && navigator.userActivation?.isActive === false) return;
     this.activationBlocked = false;
     if (!this.context && !this.openContext()) return;
@@ -221,10 +222,10 @@ export class AudioSystem {
 
   testSound(): boolean {
     if (this.disposed || !this.active || this.masterVolume <= 0 || this.testVolume <= 0) return false;
-    this.enabled = true;
+    this.stopTest(); this.testRequested = true;
     this.unlock();
-    if (!this.context || this.activationBlocked) return false;
-    this.stopTest(); this.testRequested = true; this.sync(); return !this.error;
+    if (!this.context || this.activationBlocked) { this.stopTest(); return false; }
+    this.sync(); return !this.error;
   }
 
   private openContext(): boolean {
@@ -239,7 +240,8 @@ export class AudioSystem {
     this.onDiagnostic?.('error', `${message} ${error instanceof Error ? error.message : String(error ?? '')}`);
   }
 
-  private stopTest(): void {
+  stopTest(): void {
+    if (!this.testRequested && !this.testUntil) return;
     this.testRequested = false; this.testUntil = 0;
     if (!this.testGain || !this.context) return;
     this.testGain.gain.cancelScheduledValues(this.context.currentTime);
@@ -263,40 +265,47 @@ export class AudioSystem {
 
   setActive(active: boolean): void { this.active = active; this.sync(); }
 
+  private silence(channels: (GainNode | undefined)[], now: number): void {
+    for (const channel of channels) {
+      if (!channel) continue;
+      channel.gain.cancelScheduledValues(now); channel.gain.setValueAtTime(0, now); this.targets.set(channel.gain, 0);
+    }
+  }
+
   private sync(): void {
     const context = this.context;
     if (!context || this.disposed || this.error) return;
     if (context.state === 'closed') { this.fail('音频设备已关闭，请点击强制开启声音重建。'); return; }
     const now = context.currentTime;
     if (!this.previewing) { this.previewRequested = false; this.previewUntil = 0; }
-    if (!this.enabled || !this.active || this.masterVolume <= 0 || this.testVolume <= 0) this.stopTest();
-    const audible = this.enabled && this.active && this.masterVolume > 0 && (this.sfxVolume > 0 || this.musicMixed || this.testing);
+    if (!this.active || this.masterVolume <= 0 || this.testVolume <= 0) this.stopTest();
+    const sfx = this.enabled ? this.sfxVolume : 0, music = this.enabled && this.musicMixed ? this.musicVolume : 0;
+    const audible = this.active && this.masterVolume > 0 && (sfx > 0 || music > 0 || this.testing);
     if (this.audible !== audible) {
       this.audible = audible;
       this.master!.gain.cancelScheduledValues(now); this.master!.gain.setValueAtTime(0, now); this.targets.delete(this.master!.gain);
-      if (!audible) {
-        this.previewUntil = 0;
-        if (this.retuneAt !== undefined) {
-          this.retuneAt = now;
-          this.program!.gain.cancelScheduledValues(now); this.program!.gain.setValueAtTime(0, now);
-        }
-      }
+      if (!audible) this.previewUntil = 0;
     }
-    const effects = audible && this.sfxVolume > 0;
+    if ((!audible || !music) && this.retuneAt !== undefined && this.retuneAt > now) {
+      this.retuneAt = now;
+      this.program!.gain.cancelScheduledValues(now); this.program!.gain.setValueAtTime(0, now);
+    }
+    if (!music && this.targets.get(this.music!.gain)) {
+      this.silence([...this.pads, this.melodyGain, this.bassGain, this.rhythmGain, this.kickGain], now);
+    }
+    const effects = audible && sfx > 0;
     if (!effects || this.effectsVolume <= 0) this.stopStationTones();
     if (this.effectsActive && !effects) {
       this.playerHorn?.mute(); this.npcHorns.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
       this.nearbyEngines.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
       this.lastBrake = false; this.step = this.load = 0;
-      for (const channel of [this.engineGain, this.wiperGain, this.clickGain, this.stepGain, this.shiftGain, this.cabinGain,
+      this.silence([this.engineGain, this.wiperGain, this.clickGain, this.stepGain, this.shiftGain, this.cabinGain,
         this.pneumaticGain, this.airBrakeGain, this.reverseGain, this.turboGain, this.serviceGain, this.tireGain, this.tunnelGain,
         this.windGain, this.rainGain, this.natureGain, this.surfGain, this.sprayGain, this.gravelGain, this.brakeGain,
-        this.skidGain, this.impactGain, this.scrapeGain]) {
-        channel!.gain.cancelScheduledValues(now); channel!.gain.setValueAtTime(0, now); this.targets.set(channel!.gain, 0);
-      }
+        this.skidGain, this.impactGain, this.scrapeGain], now);
     }
     this.effectsActive = effects;
-    for (const [parameter, value] of [[this.sfx!.gain, this.sfxVolume], [this.music!.gain, this.musicMixed ? this.musicVolume : 0], [this.master!.gain, audible ? this.masterVolume * 0.7 : 0]] as const) {
+    for (const [parameter, value] of [[this.sfx!.gain, sfx], [this.music!.gain, music], [this.master!.gain, audible ? this.masterVolume * 0.7 : 0]] as const) {
       if (this.targets.get(parameter) === value) continue;
       this.targets.set(parameter, value);
       if ((context.state !== 'running' && parameter !== this.master!.gain) || value === 0) { parameter.cancelScheduledValues(now); parameter.setValueAtTime(value, now); }
@@ -414,7 +423,7 @@ export class AudioSystem {
     if (this.effectsActive) this.updateEffects(dt, state, now, set);
     else this.musicDuck += (1 - this.musicDuck) * (1 - Math.exp(-dt / Math.max(.1, this.musicRecovery)));
     this.time += dt;
-    if (this.retuneAt !== undefined && now < this.retuneAt) return;
+    if (!this.musicPlaying || this.retuneAt !== undefined && now < this.retuneAt) return;
     const retuned = this.retuneAt !== undefined;
     if (retuned) {
       this.retuneAt = undefined; this.musicTime = 0;
@@ -555,8 +564,16 @@ export class AudioSystem {
     this.lastSignal = state.signal; this.lastWiper = state.wiper;
   }
 
-  preview(kind: 'engine' | 'shift' | 'horn'): boolean {
+  cancelPreview(): void {
+    if (this.context && this.previewUntil > this.context.currentTime) {
+      if (this.previewKind === 'horn') this.playerHorn?.mute();
+      else this.silence([this.previewKind === 'engine' ? this.engineGain : this.shiftGain], this.context.currentTime);
+    }
     this.previewUntil = 0; this.previewRequested = false;
+  }
+
+  preview(kind: 'engine' | 'shift' | 'horn'): boolean {
+    this.cancelPreview();
     if (this.disposed || !this.active || this.error || this.sfxVolume <= 0 || this.masterVolume <= 0
       || (kind === 'horn' ? this.hornVolume : this.engineVolume * (kind === 'shift' ? this.shiftVolume : 1)) <= 0) return false;
     this.enabled = true; this.unlock();

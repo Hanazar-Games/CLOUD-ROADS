@@ -67,7 +67,10 @@ test('retains winter across distant streaming, floating origins and terrain chan
   await expect(metric('Pending / queued')).toHaveText('0 / 0', { timeout: 30000 });
   await expect(page.locator('#service-view')).toBeEnabled({ timeout: 30000 });
   await (await control(page, page.locator('#service-view'))).click();
-  await expect.poll(async () => Number((await metric('Coordinates').textContent())!.split(',')[0]), { timeout: 30000 }).toBeGreaterThan(10000);
+  await expect.poll(async () => {
+    const [x, , z] = (await metric('Coordinates').textContent())!.split(',').map(Number);
+    return Math.hypot(x - 128, z - 128);
+  }, { timeout: 30000 }).toBeGreaterThan(10000);
   await expect(metric('Pending / queued')).toHaveText('0 / 0', { timeout: 30000 });
   await expect(metric('Season')).toHaveText('冬季');
   await expect.poll(async () => Number(await metric('Origin rebases').textContent())).toBeGreaterThan(0);

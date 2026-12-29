@@ -65,6 +65,23 @@ test('recovers a failed audio device, emits a test signal with muted buses and e
   expect(errors).toEqual([]);
 });
 
+test('keeps the mute setting through diagnostics and preserves the latest audio confirmation', async ({ page }) => {
+  await page.goto('/?seed=AUDIO-CONFIRM');
+  const toggle = await control(page, page.locator('#audio-toggle'));
+  await toggle.click();
+  await page.locator('#audio-test').click();
+  await expect.soft(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect.soft(page.locator('#audio-status')).toContainText('正在测试');
+  await page.locator('#audio-recover').click();
+  await expect.soft(page.locator('#audio-test-status')).toContainText('已请求重建');
+  await page.locator('#preview-engine').click();
+  await page.locator('#audio-test').click();
+  await page.locator('#audio-mix-reset').click();
+  await expect(page.locator('#audio-test-status')).toContainText('测试已结束或中断');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#audio-preview-status')).toContainText('已恢复默认混音');
+});
+
 test('keeps recovery controls and parameter explanations accessible on a narrow screen', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 700 }); await page.goto('/?seed=AUDIO-MOBILE');
   await (await control(page, page.locator('#audio-recover'))).click();

@@ -1,5 +1,5 @@
 import { lift } from '../aviation/terminal-hall.js';
-import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector2, WebGLRenderer } from 'three';
 import { CLOUD_BASE } from '../atmosphere/CloudField';
 import { CloudSystem } from '../atmosphere/CloudSystem';
 import { SkySystem } from '../atmosphere/SkySystem';
@@ -9,6 +9,7 @@ import { copyText, DebugUI, element } from '../debug/DebugUI';
 import { cameraView, worldLocation } from '../debug/WorldLocation';
 import { runtimeLog } from '../debug/RuntimeLog';
 import { InputManager } from '../input/InputManager';
+import { AdaptiveResolution } from './AdaptiveResolution';
 import { GameLoop } from './GameLoop';
 import { World } from '../world/World';
 import { AirportDock } from '../aviation/AirportDock';
@@ -22,7 +23,9 @@ import { DrivingSystem } from '../vehicle/DrivingSystem';
 import { VehicleAccess } from '../vehicle/VehicleAccess';
 import { vehicleProfiles } from '../vehicle/VehicleConfig';
 import { WalkingSystem } from '../walking/WalkingSystem';
-import { graphicsControls, graphicsLabel, graphicsPosition, graphicsPresets, graphicsValue, renderPixelRatio } from './GraphicsSettings';
+import { graphicsControls, graphicsLabel, graphicsPosition, graphicsPresets, graphicsValue, renderPixelRatio, visualControls, visualPresets, type VisualSettings } from './GraphicsSettings';
+import { PlanarReflection } from '../terrain/PlanarReflection';
+import { disposeSurfaceDetail, setSurfaceDetail } from '../render/SurfaceDetail';
 import { AudioSystem, audioChannels, type MusicStyle } from '../audio/AudioSystem';
 import { engineSound } from '../audio/VehicleEngine';
 import { SettingsDialog } from '../ui/SettingsDialog';
@@ -43,7 +46,7 @@ import { crossroadsEnabled, junctionInterval } from '../road/JunctionSchedule';
 import { sourceText } from '../i18n/DomLocalizer';
 import { Multiplayer } from '../multiplayer/Multiplayer';
 import { sameRoomWorld, wrapAngle, type PlayerPose } from '../multiplayer/protocol';
-import { DEFAULT_RAIL_ECHO, readRailMix, storeRailMix } from '../metro/MetroAudio';
+import { railMixDefaults, readRailMix, storeRailMix } from '../metro/MetroAudio';
 import { MetroSession } from '../metro/MetroSession';
 import type { MetroStation } from '../metro/MetroLine';
 import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, readMetroModel, sameMetroLayout,
@@ -63,8 +66,9 @@ export class Game {
   private readonly scene = new Scene();
   private readonly sky = new SkySystem(this.scene);
   private readonly interior = new InteriorVolume();
-  private readonly weather = new WeatherSystem(new Scene(), this.interior);
+  private readonly reflections = new PlanarReflection();
   private readonly clouds = new CloudSystem(this.initialSeed, this.sky.sun, this.renderer.extensions.has('EXT_color_buffer_float'), this.interior);
+  private readonly weather = new WeatherSystem(new Scene(), this.interior, this.sky.sun, this.clouds.effects.film);
   private readonly camera = new PerspectiveCamera(65, 1, 0.5, 7000);
   private readonly input = new InputManager(this.canvas);
   private readonly settings = new SettingsDialog(() => this.input.clear());
@@ -90,9 +94,10 @@ export class Game {
   private contextLost = false;
   private viewRadius = VIEW_RADIUS;
   private renderScale = 1;
+  private drawingLimit = Infinity;
+  private readonly adaptive = new AdaptiveResolution();
   private graphicsTimer?: ReturnType<typeof setTimeout>;
-  private graphicsPending = false;
-  private graphicsResources = false;
+  private graphicsPending?: 'visual' | 'performance' | 'resources';
   private readonly audio = new AudioSystem();
   private audioPreviewPending = false;
   private audioTestPending = false;
@@ -112,6 +117,7 @@ export class Game {
 
   constructor() {
     this.scene.background = this.sky.sun.haze;
+    this.scene.matrixWorldAutoUpdate = false;
     this.world = new World(this.scene, this.initialSeed, this.sharedMap?.options,
       this.sharedMap?.metroLayout ? { ...this.metroPreference, layout: this.sharedMap.metroLayout } : this.metroPreference);
     if (this.sharedMap) this.worldSettings.write(this.sharedMap.options);
@@ -178,11 +184,12 @@ export class Game {
     window.addEventListener('resize', this.resize, { signal: this.events.signal });
     this.audio.onDiagnostic = (level, message) => runtimeLog.write(level, 'audio', message);
     for (const type of ['click', 'keydown']) window.addEventListener(type, event => {
-      if (this.aviation || !event.isTrusted || !this.audio.awaitingActivation) return;
+      if (this.aviation || this.metro || !event.isTrusted || !this.audio.awaitingActivation) return;
       this.refreshAudioFocus(); this.audio.unlock(); this.syncAudioUI();
     }, { signal: this.events.signal });
     element('audio-toggle').addEventListener('click', () => { this.refreshAudioFocus(); this.audio.toggle(); this.syncAudioUI(); }, { signal: this.events.signal });
     element('audio-recover').addEventListener('click', () => {
+      this.audioTestPending = false;
       this.refreshAudioFocus(); this.audio.recover();
       for (const [name, field] of audioChannels.slice(0, 3)) {
         const input = element<HTMLInputElement>(`${name}-volume`); input.value = String(Math.round(this.audio[field] * 100));
@@ -206,11 +213,11 @@ export class Game {
       const value = Number(element<HTMLInputElement>(id).value); this.audio[field] = value / (unit === '%' ? 100 : 1000);
       element(`${id}-value`).textContent = `${value} ${unit}`;
     }, { signal: this.events.signal });
-    this.syncRailEcho();
-    element('rail-echo').addEventListener('input', () => {
-      const value = element<HTMLInputElement>('rail-echo').valueAsNumber;
-      element('rail-echo-value').textContent = value + '%';
-      storeRailMix({ ...readRailMix(), echo: value / 100 });
+    this.syncRailMix();
+    for (const channel of Object.keys(railMixDefaults)) element('rail-' + channel).addEventListener('input', () => {
+      const value = element<HTMLInputElement>('rail-' + channel).valueAsNumber;
+      element('rail-' + channel + '-value').textContent = value + '%';
+      storeRailMix({ ...readRailMix(), [channel]: value / 100 });
     }, { signal: this.events.signal });
     const audioGroups = [
       ['mix', '整体音量', ['master', 'sfx', 'music']],
@@ -227,7 +234,7 @@ export class Game {
     for (const [name, field, label] of audioChannels) {
       const id = `${name}-volume`, row = document.createElement('div'), initial = Math.round(this.audio[field] * 100);
       const maximum = ['master', 'sfx', 'music'].includes(name) ? 100 : ['horn', 'npc-horn'].includes(name) ? 300 : 150;
-      row.innerHTML = `<label class="speed-label" for="${id}">${label}<output id="${id}-value">${initial}%</output></label><input id="${id}" type="range" min="0" max="${maximum}" step="5" value="${initial}" />`;
+      row.innerHTML = `<label class="speed-label" for="${id}">${label}<output id="${id}-value">${initial}%</output></label><input id="${id}" type="range" min="0" max="${maximum}" step="${maximum === 100 ? 1 : 5}" value="${initial}" />`;
       const group = audioGroups.find(([, , names]) => (names as readonly string[]).includes(name))!;
       element(`audio-group-${group[0]}`).append(row);
       element(id).addEventListener('input', () => {
@@ -240,10 +247,13 @@ export class Game {
       element(`${id}-value`).textContent = `${value}%`;
     }, { signal: this.events.signal });
     element('audio-mix-reset').addEventListener('click', () => {
+      this.audio.cancelPreview(); this.audio.stopTest();
+      this.audioPreviewPending = false;
       for (const id of [...audioChannels.map(([name]) => `${name}-volume`), 'horn-focus', 'cabin-isolation', 'music-ducking', 'music-pace',
-        'audio-resume-fade', 'audio-test-volume', 'music-recovery', 'audio-limiter-release', 'rail-echo']) {
+        'audio-resume-fade', 'audio-test-volume', 'music-recovery', 'audio-limiter-release', 'rail-echo', 'rail-friction']) {
         const input = element<HTMLInputElement>(id); input.value = input.defaultValue; input.dispatchEvent(new Event('input', { bubbles: true }));
       }
+      this.syncAudioUI();
       element('audio-preview-status').textContent = '已恢复默认混音，可试听或继续旅程。';
     }, { signal: this.events.signal });
     element('music-style').addEventListener('change', () => { this.audio.setStyle(element<HTMLSelectElement>('music-style').value as MusicStyle); }, { signal: this.events.signal });
@@ -481,8 +491,13 @@ export class Game {
       this.setPaused(false);
       this.canvas.focus();
     }, { signal: this.events.signal });
+    const shadowQuality = element<HTMLInputElement>('shadow-quality');
+    let previousShadowQuality = shadowQuality.defaultValue;
     element('shadows').addEventListener('click', () => {
-      element<HTMLInputElement>('shadow-quality').value = this.sky.light.castShadow ? '0' : '2';
+      if (shadowQuality.valueAsNumber > 0) {
+        previousShadowQuality = shadowQuality.value;
+        shadowQuality.value = '0';
+      } else shadowQuality.value = previousShadowQuality;
       this.applyGraphics(); this.customGraphics();
       this.canvas.focus();
     }, { signal: this.events.signal });
@@ -532,30 +547,38 @@ export class Game {
       this.canvas.focus();
     }, { signal: this.events.signal });
     element('graphics-preset').addEventListener('change', () => {
-      const preset = graphicsPresets[element<HTMLSelectElement>('graphics-preset').value as keyof typeof graphicsPresets];
+      const key = element<HTMLSelectElement>('graphics-preset').value as keyof typeof graphicsPresets;
+      const preset = graphicsPresets[key];
       if (!preset) return;
       for (const [id, value] of [['render-scale', preset.scale], ['shadow-quality', preset.shadows], ['antialiasing', preset.samples], ['view-distance', preset.radius], ['map-detail', preset.detail], ['cloud-quality', preset.cloudSteps], ['vegetation-lod', preset.lod], ['distant-trees', preset.trees], ['vegetation-shadows', preset.plantShadows], ['vegetation-budget', preset.budget], ['vehicle-detail-distance', preset.vehicles],
         ['tree-density', preset.foliage], ['ground-density', preset.ground], ['flower-density', preset.flowers], ['rock-density', preset.rocks], ['detail-distance', preset.details],
-        ['road-texture', preset.detail ? 1 : 0], ['road-relief', preset.detail], ['road-filtering', preset.detail ? 8 : 2],
+        ['train-detail', preset.detail ? 1 : 0], ['road-texture', preset.detail ? 1 : 0], ['road-relief', preset.detail], ['road-filtering', preset.detail ? 8 : 2],
         ['model-load-budget', preset.detail === 2 ? 3 : 2], ['model-preload-distance', preset.vehicles ? 180 : 0],
         ['terrain-upload-budget', 2], ['terrain-upload-limit', 2], ['terrain-preload', 1],
         ['parked-detail-limit', preset.detail === 2 ? 20 : preset.detail ? 12 : preset.vehicles ? 6 : 0], ['garage-cache', preset.detail === 2 ? 5 : 4]] as const)
         element<HTMLInputElement>(id).value = String(graphicsPosition(id, value));
+      for (const id of visualControls) element<HTMLInputElement>(id).value = String(visualPresets[key][id]);
       this.setClouds(preset.clouds); this.applyGraphics();
     }, { signal: this.events.signal });
     for (const id of graphicsControls) {
       element(id).addEventListener('input', () => {
-        this.syncGraphicsLabels(); this.customGraphics(); this.graphicsPending = true;
-        this.graphicsResources ||= ['render-scale', 'shadow-quality', 'antialiasing', 'view-distance', 'cloud-quality'].includes(id);
+        this.syncGraphicsLabel(id); this.customGraphics();
+        if (['render-scale', 'shadow-quality', 'antialiasing', 'view-distance', 'cloud-quality'].includes(id))
+          this.graphicsPending = 'resources';
+        else if (Object.hasOwn(visualPresets.balanced, id)) this.graphicsPending ??= 'visual';
+        else if (this.graphicsPending !== 'resources') this.graphicsPending = 'performance';
         clearTimeout(this.graphicsTimer); this.graphicsTimer = setTimeout(() => this.flushGraphics(), 150);
       }, { signal: this.events.signal });
       element(id).addEventListener('change', () => this.flushGraphics(), { signal: this.events.signal });
     }
     element('frame-limit').addEventListener('input', () => {
-      this.loop.setFrameLimit(this.graphicsSetting('frame-limit')); this.syncGraphicsLabels();
+      this.loop.setFrameLimit(this.graphicsSetting('frame-limit')); this.syncGraphicsLabel('frame-limit');
+      this.configureResolution();
     }, { signal: this.events.signal });
     element('cloud-toggle').addEventListener('click', () => this.customGraphics(), { signal: this.events.signal });
     document.addEventListener('visibilitychange', () => {
+      this.clouds.effects.reset();
+      this.adaptive.suspend();
       if (document.hidden) { this.audio.setActive(false); this.loop.stop(); }
       else if (!this.contextLost) this.loop.start();
     }, { signal: this.events.signal });
@@ -652,6 +675,9 @@ export class Game {
     this.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       this.contextLost = true;
+      this.reflections.dispose();
+      this.clouds.releaseTargets();
+      this.sky.releaseTargets();
       this.aviation?.dispose();
       this.stopMetro(false);
       this.audio.setActive(false);
@@ -662,6 +688,8 @@ export class Game {
     this.canvas.addEventListener('webglcontextrestored', () => {
       runtimeLog.write('info', 'graphics', 'WebGL context restored.');
       this.contextLost = false;
+      this.drawingLimit = Infinity;
+      this.applyGraphics();
       element<HTMLButtonElement>('retry-world').disabled = false;
       this.setError(this.world.chunks.error ? `地形生成失败，请重试当前世界。${this.world.chunks.error}` : null);
       if (this.input.enabled && !this.releaseNotes.open) this.canvas.focus();
@@ -675,7 +703,7 @@ export class Game {
     }, preset => {
       if (preset.factorySpeed) this.driving.car.setSpeedLimit();
       this.driving.describeTuning(); this.applyGraphics(); this.customGraphics(); this.syncAudioUI();
-    });
+    }, clouds => { this.setClouds(clouds); this.applyGraphics(); this.customGraphics(); });
     if (!this.sharedMap && this.presets.restoreStartup(new URLSearchParams(location.search).has('seed') ? this.initialSeed : undefined)) this.settings.close();
     this.applyGraphics();
     if (this.sharedMap?.view) this.restoreView(this.sharedMap.view);
@@ -713,6 +741,7 @@ export class Game {
       const world = new World(this.scene, seed, options, metro);
       world.setSeason(this.world.season.kind);
       this.stopTravel();
+      this.reflections.dispose();
       this.world.dispose();
       this.world = world;
       this.weather.setSeason(world.season);
@@ -984,10 +1013,13 @@ export class Game {
     return roadReady || chunks.readyAt(position.x + origin.x, position.z + origin.z).ready;
   }
 
-  private syncRailEcho(): void {
-    const value = Math.round((readRailMix().echo ?? DEFAULT_RAIL_ECHO) * 100);
-    element<HTMLInputElement>('rail-echo').value = String(value);
-    element('rail-echo-value').textContent = value + '%';
+  private syncRailMix(): void {
+    const mix = { ...railMixDefaults, ...readRailMix() };
+    for (const channel of Object.keys(railMixDefaults) as (keyof typeof railMixDefaults)[]) {
+      const value = Math.round(mix[channel] * 100);
+      element<HTMLInputElement>('rail-' + channel).value = String(value);
+      element('rail-' + channel + '-value').textContent = value + '%';
+    }
   }
 
   private stopMetro(returnToStation: boolean): void {
@@ -995,7 +1027,7 @@ export class Game {
     const onPlatform = returnToStation && this.metro.disembarked && !this.contextLost;
     this.world.metro.carInterior(undefined);
     this.metro.dispose(); this.metro = undefined;
-    this.syncRailEcho();
+    this.syncRailMix();
     document.body.classList.remove('metro-driving');
     element('app').inert = false;
     this.input.enabled = !this.contextLost;
@@ -1028,13 +1060,18 @@ export class Game {
     if (returnToStation && !this.contextLost) this.placeAtMetroStation(station, onPlatform);
   }
 
-  private updateEnvironment(dt: number, shelter: number, distance = this.viewRadius * CHUNK_SIZE, highAltitude = false): void {
+  private updateEnvironment(dt: number, shelter: number, distance = this.viewRadius * CHUNK_SIZE, highAltitude = false, overview = false): void {
     const { furniture, pavementTextures, tunnelMesh, origin, serviceMesh } = this.world;
     const { roadLight, sun } = this.sky;
     const { chunks } = this.world, p = this.camera.position;
     const water = this.world.height.water;
+    if (this.adaptive.targetFps) {
+      if (!dt || this.aviation || this.aviationLoading || !this.world.roadReady || this.world.searching || !this.windowFocused)
+        this.adaptive.suspend();
+      else if (this.adaptive.frame(performance.now())) this.resize();
+    }
     this.clouds.update(dt, this.camera, origin, this.weather.profile, shelter, distance, water?.level,
-      this.metro ? shelter : this.world.tunnelCover);
+      this.metro ? shelter : this.world.tunnelCover, overview);
     chunks.waterfront.lights.value = roadLight;
     if (water) chunks.water.update(dt, sun, this.weather.profile.cover, this.weather.liquidRain, origin.x, origin.z, this.clouds, water.kind);
     if (highAltitude) return;
@@ -1042,6 +1079,18 @@ export class Game {
     pavementTextures.updateWeather(this.weather.wetness, sun, this.weather.profile.cover);
     furniture.illuminate(this.camera, roadLight, tunnelMesh.lampPositions, origin.x, origin.z, serviceMesh.lampPositions);
     serviceMesh.windows.material.emissiveIntensity = roadLight * 0.35;
+  }
+
+  private renderScene(shelter: number, aerial = false): void {
+    this.renderer.info.reset();
+    const { chunks, height, origin } = this.world;
+    // Both the reflected and main views use the same scene transforms.
+    this.scene.updateMatrixWorld();
+    this.world.airports.updateDetail(this.camera);
+    this.reflections.render(this.renderer, this.scene, this.camera, chunks.water, height.water?.level, origin, aerial || shelter >= .95);
+    this.clouds.render(this.renderer, this.scene, this.camera);
+    this.weather.render(this.renderer, this.camera, this.clouds.target.depthTexture!);
+    if (this.settings.open) this.settings.updatePreview(this.canvas);
   }
 
   private renderMetro(dt: number, session: MetroSession): void {
@@ -1063,12 +1112,11 @@ export class Game {
     this.weather.update(elapsed, this.camera, shelter, this.world.origin);
     this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season, true);
     this.updateEnvironment(elapsed, shelter);
+    this.world.metro.clock = this.sky.sun.clock;
     this.world.metro.updateWeather(elapsed, this.weather.liquidRain, this.sky.sun.night, this.weather.profile.far);
     this.world.modelLoads.pump();
     this.multiplayer.update(dt, this.world.origin, this.camera.position, null);
-    this.renderer.info.reset();
-    this.clouds.render(this.renderer, this.scene, this.camera);
-    this.weather.render(this.renderer, this.camera, this.clouds.target.depthTexture!);
+    this.renderScene(shelter);
   }
 
   private updateTraffic(dt: number, anchor: { x: number; y: number; z: number }): void {
@@ -1094,14 +1142,16 @@ export class Game {
     this.input.clear(); this.canvas.focus();
   }
 
-  private async openAircraft(departure?: { aircraft: string; airport: string; apron: boolean }): Promise<void> {
+  private async openAircraft(departure: { aircraft: string; airport: string; apron: boolean }): Promise<void> {
     if (this.aviation || this.aviationLoading || this.contextLost || !this.input.enabled) return;
     this.aviationLoading = true;
+    const world = this.world;
     const button = element<HTMLButtonElement>('aircraft-toggle');
     button.disabled = true; button.setAttribute('aria-busy', 'true');
     try {
       const { createAviationSession } = await import('../aviation/AviationSession');
-      if (this.events.signal.aborted || this.contextLost) return;
+      if (this.events.signal.aborted || this.contextLost || !this.input.enabled ||
+          this.world !== world || world.airports.aircraftId !== departure.aircraft) return;
       this.flushGraphics(); this.settings.close(); this.cabinDialogs.close(); element<HTMLDialogElement>('roadbook-dialog').close(); this.releaseNotes.close();
       const position = this.camera.position.clone(); position.x += this.world.origin.x; position.z += this.world.origin.z;
       const rotation = this.camera.quaternion.clone(), paused = this.paused, driving = this.driving.active;
@@ -1130,13 +1180,14 @@ export class Game {
       };
       try {
         this.aviation = createAviationSession({ scene: this.scene, camera: this.camera, renderer: this.renderer, world: this.world, audio: this.audio, departure, multiplayer: this.multiplayer,
+          film: this.clouds.effects.film,
           resize: (width, height) => this.clouds.resize(width, height),
           render: (dt, running, distance, overview, cloudSteps, highAltitude) => {
             this.clouds.material.uniforms.cloudSteps.value = cloudSteps;
             this.interior.update(undefined, this.camera.position);
             this.weather.update(running ? dt : 0, this.camera, this.world.shelter, this.world.origin);
             this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, this.world.shelter, this.world.season);
-            this.updateEnvironment(running ? dt : 0, this.world.shelter, distance, highAltitude);
+            this.updateEnvironment(running ? dt : 0, this.world.shelter, distance, highAltitude, overview);
             if (overview) {
               const uniforms = this.clouds.material.uniforms;
               uniforms.cloudsEnabled.value = false; uniforms.immersion.value = uniforms.mistStrength.value = 0;
@@ -1145,14 +1196,13 @@ export class Game {
               uniforms.fogRange.value.set(distance * .5, distance);
             }
             if (!highAltitude) this.world.modelLoads.pump();
-            this.renderer.info.reset(); this.clouds.render(this.renderer, this.scene, this.camera);
-            this.weather.render(this.renderer, this.camera, this.clouds.target.depthTexture!);
+            this.renderScene(this.world.shelter, highAltitude || overview);
           }, onExit: restore });
       } catch (error) { restore(); throw error; }
     } catch (error) {
       runtimeLog.write('error', 'aviation', error);
       element('notice').textContent = '飞机模式未能加载，请重试；详细原因见诊断日志。';
-    } finally { this.aviationLoading = false; button.disabled = this.contextLost; button.removeAttribute('aria-busy'); }
+    } finally { this.aviationLoading = false; button.disabled = !element('error').hidden; button.removeAttribute('aria-busy'); }
   }
 
   private access?: { car: DrivingSystem['car']; sequence: VehicleAccess; compartment?: CabinLayout };
@@ -1194,6 +1244,7 @@ export class Game {
     this.canvas.inert = element('explorer').inert = message !== null;
     this.multiplayer.screenAvailable(message === null);
     element<HTMLButtonElement>('metro-toggle').disabled = message !== null;
+    element<HTMLButtonElement>('aircraft-toggle').disabled = message !== null || this.aviationLoading;
     if (message) { this.settings.close(); this.cabinDialogs.close(); }
     element<HTMLButtonElement>('controls-toggle').disabled = message !== null;
     element<HTMLButtonElement>('drive-toggle').disabled = message !== null || (!this.driving.active && !this.world.roadReady);
@@ -1204,18 +1255,50 @@ export class Game {
     }
   }
 
+  private configureResolution(): void {
+    const target = this.adaptive.targetFps, floor = this.adaptive.minimum, scale = this.graphicsSetting('render-scale');
+    const changed = this.adaptive.configure(this.graphicsSetting('adaptive-target'), this.graphicsSetting('adaptive-floor'), this.graphicsSetting('frame-limit'));
+    const resize = changed || this.renderScale !== scale;
+    this.renderScale = scale;
+    if (resize) this.resize();
+    else if (target !== this.adaptive.targetFps || floor !== this.adaptive.minimum) this.updateResolutionStatus();
+  }
+
+  private updateResolutionStatus(): void {
+    const scale = this.renderScale * this.adaptive.factor;
+    const target = this.adaptive.targetFps;
+    element('graphics-status').textContent = `3D 画面 ${this.canvas.width} × ${this.canvas.height} · ${Math.round(scale * 100)}%`
+      + (target ? ` · 自适应目标帧率 ${target} FPS` : '')
+      + (this.renderer.getPixelRatio() + .001 < Math.min(window.devicePixelRatio, 1.5) * scale ? ' · 已按显卡尺寸上限缩减' : '');
+    const range = element('adaptive-range');
+    range.hidden = !target;
+    if (!target) return;
+    const size = (id: string, value: number) => {
+      const ratio = renderPixelRatio(innerWidth, innerHeight, devicePixelRatio, value, this.drawingLimit);
+      element(id).textContent = `${Math.round(value * 10000) / 100}% · ${Math.floor(innerWidth * ratio)} × ${Math.floor(innerHeight * ratio)}`;
+      return ratio;
+    };
+    const max = size('adaptive-max-size', this.renderScale);
+    const min = size('adaptive-min-size', this.renderScale * this.adaptive.minimum);
+    range.style.setProperty('--floor', `${min / max * 100}%`);
+  }
+
   private readonly resize = (): void => {
     if (this.contextLost || this.aviation) return;
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
-    const gl = this.renderer.getContext(), viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
-    const limit = Math.min(this.renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, ...viewport);
-    const ratio = renderPixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, this.renderScale, limit);
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-    this.clouds.resize(this.canvas.width, this.canvas.height);
-    element('graphics-status').textContent = `3D 画面 ${this.canvas.width} × ${this.canvas.height} · ${Math.round(this.renderScale * 100)}%`
-      + (ratio + 0.001 < Math.min(window.devicePixelRatio, 1.5) * this.renderScale ? ' · 已按显卡尺寸上限缩减' : '');
+    const reset = !Number.isFinite(this.drawingLimit);
+    if (reset) {
+      const gl = this.renderer.getContext(), viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
+      this.drawingLimit = Math.min(this.renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, ...viewport);
+    }
+    const ratio = renderPixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, this.renderScale * this.adaptive.factor, this.drawingLimit);
+    const size = this.renderer.getSize(new Vector2());
+    if (reset || size.x !== innerWidth || size.y !== innerHeight || this.renderer.getPixelRatio() !== ratio) {
+      this.renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
+      this.clouds.resize(this.canvas.width, this.canvas.height);
+    }
+    this.updateResolutionStatus();
   };
 
   private customGraphics(): void { element<HTMLSelectElement>('graphics-preset').value = 'custom'; }
@@ -1232,8 +1315,8 @@ export class Game {
     const button = element('audio-toggle'), label = this.audio.error ? '重试开启声音' : this.audio.enabled ? '静音' : '开启声音';
     if (button.getAttribute('aria-pressed') !== String(this.audio.enabled)) button.setAttribute('aria-pressed', String(this.audio.enabled));
     if (sourceText(button) !== label) button.textContent = label;
-    const status = this.audio.error || (!this.audio.enabled ? '声音未开启' : this.audio.masterVolume <= 0 ? '总音量为零'
-      : this.audio.testing ? '正在测试输出声道' : this.audio.sfxVolume <= 0 && !this.audio.musicMixed ? '音效与音乐均已静音'
+    const status = this.audio.error || (this.audio.testing ? '正在测试输出声道' : !this.audio.enabled ? '声音未开启'
+      : this.audio.masterVolume <= 0 ? '总音量为零' : this.audio.sfxVolume <= 0 && !this.audio.musicMixed ? '音效与音乐均已静音'
         : this.paused || this.releaseNotes.open || this.cabinDialogs.open ? '游戏已暂停 · 解除暂停后恢复声音' : document.hidden || !this.windowFocused || !document.hasFocus() ? '窗口未激活 · 返回游戏后恢复声音'
           : this.audio.awaitingActivation ? '声音设置已保留 · 点击页面或按键后开启声音'
             : this.audio.state === 'running' ? '声音已开启' : this.audio.state === 'suspended' ? '声音已暂停或等待浏览器授权 · 可点击强制开启声音' : `音频状态：${this.audio.state}`);
@@ -1247,22 +1330,34 @@ export class Game {
 
   private graphicsSetting(id: string): number { return graphicsValue(id, Number(element<HTMLInputElement>(id).value)); }
 
-  private syncGraphicsLabels(): void {
-    for (const id of [...graphicsControls, 'frame-limit']) {
-      const node = element<HTMLInputElement>(id), label = graphicsLabel(id, Number(node.value));
-      element(`${id}-value`).textContent = label; node.setAttribute('aria-valuetext', label);
-    }
+  private syncGraphicsLabel(id: string): void {
+    const node = element<HTMLInputElement>(id), label = graphicsLabel(id, Number(node.value));
+    element(`${id}-value`).textContent = label;
+    node.setAttribute('aria-valuetext', label);
   }
 
   private flushGraphics(): void {
     clearTimeout(this.graphicsTimer); this.graphicsTimer = undefined;
-    if (!this.graphicsPending) return;
-    this.graphicsPending = false;
-    if (this.graphicsResources) this.applyGraphics(); else this.applyPerformance();
-    this.graphicsResources = false;
+    const pending = this.graphicsPending;
+    this.graphicsPending = undefined;
+    if (pending === 'resources') this.applyGraphics();
+    else if (pending === 'performance') this.applyPerformance();
+    else if (pending === 'visual') this.applyVisuals();
+  }
+
+  private applyVisuals(): void {
+    this.configureResolution();
+    const visual = Object.fromEntries(visualControls.map(id => [id, this.graphicsSetting(id)])) as VisualSettings;
+    this.renderer.toneMappingExposure = visual['film-exposure'] / 100;
+    this.clouds.effects.configure(visual);
+    this.sky.configureLighting(visual['environment-reflections'] / 100, visual['shadow-softness'] / 10);
+    this.weather.configureParticles(visual['weather-particles'] / 100, visual['air-particles'] / 100);
+    this.reflections.configure(visual['water-reflections'], visual['reflection-interval']);
+    setSurfaceDetail(visual['surface-detail'] / 100);
   }
 
   private applyPerformance(): void {
+    this.applyVisuals();
     const value = (id: string) => this.graphicsSetting(id);
     this.world.pavementTextures.configure(value('road-texture'), this.renderer.capabilities.getMaxAnisotropy(), value('road-relief'), value('road-filtering'));
     this.world.modelLoads.budget = value('model-load-budget');
@@ -1282,18 +1377,13 @@ export class Game {
   }
 
   private applyGraphics(): void {
-    clearTimeout(this.graphicsTimer); this.graphicsTimer = undefined; this.graphicsPending = this.graphicsResources = false;
-    this.syncGraphicsLabels(); this.loop.setFrameLimit(this.graphicsSetting('frame-limit'));
+    clearTimeout(this.graphicsTimer); this.graphicsTimer = undefined; this.graphicsPending = undefined;
+    for (const id of [...graphicsControls, 'frame-limit']) this.syncGraphicsLabel(id);
+    this.loop.setFrameLimit(this.graphicsSetting('frame-limit'));
     this.applyPerformance();
-    const scale = this.graphicsSetting('render-scale'), resized = scale !== this.renderScale;
-    this.renderScale = scale;
     const size = Math.min(this.graphicsSetting('shadow-quality'), this.renderer.capabilities.maxTextureSize);
-    this.sky.light.castShadow = size > 0;
+    this.sky.setShadowSize(size);
     this.renderer.shadowMap.enabled = size > 0;
-    if (size && this.sky.light.shadow.mapSize.x !== size) {
-      this.sky.light.shadow.map?.dispose(); this.sky.light.shadow.map = null;
-      this.sky.light.shadow.mapSize.set(size, size);
-    }
     element('shadows').setAttribute('aria-pressed', String(size > 0));
     const antialias = this.graphicsSetting('antialiasing'), samples = antialias > 1 ? Math.min(antialias, this.renderer.capabilities.maxSamples) : 0;
     this.clouds.material.uniforms.antialias.value = antialias > 0;
@@ -1302,7 +1392,7 @@ export class Game {
     this.viewRadius = this.graphicsSetting('view-distance');
     this.world.chunks.setViewRadius(this.viewRadius);
     this.camera.far = Math.max(7000, this.viewRadius * CHUNK_SIZE * 2);
-    if (resized) this.resize(); else this.camera.updateProjectionMatrix();
+    this.camera.updateProjectionMatrix();
   }
 
   private update(dt: number): void {
@@ -1382,6 +1472,7 @@ export class Game {
       this.flight.update(0, false);
     }
     this.weather.update(frozen ? 0 : dt, this.camera, this.world.shelter, this.world.origin);
+    this.world.metro.clock = this.sky.sun.clock;
     this.world.metro.updateWeather(frozen ? 0 : dt, this.weather.liquidRain, this.sky.sun.night, this.weather.profile.far, false);
     this.audio.setActive(!silent && !document.hidden && this.windowFocused && document.hasFocus());
     this.driving.systems.radioPlaying = this.audio.musicPlaying;
@@ -1471,9 +1562,7 @@ export class Game {
       };
       this.multiplayer.update(dt, origin, this.camera.position, pose);
     }
-    this.renderer.info.reset();
-    this.clouds.render(this.renderer, this.scene, this.camera);
-    this.weather.render(this.renderer, this.camera, this.clouds.target.depthTexture!);
+    this.renderScene(this.world.shelter);
     const { origin, chunks } = this.world;
     const x = this.camera.position.x + origin.x, z = this.camera.position.z + origin.z;
     const y = this.camera.position.y;
@@ -1592,8 +1681,13 @@ export class Game {
         Triangles: this.renderer.info.render.triangles, 'Draw calls': this.renderer.info.render.calls,
         'GPU textures': this.renderer.info.memory.textures,
         'Render scale': `${Math.round(this.renderScale * 100)}%`, 'Frame limit': this.graphicsSetting('frame-limit'),
+        'Adaptive target': this.adaptive.targetFps, 'Drawing buffer': `${this.canvas.width} × ${this.canvas.height}`,
         'Map detail': this.world.detailLevel,
         'Scene samples': this.clouds.target.samples,
+        'ACES exposure': this.renderer.toneMappingExposure.toFixed(2),
+        'Film grade': this.clouds.effects.uniforms.grade.value.x,
+        'Water reflection': chunks.water.uniforms.planarStrength.value ? 'active' : 'sky',
+        'AO / bloom': `${this.clouds.effects.uniforms.occlusion.value} / ${this.clouds.effects.uniforms.glow.value}`,
         'FXAA': this.clouds.material.uniforms.antialias.value ? 'on' : 'off', 'Cloud steps': this.clouds.material.uniforms.cloudSteps.value,
         'Valley crossings': this.world.crossings.map(site => site.kind).join(', ') || 'none',
         'Audio state': this.audio.state,
@@ -1766,7 +1860,9 @@ export class Game {
     this.input.dispose();
     this.driving.dispose();
     this.walking.dispose();
+    this.reflections.dispose();
     this.world.dispose();
+    disposeSurfaceDetail();
     this.clouds.dispose();
     this.weather.dispose();
     this.sky.dispose();

@@ -1,0 +1,78 @@
+import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Scene } from 'three';
+import { expect, test } from 'vitest';
+import { MetroLine } from '../src/metro/MetroLine';
+import { MetroWorld } from '../src/metro/MetroWorld';
+import { StationTransit } from '../src/metro/StationTransit';
+import { stationHall } from '../src/metro/StationHall';
+import { MetroAutopilot } from '../src/metro/MetroAutopilot';
+
+test('station boards describe departures only for real passenger services, including a manual departure and the next arrival', () => {
+  const line = new MetroLine(), world = new MetroWorld(new Scene(), 0, line);
+  const station = line.stationAt(8);
+  world.train.resetAt(station.x);
+  const driver = new MetroAutopilot(world.train);
+  world.stepTraffic(.05);
+  expect(world.trafficCount).toBe(3);
+  const board = () => world.departureInfo(station, driver);
+  expect(board().departure).toContain('手动发车');
+  expect(board().next).toMatch(/2.*\d+:\d\d/);
+  expect(driver.start()).toBe(true);
+  driver.step(.05);
+  expect(board().departure).toMatch(/00:\d\d/);
+  const first = board().departure;
+  for (let i = 0; i < 75; i++) { driver.step(.05); world.train.step(.05); }
+  expect(board().departure).not.toBe(first);
+  expect(world.departureInfo(line.stationAt(7), driver).departure).toBe('');
+  world.configureTraffic(false, world.trafficSettings);
+  expect(board().next).toBe('');
+  expect(world.departureInfo(undefined).departure).toBe('');
+  world.dispose();
+});
+
+test('a stopped NPC has its own departure while the following ETA remains on the board', () => {
+  const line = new MetroLine(), world = new MetroWorld(new Scene(), 0, line);
+  const station = line.stationAt(8);
+  world.train.resetAt(station.x);
+  let stop = false;
+  for (let i = 0; i < 2000; i++) {
+    world.stepTraffic(.1);
+    if (!world.opposingTrains.some(t => t.station?.id === station.id && t.doors)) continue;
+    const info = world.departureInfo(station);
+    expect(info.standing).toMatch(/2.*00:\d\d/);
+    expect(info.next).toMatch(/2.*\d+:\d\d/);
+    stop = true;
+    break;
+  }
+  expect(stop).toBe(true);
+  world.dispose();
+});
+
+test('one live timetable texture feeds every platform and waiting room, clearing stale services', () => {
+  const root = new Group(), line = new MetroLine(), station = line.stationAt(8);
+  const drawn: string[] = [];
+  const ctx = { fillRect() {}, fillText(value: string) { drawn.push(value); } };
+  const display = stationHall(root, line, station, (text, width, height) => {
+    if (text) return;
+    const canvas = { getContext: () => ctx } as unknown as HTMLCanvasElement;
+    return new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: new CanvasTexture(canvas) }));
+  }, 240);
+  const boards = root.getObjectsByProperty('name', 'station-departures') as Mesh<PlaneGeometry, MeshBasicMaterial>[];
+  expect(boards).toHaveLength(line.hallPlan(station).openings.length + 2);
+  expect(new Set(boards.map(b => b.material.map)).size).toBe(1);
+  const info = { departure: '00:12', standing: '2号站台 · 00:03', next: '2号站台 · ≈ 01:45' };
+  display(undefined, '13:45', info);
+  expect(drawn).toEqual(expect.arrayContaining(['13:45', info.departure, info.standing, info.next]));
+  drawn.length = 0;
+  display(undefined, '13:45', info);
+  expect(drawn).toHaveLength(0);
+  const transit = new StationTransit(line, 0);
+  for (const lift of line.hallPlan(station).lifts) transit.cars.push({ y: lift.top, open: 0 });
+  transit.waiting = 32;
+  display(transit, '13:45');
+  expect(drawn.filter(row => row === '候车 00:32')).toHaveLength(2);
+  expect(drawn).toContain(info.next);
+  drawn.length = 0;
+  display(undefined, '13:45', { departure: '', standing: '', next: '' });
+  expect(drawn).toContain('暂无班次');
+  expect(drawn).not.toContain(info.next);
+});

@@ -1,4 +1,4 @@
-import { Group, Vector2, type Scene } from 'three';
+import { Group, Vector2, type Camera, type LOD, type Scene } from 'three';
 import { createPavementMaterial } from '../road/PavementMaterial';
 import type { PavementTextures } from '../road/PavementTextures';
 import type { HeightFunction } from '../terrain/HeightFunction';
@@ -21,6 +21,7 @@ export class AirportWorld {
   readonly sites;
   readonly accessMaterial;
   readonly roots: Group[];
+  private readonly models: LOD[] = [];
   aircraftId = 'a380';
   aircraftState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
   groundAircraftVisible = true;
@@ -51,7 +52,10 @@ export class AirportWorld {
     });
     this.roots = this.sites.map(site => {
       const root = new Group(); root.name = `cloud-airport-${site.id}`;
-      root.add(createAirportLod(site), createRunway(site)); scene.add(root);
+      const model = createAirportLod(site);
+      model.autoUpdate = false;
+      this.models.push(model);
+      root.add(model, createRunway(site)); scene.add(root);
       if (site.id === 'coast') root.add(createAirportAccess(site.elevation, this.accessMaterial));
       return root;
     });
@@ -62,11 +66,19 @@ export class AirportWorld {
     this.roots.forEach((root, i) => root.position.set(this.sites[i].worldX - origin.x, 0, this.sites[i].worldZ - origin.z));
     if (detailDistance !== this.detailDistance) {
       this.detailDistance = detailDistance;
-      for (const root of this.roots) setAirportDetailDistance(root.children[0], Math.max(1800, detailDistance * 4500), 'balanced');
+      for (const model of this.models) setAirportDetailDistance(model, Math.max(1800, detailDistance * 4500), 'balanced');
     }
     const site = this.sites[0], nearby = position && Math.hypot(position.x - site.worldX, position.z - site.worldZ, position.y - site.elevation) < 2000;
     if (this.parkedAircraft) this.parkedAircraft.visible = this.groundAircraftVisible && !!nearby;
     if (nearby && this.groundAircraftVisible && this.aircraftState === 'idle') void this.loadParkedAircraft();
+  }
+
+  // Reflected cameras must not change the main view's LOD hysteresis.
+  updateDetail(camera: Camera): void {
+    for (const model of this.models) {
+      model.updateWorldMatrix(true, false);
+      model.update(camera);
+    }
   }
 
   selectAircraft(id: string): void {

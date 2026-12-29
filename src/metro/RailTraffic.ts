@@ -1,13 +1,58 @@
 import { createRng } from '../world/WorldSeed';
-import { DEFAULT_RAIL_TUNING, FREIGHT_MODELS, METRO_MODELS, RAIL_LIVERIES, freightForSupply, readMetroModel,
+import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_TUNING, FREIGHT_MODELS, METRO_MODELS, RAIL_LIVERIES, freightForSupply, railSpeed, readMetroModel,
   type FreightModelId, type MetroModelId, type RailFreight, type RailTrafficSettings } from './MetroConfig';
 import { MetroAutopilot } from './MetroAutopilot';
-import { PASSING_STRAIGHT_HALF } from './MetroLine';
+import { PASSING_STRAIGHT_HALF, type MetroStation } from './MetroLine';
 import { MetroPhysics } from './MetroPhysics';
 
 const metro = Object.keys(METRO_MODELS) as MetroModelId[];
 const engines = Object.keys(FREIGHT_MODELS) as FreightModelId[];
 const diesel = engines.filter(id => FREIGHT_MODELS[id].supply === 'diesel');
+
+const RETIRE_DISTANCE = 1400, RESERVE = 35;
+type Departure = { lane: number; direction: 1 | -1; arrival: number; departure: number | undefined };
+
+function forecast(train: MetroPhysics, driver: MetroAutopilot, station: MetroStation, earliest: number) {
+  const { lane, direction, line } = train;
+  if (train.freight || driver.skippedStation?.id === station.id) return;
+  const remaining = driver.departureSeconds;
+  if (train.station?.id === station.id && remaining !== undefined)
+    return { lane, direction, arrival: 0, departure: remaining };
+  let stop = remaining === undefined ? driver.scheduledStop : driver.nextStop;
+  if (!stop || (station.x - stop.x) * direction < 0) return;
+  const { profile } = driver;
+  const acceleration = METRO_MODELS[train.model].acceleration * DEFAULT_METRO_CONSIST.carLength / train.consist.carLength * profile.effort;
+  const brake = driver.serviceBraking;
+  const dwell = profile.dwell + train.doorSeconds(true);
+  const cruise = Math.min(train.modelSpeed, railSpeed(line.geometry.speed)) * profile.cruise;
+  const tunnel = railSpeed(line.geometry.tunnelSpeed) * profile.cruise, half = train.length / 2;
+  let arrival = remaining ?? 0, speed = train.speed, x = train.x;
+  while (stop && (station.x - stop.x) * direction >= 0) {
+    const distance = Math.max(.1, (stop.x - x) * direction);
+    const steps = Math.max(2, Math.ceil(distance / 64)), dx = distance / steps;
+    // Work back from the stop so the train has time to brake before curves and portals.
+    const limits = new Float64Array(steps + 1);
+    for (let i = steps - 1; i > 0; i--) {
+      const at = x + direction * i * dx;
+      const curve = Math.abs(line.curvature(at + direction * half, train.route, lane));
+      limits[i] = Math.min(cruise, Math.sqrt(1.91 / curve) * profile.cruise,
+        Math.sqrt(limits[i + 1] ** 2 + 2 * brake * dx), driver.approachSpeed((steps - i) * dx, brake));
+      if (line.tunnelOverlaps(at - half, at + half)) limits[i] = Math.min(limits[i], tunnel);
+    }
+    for (let i = 1; i <= steps; i++) {
+      const next = Math.min(limits[i], Math.sqrt(speed ** 2 + 2 * acceleration * dx));
+      arrival += 2 * dx / (speed + next);
+      speed = next;
+    }
+    if (stop.id === station.id) {
+      arrival = Math.max(earliest, arrival);
+      return { lane, direction, arrival, departure: arrival + dwell };
+    }
+    arrival += dwell;
+    x = stop.x;
+    stop = line.nextStation(x, direction, lane);
+  }
+}
 
 function driverProfile(seed: number, serial: number) {
   const random = createRng(seed ^ Math.imul(serial + 1, 0x9e3779b1));
@@ -20,9 +65,34 @@ export class RailTraffic {
   readonly services: { train: MetroPhysics; driver: MetroAutopilot }[] = [];
   private serial = 0;
   private retry = 0;
+  private focus = 0;
 
   reset(): void {
     this.services.length = this.serial = this.retry = 0;
+  }
+
+  departures(station: MetroStation): Departure[] {
+    const rows: Departure[] = [];
+    let clearAt = 0;
+    for (const [i, { train, driver }] of this.services.entries()) {
+      if (station.id < 0 || !train.line.platformLanesAt(station.id).includes(train.lane)
+        || (station.x - this.focus) * train.direction > RETIRE_DISTANCE + train.length / 2) continue;
+      const behind = this.services[i + 1]?.train;
+      const clearance = (station.x - train.x) * train.direction + (train.length + (behind?.length ?? 0)) / 2 + RESERVE;
+      if (clearance <= 0) continue;
+      if (!driver.active || !train.powered || train.emergency || train.derailed || !train.hasSupply) break;
+      const row = forecast(train, driver, station, clearAt);
+      if (!row) {
+        // A non-passenger service still occupies the track ahead of the next train.
+        const cap = Math.min(train.modelSpeed, railSpeed(train.line.geometry.speed)) * driver.profile.cruise;
+        clearAt = Math.max(clearAt, clearance / (cap - Math.min(.55, cap * .1)));
+        continue;
+      }
+      clearAt = row.departure + Math.sqrt(2 * (train.length + RESERVE) / driver.serviceBraking);
+      const terminal = station.id === 0 && train.direction < 0 && train.lane > 0;
+      rows.push(terminal ? { ...row, departure: undefined } : row);
+    }
+    return rows.sort((a, b) => a.arrival - b.arrival);
   }
 
   private createTrain(player: MetroPhysics, freight: RailFreight, settings: RailTrafficSettings): MetroPhysics {
@@ -55,7 +125,9 @@ export class RailTraffic {
     }
     const queue = this.services;
     if (queue.length && (queue[0].train.direction === direction || queue[0].train.lane === player.mainLane)) this.reset();
-    while (queue.length && (x - queue[0].train.x) * direction > 1400 + queue[0].train.length / 2) queue.shift();
+    this.focus = x;
+    while (queue.length && ((x - queue[0].train.x) * direction > RETIRE_DISTANCE + queue[0].train.length / 2
+      || !single && queue[0].train.endDistance < 25)) queue.shift();
     this.retry -= dt;
     const spacing = 300 + (100 - settings.density) * 18;
     while (queue.length < settings.count && this.retry <= 0) {
@@ -76,17 +148,17 @@ export class RailTraffic {
         const distance = Math.abs((train.nextStation?.x ?? train.minX) - position);
         train.speed = Math.min(15 * profile.cruise, Math.sqrt(Math.max(0, distance - 5) * .8), train.permittedSpeed * profile.cruise);
       }
-      const driver = new MetroAutopilot(train, profile);
+      const driver = new MetroAutopilot(train, profile, true);
       driver.start();
       queue.push({ train, driver });
       this.serial++;
     }
     for (let i = 0; i < queue.length; i++) {
       const { train, driver } = queue[i], ahead = queue[i - 1]?.train;
-      driver.step(dt, single || train.direction < 0 && train.station?.id === 0);
+      driver.step(dt, single);
       if (ahead) {
         const clearance = (ahead.x - train.x) * train.direction - (ahead.length + train.length) / 2;
-        const reserve = clearance - 35 - train.stoppingDistance - train.speed * 1.5;
+        const reserve = clearance - RESERVE - train.stoppingDistance - train.speed * 1.5;
         if (reserve < 0) train.setNotch(-3);
         else if (train.speed > ahead.speed && reserve < train.speed * 3 && train.notch > 0) train.setNotch(0);
       }

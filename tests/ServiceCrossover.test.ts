@@ -7,11 +7,13 @@ import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
 import { RoadSpine } from '../src/road/RoadSpine';
 import { ServiceMesh } from '../src/service/ServiceMesh';
-import { Scene, Raycaster, Vector3 } from 'three';
+import { InstancedBufferAttribute, Matrix4, Scene, Raycaster, ShaderLib, Vector3 } from 'three';
 import { roadProfile } from '../src/road/RoadProfile';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { VehiclePhysics } from '../src/vehicle/VehiclePhysics';
 import { serviceCrossover } from '../src/service/ServiceCrossover';
+import { seasonMaterial } from '../src/season/SeasonMaterial';
+import { SeasonState } from '../src/season/SeasonState';
 
 const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const };
 const start = new RoadGenerator('crossover', { sample: () => 200 }).start;
@@ -59,6 +61,46 @@ it('does not connect a one-way highway to a nonexistent opposing carriageway', (
   expect(site.ground.crossover).toBeUndefined();
 });
 
+it('keeps crossover markings dry under the roof, fades them at portals and restores snow after rebuilding outdoors', () => {
+  const terrain = { sample: () => 200 }, mesh = new ServiceMesh(new Scene(), options, terrain);
+  const site = new ServicePlanner('return-1', terrain, options).detect(samples)[0], cross = site.ground.crossover!;
+  expect(cross.kind).toBe('under');
+  mesh.update([site], 1, 0, 0);
+  const { material, geometry } = mesh.markings;
+  const mask = geometry.getAttribute('markingExposure') as InstancedBufferAttribute;
+  expect(mask).toBeInstanceOf(InstancedBufferAttribute);
+  const matrix = new Matrix4(), point = new Vector3(), middle = cross.access[Math.floor(cross.access.length / 2)].a;
+  let sheltered = 0, fading = 0, exposed = 0;
+  for (let i = 0; i < mesh.markings.count; i++) {
+    mesh.markings.getMatrixAt(i, matrix);
+    point.setFromMatrixPosition(matrix).add(mesh.markings.position);
+    if (point.y < cross.roof! && Math.hypot(point.x - middle.x, point.z - middle.z) < 14) {
+      expect(mask.getX(i) + mask.getY(i)).toBe(0);
+      sheltered++;
+    }
+    if (Math.abs(mask.getX(i) - mask.getY(i)) > .2) fading++;
+    if (point.y > cross.roof!) {
+      expect(mask.getX(i) + mask.getY(i)).toBe(2);
+      exposed++;
+    }
+  }
+  expect(sheltered).toBeGreaterThan(10);
+  expect(fading).toBeGreaterThan(10);
+  expect(exposed).toBeGreaterThan(10);
+  seasonMaterial(material, new SeasonState('alpine'), 'pavement');
+  const shader = { ...ShaderLib.standard, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
+  material.onBeforeCompile(shader, null!);
+  expect(shader.vertexShader).toContain('mix(markingExposure.x, markingExposure.y, 0.5 - position.z)');
+  expect(shader.fragmentShader).toContain('seasonalSnow *= vSeasonExposure');
+  expect(shader.fragmentShader).toContain('retroFacing');
+  const version = mask.version;
+  mesh.update([site], 1, 2000, -1800);
+  expect(mask.version).toBe(version);
+  mesh.update([new ServicePlanner('return-0', terrain, options).detect(samples)[0]], 2, 0, 0);
+  expect(mask.array.slice(0, mesh.markings.count * 2).every(value => value === 255)).toBe(true);
+  mesh.dispose();
+});
+
 it('rejects return ramps that intersect a service entrance at a different height', () => {
   const site = new ServicePlanner('return-0', { sample: () => 200 }, options).detect(samples)[0];
   const connections = site.ground.access.map(({ a, b }) => ({ a: { ...a, y: a.y + 3 }, b: { ...b, y: b.y + 3 } }));
@@ -74,6 +116,8 @@ it.each(['return-0', 'return-1'])('keeps each deck independent and renders a con
   const scene = new Scene(), mesh = new ServiceMesh(scene, options, { sample: () => 200 });
   mesh.update(sites, 1, 0, 0); scene.updateMatrixWorld(true);
   const ray = new Raycaster(), width = roadProfile(options).outerHalfWidth;
+  const exposure = mesh.pavement.geometry.getAttribute('seasonExposure');
+  expect(exposure?.count).toBe(mesh.pavement.geometry.getAttribute('position').count);
   for (const { a, b } of cross.access) {
     const p = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
     surface.level = p.y;
@@ -82,7 +126,10 @@ it.each(['return-0', 'return-1'])('keeps each deck independent and renders a con
     const body = { ...p };
     expect(surface.constrainWalker(body, a.x, a.z)).toBe(false);
     ray.set(new Vector3(p.x, p.y + 0.8, p.z), new Vector3(0, -1, 0));
-    expect(ray.intersectObject(mesh.pavement)[0]?.point.y).toBeCloseTo(p.y + 0.015, 2);
+    const hit = ray.intersectObject(mesh.pavement)[0];
+    expect(hit?.point.y).toBeCloseTo(p.y + 0.015, 2);
+    expect(exposure.getX(hit.face!.a)).toBeCloseTo(1 - crossoverShelter(cross, a.x, a.y + 1, a.z), 2);
+    expect(exposure.getX(hit.face!.c)).toBeCloseTo(1 - crossoverShelter(cross, b.x, b.y + 1, b.z), 2);
     if (Math.abs(p.x) < width && Math.abs(p.x) > 3) {
       surface.level = 200; expect(surface.sample(p.x, p.z).height).toBeCloseTo(200);
       if (cross.kind === 'over') expect(surface.ceiling(p.x, p.z, 200)).toBeGreaterThan(209);

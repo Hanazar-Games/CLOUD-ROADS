@@ -103,7 +103,8 @@ test('keeps exploration available when audio initialization fails', async ({ pag
 test('shows bridge and railway scenery while retaining the active route', async ({ page }) => {
   await page.goto('/?seed=VALLEY-33');
   await (await control(page, page.locator('#terrain-kind'))).selectOption('forest');
-  // Keep the ravine at 3.6 km deep enough for the lower rail line.
+  // The 5 km cable bridge would reroute the approach away from this rail crossing.
+  await (await control(page, page.locator('#landmark-bridges'))).uncheck();
   await (await control(page, page.locator('#valley-width'))).fill('0');
   await (await control(page, page.getByRole('button', { includeHidden: true, name: '应用并返回起点' }))).click();
   await expect(page.locator('[data-metric="Landscape"]')).toHaveText('森林山谷');

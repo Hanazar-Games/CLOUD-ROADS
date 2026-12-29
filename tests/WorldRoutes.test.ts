@@ -28,7 +28,7 @@ test.each(['CLOUD-ROAD-001', 'CLOUD-LAKE', 'CLOUD-ISLES', 'CLOUD-RIDGE', 'CLOUD-
   expect(route(0)).toEqual(route(120));
 });
 
-test('the railway follows bends of the actual garage road without sharing its centerline', () => {
+test('the railway follows the actual garage road independently beyond the shared bridge approaches', () => {
   const sample = (seed: string) => {
     const terrain = new HeightFunction(seed);
     const road = new RoadSpine(seed, terrain.roadTerrain), line = terrain.metroLine;
@@ -37,7 +37,12 @@ test('the railway follows bends of the actual garage road without sharing its ce
     while (p.distance < 32000) {
       p = road.generator.next(p).end;
       if (p.position.z > -6500) continue;
-      const point = railPose(line.track(railLocal(p.position.x, p.position.z).x));
+      const at = railLocal(p.position.x, p.position.z).x;
+      const point = railPose(line.track(at));
+      if (line.sharedBridge && at < line.sharedBridge.end + 1260) {
+        if (Math.abs(point.x - p.position.x) < 40) expect(p.position.y - terrain.airports[0].elevation - point.y).toBeGreaterThan(10);
+        continue;
+      }
       expect(point.z).toBeCloseTo(p.position.z);
       gaps.push(point.x - p.position.x);
     }

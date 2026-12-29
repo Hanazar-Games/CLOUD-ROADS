@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { closeSettings, control } from './settings';
 
 test('backgrounding the ready panel silences music even after the game loop stops', async ({ page }) => {
   await page.addInitScript(() => {
@@ -11,12 +12,17 @@ test('backgrounding the ready panel silences music even after the game loop stop
     };
   });
   await page.goto('/?seed=CLOUD-READY-AUDIO');
+  await (await control(page, page.locator('#master-volume'))).fill('0');
+  await closeSettings(page);
   await page.locator('#aircraft-toggle').click();
   await page.locator('#airport-board').click();
   await expect(page.locator('.av-panel')).toBeHidden();
   await page.locator('[data-action="pause"]').click();
   await page.locator('[data-action="hangar"]').click();
   await page.locator('.av-audio-settings summary').click();
+  const master = page.locator('[data-volume="master"]'), status = page.locator('[data-value="audio-status"]');
+  await expect(master).toHaveValue('0');
+  await expect(status).toHaveText('总音量为零');
   await expect(page.locator('[data-volume="music"]')).toHaveValue('0');
   await page.locator('[data-volume="music"]').fill('100');
   await page.locator('[data-volume="sfx"]').fill('0');
@@ -25,6 +31,12 @@ test('backgrounding the ready panel silences music even after the game loop stop
     meter.getFloatTimeDomainData(samples);
     return Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
   });
+  await master.fill('83');
+  await expect(status).toContainText('总音量 83%');
+  await expect.poll(level).toBeGreaterThan(.001);
+  await master.fill('0');
+  await expect.poll(level).toBeLessThan(.00001);
+  await master.fill('83');
   await expect.poll(level).toBeGreaterThan(.001);
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
@@ -37,8 +49,14 @@ test('backgrounding the ready panel silences music even after the game loop stop
   });
   await expect.poll(level).toBeGreaterThan(.001);
   await expect(page.locator('.av-panel')).toBeVisible();
+  await page.locator('[data-volume="music"]').fill('2');
+  await page.locator('[data-volume="sfx"]').fill('1');
   await page.locator('[data-action="exit"]').click();
   await expect(page.locator('#airport-board')).toBeEnabled();
+  for (const [bus, value] of [['master', '83'], ['music', '2'], ['sfx', '1']]) {
+    await expect(page.locator(`#${bus}-volume`)).toHaveValue(value);
+    await expect(page.locator(`#${bus}-volume-value`)).toHaveText(`${value}%`);
+  }
 });
 
 test('flight mixer emits sound, isolates layers, pauses and releases its continuous sources', async ({ page }) => {

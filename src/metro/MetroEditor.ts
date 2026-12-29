@@ -3,7 +3,7 @@ import { translate, type Language } from '../i18n/Localization';
 import {
   DEFAULT_METRO_SETTINGS, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
   railGradeFromRoad, DEFAULT_RAIL_GEOMETRY, FREIGHT_MODELS, FREIGHT_VEHICLE_MAX, RAIL_LIVERIES, readRailTraffic, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
-  consistLength, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings, type RailAppearance,
+  carDoors, inwardDoors, consistLength, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings, type RailAppearance,
 } from './MetroConfig';
 
 const storageKey = 'cloud-roads.metro.v1';
@@ -338,12 +338,27 @@ export class MetroEditor {
     const tooLong = wagons + this.freightFields.locomotives.valueAsNumber > FREIGHT_VEHICLE_MAX;
     this.freightFields.locomotives.setCustomValidity(tooLong ? translate('货运整列最多 102 节，包含机车。', language) : '');
     const settings = this.read();
+    const layout = element('metro-door-layout');
+    layout.hidden = !settings || settings.kind === 'freight';
     if (!settings) {
       this.preview.textContent = invalidAltitude ? '上限不能低于下限。' : invalidRange ? '最大站距不能小于最小站距。'
         : tooLong ? '货运整列最多 102 节，包含机车。' : '请检查输入的编组和站间距。';
       return;
     }
     const { consist, freight, kind, tuning } = settings;
+    if (!layout.hidden) {
+      const { centers, width } = carDoors(consist, settings.model, consist.cars === 1 ? [-1, 1] : [-1]);
+      element('metro-door-diagram').replaceChildren(...centers.map(z => {
+        const panel = document.createElement('i');
+        panel.style.left = (50 + z * 100 / consist.carLength) + '%';
+        panel.style.width = (width * 100 / consist.carLength) + '%';
+        return panel;
+      }));
+      element('metro-door-action').textContent = inwardDoors(centers) ? '向内对开' : '双扇平移';
+      element('metro-door-size').textContent = width.toFixed(2) + ' × 1.93 m';
+      element('metro-door-spacing').hidden = centers.length < 2;
+      element('metro-door-pitch').textContent = centers.length < 2 ? '' : (centers[1] - centers[0]).toFixed(2) + ' m';
+    }
     const paint = RAIL_LIVERIES.findIndex(value => value.bodyColor === tuning.bodyColor && value.roofColor === tuning.roofColor
       && value.color === tuning.color && value.stripeStyle === (tuning.stripeStyle ?? 'single'));
     this.livery.value = paint >= 0 ? String(paint) : !tuning.color && !tuning.bodyColor && !tuning.roofColor && !tuning.stripeStyle ? 'factory' : 'custom';

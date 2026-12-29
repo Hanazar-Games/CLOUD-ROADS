@@ -1,3 +1,4 @@
+import { ROAD_START } from '../../src/road/RoadSegment';
 import { expect, test, type Page } from '@playwright/test';
 import { ignite, control, toggleSettings } from './settings';
 
@@ -122,7 +123,8 @@ test('walks at a distant highway service area after rebasing and resets cleanly 
   await expect.poll(async () => Number(await metric(page, 'Origin rebases').textContent())).toBeGreaterThan(0);
   await start(page);
   const position = (await metric(page, 'Walking position').textContent())!.split(',').map(Number);
-  expect(position[0]).toBeGreaterThan(5000);
+  expect(Math.hypot(position[0] - ROAD_START.x, position[2] - ROAD_START.z)).toBeGreaterThan(5000);
+  await expect(metric(page, 'Service areas')).toHaveText('1');
   const camera = (await metric(page, 'Coordinates').textContent())!.split(',').map(Number);
   expect(Math.abs(camera[0] - position[0])).toBeLessThan(0.1);
   expect(Math.abs(camera[1] - position[1] - 1.65)).toBeLessThan(0.1);

@@ -10,6 +10,7 @@ import { setText as text, setAttribute, setHidden } from './hud.js';
 import { SYSTEM_DEFAULTS, SYSTEM_LIMITS, AUTOBRAKE_MODES, setSystemSettings, setAircraftTrim, setAutopilot, setAutopilotTarget, toggleEngine, toggleParkingBrake, autopilotAvailability, autothrottleAvailability, setAutothrottle, setAutothrottleTarget, setAircraftThrottle, reverseThrustAvailability, toggleReverseThrust, setAutobrake, commandGoAround, AIRCRAFT_SYSTEM_SWITCHES, aircraftElectrical, aircraftSystemAvailability, toggleAircraftSystem, updateAircraftElectrical, engineStartAvailability, restoreAircraftPreflight } from './aircraft-systems.js';
 
 const cameraNames = AVIATION_CAMERAS;
+const soundVolumes = [['master', '总音量', '总音量'], ['music', '背景音乐', '飞机背景音乐音量'], ['sfx', '全部飞行音效', '飞机引擎与音效音量']];
 const soundLayers = [['engine', '发动机与喷流'], ['wind', '风噪与气流'], ['runway', '跑道滚动与接地'], ['mechanical', '座舱开关与机械']];
 const viewFields = [
   ['cockpitFov', '驾驶舱视场角', 40, 100, 1, 1, '°'],
@@ -163,7 +164,9 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
       ${environmentFields.map(([key, label, min, max, step]) => `<label>${label}<output data-environment-value="${key}"></output><input data-environment="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${AVIATION_ENVIRONMENT_DEFAULTS[key] / 1000}" aria-label="飞机${label}，千米"></label>`).join('')}
       <label>地面模型精度<select data-setting="ground-detail"><option value="low">低模 · 默认省性能</option><option value="balanced">均衡 · 中等细节</option><option value="high">精细 · 近景高细节</option></select></label><label>远景云层采样<select data-setting="cloud-steps"><option value="6">6 步 · 极省电</option><option value="8">8 步 · 省电</option><option value="12">12 步 · 默认</option><option value="20">20 步 · 精细</option><option value="32">32 步 · 高精细</option></select></label><button data-action="environment-reset">恢复默认地景</button><p>默认远景 30 km，可调 30–160 km。出发前确认近景与远景已加载；飞行中按航向和速度提前准备约 8 秒地形，最多前探 4 km。高空地形使用简模并省略细小植被，下降后恢复；切换镜头不移动地面加载中心。云层采样越少越省性能，与地面设置独立。低模不影响飞机、座舱和物理碰撞。</p></details>
       <details id="av-graphics" class="av-help"><summary>画面</summary><label>渲染比例上限<select data-setting="quality"><option value="0.5">0.5× · 极省电</option><option value="0.75">0.75× · 省电</option><option value="1">1× · 原生</option><option value="1.25">1.25× · 标准</option><option value="1.75">1.75× · 精细</option><option value="2">2× · 高精细</option></select></label><label>画面帧率上限<select data-setting="frame-limit"><option value="30">30 FPS · 省电</option><option value="45">45 FPS</option><option value="60" selected>60 FPS · 标准</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="0">跟随屏幕刷新率</option></select></label><label>舱内仪表刷新<select data-setting="display-hz"><option value="5">5 Hz · 省电</option><option value="10" selected>10 Hz · 标准</option><option value="20">20 Hz · 精细</option></select></label><p>渲染比例不超过设备像素比。降低画面帧率或舱内仪表刷新可减少绘制负担，飞行物理与输入继续独立更新。</p></details>
-      <details id="av-audio" class="av-help av-audio-settings"><summary>声音与混音</summary><label>背景音乐风格<select data-setting="music-style"><option value="aircraft">随机型</option><option value="calm">静谧巡航</option><option value="pulse">节奏飞行</option></select></label><label>背景音乐 <output data-volume-value="music"></output><input data-volume="music" type="range" min="0" max="100" aria-label="飞机背景音乐音量"></label><label>全部飞行音效 <output data-volume-value="sfx"></output><input data-volume="sfx" type="range" min="0" max="100" aria-label="飞机引擎与音效音量"></label>${soundLayers.map(([key, label]) => `<label>${label} <output data-sound-value="${key}"></output><input data-sound="${key}" type="range" min="0" max="100" aria-label="${label}音量"></label>`).join('')}<p>外部视角保留喷流与风声，驾驶舱内自动隔音。分项音量不影响失速和自动驾驶断开警报；全部飞行音效设为 0 会静音所有音效。</p><p data-value="audio-status" role="status" aria-live="polite"></p><button data-action="audio-retry" hidden>重新启用声音</button><small>暂停与离开页面时停止声音。警报暂时压低音乐。音乐和总音效音量与山路共用，音乐风格和分项混音仅保留在本次飞行模式。</small></details>
+      <details id="av-audio" class="av-help av-audio-settings"><summary>声音与混音</summary><label>背景音乐风格<select data-setting="music-style"><option value="aircraft">随机型</option><option value="calm">静谧巡航</option><option value="pulse">节奏飞行</option></select></label>
+        ${soundVolumes.map(([key, label, name]) => `<label>${label} <output data-volume-value="${key}"></output><input data-volume="${key}" type="range" min="0" max="100" aria-label="${name}"></label>`).join('')}
+        ${soundLayers.map(([key, label]) => `<label>${label} <output data-sound-value="${key}"></output><input data-sound="${key}" type="range" min="0" max="100" aria-label="${label}音量"></label>`).join('')}<p>外部视角保留喷流与风声，驾驶舱内自动隔音。分项音量不影响失速和自动驾驶断开警报；全部飞行音效设为 0 会静音所有音效。</p><p data-value="audio-status" role="status" aria-live="polite"></p><button data-action="audio-retry" hidden>重新启用声音</button><small>暂停与离开页面时停止声音。警报暂时压低音乐。总音量、音乐和音效音量与地面共用，音乐风格和分项混音仅保留在本次飞行模式。</small></details>
       <details class="av-credits"><summary>模型署名</summary><p>Airbus A380：<a href="https://sketchfab.com/3d-models/singapore-airlines-a380-fd047ccf175c4db5b7e3e400c67c47a0" target="_blank" rel="noopener noreferrer">Singapore Airlines A380</a>，作者 zairiq-zairiq-123-pixar-cars-bfdi，用户提供，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>。游戏中调整了大小、朝向和起落架显示。</p><p>Su-30：本项目原创简化模型（CC0），依据双发、双垂尾与前翼轮廓制作。</p><p>Chengdu J-20：本项目原创展示模型（CC0），座舱按游戏飞行操作设计。</p><p>${AIRCRAFT.filter(aircraft => !['a380', 'su30', 'j20'].includes(aircraft.id)).map(aircraft => aircraft.name).join('、')}：本项目原创架空机型与简化 GLB，采用 CC0。</p></details>
     </aside>
     <div class="av-notice" role="status" aria-live="polite"></div><footer class="av-footer"><span data-value="aircraft">Airbus A380</span><span data-value="keyhint"></span><span data-value="time">00:00</span></footer>`;
@@ -226,8 +229,8 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
   function syncAudioStatus() {
     const state = !audio.enabled ? 'muted' : audio.unlocking ? 'starting' : audio.context?.state ?? 'locked';
     const silent = audio.background || flight.status === 'paused';
-    const music = Math.round(audio.volumes.music * 100), sfx = Math.round(audio.volumes.sfx * 100);
-    const status = `${state}/${music}/${sfx}/${silent}`;
+    const master = Math.round(audio.masterVolume * 100), music = Math.round(audio.volumes.music * 100), sfx = Math.round(audio.volumes.sfx * 100);
+    const status = `${state}/${master}/${music}/${sfx}/${silent}`;
     if (status === lastAudioStatus) return;
     lastAudioStatus = status;
     const retry = action('audio-retry'), focused = document.activeElement === retry;
@@ -235,7 +238,7 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     disable(retry, state === 'starting');
     text(values['audio-status'], state === 'muted' ? '声音已静音，可用顶部按钮恢复。'
       : state === 'starting' ? '正在连接声音设备…'
-      : state === 'running' ? silent ? '声音已暂停。' : `音乐 ${music}% · 音效 ${sfx}%`
+      : state === 'running' ? !master ? '总音量为零' : silent ? '声音已暂停。' : `总音量 ${master}% · 音乐 ${music}% · 音效 ${sfx}%`
       : '声音设备尚未就绪，请重试。');
     if (focused && retry.hidden) $('[data-setting="music-style"]').focus({ preventScroll: true });
   }
@@ -1013,10 +1016,15 @@ export function mountAviation({ audio, unlockAudio, onToggleAudio, onExit, host 
     musicStyle = event.target.value;
     unlockAudio(); dirty = true;
   });
-  for (const bus of ['music', 'sfx']) {
-    const slider = $(`[data-volume="${bus}"]`); slider.value = Math.round(audio.volumes[bus] * 100);
+  for (const [bus] of soundVolumes) {
+    const slider = $(`[data-volume="${bus}"]`); slider.value = Math.round((bus === 'master' ? audio.masterVolume : audio.volumes[bus]) * 100);
     const output = $(`[data-volume-value="${bus}"]`); text(output, `${slider.value}%`);
-    listen(slider, 'input', () => { audio.setVolume(bus, Number(slider.value) / 100); text(output, `${slider.value}%`); unlockAudio(); dirty = true; });
+    listen(slider, 'input', () => {
+      const value = Number(slider.value) / 100;
+      if (bus === 'master') { audio.masterVolume = value; audio.mix(); }
+      else audio.setVolume(bus, value);
+      text(output, `${slider.value}%`); unlockAudio(); dirty = true;
+    });
   }
   for (const [key] of soundLayers) {
     const slider = $(`[data-sound="${key}"]`), output = $(`[data-sound-value="${key}"]`);

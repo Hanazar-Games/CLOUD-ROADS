@@ -1,8 +1,26 @@
 import { element } from '../debug/DebugUI';
+import { graphicsLabel } from '../game/GraphicsSettings';
 import { parameterExplanation } from './SettingsHelp';
+import { GraphicsPreview } from './GraphicsPreview';
 import { sourceClone } from '../i18n/DomLocalizer';
 
+const noPreview = new Set(['frame-limit', 'adaptive-target', 'adaptive-floor', 'motion-blur', 'reflection-interval', 'model-load-budget', 'model-preload-distance',
+  'terrain-upload-budget', 'terrain-upload-limit', 'terrain-preload', 'vegetation-budget', 'garage-cache']);
+const graphicsKeywords: Record<string, string> = {
+  'adaptive-target': '动态分辨率 自动降档 FPS adaptive resolution', 'adaptive-floor': '动态分辨率 最低清晰度 scale floor',
+  'film-temperature': '白平衡 冷暖 色调 white balance', 'film-saturation': '鲜艳度 灰度 褪色 saturation',
+  'film-contrast': '反差 明暗 contrast', vignette: '四角渐暗 暗边 vignette', 'film-grain': '胶片颗粒 噪点 grain',
+  'sun-shafts': '丁达尔 体积光 光柱 god rays volumetric', 'color-grade': '电影 滤镜 青橙 银蓝 黑白 胶片 film filter',
+  'surface-detail': '纹理 噪声 贴图 normal roughness', 'water-reflections': '镜面反射 波纹 planar',
+  'ambient-occlusion': 'SSAO AO', 'motion-blur': '运动模糊 拖影', 'air-particles': '浮尘 花粉 dust',
+};
+
 export class SettingsDialog {
+  private preview?: GraphicsPreview;
+  private readonly live = element('graphics-live');
+  private readonly rates: number[] = [];
+  private sampleStart = 0;
+  private frames = 0;
   private readonly dialog = element<HTMLDialogElement>('explorer');
   private readonly events = new AbortController();
   private readonly sliders = new Map<HTMLInputElement, HTMLInputElement>();
@@ -49,7 +67,12 @@ export class SettingsDialog {
     for (const label of content.querySelectorAll<HTMLLabelElement>('label:not([for])')) {
       const input = label.querySelector<HTMLInputElement>('input[id]'); if (input) label.htmlFor = input.id;
     }
-    for (const event of ['input', 'change', 'click']) this.dialog.addEventListener(event, () => this.syncParameters(this.active), options);
+    for (const event of ['input', 'change', 'click']) this.dialog.addEventListener(event, e => {
+      if (e.target instanceof Element && e.target.closest('#settings-graphics .parameter-help')) return;
+      const field = this.active.id === 'settings-graphics' && e.target instanceof HTMLInputElement
+        ? e.target.closest<HTMLElement>('.parameter-control') : null;
+      this.syncParameters(field ?? this.active);
+    }, options);
     const tabs = this.tabs;
     const search = element<HTMLInputElement>('settings-search'), results = element('settings-search-results');
     const clear = element<HTMLButtonElement>('settings-search-clear'), status = element('settings-search-status');
@@ -70,8 +93,11 @@ export class SettingsDialog {
         const title = (label === target ? target.getAttribute('aria-label') : null) ?? copy.textContent!.trim();
         const path = [section.querySelector('h3')!.textContent, ...groups].join(' / ');
         const searchable = `${title} ${target.id} ${path} ${target.closest('.binding-row')?.textContent ?? ''} ${target.closest('fieldset')?.querySelector('legend')?.textContent ?? ''} ${target instanceof HTMLSelectElement ? target.textContent : ''}`.toLocaleLowerCase();
-        return { target, label, title, path, searchable };
-      }).filter(item => terms.every(term => item.searchable.includes(term)));
+        const direct = terms.every(term => searchable.includes(term));
+        const expanded = direct ? '' : `${searchable} ${graphicsKeywords[target.id] ?? ''} ${document.getElementById(target.id + '-parameter-help')?.textContent ?? ''}`.toLocaleLowerCase();
+        return { target, label, title, path, direct, expanded };
+      }).filter(item => item.direct || terms.every(term => item.expanded.includes(term)))
+        .sort((a, b) => Number(b.direct) - Number(a.direct));
       results.hidden = !matches.length;
       status.textContent = matches.length ? `找到 ${matches.length} 项 · ↑↓ 选择，Enter 直达` : '没有匹配项，请尝试“转速”“声音”或“道路”。';
       for (const { target, label, title, path } of matches) {
@@ -124,9 +150,13 @@ export class SettingsDialog {
     }, options);
     this.selectCategory(this.active);
     window.addEventListener('resize', () => this.revealActiveTab(), options);
+    document.addEventListener('visibilitychange', () => { if (document.hidden && !this.live.hidden) this.resetFrameRate(); }, options);
     button.addEventListener('click', () => this.show(), options);
     element('settings-close').addEventListener('click', () => this.close(), options);
     this.dialog.addEventListener('close', () => {
+      if (this.open) return;
+      this.clearPreview();
+      this.resetFrameRate();
       search.value = ''; find();
       button.setAttribute('aria-expanded', 'false');
       if (document.activeElement === button || document.activeElement === document.body || this.dialog.contains(document.activeElement)) this.focusWorld();
@@ -170,8 +200,11 @@ export class SettingsDialog {
     if (this.open) this.tabs.find(tab => tab.hasAttribute('aria-current'))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   private selectCategory(section: HTMLElement, top = false): void {
+    if (section !== this.active) this.clearPreview();
     if (section !== this.active) this.positions.set(this.active, this.content.scrollTop);
     this.active = section;
+    this.live.hidden = section.id !== 'settings-graphics';
+    if (this.live.hidden) this.resetFrameRate();
     for (const category of this.categories) category.hidden = category !== section;
     for (const tab of this.tabs) {
       if (`settings-${tab.dataset.settingsTarget}` === section.id) {
@@ -192,8 +225,91 @@ export class SettingsDialog {
     for (let detail = target.parentElement?.closest('details'); detail; detail = detail.parentElement?.closest('details')) detail.open = true;
     target.scrollIntoView({ block: 'center' });
   }
+  private resetFrameRate(): void {
+    this.sampleStart = this.frames = this.rates.length = 0;
+    this.live.querySelector('span')!.textContent = '';
+    this.live.querySelector('polyline')!.removeAttribute('points');
+  }
+
+  updatePreview(source: HTMLCanvasElement): void {
+    if (this.live.hidden) return;
+    this.preview?.draw(source);
+    const now = performance.now(), elapsed = now - this.sampleStart;
+    if (!this.sampleStart) { this.sampleStart = now; return; }
+    this.frames++;
+    if (elapsed < 500) return;
+    const interval = elapsed / this.frames, fps = Math.round(1000 / interval);
+    this.frames = 0; this.sampleStart = now;
+    this.live.querySelector('span')!.textContent = `${fps} FPS · ${interval.toFixed(1)} ms · ${source.width} × ${source.height}`;
+    this.rates.push(fps);
+    if (this.rates.length > 24) this.rates.shift();
+    const scale = 22 / Math.max(60, ...this.rates);
+    this.live.querySelector('polyline')!.setAttribute('points', this.rates.map((rate, i) =>
+      `${96 - (this.rates.length - i - 1) * 4},${23 - Math.round(scale * rate)}`).join(' '));
+  }
+
+  private clearPreview(): void {
+    this.preview?.close(); this.preview = undefined;
+    const open = this.dialog.querySelector<HTMLDetailsElement>('details[name="graphics-help"][open]');
+    if (open) open.open = false;
+  }
+
+  private addHelp(slider: HTMLInputElement, number: HTMLInputElement, wrapper: HTMLElement, label: string): void {
+    const help = document.createElement('details'), title = document.createElement('summary'), text = document.createElement('p');
+    help.className = 'parameter-help'; title.textContent = '参数说明'; title.setAttribute('aria-label', `${label} · 参数说明`);
+    text.id = `${slider.id}-parameter-help`; text.textContent = parameterExplanation(slider);
+    help.append(title, text); wrapper.after(help);
+    const described = [slider.getAttribute('aria-describedby'), text.id].filter(Boolean).join(' ');
+    slider.setAttribute('aria-describedby', described); number.setAttribute('aria-describedby', described);
+    if (slider.id === 'motion-blur') {
+      const note = document.createElement('p');
+      note.textContent = '设置期间镜头静止。返回旅程后转动视角，或沿道路移动即可观察模糊效果。';
+      help.append(note);
+    }
+    if (!slider.closest('#settings-graphics')) return;
+    help.name = 'graphics-help';
+    const compare = !noPreview.has(slider.id);
+    if (compare) {
+      title.textContent = '参数说明与画面对比';
+      title.setAttribute('aria-label', `${label} · ${title.textContent}`);
+    }
+    help.addEventListener('toggle', () => {
+      help.querySelector('.actions')?.remove();
+      if (help.open && this.open) {
+        if (compare) (this.preview ??= new GraphicsPreview()).show(help);
+        help.append(this.restoreActions(slider, label));
+      } else if (help.querySelector('#graphics-preview')) {
+        this.preview?.close(); this.preview = undefined;
+      }
+    }, { signal: this.events.signal });
+  }
+
+  private restoreActions(slider: HTMLInputElement, label: string): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'actions'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', label);
+    for (const [title, value] of [['恢复展开时的数值', slider.value], ['恢复此项默认值', slider.defaultValue]]) {
+      const button = document.createElement('button'), target = document.createElement('small');
+      target.textContent = graphicsLabel(slider.id, Number(value));
+      button.type = 'button'; button.append(title, target);
+      button.onclick = () => {
+        if (slider.disabled || slider.value === value) return;
+        slider.value = value;
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        slider.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      row.append(button);
+    }
+    return row;
+  }
+
   private syncParameters(root: HTMLElement = this.dialog): void {
     for (const slider of root.querySelectorAll<HTMLInputElement>('input[type=range]')) {
+      const rail = slider.closest<HTMLElement>('.rail-value');
+      if (rail) {
+        if (!document.getElementById(slider.id + '-parameter-help'))
+          this.addHelp(slider, rail.querySelector<HTMLInputElement>('input[type=number]')!, rail, slider.getAttribute('aria-label')!);
+        continue;
+      }
       let number = this.sliders.get(slider);
       if (!number) {
         const label = this.dialog.querySelector<HTMLLabelElement>(`label[for="${slider.id}"]`);
@@ -203,18 +319,16 @@ export class SettingsDialog {
         number.hidden = slider.hasAttribute('data-discrete');
         number.setAttribute('aria-label', `${copy.textContent!.trim()} · 精确数值`);
         const wrapper = document.createElement('div'); wrapper.className = 'parameter-control'; slider.before(wrapper); wrapper.append(slider, number);
-        const help = document.createElement('details'), title = document.createElement('summary'), text = document.createElement('p');
-        help.className = 'parameter-help'; title.textContent = '参数说明'; title.setAttribute('aria-label', `${copy.textContent!.trim()} · 参数说明`);
-        text.id = `${slider.id}-parameter-help`; text.textContent = parameterExplanation(slider);
-        help.append(title, text); wrapper.after(help);
-        const described = [slider.getAttribute('aria-describedby'), text.id].filter(Boolean).join(' ');
-        slider.setAttribute('aria-describedby', described); number.setAttribute('aria-describedby', described);
+        this.addHelp(slider, number, wrapper, copy.textContent!.trim());
         wrapper.classList.toggle('parameter-discrete', number.hidden);
         const field = number, commit = () => {
           const previous = slider.value;
           if (Number.isFinite(field.valueAsNumber)) slider.value = field.value;
           field.value = slider.value;
-          if (slider.value !== previous) slider.dispatchEvent(new Event('input', { bubbles: true }));
+          if (slider.value !== previous) {
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+            if (slider.closest('#settings-graphics')) slider.dispatchEvent(new Event('change', { bubbles: true }));
+          }
         };
         field.addEventListener('change', commit, { signal: this.events.signal });
         field.addEventListener('keydown', event => {
@@ -232,5 +346,5 @@ export class SettingsDialog {
   }
   close(): void { if (this.open) { this.clearInput(); this.dialog.close(); this.focusWorld(); } }
   private focusWorld(): void { if (!element('world').inert && !document.querySelector('dialog[open]')) element('world').focus(); }
-  dispose(): void { this.close(); this.events.abort(); }
+  dispose(): void { this.clearPreview(); this.close(); this.events.abort(); }
 }

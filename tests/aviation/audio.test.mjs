@@ -25,6 +25,7 @@ class Context {
   currentTime = 0; state = 'suspended'; destination = new Node(); oscillators = [];
   createGain() { return new Node(); }
   createDelay() { const node = new Node(); node.delayTime = new Param(); return node; }
+  createStereoPanner() { const node = new Node(); node.pan = new Param(); return node; }
   createBiquadFilter() { return new Node(); }
   createDynamicsCompressor() { return new Node(); }
   createOscillator() { const node = new Node(); this.oscillators.push(node); return node; }
@@ -140,6 +141,28 @@ test('cockpit acoustics filter exterior sounds without filtering music or warnin
   assert.deepEqual(audio.master.connections, [audio.limiter]);
   assert.deepEqual(audio.limiter.connections, [audio.context.destination]);
   audio.dispose();
+});
+
+test('spatial rail audio separates passing trains, rolls off with distance and leaves music centered', async () => {
+  const audio = new AudioEngine(() => new Context(), undefined, { railHorn: 1 });
+  await audio.unlock();
+  const rail = { distanceGain: .14, pan: -.83, passPan: .62, passing: .7, rolling: 1, squeal: .75, friction: 1 };
+  audio.update({ ...running, rail, maxSpeed: 56 });
+  const { attenuate, pan, pass, filter } = audio.railSpatial;
+  assert.equal(attenuate.gain.value, .14);
+  assert.equal(pan.pan.value, -.83);
+  assert.equal(pass.pan.value, .62);
+  assert.ok(filter.frequency.value < 6000);
+  assert.equal(audio.music.connections[0], audio.master);
+  assert.ok(audio.railLayers.texture.gain.gain.value > 0);
+  audio.update({ ...running, maxSpeed: 56, rail: { ...rail, distanceGain: 0, friction: 0 } });
+  assert.equal(audio.railLayers.texture.gain.gain.value, 0);
+  assert.equal(audio.railLayers.flange.gain.gain.value, 0);
+  assert.ok(audio.railLayers.pass.gain.gain.value > 0);
+  audio.setVolume('sfx', 0);
+  assert.equal(audio.railLayers.pass.gain.gain.value, 0);
+  audio.dispose();
+  for (const n of [attenuate, pan, pass, filter]) assert.equal(n.connections.length, 0);
 });
 
 test('rail frame, aerodynamic pass and brake friction respond to speed and release on pause', async () => {
@@ -602,6 +625,54 @@ test('background and mute suppress scheduling without changing volume preference
   audio.update(running);
   assert.ok(audio.voices.size > 0);
   assert.equal(audio.volumes.music, 0.3);
+});
+
+test('zero master cancels queued sounds, freezes automation and resumes only current flight audio', async () => {
+  const audio = await setup();
+  audio.update(running);
+  audio.event('ap-disconnect');
+  const queued = [...audio.voices];
+  assert.ok(queued.some(voice => voice.bus === 'music'));
+  assert.ok(queued.some(voice => voice.start > 0 && voice.bus === 'sfx'));
+  audio.masterVolume = 0; audio.mix();
+  assert.equal(audio.voices.size, 0);
+  assert.equal(audio.alerts.size, 0);
+  assert.equal(audio.engineGain.gain.value, 0);
+  assert.ok(queued.every(voice => voice.oscillator.stopped <= .03));
+  const sources = audio.context.oscillators.length, beat = audio.beat;
+  const parameters = [audio.master.gain, audio.engineGain.gain, audio.engine.frequency];
+  const writes = parameters.map(parameter => parameter.cancellations);
+  for (let i = 1; i <= 5; i++) {
+    audio.context.currentTime = i;
+    audio.event('stall');
+    audio.update({ ...running, speed: i * 10 });
+  }
+  assert.equal(audio.context.oscillators.length, sources);
+  assert.equal(audio.beat, beat);
+  assert.deepEqual(parameters.map(parameter => parameter.cancellations), writes);
+  audio.masterVolume = .83; audio.mix(); audio.update(running);
+  assert.ok(audio.engineGain.gain.value > 0);
+  assert.ok(audio.voices.size > 0);
+  assert.ok([...audio.voices].every(voice => voice.bus === 'music' && voice.start >= 5));
+  audio.dispose();
+});
+
+test('rail layers wait for an audible master and stop when it returns to zero', async () => {
+  const audio = await setup();
+  const frame = { ...running, rail: { passing: .8, rolling: 1 }, maxSpeed: 56 };
+  audio.masterVolume = 0; audio.mix();
+  audio.update(frame);
+  assert.ok(!audio.railLayers);
+  audio.masterVolume = .5; audio.mix(); audio.update(frame);
+  assert.ok(audio.railLayers.pass.gain.gain.value > 0);
+  audio.masterVolume = 0; audio.mix();
+  assert.ok(Object.values(audio.railLayers).every(layer => layer.gain.gain.value === 0));
+  audio.setBackground(true); audio.masterVolume = .5; audio.mix(); audio.update(frame);
+  assert.equal(audio.master.gain.value, 0);
+  assert.equal(audio.voices.size, 0);
+  audio.setBackground(false); audio.update(frame);
+  assert.ok(audio.railLayers.pass.gain.gain.value > 0);
+  audio.dispose();
 });
 
 test('a delayed frame cannot enqueue missed music, and ended voices disconnect', async () => {

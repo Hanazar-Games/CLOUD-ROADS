@@ -38,14 +38,15 @@ it.each(['ground', 'underground'])('reserves grade for short rises between %s tu
   expect(Math.abs(line.datum(line.stationX(13)) - line.datum(line.stationX(9)))).toBeGreaterThan(1);
 });
 
-it('matches a steeper road grade by default while respecting manually set uphill and downhill limits', () => {
+it('softens steep road grades in synced mode and respects independent train limits', () => {
   const options = { ...DEFAULT_OPTIONS, maxGrade: .12 };
   const make = (track?: Record<string, unknown>) => new HeightFunction('RAIL-GRADES', 'alpine', 'mountain', options,
     { firstGap: 1359, secondGap: 1425, track: readRailGeometry(track) }).metroLine;
-  expect(make().geometry).toMatchObject({ grade: 12, downhillGrade: 12 });
-  expect(make({ curve: 12 }).geometry).toMatchObject({ grade: 12, downhillGrade: 12 });
+  expect(make().geometry).toMatchObject({ grade: 6, downhillGrade: 6 });
+  expect(make({ grade: 12, downhillGrade: 9 }).geometry).toMatchObject({ grade: 12, downhillGrade: 9 });
+  expect(make({ curve: 12 }).geometry).toMatchObject({ grade: 6, downhillGrade: 6 });
   expect(make({ grade: 3, downhillGrade: 5 }).geometry).toMatchObject({ grade: 3, downhillGrade: 5 });
-  expect(make({ grade: 4, syncRoadGrade: true }).geometry).toMatchObject({ grade: 12, downhillGrade: 12 });
+  expect(make({ grade: 4, syncRoadGrade: true }).geometry).toMatchObject({ grade: 6, downhillGrade: 6 });
   expect(make({ altitudeMode: 'fixed' }).geometry).toMatchObject({ grade: 6, downhillGrade: 6 });
   expect(readRailGeometry({ syncRoadGrade: 'yes' })).toBeUndefined();
 });
@@ -94,7 +95,7 @@ it('plans the same heights when visiting distant stations first or cancelling a 
 });
 
 it('spans a natural valley with a supported deck while retaining the floor, stations and depot entrances', () => {
-  const height = terrain(), line = height.metroLine, x = line.stationX(19) + 700;
+  const height = terrain(), line = height.metroLine, x = line.stationX(18) + 700;
   const p = railWorld(x, line.centerZ(x)), ground = height.sample(p.x, p.z);
   expect(height.airports[0].elevation + line.railY(x) - ground).toBeGreaterThan(30);
   expect(Math.abs(ground - height.roadTerrain.sample(p.x, p.z))).toBeLessThan(12);
@@ -112,7 +113,7 @@ it('spans a natural valley with a supported deck while retaining the floor, stat
   expect(bridge?.getObjectByName('rail-bridge-piers')).toBeDefined();
   expect(bridge?.getObjectByName('rail-bridge-bearings')).toBeDefined();
   expect(createRailBridge(line, 'main', 1, x - 120, x + 120)).toBeUndefined();
-  for (const at of [line.stationX(19) + 170, line.stationX(20), line.nextDepot(x, 1)!.start, line.airport.join]) {
+  for (const at of [line.stationX(18) + 170, line.stationX(19), line.nextDepot(x, 1)!.start, line.airport.join]) {
     const point = railWorld(at, line.centerZ(at));
     expect(height.sample(point.x, point.z)).toBeCloseTo(height.airports[0].elevation + line.railY(at) - .65);
   }

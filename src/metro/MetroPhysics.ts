@@ -6,6 +6,7 @@ const MAX_NOTCH = 4;
 const MAX_BRAKE = -3;
 const STOPPED = .08;
 const STEP = 1 / 120;
+const OPEN_TIME = 1.72, CLOSE_TIME = 1.64, DOOR_WARNING = .36, DEPARTURE_HOLD = 1;
 // Bound jerk, not the requested speed or peak effort, even for extreme custom settings.
 const MAX_EFFORT_CHANGE = 120 * STEP;
 const SERVICE_BRAKES = [0, .45, .85, 1.35];
@@ -177,11 +178,27 @@ export class MetroPhysics {
       const point = (distance: number) => this.line.track(this.line.advance(center.s, distance, this.route, this.lane), this.route, this.lane);
       const a = point(-half), b = point(half), dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const body = { s: center.s, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
-        heading: Math.atan2(dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
+        heading: Math.atan2(dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), bank: (a.bank + b.bank) / 2 };
       frame = { body, front: b, rear: a };
       this.carBodies.set(index, frame);
     }
     return frame;
+  }
+
+  nearestCar(x: number, y: number, z: number) {
+    let index = 0, nearest = Infinity;
+    for (let i = 0; i < this.offsets.length; i++) {
+      const p = this.trackAtOffset(this.offsets[i]);
+      const d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2;
+      if (d < nearest) { index = i; nearest = d; }
+    }
+    const { body } = this.carFrame(index);
+    const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
+    const along = (x - body.x) * sin - (z - body.z) * cos;
+    const lateral = (x - body.x) * cos + (z - body.z) * sin;
+    const length = this.vehicleLengths[index] / 2;
+    const offset = clamp(along / Math.cos(body.pitch), -length, length);
+    return { index, offset, lateral, along, half: length * Math.cos(body.pitch), sin, cos, point: this.carTrack(index, offset) };
   }
 
   carTrack(index: number, distance = 0): TrackPoint {
@@ -202,6 +219,11 @@ export class MetroPhysics {
   get stopped(): boolean { return this.speed <= STOPPED; }
   get locked(): boolean { return this.doors || this.doorPosition > 0 || this.departureHold > 0; }
   get doorMoving(): boolean { return this.doorWarning === 0 && this.doorTravel !== Number(this.doors); }
+  doorSeconds(fullCycle = false): number {
+    if (this.freight) return 0;
+    if (!fullCycle && !this.doors) return this.doorWarning + this.doorTravel * CLOSE_TIME + this.departureHold;
+    return (fullCycle ? 1 : 1 - this.doorTravel) * OPEN_TIME + DOOR_WARNING + CLOSE_TIME + DEPARTURE_HOLD;
+  }
   get serviceDecel(): number { return this.tuning.deceleration || this.modelDecel; }
   private get brakeRate(): number { return this.serviceDecel * 1.12; }
   get mainLane(): number { return this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane; }
@@ -375,8 +397,8 @@ export class MetroPhysics {
   toggleDoors(): boolean {
     if (this.freight || this.derailed || !this.station && !this.airportPlatform) return false;
     this.doors = !this.doors;
-    this.doorWarning = this.doors ? 0 : .36;
-    this.departureHold = this.doors ? 0 : 1;
+    this.doorWarning = this.doors ? 0 : DOOR_WARNING;
+    this.departureHold = this.doors ? 0 : DEPARTURE_HOLD;
     this.speed = 0;
     this.notch = 0;
     this.traction = 0;
@@ -384,6 +406,7 @@ export class MetroPhysics {
   }
 
   toggleEmergency(): void {
+    if (this.emergency && !this.stopped) return;
     this.emergency = !this.emergency;
     this.notch = 0;
     this.traction = 0;
@@ -479,7 +502,7 @@ export class MetroPhysics {
     if (this.derailed) return;
     if (this.doorWarning > 0) this.doorWarning = Math.max(0, this.doorWarning - STEP);
     else if (this.doorMoving) {
-      this.doorTravel = clamp(this.doorTravel + (this.doors ? STEP / 1.72 : -STEP / 1.64), 0, 1);
+      this.doorTravel = clamp(this.doorTravel + (this.doors ? STEP / OPEN_TIME : -STEP / CLOSE_TIME), 0, 1);
       this.doorPosition = this.doorTravel ** 2 * (3 - 2 * this.doorTravel);
     } else if (this.departureHold > 0) this.departureHold = Math.max(0, this.departureHold - STEP);
     const speed = this.speed, grade = this.grade * 9.81;
@@ -496,7 +519,7 @@ export class MetroPhysics {
     const leverDemand = SERVICE_BRAKES[Math.max(0, -this.notch)] / SERVICE_BRAKES[3] * this.serviceDecel;
     const service = Math.max(leverDemand, airDemand);
     this.protectionBrake = protection > Math.max(.14, service) && !this.emergency && !this.locked;
-    const demand = this.emergency ? Math.max(EMERGENCY_BRAKE, this.serviceDecel * 1.25)
+    const demand = this.emergency ? Math.max(EMERGENCY_BRAKE, this.serviceDecel * 1.25, SERVICE_BRAKES[3] - grade)
       : this.locked ? SERVICE_BRAKES[3] : Math.max(service, protection);
     const brakeRate = this.emergency ? demand * 3 : this.locked || protection > service ? Math.max(2.15, this.brakeRate) : this.brakeRate;
     this.brake += clamp(demand - this.brake, -Math.max(2, this.brake * 3) * STEP, Math.min(MAX_EFFORT_CHANGE, brakeRate * STEP));

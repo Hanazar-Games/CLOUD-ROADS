@@ -1,9 +1,32 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three';
+import { MeshStandardMaterial, RepeatWrapping, ShaderLib, SRGBColorSpace, Texture, TextureLoader, Vector2 } from 'three';
 import { SunSystem } from '../src/atmosphere/SunSystem';
+import { createPavementMaterial } from '../src/road/PavementMaterial';
 import { PavementTextures } from '../src/road/PavementTextures';
+import { createRoadMaterial } from '../src/road/RoadMaterial';
+import { seasonMaterial } from '../src/season/SeasonMaterial';
+import { SeasonState } from '../src/season/SeasonState';
 
 afterEach(() => vi.restoreAllMocks());
+
+it.each(['road', 'pavement'] as const)('pools rain on exposed %s only after snow masking, without extra texture reads', surface => {
+  const textures = new PavementTextures();
+  const road = surface === 'road';
+  const material = road ? createRoadMaterial(undefined, undefined, undefined, undefined, textures)
+    : createPavementMaterial(new Vector2(), textures);
+  seasonMaterial(material, new SeasonState('alpine'), surface);
+  const shader = { ...ShaderLib.standard, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
+  material.onBeforeCompile(shader, null!);
+  const source = shader.fragmentShader;
+  expect(shader.uniforms.pavementWetness).toBe(textures.uniforms.pavementWetness);
+  expect(source.match(/texture2D\(pavement/g)).toHaveLength(road ? 2 : 1);
+  expect(source).toContain(road ? 'vec2 runoffUV = vRoadUv' : 'vec2 runoffUV = vPavementUv');
+  if (road) expect(source).toMatch(/float retention = .*shoulder.*markingReflectance.*wheelTrack/);
+  else expect(shader.vertexShader).not.toContain('attribute float seasonExposure');
+  expect(source).toMatch(/surfaceWet \*= 1.0 - seasonalSnow.*?if \(pavementDetail > 0.5\).*?if \(surfaceWet > .*?puddle =/s);
+  expect(source).toMatch(/roughnessFactor = mix\(roughnessFactor, .*puddle\)/);
+  material.dispose();
+});
 
 it('updates the shared wet surface lighting without replacing uniforms or changing the sky', () => {
   const textures = new PavementTextures(), sun = new SunSystem();

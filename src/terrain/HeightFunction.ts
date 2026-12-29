@@ -26,6 +26,7 @@ export class HeightFunction {
   readonly airports: readonly AirportPlacement[];
   readonly metroLine: MetroLine;
   readonly mainRoad: RoadGenerator;
+  private readonly opening?: { x: number; z: number; y: number; length: number };
   readonly water?: WaterField;
   readonly roadTerrain: RoadTerrain;
   readonly regionSize: number;
@@ -48,6 +49,8 @@ export class HeightFunction {
     this.airports = createAirportPlacements(seed, natural, z => this.ranges.sample(z).x, start);
     const water = terrain === 'ocean' ? 'ocean' : options.water;
     this.mainRoad = new RoadGenerator(seed, this.roadTerrain, options);
+    const bridge = this.mainRoad.firstBridge;
+    if (bridge) this.opening = { ...bridge.position, length: options.landmarkLength };
     this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options, hashSeed(`${seed}:rail`) ^ (metroLayout?.spacingSeed ?? 1), this.mainRoad, seed, this.roadTerrain.sample);
     if (water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(this, water, options);
   }
@@ -62,9 +65,44 @@ export class HeightFunction {
     return { ...guide, height: this.remapHeight(guide.height), grade: guide.grade * this.options.terrainRelief };
   }
 
+  railDeckWidth(x: number, z: number) {
+    const bridge = this.metroLine.sharedBridge;
+    const at = railLocal(x, z);
+    return bridge && at.x >= bridge.start && at.x <= bridge.end && Math.abs(bridge.z - at.z) < .1
+      ? this.metroLine.bridgeSection(at.x).width : 0;
+  }
+
   sample(x: number, z: number): number {
-    const ground = this.roadTerrain.sample(x, z);
     const rail = railLocal(x, z);
+    let ground = this.roadTerrain.sample(x, z);
+    const bridge = this.opening;
+    if (bridge) {
+      const outside = Math.max(z - bridge.z, bridge.z - bridge.length - z);
+      const side = Math.abs(x - bridge.x);
+      if (outside < 12100 && side < 2000) {
+        const fade = (d: number) => d <= 0 ? 1 : d >= 1 ? 0 : 1 - d * d * (3 - 2 * d);
+        const north = bridge.z - bridge.length - z;
+        if (north > 900 && this.metroLine.sharedBridge) {
+          const road = this.metroLine.guide!.roadAt(rail.x);
+          if (road) {
+            const line = this.metroLine, id = line.nearestStationId(rail.x);
+            const distance = line.isCoveredStation(id) ? Math.min(rail.x - line.stationX(id - 1), line.stationX(id + 1) - rail.x)
+              : Math.abs(rail.x - line.stationX(id));
+            const width = Math.abs(x - road.x);
+            const apron = fade((width - 100) / 540) * fade((north - 11000) / 1100) * (1 - fade((north - 900) / 300));
+            const ridge = 410 * (1 - fade((distance - 220) / 450));
+            ground += (Math.min(ground, road.y - 6 + ridge + .3 * Math.max(0, width - 80)) - ground) * apron;
+          }
+        }
+        const exit = Math.max(0, north - 700);
+        const valley = fade((north - 2400) / 2600) * fade((side - 320) / 680);
+        const bed = bridge.y - 7 + exit * Math.min(.055, this.options.maxGrade) + Math.max(0, side - 320) * .23;
+        if (north > 0 && this.metroLine.sharedBridge) ground += (Math.min(ground, bed) - ground) * valley * (1 - fade(north / 300));
+        const blend = fade((outside - 250) / 580) * fade((side - 60) / 640);
+        const channel = bridge.y - this.options.landmarkClearance + Math.max(0, side - 60) * .14 + Math.min(0, outside) * .015;
+        ground += (Math.min(ground, channel) - ground) * blend;
+      }
+    }
     return this.metroLine.terrainHeight(rail.x, rail.z, this.airports[0].elevation, ground);
   }
 

@@ -22,19 +22,12 @@ function frontage(line: MetroLine, station: MetroStation, elevation: number) {
   const plan = line.hallPlan(station), center = line.centerZ(station.x);
   return [-1, 1].map(side => {
     const points: ServiceAccessPoint[] = [];
-    const exit = plan.rise(side * 66);
-    const grade = Math.max(Math.abs(exit) / 60, Math.min(MAX_GRADE, Math.max(line.geometry.grade, line.geometry.downhillGrade) / 100));
-    let rise = 0;
     for (let d = 6; d <= 70; d += 4) {
       const along = station.x + side * d;
       const t = Math.min(1, (d - 6) / 32);
       const shift = (line.centerZ(along) - center) * t * (2 - t);
       const p = railWorld(along, plan.path - 1.5 - WIDTH + shift);
-      // Match the sidewalk as closely as the remaining run to the exit allows.
-      const remaining = Math.max(0, 66 - d) * grade;
-      const goal = Math.max(exit - remaining, Math.min(exit + remaining, plan.rise(side * d) * t));
-      if (points.length) rise = Math.max(rise - 4 * grade, Math.min(rise + 4 * grade, goal));
-      points.push({ ...p, y: elevation + plan.street + rise, slopeX: 0, slopeZ: 0, halfWidth: WIDTH });
+      points.push({ ...p, y: elevation + plan.street, slopeX: 0, slopeZ: 0, halfWidth: WIDTH });
     }
     return points;
   });

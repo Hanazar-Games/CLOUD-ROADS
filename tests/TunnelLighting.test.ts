@@ -1,4 +1,4 @@
-import { MeshStandardMaterial, PerspectiveCamera, ShaderLib } from 'three';
+import { Color, MeshStandardMaterial, PerspectiveCamera, ShaderLib } from 'three';
 import { expect, it, vi } from 'vitest';
 import { TunnelLightStrip } from '../src/tunnel/TunnelLightStrip';
 import { portalLamps, railTunnelLighting, stationLamps } from '../src/metro/RailTunnelLighting';
@@ -23,6 +23,22 @@ it('shares a filtered light strip across materials and releases it with the sect
     material.dispose();
   }
   expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it('keeps indoor lamps independent of daylight and outdoor spill continuous across sections', () => {
+  const tint = new Color(0);
+  const a = new TunnelLightStrip(0, 100, tint), b = new TunnelLightStrip(100, 200, tint);
+  for (const strip of [a, b]) {
+    strip.lamp(78);
+    strip.waysideLamp(105);
+  }
+  const sample = (strip: TunnelLightStrip, x: number, channel: number) => strip.texture.image.data![4 * (x - strip.start) + channel];
+  expect(sample(a, 78, 0)).toBe(255);
+  expect(sample(a, 78, 2)).toBe(0);
+  expect(sample(b, 105, 0)).toBe(0);
+  expect(sample(b, 105, 2)).toBe(255);
+  expect(sample(a, 100, 2)).toBeGreaterThan(0);
+  expect(sample(a, 100, 2)).toBe(sample(b, 100, 2));
 });
 
 it.each([6, 13, 24])('keeps %i metre rail lights aligned across airport sections and out of the open air', spacing => {

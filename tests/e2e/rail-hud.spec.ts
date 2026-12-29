@@ -1,0 +1,94 @@
+import { expect, test } from '@playwright/test';
+
+test('shows station times beside walking guidance without covering the boarding dock', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('station');
+  await page.locator('#metro-departure').selectOption('1');
+  const schedule = page.locator('#station-departures');
+  await expect(page.locator('#station-hint')).toContainText('3F');
+  await expect(schedule).toContainText('手动发车');
+  await expect(schedule).toContainText(/\d+:\d{2}/);
+  for (const [width, height] of [[1440, 900], [360, 740]]) {
+    await page.setViewportSize({ width, height });
+    await expect(schedule).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#metro-board')).toBeInViewport({ ratio: 1 });
+    const dock = (await page.locator('#metro-dock').boundingBox())!;
+    const walking = (await page.locator('#walk-hud').boundingBox())!;
+    expect(dock.y + dock.height <= walking.y || walking.x + walking.width <= dock.x).toBeTruthy();
+  }
+  await page.locator('#metro-board').click();
+  await expect(schedule).toBeHidden();
+});
+
+test('keeps pause and emergency braking available from the train mixer', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  await hud.locator('[data-metro-action=mix]').click();
+  const slider = hud.locator('#rail-audio-runway');
+  await slider.press('KeyP');
+  await expect(hud.locator('[data-metro-action=pause]')).toHaveText('继续 · P');
+  await slider.press('KeyP');
+  await slider.press('Space');
+  await expect(hud.locator('[data-metro-action=emergency]')).toHaveAttribute('aria-pressed', 'true');
+  await slider.press('Escape');
+  await expect(hud.locator('#rail-audio-mix')).toBeHidden();
+});
+
+test('displays rail departures and restores a hidden HUD without stealing input', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('station');
+  await page.locator('#metro-departure').selectOption('1');
+  await page.locator('#metro-board').click();
+  const hud = page.locator('#metro-hud');
+  const toggle = hud.locator('[data-metro-action=hud]');
+  const route = hud.locator('.metro-route');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(hud).toHaveAttribute('data-rail-npcs', '3');
+  await expect(hud.locator('[data-metro-value=following]')).toContainText(/\d+:\d{2}/);
+  await expect(hud.locator('.rail-shortcuts kbd').filter({ hasText: 'Space' })).toBeVisible();
+  await page.keyboard.press('KeyA');
+  const departure = hud.locator('[data-metro-value=departure]');
+  await expect(departure).toContainText(/\d/);
+  await page.keyboard.press('KeyP');
+  const frozen = await departure.textContent();
+  const cap = hud.locator('#metro-trip-speed');
+  await cap.fill('9');
+  await cap.press('0');
+  await expect(cap).toHaveValue('90');
+  await cap.press('Escape');
+  await page.keyboard.press('0');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(route).toBeHidden();
+  await expect(hud.locator('.metro-console')).toBeHidden();
+  await expect(hud.locator('.metro-look')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(toggle).toBeInViewport({ ratio: 1 });
+  await toggle.click();
+  await expect(departure).toHaveText(frozen!);
+  await expect(departure).toBeInViewport({ ratio: 1 });
+  await expect(hud.locator('[data-metro-value=following]')).toBeInViewport({ ratio: 1 });
+  await expect(hud.locator('[data-metro-action=emergency]')).toBeInViewport({ ratio: 1 });
+  await expect(hud.locator('[data-metro-action=pause]')).toHaveText('继续 · P');
+  await hud.locator('[data-metro-action=mix]').click();
+  await page.keyboard.press('0');
+  await expect(route).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('KeyP');
+  await page.keyboard.press('Numpad0');
+  await expect(route).toBeHidden();
+  await page.keyboard.press('KeyP');
+  await expect(route).toBeVisible();
+  await page.keyboard.press('KeyP');
+  await toggle.click();
+  await expect(route).toBeHidden();
+  await page.keyboard.press('Space');
+  await expect(hud.locator('[data-metro-action=emergency]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(route).toBeVisible();
+  expect(errors).toEqual([]);
+});

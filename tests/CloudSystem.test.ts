@@ -4,6 +4,14 @@ import { CloudSystem } from '../src/atmosphere/CloudSystem';
 import { SunSystem } from '../src/atmosphere/SunSystem';
 import { weatherProfiles } from '../src/atmosphere/WeatherSystem';
 
+it('covers the entire cloud interval at the highest flight sample count', () => {
+  const clouds = new CloudSystem('flight', new SunSystem());
+  const shader = clouds.material.fragmentShader;
+  const limit = Number(shader.match(/for \(int i = 0; i < (\d+); i\+\+\) \{\s+if \(float\(i\) >= cloudSteps/)?.[1]);
+  expect(limit).toBeGreaterThanOrEqual(32);
+  clouds.dispose();
+});
+
 it('advects clouds faster in a storm while keeping a paused weather scene stationary', () => {
   const camera = new PerspectiveCamera(), calm = new CloudSystem('wind', new SunSystem()), storm = new CloudSystem('wind', new SunSystem());
   calm.update(0.1, camera, { x: 0, z: 0 }, weatherProfiles.clear);
@@ -72,6 +80,20 @@ it('freezes drift at zero delta, resets a seed and restores clear air when disab
   clouds.update(0, camera, { x: 0, z: 0 });
   expect(clouds.sample).toEqual(sample);
   expect(clouds.material.uniforms.phase.value).toEqual(phase);
+  clouds.dispose();
+});
+
+it('releases old context resources without losing the cloud field or resolution', () => {
+  const clouds = new CloudSystem('restore', new SunSystem());
+  clouds.resize(640, 360);
+  const target = vi.spyOn(clouds.target, 'dispose'), texture = vi.spyOn(clouds.texture, 'dispose');
+  const bloom = vi.spyOn(clouds.effects, 'disposeBloom');
+  const data = clouds.texture.image.data;
+  clouds.releaseTargets();
+  for (const dispose of [target, texture, bloom]) expect(dispose).toHaveBeenCalledOnce();
+  expect(clouds.texture.image.data).toBe(data);
+  expect(clouds.material.uniforms.sceneDepth.value).toBe(clouds.target.depthTexture);
+  expect([clouds.target.width, clouds.target.height]).toEqual([640, 360]);
   clouds.dispose();
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene } from 'three';
+import { BoxGeometry, Group, LOD, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
@@ -7,6 +7,29 @@ import { AirportWorld } from '../src/aviation/AirportWorld';
 import { AIRCRAFT, createAircraftFlight, updateAircraftFlight } from '../src/aviation/aircraft-flight.js';
 
 describe('airports in the Cloud Roads world', () => {
+  it('uses the main viewer to select airport detail even when a reflected camera crosses the threshold', () => {
+    const height = new HeightFunction('CLOUD-AIRPORT'), airports = new AirportWorld(new Scene(), height, (x, z) => height.sample(x, z));
+    const lod = airports.roots[0].children[0] as LOD, site = airports.sites[0];
+    const camera = new PerspectiveCamera();
+    const update = (x: number) => {
+      camera.position.set(site.worldX + x, site.elevation + 150, site.worldZ);
+      camera.updateMatrixWorld();
+      airports.updateDetail(camera);
+      return lod.getCurrentLevel();
+    };
+    expect(update(2000)).toBe(0);
+    expect(update(3596)).toBe(0);
+    const mirror = camera.clone();
+    mirror.position.y = site.elevation - 198;
+    mirror.updateMatrixWorld();
+    if (lod.autoUpdate) lod.update(mirror);
+    expect(update(3596)).toBe(0);
+    expect(update(3650)).toBe(1);
+    expect(update(3200)).toBe(1);
+    expect(update(2800)).toBe(0);
+    airports.dispose();
+  });
+
   it('hands the same model between apron and flight without releasing its resources', () => {
     const height = new HeightFunction('CLOUD-AIRPORT'), airports = new AirportWorld(new Scene(), height, (x, z) => height.sample(x, z));
     const model = new Group(), gear = new Group(), geometry = new BoxGeometry();

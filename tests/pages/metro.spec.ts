@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { closeSettings, control } from '../e2e/settings';
 
 test('Pages loads all three metro generations and applies each model cap', async ({ page }) => {
   const errors: string[] = [];
@@ -8,6 +9,8 @@ test('Pages loads all three metro generations and applies each model cap', async
     preset.value = 'minimal'; preset.dispatchEvent(new Event('change', { bubbles: true }));
   }, { once: true }));
   await page.goto('./?seed=CLOUD-PAGES-METRO-GENERATIONS');
+  await (await control(page, page.locator('#train-detail'))).fill('1');
+  await closeSettings(page);
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
   await page.getByText('行车与外观', { exact: true }).click();

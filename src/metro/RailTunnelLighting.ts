@@ -1,4 +1,4 @@
-import { InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial, type Group } from 'three';
+import { InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial, type Color, type Group } from 'three';
 import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import type { MetroLine } from './MetroLine';
 
@@ -38,12 +38,12 @@ export function* stationLamps(line: MetroLine) {
   }
 }
 
-export function railTunnelLighting(line: MetroLine, start: number, end: number, airport = false) {
+export function railTunnelLighting(line: MetroLine, start: number, end: number, airport = false, waysideTint?: Color) {
   const half = line.geometry.tunnelLength / 2, spacing = line.geometry.tunnelLightSpacing;
   const from = airport ? line.airport.tunnelStart : line.underpass.start, to = line.underpass.end;
-  let strip: TunnelLightStrip | undefined;
+  let strip = waysideTint && new TunnelLightStrip(start, end, waysideTint);
   if (end > from && start < to) {
-    strip = new TunnelLightStrip(start, end);
+    strip ??= new TunnelLightStrip(start, end);
     // Keep spill from fixtures in the neighbouring streamed section.
     for (let d = Math.ceil(Math.max(from, start - 18) / spacing) * spacing; d < Math.min(to, end + 18); d += spacing)
       strip.lamp(d, from, to);

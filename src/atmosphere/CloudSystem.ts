@@ -1,11 +1,13 @@
 import { DataTexture, DepthTexture, HalfFloatType, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry, RepeatWrapping, Scene, UnsignedByteType, WebGLRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { CLOUD_RESOLUTION, CloudField, wrapCloudCoordinate } from './CloudField';
+import { VisualEffects } from './VisualEffects';
 import { CloudMaterial } from './CloudMaterial';
 import type { SunSystem } from './SunSystem';
 import { weatherProfiles, type WeatherProfile } from './WeatherSystem';
 import { InteriorVolume } from '../render/InteriorVolume';
 
 export class CloudSystem {
+  readonly effects = new VisualEffects();
   readonly fog = { near: 1000, far: 1950 };
   readonly texture: DataTexture;
   readonly target: WebGLRenderTarget;
@@ -22,7 +24,7 @@ export class CloudSystem {
   sample: ReturnType<CloudField['sample']>;
 
   constructor(seed: string, private readonly sun: SunSystem, hdr = true, interior = new InteriorVolume()) {
-    this.material = new CloudMaterial(sun, interior);
+    this.material = new CloudMaterial(sun, interior, this.effects);
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.material);
     this.field = new CloudField(seed);
     this.sample = this.field.sample(0, 0, 0);
@@ -42,6 +44,7 @@ export class CloudSystem {
   }
 
   setSeed(seed: string): void {
+    this.effects.reset();
     this.field = new CloudField(seed);
     this.texture.image.data = this.field.data;
     this.texture.needsUpdate = true;
@@ -49,7 +52,7 @@ export class CloudSystem {
     this.mistX = this.mistZ = 0;
   }
 
-  update(dt: number, camera: PerspectiveCamera, origin: { x: number; z: number }, weather: Readonly<WeatherProfile> = weatherProfiles.clear, shelter = 0, distance = 2048, waterLevel?: number, tunnel = 0): void {
+  update(dt: number, camera: PerspectiveCamera, origin: { x: number; z: number }, weather: Readonly<WeatherProfile> = weatherProfiles.clear, shelter = 0, distance = 2048, waterLevel?: number, tunnel = 0, overview = false): void {
     dt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 1)) : 0;
     const wind = 0.35 + weather.wind * 0.65;
     this.driftX = wrapCloudCoordinate(this.driftX + dt * 4 * wind);
@@ -69,6 +72,7 @@ export class CloudSystem {
     this.fog.near += (near - this.fog.near) * shelter;
     this.fog.far += (far - this.fog.far) * shelter;
     camera.updateMatrixWorld();
+    this.effects.update(dt, camera, origin, this.sun, weather.sunlight, shelter, overview);
     const uniforms = this.material.uniforms;
     uniforms.phase.value.set(x, z);
     uniforms.mistPhase.value.set(wrapCloudCoordinate(camera.position.x + origin.x + this.mistX), wrapCloudCoordinate(camera.position.z + origin.z + this.mistZ));
@@ -92,6 +96,7 @@ export class CloudSystem {
   }
 
   resize(width: number, height: number): void {
+    this.effects.reset();
     this.target.setSize(width, height);
     this.material.uniforms.pixelSize.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
   }
@@ -99,13 +104,20 @@ export class CloudSystem {
   render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void {
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
+    const u = this.effects.uniforms;
+    if (u.glow.value) u.bloomMap.value = this.effects.bloom.render(renderer, this.target, this.material);
     renderer.setRenderTarget(null);
     renderer.render(this.scene, this.camera);
   }
 
-  dispose(): void {
+  releaseTargets(): void {
+    this.effects.disposeBloom();
     this.target.dispose();
     this.texture.dispose();
+  }
+
+  dispose(): void {
+    this.releaseTargets();
     this.material.dispose();
     this.quad.geometry.dispose();
     this.scene.clear();

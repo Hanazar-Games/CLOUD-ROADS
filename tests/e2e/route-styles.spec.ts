@@ -14,6 +14,7 @@ test('applies winding levels, drives them and preserves choices during far strea
   await page.goto('/?seed=CLOUD-ROAD-001'); await ready();
   await (await control(page, page.locator('#terrain-kind'))).selectOption('forest');
   await (await control(page, page.locator('#route-style'))).selectOption('3');
+  await (await control(page, page.locator('#landmark-first'))).fill('5.5');
   await (await control(page, page.getByRole('button', { includeHidden: true, name: '应用并返回起点' }))).click();
   await expect(metric('Route style')).toHaveText('3 档 · 盘山折返'); await ready();
   expect(Number(await metric('Hairpins').textContent())).toBeGreaterThanOrEqual(2);

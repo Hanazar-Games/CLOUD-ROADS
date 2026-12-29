@@ -210,6 +210,17 @@ test('reserves the full width of wider roads and service access strips between b
   expect(service.overlapsFootprint(area)).toBe(true);
 });
 
+test('keeps the ground-level crossing clear beneath a viaduct when pier and exit coincide', () => {
+  const count = (stationExits: number) => {
+    const line = new MetroLine({ firstGap: 1378, secondGap: 1378, track: readRailGeometry({ structure: 'viaduct', stationExits }) });
+    const x = line.stationX(1) + 66;
+    expect(x % 48).toBe(0);
+    return createRailBridge(line, 'main', 0, x - 10, x + 10)!.getObjectByName('rail-bridge-piers');
+  };
+  expect(count(4)).toBeUndefined();
+  expect(count(2)).toBeDefined();
+});
+
 test('hides only rail bridge supports that would intersect a road below the deck', () => {
   const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, structure: 'viaduct' } });
   const bridge = createRailBridge(line, 'main', 0, 8400, 8784)!;

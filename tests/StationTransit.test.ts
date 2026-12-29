@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
-import { Scene } from 'three';
+import { readFile } from 'node:fs/promises';
+import { Scene, type Mesh, type MeshBasicMaterial } from 'three';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
+import { MetroStationKit } from '../src/metro/MetroStationKit';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { railLocal, railWorld } from '../src/metro/RailFrame';
 import { WalkingPhysics } from '../src/walking/WalkingPhysics';
@@ -14,7 +16,7 @@ function setup(structure = 'underground') {
   const move = (dx: number, across: number, y: number) => {
     const x = station.x + dx;
     const point = railWorld(x, across + line.centerZ(x) - line.centerZ(station.x));
-    person.reset(point.x, 200 + y + plan.rise(dx), point.z, 0);
+    person.reset(point.x, 200 + y, point.z, 0);
   };
   const tick = (dt = .05) => transit.update(person, dt, event => effects.push(event));
   const blocked = (dx: number, across: number, y = plan.lobby) => {
@@ -25,24 +27,37 @@ function setup(structure = 'underground') {
   return { scene, line, station, plan, person, transit, effects, move, tick, world, blocked };
 }
 
-it('calls, boards and rides separate public and paid lifts in both directions', () => {
+it('serves all three floors in the same accessible cab only after passing the top-floor gates', () => {
   const { scene, station, plan, person, transit, effects, move, tick, world } = setup();
-  expect(plan.lifts).toHaveLength(plan.openings.length / 2 + 1);
-  for (const [index, lift] of plan.lifts.entries()) for (const from of [lift.top, lift.bottom]) {
-    const to = from === lift.top ? lift.bottom : lift.top;
+  const lift = plan.platformLifts[0];
+  expect(lift.top).toBe(plan.lobby);
+  expect(lift.bottom).toBe(plan.floor);
+  move(lift.x, lift.z + 1.8, lift.top);
+  tick();
+  expect(transit.call()).toBe(false);
+  for (const z of [plan.securityZ - .5, plan.securityZ + .1, plan.gateZ - .8, plan.gateZ + .1]) {
+    move(0, z, plan.lobby);
+    tick(.25);
+  }
+  expect(effects).toEqual(['security', 'gate']);
+  tick(1.25);
+  tick(0);
+  expect(transit.waiting).toBe(1.25);
+  for (const [from, to, alternate] of [[lift.top, plan.level, true], [plan.level, lift.bottom, false],
+    [lift.bottom, lift.top, false], [lift.top, lift.bottom, false], [lift.bottom, plan.level, true], [plan.level, lift.top, true]] as const) {
     move(lift.x, lift.z + lift.side * 1.8, from);
     person.heading = -lift.side * Math.PI / 2;
     tick();
-    expect(transit.call()).toBe(true);
+    expect(transit.call(alternate)).toBe(true);
     expect(transit.call()).toBe(false);
     let midway = false;
-    for (let i = 0; i < 260 && transit.riding; i++) {
+    for (let i = 0; i < 350 && transit.riding; i++) {
       tick();
-      const y = person.y - 200 - plan.rise(lift.x);
-      if (y > lift.bottom + 1 && y < lift.top - 1) {
+      const y = person.y - 200;
+      if (!midway && y > Math.min(from, to) + 1 && y < Math.max(from, to) - 1) {
         expect(railLocal(person.x, person.z).x).toBeCloseTo(station.x + lift.x);
         world.update({ x: 0, z: 0 }, person);
-        const cab = scene.getObjectByName('metro-station-1')!.getObjectByName('station-cab-' + index)!;
+        const cab = scene.getObjectByName('metro-station-1')!.getObjectByName('station-cab-0')!;
         expect(cab.position.y).toBeCloseTo(person.y - 200);
         const paused = person.y;
         tick(0);
@@ -53,10 +68,45 @@ it('calls, boards and rides separate public and paid lifts in both directions', 
     expect(midway).toBe(true);
     expect(transit.riding).toBe(false);
     expect(Math.sin(person.heading)).toBeCloseTo(lift.side);
-    expect(person.y).toBeCloseTo(200 + to + plan.rise(lift.x));
+    expect(person.y).toBeCloseTo(200 + to);
     expect(world.surface(person.x, person.z, person.y + .3)).toBeCloseTo(person.y, 1);
   }
-  expect(effects.filter(e => e === 'lift').length).toBeGreaterThanOrEqual(2 * plan.lifts.length);
+  expect(effects.filter(e => e === 'lift')).toHaveLength(6);
+  move(0, plan.openings[0].z, plan.floor);
+  tick();
+  const elapsed = transit.waiting;
+  tick(2);
+  expect(transit.waiting).toBeCloseTo(elapsed + 2);
+  world.dispose();
+});
+
+it('adds a second pair of escalators to every platform above 200 m and moves security to 3F', () => {
+  const { scene, station, line, world, plan } = setup();
+  const point = railWorld(station.x, line.centerZ(station.x));
+  world.update({ x: 0, z: 0 }, { ...point, y: 200 + plan.lobby });
+  const hall = scene.getObjectByName('metro-station-1')!;
+  expect(hall.getObjectByName('rail-security')!.position.y).toBeCloseTo(plan.lobby + .48);
+  expect(hall.getObjectByName('rail-gates')!.position.y).toBeCloseTo(plan.lobby + .56);
+  expect(hall.getObjectByName('rail-lounge-seat')!.position.y).toBeCloseTo(plan.level + .46);
+  expect(hall.getObjectByName('rail-restroom')!.position.y).toBeCloseTo(plan.level + 3.5);
+  expect(hall.getObjectsByProperty('name', 'station-lift-doors')).toHaveLength(plan.platformLifts.length * 3);
+  for (const [cars, pairs] of [[9, 1], [10, 2]]) {
+    world.setConsist({ ...world.train.consist, cars, carLength: 20 });
+    const updated = scene.getObjectByName('metro-station-1')!;
+    expect(updated.getObjectsByProperty('name', 'rail-escalator')).toHaveLength(pairs * 2 * plan.platformLifts.length);
+  }
+  world.dispose();
+});
+
+it('keeps the rear entrance corridor public and the top-floor stairs inside the gate line', () => {
+  const { plan, blocked, world } = setup();
+  for (const side of [-1, 1]) {
+    for (const z of [plan.securityZ, plan.gateZ, plan.right - 5]) {
+      expect(blocked(side * 32, z)).toBe(false);
+    }
+    expect(blocked(side * 30, plan.right - 5)).toBe(true);
+    expect(plan.transfers[0].z).toBeGreaterThan(plan.gateZ + 2);
+  }
   world.dispose();
 });
 
@@ -71,7 +121,7 @@ it.each(['surface', 'viaduct'])('takes a street lift straight to the protected 3
     expect(transit.call()).toBe(true);
     for (let i = 0; i < 650 && transit.riding; i++) tick();
     expect(transit.riding).toBe(false);
-    expect(person.y).toBeCloseTo(200 + y + plan.rise(lift.x));
+    expect(person.y).toBeCloseTo(200 + y);
     expect(Math.sin(person.heading)).toBeCloseTo(y === plan.lobby ? 1 : -1);
     const across = railLocal(person.x, person.z).z;
     if (y === plan.lobby) expect(across).toBeGreaterThan(plan.left);
@@ -150,6 +200,50 @@ it('protects the closed ends and sides of stairwells while keeping both landings
   world.dispose();
 });
 
+it('requires a valid gate crossing to descend from the paid area, including after leaving it', () => {
+  const { plan, move, tick, transit, person, world, effects } = setup();
+  const lift = plan.platformLifts[0];
+  const approach = (dx: number, z: number, y = plan.lobby) => { move(dx, z, y); tick(.25); };
+  const denied = () => {
+    approach(lift.x, lift.z + lift.side * 1.8);
+    expect(transit.call()).toBe(false);
+    for (const gap of plan.openings) {
+      const sign = Math.sign(gap.start);
+      approach(sign * 33.05, gap.z, plan.level);
+      expect(world.constrainWalker(person, person.x, person.z - sign * .08)).toBe(true);
+    }
+  };
+  denied();
+  approach(0, plan.gateZ + .6);
+  expect(transit.gates.every(value => !value)).toBe(true);
+  for (const z of [plan.securityZ - .5, plan.securityZ + .1, plan.gateZ - .8, plan.gateZ + .1]) approach(0, z);
+  approach(lift.x, lift.z + lift.side * 1.8);
+  expect(transit.destination).toContain('1F');
+  approach(0, plan.gateZ + .6);
+  approach(0, plan.gateZ - .3);
+  expect(effects).toEqual(['security', 'gate', 'gate']);
+  denied();
+  world.dispose();
+});
+
+it('shows passage only on the lane that finished opening', () => {
+  const { scene, plan, person, move, tick, world } = setup();
+  const lamp = (lane: number) => {
+    world.update({ x: 0, z: 0 }, person);
+    const strip = scene.getObjectByName('metro-station-1')!.getObjectByName('station-gate-' + lane)!.children[0].children[0] as Mesh;
+    return (strip.material as MeshBasicMaterial).color.getHex();
+  };
+  move(0, plan.securityZ - .5, plan.lobby); tick();
+  expect(lamp(2)).toBe(0xf5bc41);
+  move(0, plan.securityZ + .1, plan.lobby); tick();
+  move(0, plan.gateZ - .7, plan.lobby); tick(.06);
+  expect(lamp(2)).toBe(0xf5bc41);
+  tick(.15);
+  expect(lamp(2)).toBe(0x36efbe);
+  expect(lamp(1)).toBe(0xf5bc41);
+  world.dispose();
+});
+
 it('guides passengers from the platform to the exit gates and back up to 3F', () => {
   const { plan, move, tick, transit, world } = setup();
   move(0, plan.openings[0].z, plan.floor);
@@ -158,11 +252,82 @@ it('guides passengers from the platform to the exit gates and back up to 3F', ()
   move(34, plan.openings[0].z, plan.level);
   tick();
   expect(transit.hint).toContain('出闸');
-  move(0, plan.gateZ + .5, plan.level);
+  move(0, plan.gateZ + .5, plan.lobby);
   tick(.25);
-  move(0, plan.gateZ - .5, plan.level);
+  move(0, plan.gateZ - .5, plan.lobby);
   tick();
   expect(transit.hint).toContain('3F');
+  world.dispose();
+});
+
+it.each(['surface', 'underground', 'viaduct'])('seals the back, base and ends of a %s platform and its ticket facilities', structure => {
+  const { line, station, plan, blocked, world } = setup(structure);
+  const platform = line.platform(station);
+  const back = platform.z - line.platformWidth(station) / 2;
+  expect(blocked(14, platform.z, platform.y - 1)).toBe(true);
+  expect(blocked(14, platform.z, platform.y)).toBe(false);
+  for (const y of [platform.y - 1, platform.y, platform.y + 2]) expect(blocked(14, back, y)).toBe(true);
+  for (const sign of [-1, 1]) expect(blocked(sign * (line.platformLength(station, world.train.length) / 2 - .22), platform.z, platform.y)).toBe(true);
+  expect(blocked(33.9, plan.left + 2.5, plan.level)).toBe(true);
+  expect(blocked(-33.9, plan.left + 2.5, plan.level)).toBe(true);
+  expect(blocked(17, plan.gateZ, plan.lobby + 2.65)).toBe(true);
+  world.dispose();
+});
+
+it.each(['surface', 'underground', 'viaduct'])('walks from each rear %s exit to the road-side pavement above or below the tracks', structure => {
+  const { line, station, plan, person, move, tick, world } = setup(structure);
+  const surface = {
+    sample(x: number, z: number, y?: number) { return { height: world.surface(x, z, y) ?? -100 }; },
+    constrainWalker: world.constrainWalker.bind(world),
+  };
+  const walk = (dx: number, across: number) => {
+    const target = railWorld(station.x + dx, across + line.centerZ(station.x + dx) - line.centerZ(station.x));
+    for (let i = 0; i < 950; i++) {
+      const along = person.z - target.z, right = target.x - person.x;
+      if (Math.hypot(along, right) < .09) break;
+      tick(1 / 60);
+      person.update(1 / 60, { forward: along * 2, lateral: right * 2, run: true, sprint: false, jump: false }, surface);
+      expect(person.y).toBeGreaterThan(200 + plan.street - .2);
+    }
+    expect(Math.hypot(person.x - target.x, person.z - target.z), [dx, across].join(',')).toBeLessThan(.12);
+  };
+  for (const exit of plan.exits.slice(2)) {
+    const front = plan.exits.find(e => e.side === exit.side)!;
+    move(exit.side * 63, exit.z, plan.street);
+    walk(exit.side * exit.crossing, exit.z);
+    walk(exit.side * exit.crossing, front.z);
+    walk(exit.side * 66, front.z);
+    walk(exit.side * 66, plan.path - 1.15);
+    expect(person.y - 200).toBeCloseTo(plan.street, 1);
+  }
+  world.dispose();
+});
+
+it('keeps platform seats, bins and the road sign solid without narrowing the walking route', async () => {
+  const { station, line, blocked, world, plan } = setup('surface');
+  const data = await readFile(new URL('../assets/metro/station-kit.glb', import.meta.url));
+  world['stationKit'] = await MetroStationKit.parse(Uint8Array.from(data).buffer);
+  const x = -line.platformLength(station, world.train.length) / 2 + 11;
+  const p = line.platform(station);
+  for (const dx of [x, x + 2.35]) {
+    expect(blocked(dx, p.z - line.platformWidth(station) / 2 + .68, p.y)).toBe(true);
+    expect(blocked(dx, p.z, p.y)).toBe(false);
+  }
+  expect(blocked(67.25, plan.exits[1].z + 1.5, plan.street)).toBe(true);
+  expect(blocked(67.25, plan.exits[1].z, plan.street)).toBe(false);
+  world.dispose();
+});
+
+it('keeps walkers out of occupied rolling stock on a curve and clear of the platform path', () => {
+  const { station, person, world } = setup('surface');
+  world.train.resetAt(station.x);
+  const body = world.train.carTrack(0);
+  const p = railWorld(body.x, body.z);
+  person.reset(p.x, 200 + body.y + .5, p.z, 0);
+  expect(world.constrainWalker(person, p.x)).toBe(true);
+  expect(Math.hypot(person.x - p.x, person.z - p.z)).toBeGreaterThan(1.5);
+  const platform = world.platform(station);
+  expect(world.constrainWalker({ ...platform }, platform.x)).toBe(false);
   world.dispose();
 });
 
@@ -184,6 +349,10 @@ it('guards the street-facing edge of each surface platform without blocking the 
 it('slides the doors only at the occupied landing and keeps the ticketing floor enclosed', () => {
   const { station, plan, person, transit, scene, world, tick, move } = setup();
   const lift = plan.lifts[0];
+  for (const z of [plan.securityZ - .5, plan.securityZ + .1, plan.gateZ - .8, plan.gateZ + .1]) {
+    move(0, z, plan.lobby);
+    tick(.25);
+  }
   move(lift.x, lift.z + 2, lift.top);
   tick();
   expect(transit.call()).toBe(true);
@@ -194,7 +363,7 @@ it('slides the doors only at the occupied landing and keeps the ticketing floor 
   expect(upper.children[0].scale.x).toBe(1);
   expect(Math.abs(lower.children[0].position.x)).toBeLessThan(.4);
   transit.reset();
-  move(8, plan.left + .1, lift.bottom);
+  move(8, plan.left + .1, plan.level);
   tick();
   expect(world.constrainWalker(person, person.x + .1)).toBe(true);
   expect(railLocal(person.x, person.z).z).toBeGreaterThan(plan.left + .3);
@@ -203,7 +372,7 @@ it('slides the doors only at the occupied landing and keeps the ticketing floor 
 
 it('routes foot traffic through security and an opening gate without replaying sounds at rest', () => {
   const { line, station, plan, person, transit, effects, move, tick, world } = setup();
-  const level = line.hallY(station.x);
+  const level = plan.lobby;
   const walk = (dx: number, z: number) => {
     const previousX = person.x;
     move(dx, z, level);

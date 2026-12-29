@@ -8,7 +8,8 @@ test('visits facility variants and boards vehicles in the connected three-level 
   const metric = (name: string) => page.locator(`[data-metric="${name}"]`);
   await page.goto('/?seed=facility-connection');
   await (await control(page, page.locator('#road-type'))).selectOption('highway');
-  await page.locator('#route-style').selectOption('0'); await page.locator('#max-grade').fill('0');
+  // This route places the first garage on solid ground. Elevated sites use a mall instead.
+  await page.locator('#route-style').selectOption('3'); await page.locator('#max-grade').fill('0');
   await page.locator('#mountain-height').selectOption('range');
   await page.locator('#mountain-min').fill('200'); await page.locator('#mountain-max').fill('200');
   await page.locator('#elevation-mode').selectOption('fixed');

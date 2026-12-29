@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { LanguagePreference, translate, LANGUAGE_STORAGE_KEY, catalog } from '../src/i18n/Localization';
+import { parameterExplanation } from '../src/ui/SettingsHelp';
+import { graphicsControls } from '../src/game/GraphicsSettings';
 import { messages } from '../src/i18n/Messages';
 import { signalMessages } from '../src/i18n/SignalMessages';
 import { additionalMessages } from '../src/i18n/AdditionalMessages';
@@ -13,6 +15,16 @@ it('defaults to Chinese, validates saved languages and persists only the languag
   expect(new LanguagePreference(storage).language).toBe('ja'); expect(values.size).toBe(1);
   expect(preference.select('invalid')).toBe(false); expect(preference.language).toBe('ja');
   values.set(LANGUAGE_STORAGE_KEY, 'invalid'); expect(new LanguagePreference(storage).language).toBe('zh-CN');
+});
+
+it('translates shared flight mixer status and help for each supported language', () => {
+  const hint = '暂停与离开页面时停止声音。警报暂时压低音乐。总音量、音乐和音效音量与地面共用，音乐风格和分项混音仅保留在本次飞行模式。';
+  for (const language of ['en', 'ja', 'ko', 'es'] as const) {
+    expect(translate(hint, language)).toBe(catalog.get(hint)?.[language]);
+    const status = translate('总音量 83% · 音乐 2% · 音效 1%', language);
+    expect(status.match(/\d+%/g)).toEqual(['83%', '2%', '1%']);
+    expect(status).not.toMatch(/总音量|音乐|音效/);
+  }
 });
 
 it('keeps language switching available when storage is blocked', () => {
@@ -30,6 +42,18 @@ it('translates interface labels without altering key chords, percentages or unkn
   expect(translate('冷藏箱 · 关闭 · Shift+U', 'en')).toBe('Fridge · Off · Shift+U');
   expect(translate('动力已关闭 · · 启动', 'ja')).toBe('動力オフ · · で始動');
   expect(translate('F8 下到车外；Shift+O 在客车 / 房车中离座、就近坐下，或从货厢尾门进入。Shift+I 切换燃油 / 电动。均可在快捷键分类修改。', 'en')).toContain('F8 exits the vehicle; Shift+O');
+});
+
+it('translates all graphics explanations including their default labels', () => {
+  const html = readFileSync('index.html', 'utf8');
+  for (const id of [...graphicsControls, 'frame-limit']) {
+    const defaultValue = html.match(new RegExp('<input id="' + id + '"[^>]+value="(\\d+)"'))![1];
+    const help = parameterExplanation({ id, defaultValue, dataset: {} });
+    for (const locale of ['en', 'ja', 'ko', 'es'] as const) {
+      expect(translate(help, locale), id).not.toContain(help.split(' 默认 ')[0]);
+      if (locale !== 'ja') expect(translate(help, locale), id).not.toMatch(/[\u3400-\u9fff]/);
+    }
+  }
 });
 
 it('has complete, unique translation rows', () => {

@@ -1,10 +1,12 @@
 import {
   BoxGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Group, InstancedMesh,
-  Matrix4, Mesh, MeshBasicMaterial,
+  Float32BufferAttribute, MathUtils, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, PlaneGeometry, Shape, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { batchMeshes } from '../aviation/model-utils.js';
+import { detailSurface } from '../render/SurfaceDetail';
 import { cabPartitionDepth, DEFAULT_METRO_MODEL, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, type MetroModelId, type RailAppearance } from './MetroConfig';
 import { vintageWindshield } from './MetroWindshield';
 import { createMetroNose, hasMetroNose, vintageLamps, type MetroLamps } from './MetroNose';
@@ -16,31 +18,31 @@ const fleetUrls: Partial<Record<MetroModelId, string>> = {
 };
 export const metroCarProfiles = {
   steel: { body: 0xb8babc, lower: 0x939a9e, band: 0x283c50, interior: 0xe1c9a3, seats: 0xb35627,
-    sill: 2.02, windowTop: 2.81, wallTop: 3.35, ceiling: 3.29, ceilingWidth: 2.76, doorScale: .94 },
+    sill: 2.02, windowTop: 2.81, wallTop: 3.35, ceiling: 3.29, ceilingWidth: 2.76 },
   jade: { body: 0xe3dfcc, lower: 0x284e45, band: 0xd2a743, interior: 0xd7cdb7, seats: 0x376351,
-    sill: 1.96, windowTop: 2.94, wallTop: 3.35, ceiling: 3.32, ceilingWidth: 2.76, doorScale: 1 },
+    sill: 1.96, windowTop: 2.94, wallTop: 3.35, ceiling: 3.32, ceilingWidth: 2.76 },
   vista: { body: 0xf3e4ce, lower: 0x33485e, band: 0xe45e46, interior: 0xe2d7c6, seats: 0x325f7d,
-    sill: 1.73, windowTop: 3.12, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1 },
+    sill: 1.73, windowTop: 3.12, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76 },
   maglev: { body: 0xe0eff6, lower: 0x263b50, band: 0x0bd8ed, interior: 0xcddfea, seats: 0x37527a,
-    sill: 1.87, windowTop: 3.05, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .98 },
+    sill: 1.87, windowTop: 3.05, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76 },
   standard: { body: 0xd0dbdc, lower: 0xd0dbdc, band: 0x138580, interior: 0xabbdbb, seats: 0x297475,
-    sill: 2, windowTop: 2.999, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1 },
+    sill: 2, windowTop: 2.999, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76 },
   vintage: { body: 0xd9bf95, lower: 0xa9362e, band: 0xe6b663, interior: 0xc8af8e, seats: 0x693a38,
-    sill: 2.08, windowTop: 2.72, wallTop: 3.10, ceiling: 3.18, ceilingWidth: 2.38, doorScale: .91 },
+    sill: 2.08, windowTop: 2.72, wallTop: 3.10, ceiling: 3.18, ceilingWidth: 2.38 },
   express: { body: 0xdde8ec, lower: 0x435668, band: 0x32d2cd, interior: 0xb6c9d0, seats: 0x356c72,
-    sill: 1.98, windowTop: 2.93, wallTop: 3.16, ceiling: 3.28, ceilingWidth: 2.48, doorScale: .95 },
+    sill: 1.98, windowTop: 2.93, wallTop: 3.16, ceiling: 3.28, ceilingWidth: 2.48 },
   airport: { body: 0xdae5ea, lower: 0xa5bbc6, band: 0x267baf, interior: 0xc5d3d9, seats: 0x2f527e,
-    sill: 2.02, windowTop: 2.9, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1 },
+    sill: 2.02, windowTop: 2.9, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76 },
   mountain: { body: 0xb8c9a6, lower: 0x4c6959, band: 0xb18c47, interior: 0xc6c8ae, seats: 0x5b735d,
-    sill: 1.84, windowTop: 3.04, wallTop: 3.36, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1 },
+    sill: 1.84, windowTop: 3.04, wallTop: 3.36, ceiling: 3.33, ceilingWidth: 2.76 },
   urban: { body: 0xdedee8, lower: 0x483c59, band: 0x895bc2, interior: 0xd2ccd9, seats: 0x604077,
-    sill: 1.91, windowTop: 2.93, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: 1 },
+    sill: 1.91, windowTop: 2.93, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76 },
   rapid: { body: 0xaec6d4, lower: 0x334556, band: 0xe88534, interior: 0xc0d1db, seats: 0x3c596e,
-    sill: 1.82, windowTop: 3.03, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .97 },
+    sill: 1.82, windowTop: 3.03, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76 },
   coastal: { body: 0xe4e9e3, lower: 0x376467, band: 0xb67c46, interior: 0xd5e3dc, seats: 0x376e67,
-    sill: 1.79, windowTop: 3.04, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .96 },
+    sill: 1.79, windowTop: 3.04, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76 },
   intercity: { body: 0xb5b4cd, lower: 0x33324d, band: 0x6868bc, interior: 0xcbd1db, seats: 0x4d4d7a,
-    sill: 1.87, windowTop: 3.02, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76, doorScale: .96 },
+    sill: 1.87, windowTop: 3.02, wallTop: 3.35, ceiling: 3.33, ceilingWidth: 2.76 },
 } as const;
 const partNames = ['roof', 'door-frame', 'window', 'door-window', 'sill',
   'bogie', 'wheelset', 'floor', 'roof-equipment', 'gangway'] as const;
@@ -81,6 +83,18 @@ export interface MetroCarDetails {
   lamps: MetroLamps[];
 }
 
+function saloonSurface(material: MeshStandardMaterial, kind: 'concrete' | 'paint') {
+  material.vertexColors = true;
+  // Baked lamp fill keeps the inlay and seat colours under cover without a light per car.
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * .24;
+    `);
+  };
+  detailSurface(material, kind);
+}
+
 function seatShell() {
   const contour = new Shape();
   contour.moveTo(.885, 1.515);
@@ -92,8 +106,60 @@ function seatShell() {
   contour.lineTo(1.305, 1.601);
   contour.quadraticCurveTo(1.29, 1.49, 1.167, 1.495);
   contour.closePath();
-  return new ExtrudeGeometry(contour, { depth: 1, curveSegments: 4, bevelSegments: 2, bevelSize: .008, bevelThickness: .017 })
+  const raw = new ExtrudeGeometry(contour, { depth: 1, steps: 4, curveSegments: 3, bevelSegments: 1, bevelSize: .008, bevelThickness: .017 })
     .translate(0, 0, -.5);
+  raw.deleteAttribute('normal').deleteAttribute('uv').clearGroups();
+  const shell = mergeVertices(raw);
+  raw.dispose();
+  const vertices = shell.attributes.position, colours = [];
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+    const rim = Math.min(1, 4 * z * z), back = MathUtils.smoothstep(y, 1.59, 1.81);
+    vertices.setXY(i, x - .027 * rim * back, y + .024 * rim * (1 - back) * MathUtils.smoothstep(y, 1.5, 1.57));
+    const seam = MathUtils.smoothstep(Math.abs(z), .5, .517);
+    const shade = (.54 + .52 * MathUtils.smoothstep(y, 1.51, 1.62)) * (1 + .14 * rim - .59 * seam);
+    colours.push(shade, shade, shade);
+  }
+  shell.setAttribute('color', new Float32BufferAttribute(colours, 3));
+  shell.computeVertexNormals();
+  return shell;
+}
+
+function finishFloor(group: Group, floor: PartMesh, centers: number[], halfWidth: number, benches: [number, number][]) {
+  const { geometry, material } = floor;
+  const { normal, position } = geometry.attributes;
+  // Keep the GLB edges and underside, replacing only the top so inlays never overlap it.
+  geometry.setIndex(Array.from(geometry.index!.array).filter(i => normal.getY(i) < .99));
+  geometry.setAttribute('color', new Float32BufferAttribute(new Float32Array(position.count * 3).fill(1), 3));
+  geometry.computeBoundingBox();
+  const { x: edge, y: top } = geometry.boundingBox!.max;
+  const start = floor.position.z - floor.scale.z / 2, end = start + floor.scale.z;
+  const cuts = [0, .56, .74, .94, 1.12, 1.155, 1.165, 1.235, 1.245, edge];
+  const xs = [...cuts.slice(1).reverse().map(x => -x), ...cuts];
+  const rows = new Set([start, end]);
+  for (const z of centers) for (const side of [-1, 1]) {
+    rows.add(z + side * halfWidth);
+    rows.add(z + side * (halfWidth - .025));
+  }
+  for (const [a, b] of benches) for (const z of [a - .09, a + .2, b - .2, b + .09]) rows.add(z);
+  const zs = [...rows].sort((a, b) => a - b);
+  const surface = new PlaneGeometry(1, 1, xs.length - 1, zs.length - 1).rotateX(-Math.PI / 2);
+  surface.deleteAttribute('uv');
+  const colours = [];
+  let i = 0;
+  for (const z of zs) {
+    const door = centers.some(center => Math.abs(z - center) < halfWidth - .01);
+    const bench = benches.some(([a, b]) => z >= a && z <= b);
+    for (const x of xs) {
+      const d = Math.abs(x);
+      surface.attributes.position.setXYZ(i++, x, top, z);
+      const shade = 1 - .27 * MathUtils.smoothstep(d, 1.12, edge) - (bench ? .59 : .08) * MathUtils.smoothstep(d, .56, 1.12);
+      if (door && d > 1.16 && d < 1.24) colours.push(3.9, 1.82, .33);
+      else colours.push(shade, shade, shade);
+    }
+  }
+  surface.setAttribute('color', new Float32BufferAttribute(colours, 3));
+  group.add(new Mesh(surface, material));
 }
 
 export function maglevSuspension(start: number, end: number, panel: MeshStandardMaterial, trim: MeshStandardMaterial, detailed: boolean): Group {
@@ -164,7 +230,13 @@ export class MetroCarKit {
   private material(name: string): MeshStandardMaterial {
     const source = this.parts.get(name)!.material;
     let material = this.materials.get(source);
-    if (!material) { material = source.clone(); this.materials.set(source, material); }
+    if (!material) {
+      material = source.clone();
+      if (name === 'floor') saloonSurface(material, 'concrete');
+      else if (source.metalness >= .15 && source.roughness >= .3 && !source.transparent)
+        detailSurface(material, source.metalness >= .28 || this.model === 'steel' ? 'steel' : 'paint');
+      this.materials.set(source, material);
+    }
     return material;
   }
 
@@ -229,6 +301,7 @@ export class MetroCarKit {
     const cabinLight = new MeshStandardMaterial({ color: 0xf3f5ec, emissive: warm ? 0xffcb80 : 0xd2f4ff, emissiveIntensity: 1.65 });
     const lining = new MeshStandardMaterial({ color: profile.interior, roughness: .55, emissive: 0x6e8986, emissiveIntensity: .43 });
     const seating: { z: number; width: number; priority: boolean }[] = [];
+    const benches: [number, number][] = [];
     this.material('door-frame').color.set(bodyColor || profile.body);
     const westCab = cabEnds.includes(1), eastCab = cabEnds.includes(-1);
     const lo = -length / 2, hi = length / 2;
@@ -240,11 +313,19 @@ export class MetroCarKit {
     const roof = this.place(opaque, standard ? 'roof' : 'roof-shell', midpoint, span);
     const roofTint = roofColor || METRO_ROOF_COLORS[this.model];
     const roofPaint = roofTint ? new MeshStandardMaterial({ color: roofTint, roughness: .48, metalness: .34 }) : undefined;
+    for (const material of new Set([paint, lower, band])) detailSurface(material, this.model === 'steel' ? 'steel' : 'paint');
+    detailSurface(serviceMetal, 'steel');
     if (roofPaint) {
+      detailSurface(roofPaint, 'paint');
       roof.material = roofPaint;
       roof.geometry.deleteAttribute('uv');
     }
-    for (const part of ['sill', 'floor']) this.place(opaque, part, midpoint, span);
+    // The rounded GLB roof narrows before it reaches the vertical side panels.
+    for (const side of [-1, 1]) {
+      this.box(opaque, paint, side * 1.384, profile.wallTop + .021, midpoint, .14, .086, span);
+      this.box(opaque, serviceMetal, side * 1.455, profile.wallTop + .026, midpoint, .02, .021, span);
+    }
+    this.place(opaque, 'sill', midpoint, span);
     if (this.model === 'maglev' || this.model === 'express' || this.model === 'rapid' || this.model === 'intercity') {
       for (const z of [-length * .19, length * .19]) {
         const geometry = new CapsuleGeometry(.41, 2.05, 4, 16).rotateX(Math.PI / 2);
@@ -326,6 +407,10 @@ export class MetroCarKit {
       }
       if (cabEnds.includes(side)) {
         const end = side * length / 2, sign = this.destinationSign();
+        const joint = end - side * depth;
+        if (this.model === 'express') for (const edge of [-1, 1]) {
+          this.box(opaque, lining, edge * 1.275, 3.229, joint, .17, .098, .105).rotation.z = -edge * .62;
+        }
         if (hasMetroNose(this.model)) {
           const nose = createMetroNose(this.model, end, side, paint, gasket, band, { sign, lower, doubleStripe: stripeStyle === 'double' });
           root.add(nose.root, nose.glazing);
@@ -353,14 +438,27 @@ export class MetroCarKit {
         }
       } else {
         const end = side * (length / 2 - .045);
-        this.box(opaque, paint, 0, profile.wallTop - .12, end, 2.89, .24, .09);
-        this.box(opaque, gasket, 0, 1.13, end, 1.48, .1, .14);
-        if (this.model === 'steel') {
-          this.box(opaque, serviceMetal, 0, 3.09, end, 1.53, .10, .13);
-          for (const x of [-.69, .69]) this.rod(opaque, serviceMetal, [x, 1.27, end - side * .09], [x, 2.95, end - side * .09], .028);
-        }
+        const cap = new Shape();
+        const shoulder = standard ? 3.39 : profile.wallTop, crown = standard ? 3.46 : 3.49;
+        cap.moveTo(-1.45, 3.09);
+        cap.lineTo(1.45, 3.09);
+        cap.lineTo(1.45, shoulder);
+        cap.lineTo(standard ? 1.32 : .87, crown);
+        cap.lineTo(0, standard ? 3.47 : 3.58);
+        cap.lineTo(standard ? -1.32 : -.87, crown);
+        cap.lineTo(-1.45, shoulder);
+        cap.closePath();
+        const header = new Mesh(new ExtrudeGeometry(cap, { depth: .1, bevelEnabled: false }), paint);
+        header.position.z = end - .05;
+        opaque.add(header);
+        this.box(opaque, gasket, 0, 3.137, end + side * .058, 1.78, .096, .075);
+        this.box(opaque, gasket, 0, 1.10, end, 1.48, .1, .14);
+        if (this.model === 'steel') this.box(opaque, serviceMetal, 0, 3.14, end, 1.53, .10, .13);
         for (const across of [-1, 1]) {
-          this.box(opaque, paint, across * 1.10, (1.12 + profile.wallTop) / 2, end, .69, profile.wallTop - 1.12, .09);
+          this.box(opaque, paint, across * 1.067, 2.125, end, .766, 2.02, .09);
+          const x = across * .76, grip = end - side * .13;
+          this.rod(opaque, serviceMetal, [x, 1.38, grip], [x, 2.82, grip], .024);
+          for (const y of [1.38, 2.82]) this.rod(opaque, serviceMetal, [x, y, grip], [x, y, end], .026);
           const jamb = this.place(opaque, 'gangway', end + side * .11, .4, side > 0);
           jamb.scale.x = .12;
           jamb.position.x = across * .79;
@@ -407,6 +505,10 @@ export class MetroCarKit {
       const start = i === 0 ? first : centers[i - 1] + halfWidth, end = i === centers.length ? last : centers[i] - halfWidth;
       const bay = end - start, center = (start + end) / 2;
       for (const side of [-1, 1]) {
+        if (bay < .53) {
+          this.box(opaque, paint, side * 1.416, (1.12 + profile.wallTop) / 2, center, .068, profile.wallTop - 1.12, bay);
+          continue;
+        }
         this.box(opaque, lower, side * 1.416, (1.12 + profile.sill) / 2, center, .068, profile.sill - 1.12, bay);
         if (stripeStyle !== 'plain') this.box(opaque, band, side * 1.454, 1.80, center, .024, standard ? .16 : .09, bay);
         if (stripeStyle === 'double') this.box(opaque, band, side * 1.454, 1.61, center, .022, .061, bay);
@@ -416,12 +518,16 @@ export class MetroCarKit {
         for (let slot = 0; slot < windows; slot++) {
           const pillar = start + slot * pitch;
           const windowCenter = pillar + pitch / 2;
-          this.box(opaque, paint, side * 1.416, windowY, pillar + .054, .068, windowHeight, .108);
-          this.box(opaque, gasket, side * 1.45, profile.sill + .019, windowCenter, .029, .039, pitch - .11);
-          this.box(opaque, gasket, side * 1.45, profile.windowTop - .02, windowCenter, .029, .039, pitch - .11);
+          this.box(opaque, paint, side * 1.416, windowY, pillar + (slot ? 0 : .04), .068, windowHeight, slot ? .16 : .08);
+          for (const edge of [-1, 1]) {
+            this.box(opaque, gasket, side * 1.428, windowY, windowCenter + edge * (pitch / 2 - .087), .064, windowHeight, .033);
+            this.box(opaque, gasket, side * 1.428, windowY + edge * (windowHeight / 2 - .017), windowCenter, .064, .038, pitch - .174);
+            this.box(opaque, serviceMetal, side * 1.387, windowY, windowCenter + edge * (pitch / 2 - .081), .028, windowHeight, .022);
+            this.box(opaque, serviceMetal, side * 1.387, windowY + edge * (windowHeight / 2 - .008), windowCenter, .028, .021, pitch - .184);
+          }
           const glazing = this.place(glass, 'window', windowCenter, pitch - .14, side > 0);
-          glazing.position.y = profile.sill - 2.001 * windowHeight;
-          glazing.scale.y = windowHeight;
+          glazing.scale.y = windowHeight / .998;
+          glazing.position.y = profile.sill - 2.001 * glazing.scale.y;
         }
         this.box(opaque, paint, side * 1.416, windowY, end - .042, .068, windowHeight, .084);
         if (this.model === 'steel') {
@@ -442,6 +548,7 @@ export class MetroCarKit {
       const seatEnd = Math.min(end - .16, right - .1);
       const seatLength = seatEnd - seatStart;
       if (seatLength > .75) {
+        benches.push([seatStart, seatEnd]);
         const rackY = profile.ceiling - .43, middle = (seatStart + seatEnd) / 2;
         for (const side of [-1, 1]) {
           this.box(fittings, serviceMetal, side * 1.157, 1.461, middle, .304, .08, seatLength);
@@ -463,8 +570,10 @@ export class MetroCarKit {
         }
       }
     }
+    finishFloor(opaque, this.place(opaque, 'floor', midpoint, span), centers, halfWidth, benches);
     if (seating.length) {
-      const cushions = new MeshStandardMaterial({ roughness: .62, emissive: 0x192a30, emissiveIntensity: .36 });
+      const cushions = new MeshStandardMaterial({ roughness: .54 });
+      saloonSurface(cushions, 'paint');
       const seats = new InstancedMesh(this.seatGeometry ??= seatShell(), cushions, seating.length * 2);
       seats.name = 'metro-moulded-seats';
       const matrix = new Matrix4(), regular = new Color(profile.seats), priority = new Color(warm ? 0xbb845b : 0xc47254);
@@ -477,9 +586,16 @@ export class MetroCarKit {
       seats.receiveShadow = true;
       root.add(seats);
     }
-    const doorFloor = 1.12 * (1 - profile.doorScale), doorTop = doorFloor + 3.05 * profile.doorScale;
+    const doorTop = 3.05;
     const header = (doorTop + profile.wallTop) / 2;
     const { bank, indicator } = doorBank(root, centers, width, header);
+    const seals = new Group();
+    for (const edge of [-1, 1]) {
+      this.box(seals, gasket, 0, 2.085, edge * (halfWidth / 2 - .007), .046, 1.93, .018);
+      this.box(seals, gasket, 0, 2.51, edge * halfWidth * .374, .047, .948, .026);
+      this.box(seals, gasket, 0, 2.51 + edge * .46, 0, .047, .028, .75 * halfWidth);
+    }
+    const seal = batchMeshes(seals).children[0] as PartMesh;
     for (const center of centers) {
       this.rod(fittings, serviceMetal, [0, 1.14, center], [0, profile.ceiling, center], .022);
       for (const side of [-1, 1]) {
@@ -492,25 +608,27 @@ export class MetroCarKit {
           handle.position.set(side * .48, profile.ceiling - .43, z);
           fittings.add(handle);
         }
-        this.box(opaque, cabinLight, side * 1.464, 1.98, center + halfWidth + .055, .028, .07, .045);
-        this.box(fittings, gasket, side * 1.37, 2.14, center - halfWidth - .055, .024, .14, .07);
+        this.box(opaque, cabinLight, side * 1.464, 1.98, center + halfWidth + .033, .028, .07, .04);
+        this.box(fittings, gasket, side * 1.37, 2.14, center - halfWidth - .033, .024, .14, .05);
       }
       for (const side of [-1, 1]) {
         this.box(opaque, gasket, side * 1.42, header, center, .097, profile.wallTop - doorTop + .01, width);
         this.box(opaque, gasket, side * 1.47, header, center, .044, .078, width * .75);
-        this.box(opaque, serviceMetal, side * 1.462, 1.10, center, .15, .053, width + .07);
+        this.box(opaque, serviceMetal, side * 1.462, 1.10, center, .15, .053, width + .05);
         this.box(opaque, gasket, side * 1.501, 1.13, center, .053, .010, width - .07);
         for (const mark of [-.33, -.11, .11, .33]) this.box(opaque, serviceMetal, side * 1.50, 1.139, center + width * mark, .047, .008, .032);
-        for (const edge of [-1, 1]) this.box(opaque, serviceMetal, side * 1.456, 1.73, center + edge * (halfWidth + .018), .049, 1.23, .036);
+        for (const edge of [-1, 1]) this.box(opaque, serviceMetal, side * 1.456, 2.08, center + edge * (halfWidth + .014), .049, 1.91, .028);
         this.addRouteSign(opaque, center, header, side, width);
       }
       for (const offset of [-1, 1]) {
         const z = center + offset * halfWidth / 2;
         for (const part of ['door-frame', 'door-window']) {
-          const panel = this.place(fixedDoors, part, z, halfWidth - .008, true);
-          panel.position.set(1.48, doorFloor, z);
-          panel.scale.y = profile.doorScale;
+          const panel = this.place(fixedDoors, part, z, halfWidth, true);
+          panel.position.set(1.48, 0, z);
         }
+        const edge = seal.clone();
+        edge.position.set(1.46, 0, z);
+        fixedDoors.add(edge);
       }
     }
 
@@ -520,8 +638,13 @@ export class MetroCarKit {
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.receiveShadow = true;
       bank.add(mesh);
-      return { mesh, x: -1.48, y: doorFloor, width: 1, height: profile.doorScale, depth: halfWidth - .008 };
+      return { mesh, x: -1.48, y: 0, width: 1, height: 1, depth: halfWidth };
     });
+    const edging = new InstancedMesh(seal.geometry.clone(), gasket, centers.length * 2);
+    edging.name = 'metro-door-seals';
+    edging.instanceMatrix.setUsage(DynamicDrawUsage);
+    bank.add(edging);
+    panels.push({ mesh: edging, x: -1.46, y: 0, width: 1, height: 1, depth: 1 });
     if (stripeStyle !== 'plain') {
       const stripes = [[1.80, standard ? .16 : .09]];
       if (stripeStyle === 'double') stripes.push([1.61, .061]);
@@ -545,7 +668,10 @@ export class MetroCarKit {
 
   private vintageFront(nose: Group, end: number, side: number, trim: MeshStandardMaterial, steel: MeshStandardMaterial): void {
     const z = end - side * .033;
+    const depth = METRO_NOSE_DEPTH.vintage;
+    this.box(nose, trim, 0, 1.074, end - side * (depth + .08) / 2, 2.854, .092, depth - .073);
     for (const a of [-1, 1]) {
+      this.box(nose, trim, a * 1.411, 2.24, end - side * (depth - .055), .053, .856, .135);
       this.rod(nose, steel, [a * .54, 1.18, z], [a * .54, 1.79, z], .019);
       for (const y of [1.18, 1.79]) this.rod(nose, steel, [a * .54, y, z], [a * .54, y, end - side * .095], .023);
       for (const y of [1.07, 1.21, 1.35, 1.49, 1.63, 1.77]) {

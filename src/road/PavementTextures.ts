@@ -84,22 +84,47 @@ export const pavementPars = `
   float pavementRelief(vec4 texel, vec2 uv) {
     return (texel.a - 0.5) * 0.004 * (1.0 - smoothstep(0.008, mix(0.035, 0.09, step(1.5, pavementDetail)), length(fwidth(uv))));
   }
+  // Both the road distance cycle and the access pavement origin wrap at multiples of 40 m.
+  float pavementNoise(vec2 uv, vec2 cells) {
+    vec2 grid = uv * (cells / 40.0);
+    vec2 f = fract(grid);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 corners = mod(floor(grid).xyxy + vec4(0., 0., 1., 1.), cells.xyxy);
+    vec4 h = fract(corners.xzxz * .1031 + corners.yyww * .11369);
+    h = fract(h * (h + 33.33) * (h + h));
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+  }
 `;
 
 export const pavementNormal = `
   #include <normal_fragment_maps>
+  float puddle = 0.0;
   if (pavementDetail > 0.5) {
+    float footprint = length(fwidth(runoffUV));
+    if (surfaceWet > .35 && footprint < .55) {
+      float level = smoothstep(.989, .999, dot(normal, viewMatrix[1].xyz));
+      float basin = mix(pavementNoise(runoffUV, vec2(37., 19.)), pavementNoise(runoffUV, vec2(113., 71.)), .36);
+      if (pavementDetail > 1.5 && footprint < .12) {
+        float ripple = pavementNoise(runoffUV, vec2(283., 223.)) - .5;
+        basin += .16 * ripple * (1.0 - smoothstep(.035, .12, footprint));
+      }
+      basin += .22 * (.5 - surfaceTexel.a);
+      puddle = retention * level * (1.0 - smoothstep(.12, .55, footprint))
+        * smoothstep(.35, .78, surfaceWet) * smoothstep(.83, .98, basin + .4 * surfaceWet);
+    }
+    roughnessFactor = mix(roughnessFactor, .25, puddle);
     vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
     vec3 rx = cross(py, normal), ry = cross(normal, px);
     float det = dot(px, rx);
-    vec3 reliefNormal = abs(det) * normal - sign(det) * (dFdx(surfaceRelief) * rx + dFdy(surfaceRelief) * ry);
+    vec3 reliefNormal = abs(det) * normal - sign(det) * (1.0 - .94 * puddle) * (dFdx(surfaceRelief) * rx + dFdy(surfaceRelief) * ry);
     if (dot(reliefNormal, reliefNormal) > 1e-12) normal = normalize(reliefNormal);
   }
   if (surfaceWet > 0.0) {
     float incidence = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
     float grazing = 1.0 - incidence;
     vec3 reflectedSky = mix(pavementHorizon, pavementZenith, smoothstep(0.0, 0.65, incidence));
-    totalEmissiveRadiance += reflectedSky * surfaceWet * (0.014 + 0.23 * grazing * grazing * grazing * grazing);
+    float film = pavementDetail > 0.5 ? .74 + .78 * puddle : 1.0;
+    totalEmissiveRadiance += reflectedSky * surfaceWet * film * (0.014 + 0.23 * grazing * grazing * grazing * grazing);
   }
 `;
 
@@ -107,5 +132,6 @@ export const pavementRoughness = `
   #include <roughnessmap_fragment>
   surfaceWet *= clamp(1.15 - surfaceTexel.a * 0.46, 0.0, 1.0);
   diffuseColor.rgb *= 1.0 - 0.26 * surfaceWet;
-  roughnessFactor = clamp((roughnessFactor - 0.63 * surfaceWet) * mix(0.91, 1.04, surfaceTexel.a), 0.16, 1.0);
+  float wetGloss = pavementDetail > 0.5 ? .47 : .63;
+  roughnessFactor = clamp((roughnessFactor - wetGloss * surfaceWet) * mix(0.91, 1.04, surfaceTexel.a), 0.16, 1.0);
 `;

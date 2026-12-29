@@ -29,10 +29,11 @@ test('changes viewing distance in place, streams repeated passes and preserves s
     await ready();
     await expect(metric('Mountain stage')).toHaveText('垭口');
     await expect(metric('Mountain passes')).toHaveText('1');
-    return Number((await metric('Coordinates').textContent())!.split(',')[0]);
+    const [x, , z] = (await metric('Coordinates').textContent())!.split(',').map(Number);
+    return { x, z };
   };
   const first = await visit(), second = await visit();
-  expect(second - first).toBeGreaterThan(25000);
+  expect(Math.hypot(second.x - first.x, second.z - first.z)).toBeGreaterThan(25000);
   await (await control(page, page.locator('#pass-view'))).click();
   await (await control(page, page.locator('#home'))).click(); await ready();
   await expect(metric('Coordinates')).toHaveText(home!);

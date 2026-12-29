@@ -19,6 +19,7 @@ import { roadTripDetails } from './RoadTripDetails';
 import { vehicleFinish } from './VehicleFinish';
 import { compactSideLights, sideLampPositions, sideMarkerX, vehicleReflectors } from './VehicleSafety';
 import { reflectiveMaterial } from '../render/ReflectiveMaterial';
+import { detailSurface } from '../render/SurfaceDetail';
 import { SprinklerSpray } from './SprinklerSpray';
 import { cabinFridge } from './CabinFridge';
 import { CabinButtons } from './CabinButtons';
@@ -77,7 +78,7 @@ export class VehicleMesh {
     paint.onBeforeCompile = shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `
         #include <lights_fragment_end>
-        #if NUM_HEMI_LIGHTS > 0
+        #if NUM_HEMI_LIGHTS > 0 && !defined(USE_ENVMAP)
           float skyFacing = dot(reflect(-geometryViewDir, normal), hemisphereLights[0].direction);
           float edge = 1.0 - clamp(dot(normal, geometryViewDir), 0., 1.);
           vec3 coat = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, smoothstep(-.07, .2, skyFacing));
@@ -86,6 +87,10 @@ export class VehicleMesh {
       `);
     };
     const metal = this.material(0xaeb9b5, 0.35, 0.7), leather = this.material(profile.bus ? 0x294454 : profile.shape === 'supercar' ? 0x283138 : 0x675447);
+    if (detailedCabin) {
+      detailSurface(paint, 'paint');
+      detailSurface(metal, 'steel');
+    }
     const upholstery = this.material(profile.bus ? 0x72959d : profile.shape === 'supercar' ? 0xab593d : 0x9b8c70, 0.95);
     const glass = this.material(profile.shape === 'roadster' ? 0xc3e2e4 : 0x627e88, 0.15, 0.15);
     glass.transparent = true; glass.opacity = profile.shape === 'roadster' ? 0.16 : 0.58; glass.depthWrite = false;

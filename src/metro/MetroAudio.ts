@@ -15,19 +15,31 @@ const hornChimes = {
 const storageKey = 'cloud-roads.rail-audio.v1';
 
 export const railAudioChannels = [
-  ['engine', '列车动力音量'], ['runway', '轮轨音量'], ['mechanical', '列车制动音量'],
+  ['engine', '列车动力音量'], ['runway', '轮轨音量'], ['friction', '轮轨摩擦音量'], ['mechanical', '列车制动音量'],
   ['railDoor', '车门提示音量'], ['railHorn', '铁路鸣笛音量'], ['echo', '行车回声'], ['music', '铁路音乐音量'],
 ] as const;
 export type RailAudioChannel = typeof railAudioChannels[number][0];
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
-export const DEFAULT_RAIL_ECHO = .64;
-export function readRailMix(): Partial<Record<RailAudioChannel, number>> {
+type Listener = { x: number; y: number; z: number; rightX: number; rightZ: number; free: boolean };
+function direction(listener: Listener, point: { x: number; y: number; z: number }) {
+  const x = point.x - listener.x, z = point.z - listener.z;
+  const range = Math.hypot(x, point.y + 1.4 - listener.y, z);
+  const pan = .88 * (x * listener.rightX + z * listener.rightZ) / Math.max(4, range);
+  return { range, pan };
+}
+
+export const railMixDefaults = { echo: .64, friction: .8 };
+type RailMix = Partial<Record<RailAudioChannel, number>>;
+let unsavedMix: RailMix | undefined;
+
+export function readRailMix(): RailMix {
+  if (unsavedMix) return { ...unsavedMix };
   try {
     const value: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
     if (value && typeof value === 'object') {
       const saved = value as Record<string, unknown>;
-      const volumes: Partial<Record<RailAudioChannel, number>> = {};
+      const volumes: RailMix = {};
       for (const [channel] of railAudioChannels) {
         const level = saved[channel];
         if (typeof level === 'number' && Number.isFinite(level)) volumes[channel] = clamp(level);
@@ -38,9 +50,9 @@ export function readRailMix(): Partial<Record<RailAudioChannel, number>> {
   return {};
 }
 
-export function storeRailMix(mix: Partial<Record<RailAudioChannel, number>>): void {
-  try { localStorage.setItem(storageKey, JSON.stringify(mix)); }
-  catch { /* The current trip still uses the selected levels. */ }
+export function storeRailMix(mix: RailMix): void {
+  try { localStorage.setItem(storageKey, JSON.stringify(mix)); unsavedMix = undefined; }
+  catch { unsavedMix = { ...mix }; }
 }
 
 export class MetroAudio {
@@ -48,6 +60,8 @@ export class MetroAudio {
   private readonly saved = readRailMix();
   private readonly levels: Record<RailAudioChannel, number>;
   private railPosition?: number;
+  private sourceCar = -1;
+  private free = false;
   private nextHorn = 0;
   private hornRequest = 0;
   private inside = false;
@@ -64,7 +78,7 @@ export class MetroAudio {
     this.sound.masterVolume = host.masterVolume;
     this.levels = {
       engine: clamp(host.engineVolume), runway: clamp(host.tireVolume), mechanical: clamp(host.effectsVolume),
-      echo: DEFAULT_RAIL_ECHO, railDoor: clamp(host.effectsVolume), railHorn: clamp(host.hornVolume / 2), music: clamp(host.musicVolume || .3), ...this.saved,
+      ...railMixDefaults, railDoor: clamp(host.effectsVolume), railHorn: clamp(host.hornVolume / 2), music: clamp(host.musicVolume || .3), ...this.saved,
     };
     this.sound.setVolume('sfx', host.sfxVolume);
     for (const [channel] of railAudioChannels) this.applyVolume(channel);
@@ -85,7 +99,7 @@ export class MetroAudio {
 
   private applyVolume(channel: RailAudioChannel): void {
     if (channel === 'music') this.sound.setVolume('music', this.music ? this.levels.music : 0);
-    else if (channel !== 'echo') this.sound.setLayerVolume(channel, this.levels[channel]);
+    else if (channel !== 'echo' && channel !== 'friction') this.sound.setLayerVolume(channel, this.levels[channel]);
   }
 
   saveVolumes(): void { storeRailMix(this.saved); }
@@ -133,33 +147,57 @@ export class MetroAudio {
     });
   }
 
-  private passingTrain(train: MetroPhysics, other: MetroPhysics | undefined, s: number) {
-    if (!other || Math.abs(s - other.x) > other.length / 2 + 230) return { passing: 0, doppler: 1, passGap: 0 };
-    const observer = train.line.track(s, train.route, train.lane);
-    const offset = Math.max(-other.length / 2, Math.min(other.length / 2, s - other.x));
-    const source = other.trackAtOffset(offset);
-    const range = Math.hypot(source.x - observer.x, source.z - observer.z, source.y - observer.y);
-    const speed = Math.min(110, train.speed + other.speed);
-    const closing = Math.tanh(train.direction * (other.x - s) / 34) * speed;
+  private passingTrain(train: MetroPhysics, traffic: readonly MetroPhysics[], s: number, listener?: Listener) {
+    const observer = listener ?? train.line.track(s, train.route, train.lane);
+    let other: MetroPhysics | undefined, range = 210, passPan = 0, offset = 0;
+    for (const candidate of traffic) {
+      if (candidate.x - candidate.length / 2 >= candidate.line.openStart &&
+        Math.abs(observer.x - candidate.x) > candidate.length / 2 + range + 1) continue;
+      const car = candidate.nearestCar(observer.x, observer.y, observer.z);
+      const spatial = listener ? direction(listener, car.point) : undefined;
+      const distance = spatial?.range ?? Math.hypot(car.point.x - observer.x, car.point.z - observer.z, car.point.y - observer.y);
+      if (distance >= range) continue;
+      range = distance;
+      other = candidate;
+      passPan = spatial?.pan ?? 0;
+      offset = candidate.carOffset(car.index) + car.offset;
+    }
+    if (!other) return { passing: 0, doppler: 1, passGap: 0, passPan: 0 };
+    const speed = Math.min(110, (listener?.free ? 0 : train.speed) + other.speed);
+    const closing = listener?.free ? Math.tanh(other.direction * offset / 34) * speed
+      : Math.tanh(train.direction * (other.x - s) / 34) * speed;
     let passGap = 0;
     if (range < 30) for (let i = 0; i < other.vehicleLengths.length - 1; i++) {
       const gap = other.couplerOffset(i) - offset;
       if (gap > 3) break;
       if (gap >= -3) passGap = (1 - Math.abs(gap) / 3) ** 2 * (1 - range / 30);
     }
-    return { passGap, passing: clamp(1 - range / 210) ** 2 * clamp(speed / 44) * (other.freight ? 1 : .84),
+    return { passGap, passPan, passing: clamp(1 - range / 210) ** 2 * clamp(speed / 44) * (other.freight ? 1 : .84),
       doppler: 343 / (343 - closing) };
   }
 
-  update(train: MetroPhysics, running: boolean, inside: boolean, covered: boolean, other?: MetroPhysics): void {
+  update(train: MetroPhysics, running: boolean, inside: boolean, covered: boolean,
+    traffic: readonly MetroPhysics[] = [], listener?: Listener): void {
     const { speed } = train;
+    const source = listener && train.nearestCar(listener.x, listener.y, listener.z);
+    const index = source?.index ?? train.drivingCabIndex;
+    const free = !!listener?.free;
+    if (free && source && listener && !train.freight && Math.abs(source.lateral) < 1.4 &&
+      Math.abs(source.along) < source.half && listener.y > source.point.y + 1 && listener.y < source.point.y + 3.4) inside = true;
+    const { range, pan } = listener && source ? direction(listener, source.point) : { range: 0, pan: 0 };
+    const distanceGain = inside ? 1 : clamp((480 - range) / 240) / Math.hypot(1, Math.max(0, range - 6) / 14);
+    const radial = free && source && !inside ? speed * train.direction *
+      Math.tanh((source.along - source.offset * Math.cos(source.point.pitch)) / 22) : 0;
+    const pitchShift = 343 / (343 - Math.max(-65, Math.min(65, radial)));
     this.inside = inside;
     const demand = Math.max(0, train.notch) / train.maxNotch;
     const traction = Math.min(1, .08 + Math.sqrt(Math.max(0, train.traction)) * .94);
     this.setBackground(document.hidden || !document.hasFocus());
-    const frame = train.carFrame(train.drivingCabIndex);
+    const frame = train.carFrame(index);
     const railPosition = train.direction > 0 ? frame.front.s : frame.rear.s;
-    const curve = !train.maglev && speed > .5 ? Math.abs(train.line.curvature(railPosition, train.route, train.lane)) : 0;
+    const wheels = !train.maglev && !train.derailed;
+    const curve = wheels && speed > .5 ? (Math.abs(train.line.curvature(frame.front.s, train.route, train.lane))
+      + Math.abs(train.line.curvature(frame.rear.s, train.route, train.lane))) / 2 : 0;
     const squeal = clamp((curve - .00014) * 190) ** .65 * clamp(speed / 10) * (.6 + .4 * clamp(speed / 32));
     const pressureError = (train.emergency ? 180 : 500 - train.airNotch * 44) - train.pipePressure;
     const doorMotion = train.doorMoving ? Math.sin(Math.PI * train.doorPosition) ** .42 : 0;
@@ -180,15 +218,19 @@ export class MetroAudio {
       : covered && link && !train.line.link.atPlatform(railPosition) ? 4 * train.line.linkRadius / 343 : .087;
     const echo = this.levels.echo * reflection * (inside ? .55 : 1);
     this.sound.update({
-      rail: { ...this.passingTrain(train, other, railPosition), rolling, bridge, pressure, maglev: train.maglev, old,
+      rail: { ...this.passingTrain(train, traffic, railPosition, listener), rolling, bridge, pressure, maglev: train.maglev, old,
+        distanceGain, pitchShift, pan: inside ? 0 : pan, friction: this.levels.friction, position: railPosition,
+        opening: train.doors,
         diesel: train.diesel, braking: Math.max(0, train.brake - train.regenerative), covered, echo, reflectionDelay,
         squeal, doorMotion, regen: train.regenerative, valve: clamp(Math.abs(pressureError) / 68), charging: pressureError > 0 },
-      status: running ? 'running' : 'paused', speed, maxSpeed: 56, cockpit: inside, onGround: !train.maglev,
+      status: running ? 'running' : 'paused', speed, maxSpeed: 56, cockpit: inside, onGround: wheels,
       mission: train.freight ? train.diesel ? dieselFreightMusic : electricFreightMusic : passengerMusic,
       engineOutput: train.hasSupply && train.powered && !train.derailed
         ? (train.diesel ? .12 : 0) + demand * traction : 0,
     });
-    const last = this.railPosition;
+    const last = this.sourceCar === index && free === this.free ? this.railPosition : undefined;
+    this.sourceCar = index;
+    this.free = free;
     if (running && !train.maglev && !train.derailed && !this.derailed && speed > 2 && this.levels.runway > 0 && last !== undefined && Math.abs(last - railPosition) < 40) {
       const lo = Math.min(last, railPosition), hi = Math.max(last, railPosition);
       const crossed = (x: number) => x > lo && x <= hi;
@@ -218,7 +260,7 @@ export class MetroAudio {
       this.sound.tone(releasing ? 1720 : 2280, duration, 0, 'sine', 'sfx', .23, 'mechanical', 'mechanical');
       this.sound.tone(releasing ? 810 : 1310, duration * 1.6, .025, 'sine', 'sfx', .22, 'air', 'mechanical');
     }
-    if (running && this.levels.railDoor && !train.freight && (last !== undefined || train.doorMoving)) {
+    if (running && this.levels.railDoor && !train.freight && (this.railPosition !== undefined || train.doorMoving)) {
       if (this.doors !== train.doors) {
         this.sound.stopVoices('sfx', 'railDoor');
         const notes = train.doors ? [523, 659, 784] : [932, 784, 622, 622];
@@ -233,10 +275,10 @@ export class MetroAudio {
         this.sound.tone(train.doors ? 340 : 170, .14, 0, 'triangle', 'sfx', .18, 'tone', 'railDoor');
         this.sound.tone(860, .17, .032, 'sine', 'sfx', .25, 'mechanical', 'railDoor');
       }
-      if (this.locked && !train.locked) {
-        this.sound.tone(1190, .11, 0, 'sine', 'sfx', .12, 'mechanical', 'railDoor');
-        this.sound.tone(680, .47, .04, 'sine', 'sfx', .23, 'air', 'mechanical');
-      }
+    }
+    if (running && !train.freight && this.locked && !train.locked) {
+      if (this.levels.railDoor) this.sound.tone(1190, .11, 0, 'sine', 'sfx', .12, 'mechanical', 'railDoor');
+      if (this.levels.mechanical) this.sound.tone(680, .47, .04, 'sine', 'sfx', .23, 'air', 'mechanical');
     }
     this.doorPosition = train.doorPosition;
     this.locked = train.locked;

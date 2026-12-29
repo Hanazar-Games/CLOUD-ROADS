@@ -317,11 +317,12 @@ W 加速 · S 刹车 / 倒车 · A D 转向 · 按住 Space 手刹漂移。拖�
 普通桥梁目标高度	Preferred bridge height	通常橋の目標高さ
 贴山程度越高，越优先贴近天然山坡、缩短高架并减少深挖。目标高度是选线偏好，受坡度、直道和固定海拔约束，并非硬限高；想建高桥可降低贴山程度并提高目标高度。地形不因调节而被抬高填平。	Higher terrain following favors natural slopes, shorter viaducts and less excavation. Bridge height is a routing preference, not a hard limit; grade, straightness and elevation constraints still apply. Lower following and raise height to favor tall bridges. Natural terrain is not raised to fill valleys.	高いほど自然斜面に沿い、高架と深い掘削を減らします。橋高は経路の好みで絶対上限ではなく、勾配・直線・固定標高に制約されます。高い橋を望む場合は追従度を下げ目標を上げます。地形のかさ上げや谷の埋め立ては行いません。
 定期生成双塔超级斜拉桥	Periodic twin-tower landmark bridges	双塔の大斜張橋を定期生成
+首桥目标里程 · km	First bridge target · km	最初の橋の目標距離 · km	첫 교량 목표 거리 · km	Primer puente · km
 地标间隔下限 · km	Minimum landmark interval · km	ランドマーク最短間隔 · km
 地标间隔上限 · km	Maximum landmark interval · km	ランドマーク最長間隔 · km
 斜拉桥长度	Cable-stayed bridge length	斜張橋の長さ
 桥面目标净空	Target deck clearance	橋面の目標クリアランス
-默认每约 100–200 km 安排一次，0–5 档道路均适用。桥面完全拉直、水平，设两座主塔；提前缓坡接入，桥区避让岔路与服务区，过桥恢复蜿蜒。间隔按当前分支里程计算，地形难以衔接时继续寻找；0% 坡度或固定海拔可能无法满足净空。应用后重新生成。	Defaults to roughly every 100–200 km at winding levels 0–5. The twin-tower deck is straight and level, with graded approaches and no nearby junctions or services. Winding resumes afterward. Distance is per branch; unsuitable terrain delays placement. Zero grade or fixed elevations may prevent clearance. Apply to regenerate.	標準で約 100–200 km ごと、曲がりレベル 0–5 に対応。双塔の橋面は直線かつ水平で、緩やかに接続し分岐や SA を避けます。通過後は曲線に戻ります。支路ごとの距離で判断し、不適切な地形では次を探します。勾配 0% や固定標高では高さを確保できない場合があります。適用で再生成。
+纵向主路默认在约 5 km 处设置首桥，后续间隔约 100–200 km。自然起伏模式下，满足净空和转弯半径时，铁路从下层通过。桥区站点顺延。固定海拔、横向路线或互通冲突时，按地形寻找桥位。	The first bridge targets 5 km on northbound roads, then 100–200 km apart. On natural grades, trains use the lower deck if clearance and curvature allow. Stations move beyond the bridge. Elevation locks, eastbound routes and junctions can shift the bridge.	北向きの道路は約5 kmで最初の橋、以降は約100～200 km間隔です。自然勾配で条件が合えば下段が鉄道となり、駅は橋の先に移ります。標高や道路の向き、分岐により位置が変わります。	북쪽 도로는 약 5 km 지점부터 100–200 km 간격으로 다리를 놓습니다. 자연 경사와 여유 공간이 맞으면 철도가 하층을 이용하며 역은 다리 뒤로 이동합니다. 고도, 방향, 분기점에 따라 위치가 달라집니다.	El primer puente hacia el norte se sitúa a unos 5 km, luego cada 100–200 km. Con pendientes naturales y espacio suficiente, el tren pasa por debajo y las estaciones se trasladan al otro extremo. La altitud, el rumbo y los enlaces pueden cambiar la ubicación.
 上下坡节奏	Climb & descent pattern	上り下りのパターン
 自然起伏 · 跟随地形	Natural relief · follow terrain	自然な起伏 · 地形に追従
 上下山偏好 · 目标爬升	Mountain cycles · target climb	登下降 · 目標登坂量
@@ -495,8 +496,8 @@ NPC 与停车车辆共用加载预算，附近基础模型优先，精模分步�
 删除所选本机预设	Delete selected local preset	選択中の本機プリセットを削除
 导入 JSON 预设	Import JSON preset	JSON プリセットを読み込む
 选择 JSON 文件…	Choose JSON file…	JSON ファイルを選択…
-导入后先预览，再点击应用；应用会重新生成世界并返回起点。若要保留导入的预设，请应用后点击保存。同名保存会更新原预设。最多 32 个本机预设，单个 JSON 不超过 64 KB；清除网站数据会移除本机预设，可先导出备份。	Preview imports before applying. Applying regenerates the world and returns to the start. Save afterward to retain an imported preset. Reusing a name updates it. Up to 32 presets, 64 KB per JSON file. Clearing site data removes local presets; export backups first.	読込後にプレビューし、適用すると世界を再生成して出発点へ戻ります。保持するには適用後に保存。同名は更新されます。最大 32 件、JSON は 64 KB まで。サイトデータ削除で消えるため、先に書き出して保管できます。
-本版使用格式 20，包含独立植被保留量、小物件距离、性能滑条及声音调校参数；早期预设需重新配置并保存。	This build uses format 20 with vegetation amounts, detail distances, performance sliders and audio tuning. Earlier presets need to be recreated and saved.	本版は植生表示率、細部距離、性能スライダー、音声調整を含む形式 20 を使用します。旧プリセットは設定し直して保存してください。
+导入后先看差异。「仅应用画质」保留当前旅程，应用完整预设会重新生成世界并返回起点。需要留存时请主动保存，同名预设会被更新。	Review the differences after importing. “Apply graphics only” keeps your current journey. Applying a full preset regenerates the world and returns you to the start. Save the preset to keep it. Reusing its name updates it.	読み込み後に違いを確認してください。「画質のみ適用」なら現在の旅を続けられます。全設定を適用するとワールドを再生成し、出発点に戻ります。残すには保存してください。同じ名前で保存すると上書きします。
+完整预设使用格式 20。画质文件使用独立格式 1，只包含画质、帧率上限和云层开关。最多保存 32 个本机预设，单个文件不超过 64 KB。清除网站数据前请先导出备份。	Full presets use format 20. Graphics files use a separate format 1 for graphics settings, the frame-rate limit and the cloud toggle. Save up to 32 local presets. Each file can be up to 64 KB. Export a backup before clearing site data.	全設定のプリセットは形式 20 です。画質ファイルは専用の形式 1 で、画質設定、フレームレート上限、雲の表示設定のみを含みます。端末には最大 32 件保存でき、ファイルは 1 件 64 KB までです。サイトデータを消去する前にバックアップを書き出してください。
 飞行速度	Flight speed	飛行速度
 步行与跑跳	Walking, running & jumping	歩行・走行・ジャンプ
 右上角「开始步行」进入第一人称，WASD 行走，按住 Shift 跑步，按住 E 疾跑，Space 跳跃，R 回到道路。拖动鼠标观察，双击画面锁定鼠标，{PauseToggle} 暂停。可在驾驶、步行和自由飞行间切换。	Start walking at the top right for first-person movement: WASD walk, Shift run, E sprint, Space jump, R return to road. Drag to look, double-click to lock the pointer, {PauseToggle} to pause. Switch between driving, walking and flight.	右上の歩行開始で一人称へ。WASD で歩行、Shift で走行、E でダッシュ、Space でジャンプ、R で道路へ復帰。ドラッグで見回し、ダブルクリックでマウス固定、{PauseToggle} で一時停止。運転・歩行・飛行を切り替えられます。

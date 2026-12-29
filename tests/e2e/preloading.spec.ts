@@ -20,7 +20,10 @@ test('preloads the next view, continues streaming and rebuilds the preload after
   expect(Number(await metric('Prefetched chunks').textContent())).toBeLessThanOrEqual(128);
   await (await control(page, page.locator('#sun-view'))).click(); await ready();
   await (await control(page, page.locator('#service-view'))).click();
-  await expect.poll(async () => Number((await metric('Coordinates').textContent())!.split(',')[0]), { timeout: 30000 }).toBeGreaterThan(10000);
+  await expect.poll(async () => {
+    const [x, , z] = (await metric('Coordinates').textContent())!.split(',').map(Number);
+    return Math.hypot(x - 128, z - 128);
+  }, { timeout: 30000 }).toBeGreaterThan(10000);
   await ready();
   await (await control(page, page.locator('#home'))).click();
   await expect(page.locator('#position')).toHaveText('128 / 128'); await ready();

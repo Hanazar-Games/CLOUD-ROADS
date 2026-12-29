@@ -101,7 +101,11 @@ export function createRoadMaterial(options: Readonly<WorldOptions> = DEFAULT_OPT
         if (abs(vRoadUv.x) < 2.0) diffuseColor.rgb = concrete.rgb * (0.75 - 0.2 * joint);
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.15, 0.62, dividerDistance);
       }
-      surfaceRelief *= 1.0 - 0.8 * max(max(edge, center), max(divider * dash, max(shaft, head)));
+      float paintMask = max(max(edge, center), max(divider * dash, max(shaft, head)));
+      float markingReflectance = max(stud, paintMask);
+      surfaceRelief *= 1.0 - 0.8 * paintMask;
+      vec2 runoffUV = vRoadUv;
+      float retention = (1.0 - shoulder) * (1.0 - markingReflectance) * (1.0 - 0.82 * wheelTrack);
     `).replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
       if (vTunnelLight > 0.0) {
@@ -109,7 +113,6 @@ export function createRoadMaterial(options: Readonly<WorldOptions> = DEFAULT_OPT
         float wash = (.17 + .65 * vTunnelLight) / (1.0 + .045 * offset * offset);
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .81, .59) * wash * (1.0 - vSeasonExposure);
       }
-      float markingReflectance = max(stud, max(max(edge, center), max(divider * dash, max(shaft, head))));
       totalEmissiveRadiance += diffuseColor.rgb * markingReflectance * min(1.8, length(reflectedLight.directDiffuse) * 2.0);
     `).replace('#include <roughnessmap_fragment>', pavementRoughness).replace('#include <normal_fragment_maps>', pavementNormal);
     shader.fragmentShader = pavementPars + shader.fragmentShader;

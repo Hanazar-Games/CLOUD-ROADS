@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
-import { parsePreset, validatePreset, PresetStore, PRESET_STORAGE_KEY, STARTUP_STORAGE_KEY, type SettingRules } from '../src/settings/SettingsPreset';
+import { parsePreset, parsePresetFile, presetFilename, validatePreset, PresetStore, PRESET_STORAGE_KEY, STARTUP_STORAGE_KEY, type SettingRules } from '../src/settings/SettingsPreset';
 
 const rules: SettingRules = { 'vehicle-kind': { choices: ['roadster', 'crane'] }, 'hud-style': { choices: ['digital', 'dial', 'minimal'] },
   'steering-assist': { boolean: true }, 'vehicle-max-speed': { min: 20, max: 400 } };
@@ -11,6 +11,40 @@ it('round-trips settings without runtime position, speed, mileage or device cons
   const data = preset(); expect(parsePreset(JSON.stringify(data), rules)).toEqual(data);
   expect(validatePreset({ ...data, position: { x: 1, z: 2 } }, rules)).toBe(false);
   expect(validatePreset({ ...data, settings: { ...data.settings, 'vehicle-trip': 250 } }, rules)).toBe(false);
+});
+
+it('exports portable filenames with terrain and render scale, keeping the seed out of the filename', () => {
+  const data = parsePreset(JSON.stringify(preset()), rules);
+  data.settings['render-scale'] = 85;
+  expect(presetFilename({ ...data, name: '../雨中 / 山路?' })).toBe('cloud-roads-雨中_山路-alpine-85pct.json');
+  expect(presetFilename({ ...data, name: '...?' })).toBe('cloud-roads-preset-alpine-85pct.json');
+  expect(presetFilename(data)).not.toContain(data.seed);
+});
+
+it('checks the JSON size in UTF-8 bytes before parsing, including multibyte imports', () => {
+  expect(() => parsePreset(JSON.stringify({ ...preset(), name: '雨'.repeat(22000) }), rules)).toThrow('64 KB');
+});
+
+it('keeps graphics-only files separate from world presets and requires exact graphics keys and ranges', () => {
+  const graphics: SettingRules = {
+    'render-scale': { min: 25, max: 200, step: 5 }, 'cloud-toggle': { boolean: true },
+    'frame-limit': { min: 0, max: 7, step: 1 }, bloom: { min: 0, max: 100, step: 5, defaultIfMissing: 20 },
+  };
+  const settings = { 'render-scale': 85, 'cloud-toggle': false, 'frame-limit': 0, bloom: 40 };
+  const file = { format: 'cloud-roads-graphics', version: 1, name: '夜景', settings };
+  const read = (input: unknown) => parsePresetFile(JSON.stringify(input), rules, graphics);
+  const result = read(file);
+  expect(result).toEqual(file);
+  expect(presetFilename(result)).toBe('cloud-roads-夜景-graphics-85pct.json');
+  expect(read(preset())).toEqual(preset());
+  expect(() => parsePreset(JSON.stringify(file), rules)).toThrow();
+  for (const invalid of [
+    { version: 20 }, { seed: 'extra' }, { world: DEFAULT_OPTIONS }, { name: '   ' },
+    { settings: { ...settings, 'vehicle-kind': 'crane' } }, { settings: { ...settings, 'cloud-toggle': 1 } },
+    { settings: { ...settings, 'render-scale': 205 } }, { settings: { ...settings, 'frame-limit': 1.5 } },
+    { settings: { ...settings, 'frame-limit': 1.00000001 } },
+    { settings: { ...settings, bloom: undefined } }, { settings: { ...settings, bloom: 3 } },
+  ]) expect(() => read({ ...file, ...invalid })).toThrow('画质预设');
 });
 
 it('loads dry format 20 worlds and round-trips a coastal preset', () => {

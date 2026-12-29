@@ -63,7 +63,14 @@ export class AudioEngine {
           for (const bus of ['music', 'sfx']) {
             this[bus] = this.context.createGain();
             this[bus].gain.value = this.volumes[bus];
-            this[bus].connect(this.master);
+            if (bus === 'sfx' && this.layers.railHorn !== undefined) {
+              const filter = this.context.createBiquadFilter(), attenuate = this.context.createGain();
+              const pan = this.context.createStereoPanner(), pass = this.context.createStereoPanner();
+              filter.type = 'lowpass'; filter.frequency.value = 18000; filter.Q.value = .45;
+              this.sfx.connect(filter).connect(pan).connect(attenuate).connect(this.master);
+              pass.connect(this.master);
+              this.railSpatial = { filter, pan, attenuate, pass };
+            } else this[bus].connect(this.master);
           }
           this.exterior = this.context.createGain();
           this.exterior.connect(this.sfx);
@@ -149,6 +156,10 @@ export class AudioEngine {
     for (const source of [this.engine, this.noiseSource]) { try { source?.stop(); } catch { /* A failed graph may contain an unstarted source. */ } }
     for (const key of graphKeys) { this[key]?.disconnect(); this[key] = null; }
     for (const key of layerKeys) { this[key]?.filter.disconnect(); this[key]?.gain.disconnect(); this[key] = null; }
+    if (this.railSpatial) {
+      for (const node of Object.values(this.railSpatial)) node.disconnect();
+      this.railSpatial = null;
+    }
     if (this.railEcho) {
       for (const node of Object.values(this.railEcho)) node.disconnect();
       this.railEcho = null;
@@ -182,7 +193,6 @@ export class AudioEngine {
 
   toggle() {
     this.enabled = !this.enabled;
-    if (!this.enabled) { this.stopVoices(); this.silenceLayers(); }
     this.mix();
     return this.enabled;
   }
@@ -206,7 +216,10 @@ export class AudioEngine {
   }
 
   mix() {
-    if (this.master) this.target(this.master.gain, this.enabled && !this.background ? 0.22 * this.masterVolume : 0, 0.01);
+    if (!this.master) return;
+    const level = this.enabled && !this.background ? 0.22 * this.masterVolume : 0;
+    if (!level) { this.stopVoices(); this.silenceLayers(); }
+    this.target(this.master.gain, level, .01);
   }
 
   mixMusic() {
@@ -219,10 +232,6 @@ export class AudioEngine {
   setBackground(background) {
     if (this.background === background) return;
     this.background = background;
-    if (background) {
-      this.stopVoices();
-      this.silenceLayers();
-    }
     this.mix();
   }
 
@@ -259,7 +268,7 @@ export class AudioEngine {
   }
 
   tone(frequency, duration = 0.15, offset = 0, type = 'sine', bus = 'sfx', volume = 0.3, kind = 'tone', layer) {
-    if (!this.context || this.context.state !== 'running' || !this.enabled || this.background || this.state === 'paused' || !this.volumes[bus]
+    if (!this.context || this.context.state !== 'running' || !this.enabled || !this.masterVolume || this.background || this.state === 'paused' || !this.volumes[bus]
       || layer && this.layers[layer] === 0) return;
     const alert = kind === 'alert' || kind === 'horn';
     const limit = bus === 'music' ? 36 : alert ? 48 : 44;
@@ -364,15 +373,17 @@ export class AudioEngine {
         source.type = 'sine';
         source.start();
       }
-      source.connect(gain).connect(layer === 'engine' ? this.engineGain : this.layerBuses[layer] ?? this.sfx);
+      const bus = layer === 'passing' ? this.railSpatial?.pass ?? this.layerBuses.runway
+        : layer === 'engine' ? this.engineGain : this.layerBuses[layer] ?? this.sfx;
+      source.connect(gain).connect(bus);
       return { source, gain };
     };
     return {
-      flange: voice('runway'), overtone: voice('runway'), scrape: voice('runway', 6),
+      flange: voice('runway'), overtone: voice('runway'), scrape: voice('runway', 4.8), texture: voice('runway', 1.15),
       motor: voice('railDoor'), slide: voice('railDoor', 1.3), valve: voice('mechanical', .9),
       regen: voice('mechanical'), drive: voice('engine'),
       body: voice('runway', 2.4), deck: voice('runway', 4.2), portal: voice('runway', 1.35), slipstream: voice('runway', 1.2),
-      pass: voice('runway', 2.8), passMotor: voice('runway'), friction: voice('mechanical', 9),
+      pass: voice('passing', 2.8), passMotor: voice('passing'), friction: voice('mechanical', 9),
     };
   }
 
@@ -390,6 +401,14 @@ export class AudioEngine {
   }
 
   updateRailLayers(rail, speed, audible, now, enginePitch) {
+    if (this.railSpatial) {
+      const { filter, attenuate, pan, pass } = this.railSpatial;
+      const gain = bounded(rail.distanceGain ?? 1);
+      this.target(attenuate.gain, gain, .06);
+      this.target(filter.frequency, 950 + 17050 * gain ** 1.35, .08);
+      this.target(pan.pan, rail.pan ?? 0, .055);
+      this.target(pass.pan, rail.passPan ?? 0, .055);
+    }
     if (rail.echo || this.railEcho) {
       const echo = this.railEcho ??= this.createRailEcho();
       const level = audible ? bounded(rail.echo) : 0;
@@ -400,7 +419,8 @@ export class AudioEngine {
     }
     const layers = this.railLayers ??= this.createRailLayers();
     const set = ({ source, gain }, frequency, level) => {
-      this.target(source.frequency, frequency, .032);
+      const shift = gain === layers.pass.gain || gain === layers.passMotor.gain ? 1 : rail.pitchShift ?? 1;
+      this.target(source.frequency, frequency * shift, .032);
       this.target(gain.gain, audible ? level : 0, audible && level ? .045 : .018);
     };
     const velocity = bounded(speed, 75);
@@ -411,34 +431,41 @@ export class AudioEngine {
       set(layers.drive, carrier, .35 / (1 + velocity * .027));
     }
     const movement = bounded(velocity / 24), rolling = bounded(rail.rolling) * movement;
-    const pulse = .86 + .09 * Math.sin(now * 11) + .05 * Math.sin(now * 23);
+    const phase = (rail.position ?? now * velocity) * 2 * Math.PI / (rail.old ? 2.61 : 2.74);
+    const pulse = .81 + .105 * Math.sin(phase) + .065 * Math.sin(phase * 2.03) + .02 * Math.sin(now * 7);
+    const rub = bounded(rail.friction ?? 1);
+    set(layers.texture, 380 + velocity * 22, rub * rolling * (.105 + .046 * Math.sin(phase * .49)));
     set(layers.body, (rail.diesel ? 61 : 78) + velocity * 1.36, rolling * pulse * .38);
     const bridge = bounded(rail.bridge), pressure = bounded(rail.pressure);
     set(layers.deck, 76 - 27 * bridge + velocity * .58, rolling * (rail.covered ? .17 : .055 + .48 * bridge) * pulse);
     set(layers.portal, 115 + velocity * 2.8 + pressure * 82, pressure * .78);
 
     set(layers.slipstream, 195 + velocity * 6, bounded(velocity / 58) ** 1.6 * (rail.covered ? .33 : .16 + .1 * bridge));
-    const pass = bounded(rail.passing), shift = bounded(rail.doppler, 1.6) || 1;
+    const pass = bounded(rail.passing) * (this.railSpatial ? this.volumes.sfx * this.layers.runway : 1);
+    const shift = bounded(rail.doppler, 1.6) || 1;
     const gap = bounded(rail.passGap);
     set(layers.pass, (615 + gap * 185) * shift, pass * (.43 + gap * .22));
     set(layers.passMotor, 147 * shift, pass * .065 * pulse);
     const friction = rail.maglev ? 0 : bounded(rail.braking) * bounded(velocity / 2.5) * bounded(1 - velocity / 16);
     set(layers.friction, 1880 + velocity * 31 + Math.sin(now * 22) * 19, friction * .19);
-    const roughness = .76 + .16 * Math.sin(now * 29) + .08 * Math.sin(now * 67);
-    const contact = bounded(rail.squeal) * roughness;
-    const pitch = (rail.diesel ? 855 : rail.old ? 916 : 1060) + 9 * bounded(speed, 55) + 34 * Math.sin(now * 8.2) + 15 * Math.sin(now * 37);
-    set(layers.flange, pitch, contact * .082);
-    set(layers.overtone, pitch * 1.94 + 11 * Math.sin(now * 13), contact * .038);
-    set(layers.scrape, pitch * 2.42, contact * .42);
+    const curve = rail.maglev ? 0 : bounded(rail.squeal);
+    const flutter = Math.sin(now * 17 + .7 * Math.sin(phase)) + .46 * Math.sin(phase * .35);
+    const contact = rub * curve * (.71 + .18 * flutter + .066 * Math.sin(now * 43));
+    const pitch = (rail.diesel ? 815 : rail.old ? 918 : 1040) + 7 * bounded(speed, 55)
+      + 135 * curve + 28 * flutter + 17 * Math.sin(now * 6.7);
+    set(layers.flange, pitch, contact * .075);
+    set(layers.overtone, pitch * (1.87 + .076 * curve) + 13 * Math.sin(now * 13), contact * .036);
+    set(layers.scrape, pitch * (1.68 + .52 * pulse), contact * .63);
     const travel = bounded(rail.doorMotion);
-    set(layers.motor, 192 + 222 * travel, travel * .048);
-    set(layers.slide, 540 + 910 * travel, travel * .2);
+    set(layers.motor, (rail.opening ? 192 : 164) + 222 * travel, travel * .048);
+    set(layers.slide, (rail.opening ? 540 : 680) + 910 * travel, travel * (rail.opening ? .19 : .23));
     set(layers.valve, rail.charging ? 1090 : 2230, bounded(rail.valve) * .21);
     set(layers.regen, 256 + bounded(speed, 70) * 17, bounded(rail.regen) * .061);
   }
 
   update(game) {
     this.setState(game.status);
+    if (!this.masterVolume) return;
     const theme = game.mission?.music ?? { root: 45, bpm: 124 };
     const mode = theme.mode ?? 'minor', voice = theme.voice ?? 'sine';
     const rhythm = theme.rhythm !== false;
@@ -459,7 +486,7 @@ export class AudioEngine {
     const wave = profile?.wave ?? 'sawtooth';
     if (this.engine.type !== wave) this.engine.type = wave;
     const enginePitch = profile ? profile.base + power * profile.range + (rail && !rail.diesel ? speed * 3.3 : 0) : 35 + intensity * 190;
-    this.target(this.engine.frequency, enginePitch, .08);
+    this.target(this.engine.frequency, enginePitch * (rail?.pitchShift ?? 1), .08);
     this.target(this.filter.frequency, profile ? profile.filter + power * 900 : 180 + intensity * 700, .1);
     const audible = game.status === 'running' && this.enabled && this.volumes.sfx > 0;
     if (rail) this.updateRailLayers(rail, speed, audible, now, enginePitch);

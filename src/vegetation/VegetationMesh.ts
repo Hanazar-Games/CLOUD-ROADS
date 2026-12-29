@@ -148,6 +148,8 @@ export class VegetationMesh {
       const capacity = size ** 2 * (meadow ? MEADOW_GRID ** 2 : PLANT_GRID ** 2 / (far ? 4 : 1));
       const mesh = new InstancedMesh(this.geometry(layer), this.materials[layer], capacity);
       mesh.name = `vegetation-${KINDS[layer]}${detailLevel(layer) === 'near' ? '' : `-${detailLevel(layer)}`}`;
+      if (meadow || KINDS[layer] === 'grass') mesh.userData.reflectionSize = .6;
+      else if (KINDS[layer] === 'shrub') mesh.userData.reflectionSize = 1.8;
       mesh.count = 0; mesh.visible = false;
       mesh.castShadow = layer < 5 || layer === 12 || layer >= 14 && !far; mesh.receiveShadow = layer < 6 || layer >= 9;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);

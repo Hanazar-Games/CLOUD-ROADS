@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { visualControls } from '../../src/game/GraphicsSettings';
 import { ignite, closeSettings, openSettings } from './settings';
 
 const category = async (page: Page, name: string) => {
@@ -113,6 +114,127 @@ test('saves and reloads local presets, exports and imports JSON without applying
   await category(page, 'presets');
   await page.locator('#preset-list').selectOption('0'); await page.locator('#preset-delete').click();
   await page.reload(); await category(page, 'presets'); await expect(page.locator('#preset-list option')).toHaveText(['尚无预设']);
+});
+
+test('previews graphics, exports a selection without applying it and opens released format 20 files', async ({ page }) => {
+  await page.goto('/?seed=FLEET-FLAT'); await category(page, 'graphics');
+  const defaults = await page.evaluate(ids => Object.fromEntries(ids.map(id => [id, Number((document.getElementById(id) as HTMLInputElement).defaultValue)])), [...visualControls, 'rail-friction']);
+  const changes = { 'color-grade': 3, 'water-reflections': 2, 'reflection-interval': 5, 'render-scale': 75, 'motion-blur': 25,
+    'adaptive-target': 2, 'adaptive-floor': 85, 'film-temperature': 120, 'film-saturation': 75, 'film-contrast': 95, vignette: 35, 'film-grain': 15 };
+  for (const [id, value] of Object.entries(changes)) await page.locator(`#${id}`).fill(String(value));
+  await category(page, 'presets'); await page.locator('#preset-name').fill('云海 / 胶片'); await page.locator('#preset-save').click();
+  await category(page, 'graphics'); await page.locator('#graphics-preset').selectOption('minimal');
+  await category(page, 'presets');
+  await expect(page.locator('#preset-summary')).toContainText('75%');
+  await expect(page.locator('#preset-summary')).toContainText('768');
+  await expect(page.locator('#preset-graphics-diff')).toContainText('35% → 75%');
+  const downloadPromise = page.waitForEvent('download'); await page.locator('#preset-export-selected').click();
+  const download = await downloadPromise, buffer = await readFile((await download.path())!);
+  expect(download.suggestedFilename()).toMatch(/^cloud-roads-云海_胶片-\w+-75pct\.json$/);
+  const saved = JSON.parse(buffer.toString()); expect(saved.settings).toMatchObject(changes);
+  for (const id of visualControls) expect(Number.isFinite(saved.settings[id]), id).toBe(true);
+  await page.locator('#preset-import').setInputFiles({ name: 'graphics.json', mimeType: 'application/json', buffer });
+  await expect(page.locator('#preset-status')).toContainText('已校验');
+  await expect(page.locator('#render-scale')).toHaveValue('35');
+  await page.locator('#preset-apply').click();
+  await expect(page.locator('#preset-graphics-diff')).toBeHidden();
+  for (const id of visualControls) await expect(page.locator(`#${id}`)).toHaveValue(String(saved.settings[id]));
+  saved.settings['water-reflections'] = 3;
+  await page.locator('#preset-import').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+  await expect(page.locator('#preset-status')).toContainText('操作未完成');
+  await expect(page.locator('#water-reflections')).toHaveValue('2');
+  await expect(page.locator('#preset-apply')).toBeDisabled();
+  await expect(page.locator('#preset-export-selected')).toBeDisabled();
+  await expect(page.locator('#preset-list option')).toHaveText(['云海 / 胶片']);
+  for (const id of Object.keys(defaults)) delete saved.settings[id];
+  await page.locator('#preset-import').setInputFiles({ name: 'released.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+  await expect(page.locator('#preset-status')).toContainText('已校验');
+  await page.locator('#preset-apply').click();
+  for (const [id, value] of Object.entries(defaults)) await expect(page.locator(`#${id}`)).toHaveValue(String(value));
+});
+
+test('applies graphics from saved and portable presets without resetting a journey or unrelated settings', async ({ page }) => {
+  await page.goto('/?seed=FLEET-FLAT'); await category(page, 'graphics');
+  await page.locator('#graphics-preset').selectOption('minimal'); await page.locator('#frame-limit').fill('3');
+  await category(page, 'presets'); await page.locator('#preset-name').fill('轻装'); await page.locator('#preset-save').click();
+  const download = page.waitForEvent('download'); await page.locator('#preset-export-graphics').click();
+  const buffer = await readFile((await (await download).path())!), file = JSON.parse(buffer.toString());
+  expect(file.format).toBe('cloud-roads-graphics'); expect(file.version).toBe(1);
+  expect(Object.keys(file).sort()).toEqual(['format', 'name', 'settings', 'version']);
+  expect(file.settings).toMatchObject({ 'frame-limit': 3, 'cloud-toggle': false, 'render-scale': 35 });
+  expect(file.settings['vehicle-max-speed']).toBeUndefined(); expect(file.settings['weather-kind']).toBeUndefined();
+  await category(page, 'driving'); await page.locator('#vehicle-max-speed').fill('55');
+  await category(page, 'weather'); await page.locator('#weather-rain').check();
+  await expect(metric(page, 'Road ready')).toHaveText('yes');
+  const origin = await metric(page, 'Coordinates').innerText();
+  await category(page, 'explore'); await page.locator('#road-view').click();
+  await expect(metric(page, 'Coordinates')).not.toHaveText(origin);
+  await category(page, 'presets');
+  const position = await metric(page, 'Coordinates').textContent();
+  for (const imported of [false, true]) {
+    await category(page, 'graphics'); await page.locator('#graphics-preset').selectOption('balanced');
+    await page.locator('#frame-limit').fill('1'); await category(page, 'presets');
+    if (imported) {
+      await page.locator('#preset-import').setInputFiles({ name: 'graphics.json', mimeType: 'application/json', buffer });
+      await expect(page.locator('#preset-status')).toContainText('已校验');
+      await expect(page.locator('#preset-apply')).toBeDisabled();
+      await expect(page.locator('#preset-summary')).toContainText('仅包含画质');
+    }
+    await expect(page.locator('#preset-graphics-diff')).toBeVisible();
+    await page.locator('#preset-apply-graphics').click();
+    await expect(page.locator('#preset-status')).toContainText('已应用画质');
+    await expect(page.locator('#preset-graphics-diff')).toBeHidden();
+    await expect(page.locator('#graphics-preset')).toHaveValue('custom');
+    await expect(metric(page, 'Frame limit')).toHaveText('120');
+    await expect(metric(page, 'Render scale')).toHaveText('35%');
+    await expect(page.locator('#cloud-toggle')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#weather-rain')).toBeChecked();
+    await expect(page.locator('#vehicle-max-speed')).toHaveValue('55');
+    await expect(metric(page, 'Coordinates')).toHaveText(position!);
+    await expect(metric(page, 'Seed')).toHaveText('FLEET-FLAT');
+  }
+  file.settings['vehicle-max-speed'] = 250;
+  await page.locator('#preset-import').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(page.locator('#preset-status')).toContainText('操作未完成');
+  await expect(page.locator('#preset-apply-graphics')).toBeDisabled();
+  await expect(page.locator('#preset-list option')).toHaveText(['轻装']);
+  await expect(page.locator('#vehicle-max-speed')).toHaveValue('55');
+});
+
+test('keeps the latest local selection or name edit when an older file read completes', async ({ page }) => {
+  await page.goto('/?seed=FLEET-FLAT'); await category(page, 'presets');
+  const name = page.locator('#preset-name'), list = page.locator('#preset-list');
+  await name.fill('本机'); await page.locator('#preset-save').click();
+  await name.fill('文件');
+  const download = page.waitForEvent('download'); await page.locator('#preset-export-graphics').click();
+  const json = await readFile((await (await download).path())!, 'utf8');
+  await page.evaluate(text => {
+    File.prototype.text = () => new Promise(resolve => window.addEventListener('finish-import', () => resolve(text), { once: true }));
+  }, json);
+  for (const selectLocal of [true, false]) {
+    await page.locator('#preset-import').setInputFiles({ name: 'slow.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+    await expect(list).toHaveValue('');
+    if (selectLocal) await list.selectOption('0');
+    else await name.fill('草稿');
+    await page.evaluate(() => window.dispatchEvent(new Event('finish-import')));
+    await expect(name).toHaveValue(selectLocal ? '本机' : '草稿');
+    await expect(list).toHaveValue(selectLocal ? '0' : '');
+    await expect(list.locator('option')).toHaveText(['本机']);
+  }
+});
+
+test('directs blank preset names to the field without blocking export of a saved selection', async ({ page }) => {
+  await page.goto('/?seed=FLEET-FLAT'); await category(page, 'presets');
+  const name = page.locator('#preset-name');
+  await name.fill('已保存'); await page.locator('#preset-save').click();
+  for (const id of ['preset-save', 'startup-save', 'preset-export', 'preset-export-graphics']) {
+    await name.fill('   '); await page.locator('#' + id).click();
+    await expect(name).toBeFocused();
+    await expect(page.locator('#preset-status')).toBeEmpty();
+    expect(await name.evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
+  }
+  const download = page.waitForEvent('download'); await page.locator('#preset-export-selected').click();
+  expect((await download).suggestedFilename()).toContain('已保存');
 });
 
 test('rejects invalid imports and remains usable when browser storage is blocked', async ({ page }) => {

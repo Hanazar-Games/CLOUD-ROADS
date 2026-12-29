@@ -1,4 +1,29 @@
-export const interfaceMessages = `水面	Water surface	水面	수면	Superficie del agua
+import { parameterHelpMessages } from './ParameterHelpMessages';
+import { graphicsHelpMessages } from './GraphicsHelpMessages';
+
+export const interfaceMessages = `${graphicsHelpMessages}
+${parameterHelpMessages}
+声音与混音	Sound and mixing	サウンドとミキシング	사운드 및 믹싱	Sonido y mezcla
+背景音乐风格	Music style	BGM スタイル	배경 음악 스타일	Estilo de música
+随机型	By aircraft	機種に合わせる	기종별	Según el avión
+静谧巡航	Calm cruise	穏やかな巡航	잔잔한 순항	Crucero tranquilo
+节奏飞行	Rhythmic flight	リズミカルな飛行	경쾌한 비행	Vuelo rítmico
+全部飞行音效	All flight effects	飛行効果音全体	전체 비행 효과음	Todos los efectos de vuelo
+飞机背景音乐音量	Flight music volume	飛行中の BGM 音量	비행 배경 음악 음량	Volumen de música de vuelo
+飞机引擎与音效音量	Engine and flight effects volume	エンジンと飛行効果音の音量	엔진 및 비행 효과음 음량	Volumen del motor y los efectos de vuelo
+发动机与喷流	Engine and jet	エンジンと噴流	엔진 및 제트 분사음	Motor y propulsión
+风噪与气流	Wind and airflow	風切り音と気流	바람 및 기류	Viento y flujo de aire
+跑道滚动与接地	Runway roll and touchdown	滑走と接地	활주 및 착륙	Rodaje y toma de contacto
+座舱开关与机械	Cockpit switches and mechanisms	操縦席のスイッチと機械音	조종석 스위치 및 기계음	Interruptores y mecanismos de cabina
+外部视角保留喷流与风声，驾驶舱内自动隔音。分项音量不影响失速和自动驾驶断开警报；全部飞行音效设为 0 会静音所有音效。	Jet and wind sounds are quieter in the cockpit. Individual levels do not affect stall or autopilot disconnect alerts. Set all flight effects to 0 to mute every effect.	機外の噴流音と風切り音は操縦席内で弱まります。個別の音量は失速と自動操縦解除の警報に影響しません。飛行効果音全体を 0 にするとすべての効果音が消えます。	조종석에서는 분사음과 바람 소리가 줄어듭니다. 개별 음량은 실속 및 자동 조종 해제 경보에 영향을 주지 않습니다. 전체 비행 효과음을 0으로 설정하면 모든 효과음이 꺼집니다.	En cabina se atenúan el viento y la propulsión. Los niveles individuales no afectan a las alertas de pérdida y desconexión del piloto automático. Pon todos los efectos de vuelo a 0 para silenciarlos.
+暂停与离开页面时停止声音。警报暂时压低音乐。总音量、音乐和音效音量与地面共用，音乐风格和分项混音仅保留在本次飞行模式。	Audio stops when paused or in the background. Alerts briefly lower the music. Master, music and effects volumes are shared with ground mode. Music style and individual levels apply only to this flight session.	一時停止中やバックグラウンドでは音が止まり、警報中は音楽が小さくなります。マスター、音楽、効果音の音量は地上と共通です。音楽スタイルと個別の音量は今回の飛行中のみ有効です。	일시 정지하거나 페이지를 벗어나면 소리가 멈춥니다. 경보 중에는 음악이 작아집니다. 전체, 음악, 효과음 음량은 지상 모드와 공유합니다. 음악 스타일과 개별 음량은 이번 비행에만 적용됩니다.	El sonido se detiene al pausar o salir de la página. Las alertas bajan la música un momento. Los volúmenes general, de música y de efectos se comparten con el modo terrestre. El estilo y la mezcla individual solo se conservan en este vuelo.
+总音量 {master}% · 音乐 {music}% · 音效 {sfx}%	Master {master}% · Music {music}% · Effects {sfx}%	マスター {master}% · 音楽 {music}% · 効果音 {sfx}%	전체 {master}% · 음악 {music}% · 효과음 {sfx}%	General {master}% · Música {music}% · Efectos {sfx}%
+声音已静音，可用顶部按钮恢复。	Muted. Use the top button to enable sound.	消音中です。上部のボタンで解除できます。	음소거 상태입니다. 위쪽 버튼으로 해제하세요.	Sonido silenciado. Usa el botón superior para activarlo.
+正在连接声音设备…	Connecting to the audio device…	オーディオ機器に接続中…	오디오 장치에 연결 중…	Conectando al dispositivo de audio…
+声音已暂停。	Audio paused.	サウンドは一時停止中です。	소리가 일시 정지되었습니다.	Sonido en pausa.
+声音设备尚未就绪，请重试。	Audio device not ready. Try again.	オーディオ機器の準備ができていません。再試行してください。	오디오 장치가 준비되지 않았습니다. 다시 시도하세요.	El dispositivo de audio aún no está listo. Vuelve a intentarlo.
+重新启用声音	Enable sound again	音声を再度有効にする	소리 다시 켜기	Reactivar sonido
+水面	Water surface	水面	수면	Superficie del agua
 以起点机场为基准，负值表示水面低于机场。调高水位会淹没部分浅滩。	Negative values place the water below the starting airport. Raising the level submerges some shallows.	負の値は出発空港より低い水位です。水位を上げると浅瀬の一部が沈みます。	음수는 출발 공항보다 낮은 수위를 뜻합니다. 수위를 높이면 여울 일부가 잠깁니다.	Los valores negativos sitúan el agua por debajo del aeropuerto de salida. Al subir el nivel se inundan algunos bancos de arena.
 无尽海洋中，占比越高，海岛越少。河道会随占比加宽，湖泊和海湾也会扩大。交通设施周围仍保留陆地。	In Endless ocean, higher coverage means fewer islands. Rivers widen and lakes and bays expand. Land remains around transport routes.	海洋では水域を増やすと島が減り、川幅が広がり、湖や湾も大きくなります。交通施設の周囲には陸地を残します。	바다에서 수역 비율을 높이면 섬이 줄어듭니다. 강폭이 넓어지고 호수와 만이 커집니다. 교통 시설 주변에는 육지가 남습니다.	Con mayor cobertura hay menos islas en Océano infinito. Los ríos se ensanchan y los lagos y bahías crecen. Se conserva terreno alrededor de las vías de transporte.
 控制适合建造房屋的水岸地块中有多少会生成建筑。设为 0% 可关闭滨水建筑。	Sets the share of suitable waterfront plots to build on. Set to 0% to disable waterfront buildings.	建築可能な水辺の区画に建物を配置する割合です。0% で水辺の建物を無効にします。	건축 가능한 물가 부지에 건물을 배치할 비율입니다. 0%로 설정하면 수변 건물이 사라집니다.	Determina la proporción de parcelas aptas junto al agua que se edifican. Con 0% no se generan edificios costeros.
@@ -37,22 +62,24 @@ export const interfaceMessages = `水面	Water surface	水面	수면	Superficie 
 航站楼方向	To terminal	ターミナル方面	터미널 방면	Hacia la terminal
 3F 大厅 ↔ 街面	3F Lobby ↔ Street	3F ロビー ↔ 地上	3F 로비 ↔ 지상	Vestíbulo 3F ↔ Calle
 3F 大厅 · 街面	3F Lobby · Street level	3F ロビー · 地上	3F 로비 · 지상	Vestíbulo 3F · Nivel de calle
-乘电梯到2F 安检 · 检票	Lift to 2F · Security and gates	2F 検査・改札階へ	2F 보안 검색대와 개찰구로 이동	Ascensor a 2F · Control y tornos
+乘电梯到2F 候车厅	Lift to 2F · Waiting hall	2F 待合室へ	2F 대합실로 이동	Ascensor a 2F · Sala de espera
 乘电梯到1F 站台	Lift to 1F · Platform	1F ホームへ	1F 승강장으로 이동	Ascensor a 1F · Andén
 乘电梯到3F 大厅	Lift to 3F · Lobby	3F ロビーへ	3F 로비로 이동	Ascensor a 3F · Vestíbulo
 乘电梯到街面	Lift to street level	地上へ	지상으로 이동	Ascensor a la calle
-电梯运行中 · 前往2F 安检 · 检票	Lift in motion · 2F Security and gates	移動中 · 2F 検査・改札階へ	이동 중 · 2F 보안 검색대와 개찰구	En movimiento · 2F Control y tornos
+电梯运行中 · 前往2F 候车厅	Lift in motion · 2F Waiting hall	移動中 · 2F 待合室	이동 중 · 2F 대합실	En movimiento · 2F Sala de espera
 电梯运行中 · 前往1F 站台	Lift in motion · 1F Platform	移動中 · 1F ホームへ	이동 중 · 1F 승강장	En movimiento · 1F Andén
 电梯运行中 · 前往3F 大厅	Lift in motion · 3F Lobby	移動中 · 3F ロビーへ	이동 중 · 3F 로비	En movimiento · 3F Vestíbulo
 电梯运行中 · 前往街面	Lift in motion · Street level	移動中 · 地上へ	이동 중 · 지상	En movimiento · Calle
-3F 进出站大厅 · 进站下至 2F 安检，出站沿绿色指引	3F Lobby · Go down to 2F for security or follow green signs to exit	3F ロビー · 入場は2Fの検査場へ、出口は緑の案内に従ってください	3F 로비 · 입장 시 2F 보안 검색대로 내려가고 나갈 때는 녹색 안내를 따르세요	3F Vestíbulo · Baja a 2F para el control o sigue las señales verdes para salir
+3F 进出站大厅 · 请从安检门通过	3F Lobby · Walk through security	3F ロビー · 検査ゲートを通ってください	3F 로비 · 보안 검색대를 통과하세요	3F Vestíbulo · Pasa por el control
 进站 · 乘直梯或走两侧楼梯到 3F 大厅	Entrance · Take the lift or side stairs to the 3F lobby	入口 · エレベーターか両側の階段で3Fロビーへ	입구 · 승강기나 양쪽 계단으로 3F 로비로 이동하세요	Entrada · Sube al vestíbulo de 3F en ascensor o por las escaleras laterales
-1F 站台 · 出站请先上 2F 检票层	1F Platform · Go up to the gates on 2F to exit	1F ホーム · 出口は2Fの改札へ	1F 승강장 · 나가려면 2F 개찰구로 올라가세요	1F Andén · Para salir, sube a los tornos de 2F
+1F 站台 · 出站请上 3F 出闸	1F Platform · Exit via the gates on 3F	1F ホーム · 出口は3Fの改札へ	1F 승강장 · 3F 개찰구로 나가세요	1F Andén · Salida por los tornos de 3F
 请从安检门通过	Walk through the security scanner	検査ゲートを通ってください	보안 검색대를 통과하세요	Pasa por el control de seguridad
 安检通过 · 请沿通道检票	Security cleared · Continue to the ticket gates	検査完了 · 改札へ進んでください	검색 완료 · 개찰구로 이동하세요	Control superado · Sigue hasta los tornos
-2F 检票层 · 乘电梯或走两端楼梯前往 1F 站台	2F Gates · Take the lift or stairs at either end to the 1F platform	2F 改札階 · エレベーターか両端の階段で1Fホームへ	2F 개찰층 · 승강기나 양쪽 계단을 이용해 1F 승강장으로 이동하세요	2F Tornos · Usa el ascensor o las escaleras de los extremos para ir al andén de 1F
-2F 检票层 · 出闸后上 3F 大厅	2F Gates · Pass through the exit gates and go up to the 3F lobby	2F 改札階 · 改札を出て3Fロビーへ	2F 개찰층 · 개찰구를 지나 3F 로비로 올라가세요	2F Tornos · Pasa por los tornos de salida y sube al vestíbulo de 3F
-出站 · 请上 3F 大厅	Exit · Go up to the 3F lobby	出口 · 3Fロビーへ	출구 · 3F 로비로 올라가세요	Salida · Sube al vestíbulo de 3F
+2F 候车厅 · 请上 3F 出闸	2F Waiting hall · Go up to the exit gates on 3F	2F 待合室 · 出口は3Fの改札へ	2F 대합실 · 3F 개찰구로 나가세요	2F Sala de espera · Salida por 3F
+2F 候车厅 · 沿两端站台入口下至 1F	2F Waiting hall · Platforms at both ends, down to 1F	2F 待合室 · 両端の入口から1Fホームへ	2F 대합실 · 양쪽 끝에서 1F 승강장으로	2F Sala de espera · Acceso al andén por ambos extremos
+3F 出站 · 沿绿色指引前往出口	3F · Follow green signs to the exits	3F · 緑の案内に従い出口へ	3F · 녹색 표지판을 따라 출구로	3F · Sigue las señales verdes
+3F 出站 · 请先出闸	3F · Pass through the exit gates	3F · 出場改札へ	3F · 개찰구로 나가세요	3F · Pasa por los tornos de salida
+3F 检票口 · 下至 2F 候车厅或 1F 站台	3F Gates · Down to 2F waiting hall or 1F platforms	3F 改札 · 2F 待合室、1F ホームへ	3F 개찰구 · 2F 대합실 또는 1F 승강장으로	3F Tornos · Baja a la sala de 2F o al andén de 1F
 乘电梯到地铁站台	Lift to metro platform	エレベーターで地下鉄ホームへ	승강기로 지하철 승강장 이동	Ascensor al andén
 乘电梯到值机大厅	Lift to check-in hall	エレベーターで出発ロビーへ	승강기로 탑승 수속장 이동	Ascensor a facturación
 请先驶回正线一股道。	Return to main track 1 first.	本線の1番線に戻ってください。	먼저 본선 1번 선로로 돌아가세요.	Vuelve a la vía principal 1.
@@ -406,7 +433,7 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 驾驶时输入目的站号并点击直达。列车会越过中间站，到站停车。按 A 可取消直达。本趟限速填 0 可解除电子限速，留空调速可恢复原设置。	Enter a station number and select Direct to skip intermediate stops and halt at the destination. Press A to cancel. Set the trip cap to 0 for no electronic limit or apply a blank value to restore your settings.	駅番号を入力し直行を選ぶと、途中駅を通過して目的駅で停車します。A で解除。今回の上限は 0 で電子制限を解除し、空欄で設定すると元の設定に戻ります。	역 번호를 입력하고 직행을 누르면 중간 역을 지나 목적지에 정차합니다. A로 취소합니다. 이번 운행 제한을 0으로 설정하면 전자 제한을 해제하고 빈칸을 적용하면 원래 설정으로 돌아갑니다.	Introduce el número y pulsa Directo para omitir paradas intermedias y detenerte en destino. Pulsa A para cancelar. Usa 0 para quitar el límite electrónico o aplica un valor en blanco para restaurar los ajustes.
 站台弯曲强度	Platform curvature	ホームの曲がり具合	승강장 곡률	Curvatura del andén
 起伏比例 100% 跟随公路，0% 保持基准高度。手动修改上下坡会关闭坡度同步。混合线路的架桥落差越小，越容易跨谷架桥。	100% follows road elevation and 0% keeps the base level. Editing a grade disables synchronization. A lower drop threshold creates more bridges on mixed lines.	100%で道路の起伏に合わせ、0%で基準高度を保ちます。勾配の手動変更で同期を解除します。混合路線では最小落差を下げると橋が増えます。	100%는 도로 기복을 따르고 0%는 기준 높이를 유지합니다. 경사를 직접 조정하면 동기화가 꺼집니다. 혼합 노선에서는 최소 낙차가 작을수록 다리가 늘어납니다.	El 100% sigue la carretera y el 0% mantiene la altura base. Editar las pendientes desactiva la sincronización. Un umbral menor crea más puentes en líneas mixtas.
-坡度上限跟随公路	Match road grade limit	道路と勾配上限を同期	도로 최대 경사와 동기화	Sincronizar pendiente máxima con la carretera
+跟随公路坡度 · 最高 6%	Follow road grade · max 6%	道路勾配に追従 · 最大6%	도로 경사 따르기 · 최대 6%	Seguir pendiente vial · máx. 6%
 公路起伏跟随比例	Road elevation variation	道路の起伏への追従率	도로 기복 반영 비율	Intensidad del relieve de la carretera
 自动架桥起始落差	Minimum drop for automatic bridges	自動架橋の最小落差	자동 교량 최소 낙차	Desnivel mínimo para puentes automáticos
 桥头过渡基准长度	Base bridge approach length	橋の取付部の基準長	교량 진입부 기준 길이	Longitud base de transición al puente
@@ -525,7 +552,7 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 铁路海拔下目标	Low rail altitude target	鉄道の低い標高目標	철도 최저 고도 목표	Objetivo bajo de altitud ferroviaria
 铁路海拔上目标	High rail altitude target	鉄道の高い標高目標	철도 최고 고도 목표	Objetivo alto de altitud ferroviaria
 隧道长度	Tunnel length	トンネルの長さ	터널 길이	Longitud del túnel
-检票层以下目标深度	Target depth below ticket hall	改札階からの目標深度	개찰층 아래 목표 깊이	Profundidad bajo la zona de control
+候车层以下目标深度	Target depth below waiting hall	待合階からの目標深度	대합실 아래 목표 깊이	Profundidad bajo la sala de espera
 正线限速	Main-line speed limit	本線制限速度	본선 제한 속도	Límite de la vía principal
 隧道限速	Tunnel speed limit	トンネル制限速度	터널 제한 속도	Límite del túnel
 机场支线限速	Airport branch speed limit	空港支線の制限速度	공항 지선 제한 속도	Límite del ramal al aeropuerto
@@ -618,6 +645,13 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 铁路客运站	Passenger rail terminal	鉄道旅客駅	철도 여객역	Estación de trenes de pasajeros
 车站出入口数量	Station entrances	駅の出入口数	역 출입구 수	Accesos de la estación
 调整列车在站台和隧道中的反射声，设为 0 可关闭。	Adjust train reflections at stations and in tunnels. Set to 0 to disable.	駅やトンネル内の列車の反響を調整します。0 で無効。	승강장과 터널에서 열차 반향을 조절합니다. 0으로 설정하면 꺼집니다.	Ajusta el eco del tren en estaciones y túneles. Ponlo a 0 para desactivarlo.
+首车门位	First car	先頭車の扉	선두 차량 문	Puertas del primer coche
+向内对开	Inward swing	内開き	안쪽 여닫이	Apertura interior
+双扇平移	Sliding pair	両開き引き戸	양쪽 미닫이	Doble corredera
+中心间距	Door spacing	扉の中心間隔	출입문 중심 간격	Distancia entre centros
+过街天桥 · 沿黄色引导线前往站前路	Footbridge · Follow the yellow line to Station Road	歩道橋 · 黄色の線に沿って駅前通りへ	육교 · 노란 선을 따라 역 앞 도로로 이동하세요	Pasarela · Sigue la línea amarilla hasta la calle de la estación
+轮轨摩擦音量	Wheel–rail friction	車輪とレールの摩擦音	차륜 마찰음	Fricción rueda-carril
+调整钢轮滚动的摩擦声和过弯时的轮缘啸叫，保留接缝敲击声。	Adjust wheel friction and curve squeal independently of rail joint impacts.	継ぎ目の音を保ったまま、車輪の摩擦音とカーブのきしみ音を調整します。	이음매 충격음과 별도로 바퀴 마찰음과 커브 소리를 조절합니다.	Ajusta el roce y el chirrido en curvas sin afectar a los golpes en las juntas.
 行车回声	Rail echo	走行時の反響	주행 반향	Eco ferroviario
 列车动力音量	Train traction volume	列車の駆動音量	열차 구동음 음량	Volumen de tracción del tren
 轮轨音量	Wheel and rail volume	車輪とレールの音量	차륜 및 선로 음량	Volumen de ruedas y rieles
@@ -657,4 +691,77 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 市域快线型	Regional rapid metro	広域快速メトロ	광역 급행 전동차	Metro regional rápido
 紫线涂装 · 短车鼻 · 高频站间启停	Purple livery · Short nose · Frequent stops	紫の帯・短い先頭部・高頻度停車	보라색 도색 · 짧은 전두부 · 잦은 정차	Librea púrpura · Morro corto · Paradas frecuentes
 琥珀腰线 · 渐缩车头 · 市域长距离运行	Amber stripe · Tapered cab · Longer trips	琥珀の帯・流線形先頭部・長距離運転	호박색 띠 · 유선형 선두부 · 장거리 운행	Franja ámbar · Cabina afilada · Viajes largos
+隐藏界面 · 0	Hide HUD · 0	表示を隠す · 0	화면 숨기기 · 0	Ocultar panel · 0
+显示界面 · 0	Show HUD · 0	表示を戻す · 0	화면 표시 · 0	Mostrar panel · 0
+本次发车	Departure	発車まで	이번 출발	Salida
+对向下一班	Next opposite train	対向列車の到着	다음 반대편 열차	Próximo en sentido contrario
+车门	Doors	ドア	출입문	Puertas
+施闸 / 缓解	Apply / release	制動 / 緩解	제동 / 해제	Frenar / soltar
+切换模式	Switch mode	モード切替	모드 전환	Cambiar modo
+外部视角	Exterior	車外視点	외부 시점	Exterior
+牵引与制动	Power / brake	力行・制動	동력 / 제동	Tracción y freno
+牵引挡位	Power notch	力行ノッチ	동력 단계	Punto de tracción
+按住加速 / 制动	Hold to accelerate / brake	長押しで加速 / 制動	길게 눌러 가속 / 제동	Mantén para acelerar / frenar
+归零	Neutral	中立	중립	Neutro
+换向	Reverse	方向切替	방향 전환	Invertir
+自由视角	Free camera	自由視点	자유 시점	Cámara libre
+驾驶室	Cab	運転室	운전실	Cabina
+动力	Power	電源	동력	Potencia
+暂停发车	Held	発車見合わせ	출발 보류	En espera
+准备发车	Preparing	発車準備中	출발 준비 중	Preparando salida
+手动发车	Manual	手動発車	수동 출발	Manual
+本站终到	Terminates here	当駅止まり	종착역	Fin de trayecto
+号站台	Platform	番のりば	번 승강장	Andén
+下一班到站	Next arrival	次の到着	다음 도착	Próxima llegada
+对向发车	Opposite departure	対向列車の発車	반대편 출발	Salida en sentido contrario
+暂无班次	No service	列車情報なし	운행 정보 없음	Sin servicio
+候车	Waiting	待ち時間	대기	Espera
+材质、阴影与倒影	Materials, shadows & reflections	質感・影・映り込み	재질, 그림자와 반사	Materiales, sombras y reflejos
+材质法线与粗糙度	Surface normals & roughness	表面の法線と粗さ	표면 법선과 거칠기	Normales y rugosidad
+环境反光	Environment reflections	環境の映り込み	환경 반사	Reflejos del entorno
+阴影柔和度	Shadow softness	影の柔らかさ	그림자 부드러움	Suavidad de sombras
+环境光遮蔽	Ambient occlusion	アンビエントオクルージョン	앰비언트 오클루전	Oclusión ambiental
+接触阴影	Contact shadows	接触影	접촉 그림자	Sombras de contacto
+水面平面倒影	Planar water reflections	水面の平面反射	수면 평면 반사	Reflejos planos del agua
+倒影刷新间隔	Reflection update interval	反射の更新間隔	반사 갱신 간격	Intervalo de actualización del reflejo
+电影调色与镜头	Color grading & lens	カラーグレーディングとレンズ	색 보정 및 렌즈	Etalonaje y lente
+ACES 调色风格	ACES color grade	ACES カラースタイル	ACES 색감	Estilo de color ACES
+调色强度	Grade intensity	カラー調整の強さ	색 보정 강도	Intensidad del estilo
+画面曝光	Exposure	露出	노출	Exposición
+高光泛光	Highlight bloom	ハイライトのにじみ	하이라이트 블룸	Resplandor
+逆光光束	Sun shafts	光芒	햇살 빛줄기	Rayos de sol
+镜头动态模糊	Camera motion blur	カメラのモーションブラー	카메라 동작 흐림	Desenfoque de movimiento
+空气与天气粒子	Air & weather particles	大気と天気の粒子	대기 및 날씨 입자	Partículas del aire y del clima
+雨雪粒子数量	Rain & snow particles	雨と雪の粒子量	비와 눈 입자 수	Partículas de lluvia y nieve
+空气微粒数量	Airborne particles	空気中の微粒子	공기 중 입자 수	Partículas en suspensión
+导出所选预设 JSON	Export selected preset JSON	選択中のプリセットを JSON に書き出す	선택한 프리셋 JSON 내보내기	Exportar preajuste seleccionado a JSON
+已导出所选预设。	Selected preset exported.	選択中のプリセットを書き出しました。	선택한 프리셋을 내보냈습니다.	Se exportó el preajuste seleccionado.
+画质差异	Graphics differences	画質の違い	그래픽 차이	Diferencias gráficas
+当前值 → 预设值	Current → Preset	現在値 → プリセット値	현재 값 → 프리셋 값	Actual → Preajuste
+参数说明与画面对比	Details & visual comparison	設定の説明と画面比較	설명 및 화면 비교	Detalles y comparación visual
+展开时的画面	When opened	開いたとき	열었을 때	Al abrir
+当前画面	Current view	現在の画面	현재 화면	Vista actual
+设置期间镜头静止。返回旅程后转动视角，或沿道路移动即可观察模糊效果。	The camera is still in settings. Return to the journey and turn or move along the road to see motion blur.	設定中はカメラが静止します。戻って視点を回すか、道路を進むとブラーを確認できます。	설정 중에는 카메라가 정지합니다. 돌아가서 시점을 돌리거나 도로를 따라 움직여 흐림 효과를 확인하세요.	La cámara está quieta en los ajustes. Vuelve al viaje y gira la vista o avanza para ver el desenfoque.
+仅应用画质	Apply graphics only	画質のみ適用	그래픽만 적용	Aplicar solo los gráficos
+导出当前画质 JSON	Export current graphics as JSON	現在の画質設定を JSON に書き出す	현재 그래픽을 JSON으로 내보내기	Exportar gráficos actuales a JSON
+已应用画质，当前旅程和位置已保留。	Graphics applied. Your journey and position are unchanged.	画質を適用しました。現在の旅と位置はそのままです。	그래픽을 적용했습니다. 현재 여정과 위치는 그대로입니다.	Se aplicaron los gráficos. Tu viaje y tu posición se mantienen.
+已导出画质、帧率上限和云层开关。	Exported graphics settings, frame-rate limit and cloud toggle.	画質設定、フレームレート上限、雲の表示設定を書き出しました。	그래픽 설정, 프레임 제한과 구름 표시 설정을 내보냈습니다.	Se exportaron los gráficos, el límite de FPS y la visibilidad de las nubes.
+仅包含画质、帧率上限和云层开关。	Includes only graphics settings, the frame-rate limit and the cloud toggle.	画質設定、フレームレート上限、雲の表示設定のみを含みます。	그래픽 설정, 프레임 제한과 구름 표시 설정만 포함합니다.	Solo incluye los gráficos, el límite de FPS y la visibilidad de las nubes.
+画质预设格式或参数范围不正确。当前设置未改变。	Invalid graphics preset format or out-of-range value. Current settings are unchanged.	画質プリセットの形式が無効か、値が範囲外です。現在の設定は変更されていません。	그래픽 프리셋 형식이 잘못되었거나 값이 범위를 벗어났습니다. 현재 설정은 그대로입니다.	El formato del preajuste gráfico es incorrecto o hay valores fuera de rango. Se conservan los ajustes actuales.
+自适应目标帧率	Adaptive frame rate target	自動調整の目標フレームレート	자동 조절 목표 프레임률	Frecuencia objetivo del ajuste automático
+最低渲染比例	Minimum render scale	最小描画倍率	최소 렌더링 비율	Escala mínima de renderizado
+手动上限	Manual maximum	手動設定の上限	수동 상한	Máximo manual
+自适应下限	Adaptive minimum	自動調整の下限	자동 조절 하한	Mínimo adaptable
+画面色温	Color temperature	色温度	색온도	Temperatura de color
+画面饱和度	Saturation	彩度	채도	Saturación
+画面对比度	Contrast	コントラスト	대비	Contraste
+镜头暗角	Vignette	周辺減光	비네팅	Viñeteado
+胶片颗粒	Film grain	フィルム粒子	필름 그레인	Grano de película
+放大对比	Enlarge comparison	拡大して比較	확대 비교	Ampliar comparación
+关闭对比	Close comparison	比較を閉じる	비교 닫기	Cerrar comparación
+拖动分界线或按左右方向键对比画面	Drag the divider or use the left and right arrow keys to compare views	境界線をドラッグするか、左右の矢印キーを押して画面を比較できます	구분선을 드래그하거나 좌우 방향키로 화면을 비교하세요	Arrastra la línea o usa las flechas izquierda y derecha para comparar las imágenes
+恢复此项默认值	Reset this setting to default	この項目を初期値に戻す	이 항목을 기본값으로 복원	Restablecer este ajuste
+恢复展开时的数值	Restore value at opening	開いたときの値に戻す	펼쳤을 때의 값으로 복원	Recuperar el valor al abrir
+自适应渲染	Adaptive rendering	描画の自動調整	렌더링 자동 조절	Renderizado adaptativo
+色彩与胶片	Color and film	色彩とフィルム	색상 및 필름	Color y película
 `;

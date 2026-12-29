@@ -12,14 +12,14 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   await page.locator('#metro-second-gap').fill('1600');
   await page.locator('#metro-spacing-seed').fill('73');
   await page.locator('#metro-cars').fill('25');
-  await page.locator('#metro-car-length').fill('24');
+  await page.locator('#metro-car-length').fill('25');
   await expect(page.locator('#metro-editor-preview')).toContainText('随机站距 700–1600 m');
   await page.locator('#metro-editor-apply').click();
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
   await expect(hud).toHaveAttribute('data-rail-route', 'airport');
   await expect(hud.locator('.metro-route-stops')).toContainText('机场总站');
-  await expect(hud.locator('.metro-consist')).toContainText('25 节 · 619.2 m');
+  await expect(hud.locator('.metro-consist')).toContainText('25 节 · 644.2 m');
   await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyZ'); await page.keyboard.press('KeyP');
   await page.screenshot({ path: info.outputPath('airport-station-25-car-metro.png') });
   await hud.locator('[data-metro-action="return"]').click();
@@ -31,6 +31,7 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   const z = (await position.textContent())!.split(',')[2];
   await page.reload(); await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
+  await expect(page.locator('#metro-car-length')).toHaveValue('25');
   await expect(page.locator('#metro-spacing')).toHaveValue('random');
   await expect(page.locator('#metro-spacing-seed')).toHaveValue('73');
   await page.locator('#metro-editor-close').click();

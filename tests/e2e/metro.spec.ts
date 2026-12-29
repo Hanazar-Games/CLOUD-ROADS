@@ -72,7 +72,7 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await action('sound').click();
   await action('mix').click();
   const mix = page.locator('#rail-audio-mix');
-  await expect(mix.getByRole('slider')).toHaveCount(7);
+  await expect(mix.getByRole('slider')).toHaveCount(8);
   await expect(mix.locator('#rail-audio-echo')).toHaveValue('64');
   await mix.locator('#rail-audio-runway').fill('35');
   await expect(mix.locator('#rail-audio-runway-value')).toHaveText('35%');
@@ -293,7 +293,7 @@ test('boards the metro from the road, drives, then boards beneath the city at an
   await page.locator('#metro-departure').selectOption('1');
   const walkingPosition = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
   await expect(page.locator('#station-hint')).toContainText('3F 进出站大厅');
-  await expect.poll(async () => (await walkingPosition())[0]).toBeCloseTo(1433.6, 0);
+  await expect.poll(async () => (await walkingPosition())[0]).toBeCloseTo(1432.9, 0);
   const streetY = (await walkingPosition())[1];
   await board.click();
   await expect(value('next')).toContainText('云海002站');
@@ -326,11 +326,19 @@ test('boards the metro from the road, drives, then boards beneath the city at an
   };
   await walk('KeyW', ([, , z]) => z < platform[2] - 34, true);
   await expect.poll(async () => (await walkingPosition())[1]).toBeCloseTo(streetY - 5.4, 0);
-  await walk('KeyA', ([x]) => x < platform[0] - 5.25);
+  // Pass the 2F restroom, then approach the right-hand stairs from the lower landing.
+  await walk('KeyD', ([x]) => x > platform[0] + 1.95);
   await walk('KeyS', ([, , z]) => z > platform[2] - 7, true);
-  await walk('KeyS', ([, , z]) => z > platform[2] - .35);
-  await walk('KeyA', ([x]) => x < platform[0] - 14.65);
+  await walk('KeyD', ([x]) => x > platform[0] + 5);
+  await walk('KeyW', ([, , z]) => z < platform[2] - 25, true);
+  await expect(page.locator('#station-hint')).toContainText('3F 出站');
+  await walk('KeyD', ([x]) => x > platform[0] + 8.6);
+  // Slow down before the 1.68 m gate so the next position update cannot carry us into the lift.
+  await walk('KeyS', ([, , z]) => z > platform[2] - 8, true);
+  await walk('KeyS', ([, , z]) => z > platform[2] - 2.15);
+  await walk('KeyA', ([x]) => x < platform[0] - 15.5);
   await walk('KeyW', ([, , z]) => z < platform[2] - 64, true);
+  await expect(page.locator('#station-hint')).toContainText('B · 3F 大厅 · 街面');
   await expect.poll(async () => (await walkingPosition())[1]).toBeCloseTo(streetY, 0);
   await expect(page.locator('#seed')).toHaveValue('CLOUD-METRO');
   expect(errors).toEqual([]);
@@ -411,6 +419,7 @@ test('changes both station gaps and the train formation, then restores them on r
   await page.screenshot({ path: info.outputPath('metro-custom-editor.png') });
   await page.locator('#metro-editor-apply').click();
   await expect(editor).toBeHidden();
+  expect(errors).toEqual([]);
   await expect(page.locator('#metro-departure')).toHaveValue('1');
   await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'glb', { timeout: 15000 });
   await page.locator('#metro-board').click({ timeout: 30000 });
@@ -499,7 +508,7 @@ test('switches to both sourced metro models and restores the last choice', async
   expect(errors).toEqual([]);
 });
 
-test('rides both accessible lifts via security and ticket gates on foot', async ({ page }) => {
+test('clears 3F gates on foot and rides the three-stop lift via the 2F lounge', async ({ page }) => {
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -519,15 +528,19 @@ test('rides both accessible lifts via security and ticket gates on foot', async 
     { intervals: [60], timeout: 17000 }).toBeGreaterThan(distance));
   await page.locator('#world').focus();
   await expect(hint).toContainText('3F 进出站大厅');
-  await walk('KeyA', () => expect(lift).toBeVisible());
-  await expect(lift).toContainText('安检');
-  await lift.click();
+  await expect(lift).toBeHidden();
+  await forward(16.6);
+  await expect(hint).toContainText('3F 检票口');
+  await walk('KeyD', () => expect(lift).toBeVisible());
+  const alternate = page.locator('#station-lift-alt');
+  await expect(lift).toContainText('1F 站台');
+  await expect(alternate).toContainText('2F 候车厅');
+  await alternate.click();
   await expect(hint).toContainText('电梯运行中');
   await expect.poll(async () => (await position())[1], { timeout: 16000 }).toBeCloseTo(street - 5.4, 0);
   await expect(lift).toBeVisible({ timeout: 10000 });
-  await forward(16.4);
-  await expect(hint).toContainText('检票层');
-  await walk('KeyD', () => expect(lift).toBeVisible());
+  await expect(hint).toContainText('2F 候车厅');
+  await expect(alternate).toContainText('3F 大厅');
   await expect(lift).toContainText('站台');
   await page.keyboard.press('1');
   await expect(hint).toContainText('电梯运行中');
@@ -564,7 +577,7 @@ test('uses the street lift in both directions and steps back inside the 3F lobby
   await expect(page.locator('#world')).toBeFocused();
   await lift.click();
   await expect(hint).toContainText('前往街面');
-  await expect.poll(async () => (await position())[1], { timeout: 16000 }).toBeLessThan(lobby - 12);
+  await expect.poll(async () => (await position())[1], { timeout: 16000 }).toBeCloseTo(lobby - 11.6, 1);
   await expect(lift).toContainText('3F 大厅', { timeout: 10000 });
   await page.keyboard.press('1');
   await expect(hint).toContainText('前往3F 大厅');

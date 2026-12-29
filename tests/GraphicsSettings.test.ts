@@ -4,6 +4,8 @@ import { graphicsPosition, graphicsValue, graphicsLabel, renderPixelRatio } from
 it('supports 200 percent rendering and fits the complete image within GPU limits', () => {
   expect(renderPixelRatio(1920, 1080, 1, 2, 16384)).toBe(2);
   expect(renderPixelRatio(1920, 1080, 2, 2, 16384)).toBe(3);
+  expect(Math.floor(900 * renderPixelRatio(1440, 900, 1, .8 * .7, 8192))).toBe(504);
+  expect(Math.floor(390 * renderPixelRatio(390, 844, 1.5, .6, 8192))).toBe(351);
   const ratio = renderPixelRatio(7680, 4320, 2, 2, 8192);
   expect(7680 * ratio).toBeLessThanOrEqual(8192);
   expect(4320 * ratio).toBeLessThanOrEqual(8192);

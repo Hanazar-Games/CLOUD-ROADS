@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { graphicsControls } from '../../src/game/GraphicsSettings';
 import { closeSettings, control } from './settings';
 
 test('runs the minimal highway preset and restores balanced terrain without losing road readiness', async ({ page }) => {
@@ -20,6 +21,10 @@ test('runs the minimal highway preset and restores balanced terrain without losi
 test('thins vegetation in place without resizing graphics or regenerating terrain', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
+    const read = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (param: number) {
+      return param === this.MAX_RENDERBUFFER_SIZE ? 1600 : read.call(this, param);
+    };
     const descriptor = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')!;
     Reflect.set(window, 'canvasResizes', 0);
     Object.defineProperty(HTMLCanvasElement.prototype, 'width', { ...descriptor, set(value) {
@@ -53,8 +58,13 @@ test('thins vegetation in place without resizing graphics or regenerating terrai
   });
   await expect(page.locator('#render-scale-value')).toHaveText('75%');
   await expect(metric('Render scale')).toHaveText('75%');
-  expect(await page.evaluate(() => Reflect.get(window, 'canvasResizes'))).toBe(resizes + 2);
+  expect(await page.evaluate(() => Reflect.get(window, 'canvasResizes'))).toBe(resizes + 1);
   expect(await page.locator('#world').evaluate(node => (node as HTMLCanvasElement).width)).toBe(1080);
+  await slider.fill('200');
+  await expect(page.locator('#world')).toHaveAttribute('width', '1600');
+  await slider.fill('175');
+  await expect(metric('Render scale')).toHaveText('175%');
+  expect(await page.evaluate(() => Reflect.get(window, 'canvasResizes'))).toBe(resizes + 2);
   expect(errors).toEqual([]);
 });
 
@@ -62,7 +72,7 @@ test('offers labeled performance sliders and keeps them usable on narrow screens
   await page.goto('/?seed=CLOUD-ROAD-001');
   await (await control(page, page.locator('#tree-density'))).fill('45');
   const section = page.locator('#settings-graphics');
-  await expect(section.locator('input[type=range]')).toHaveCount(27);
+  await expect(section.locator('input[type=range]')).toHaveCount(graphicsControls.length + 1);
   await expect(section.locator('select')).toHaveCount(1);
   for (const slider of await section.locator('input[type=range]').all()) {
     await expect(slider).toHaveAccessibleName(/\S/); await expect(slider).toHaveAttribute('aria-valuetext', /\S/);

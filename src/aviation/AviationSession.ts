@@ -1,4 +1,6 @@
-import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { Vector2, type Material, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import type { VisualEffects } from '../atmosphere/VisualEffects';
+import { filmShader } from '../atmosphere/VisualShader';
 import type { World } from '../world/World';
 import type { AudioSystem } from '../audio/AudioSystem';
 import type { createAircraftFlight } from './aircraft-flight.js';
@@ -13,6 +15,7 @@ type Flight = ReturnType<typeof createAircraftFlight>;
 interface Environment { viewDistance: number; detailDistance: number; groundDetail: string; cloudSteps: number }
 interface AviationHost {
   scene: Scene; camera: PerspectiveCamera; renderer: WebGLRenderer; world: World; audio: AudioSystem;
+  film: VisualEffects['film'];
   resize(width: number, height: number): void;
   render(dt: number, running: boolean, distance: number, overview: boolean, cloudSteps: number, highAltitude: boolean): void;
   onExit(): void;
@@ -31,10 +34,28 @@ export function createAviationSession(host: AviationHost) {
     sound.setBackground(document.hidden || !document.hasFocus());
     if (sound.enabled && !sound.background) void sound.unlock();
   };
+  const resolution = { value: new Vector2() };
   const session = mountAviation({
     audio: sound, unlockAudio: unlock, onToggleAudio: () => { sound.toggle(); unlock(); },
     host: {
       ...host,
+      prepareCockpit(root: Object3D) {
+        const materials = new Set<Material>();
+        root.traverse(object => {
+          if ('material' in object) {
+            const material = object.material as Material | Material[];
+            if (Array.isArray(material)) material.forEach(m => materials.add(m));
+            else materials.add(material);
+          }
+        });
+        for (const material of materials) {
+          material.onBeforeCompile = shader => {
+            Object.assign(shader.uniforms, host.film, { cockpitResolution: resolution });
+            shader.fragmentShader = `${filmShader}\nuniform vec2 cockpitResolution;\n${shader.fragmentShader}`
+              .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = filmGrade(gl_FragColor.rgb, gl_FragCoord.xy / cockpitResolution);\n#include <colorspace_fragment>');
+          };
+        }
+      },
       configureEnvironment(settings: Environment) {
         distance = settings.viewDistance;
         cloudSteps = settings.cloudSteps;
@@ -71,6 +92,7 @@ export function createAviationSession(host: AviationHost) {
           kind: 'plane', model: flight.aircraft.id, x: flight.airport.worldX + flight.x, y: flight.y, z: flight.airport.worldZ + flight.z,
           heading: wrapAngle(flight.heading), pitch: wrapAngle(flight.pitch), roll: wrapAngle(flight.roll), gear: flight.gearPosition,
         });
+        if (cameraMode === 2) host.renderer.getDrawingBufferSize(resolution.value);
         host.render(dt, flight.status === 'running', distance, cameraMode === 8, cloudSteps, highAltitude);
         horizon.confirmRendered();
       },

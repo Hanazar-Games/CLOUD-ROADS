@@ -12,8 +12,11 @@ const SLOPE = .36;
 const CACHE_SIZE = 8192;
 const HEIGHT_WINDOW = LOOKAHEAD / CELL - 4;
 
+// Average the linear grade over 20 m to join level landings without a pitch step.
+const ramp = (d: number) => d <= -10 ? 0 : d >= 10 ? d : (d + 10) ** 2 / 40;
+
 interface RoadCell {
-  east: number; variation: number; goal: number; up: number; down: number; y?: number;
+  east: number; roadY: number; variation: number; goal: number; from: number; to: number; up: number; down: number; y?: number;
 }
 
 function spline(t: number, a: number, b: number, c: number, d: number): number {
@@ -23,9 +26,11 @@ function spline(t: number, a: number, b: number, c: number, d: number): number {
 
 interface RollingProfile { start: number; split: number; end: number; peak: number }
 
-function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number, roll?: RollingProfile) {
+function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number, roll?: RollingProfile, margin = CELL) {
   let up = -Infinity, down = -Infinity;
-  for (let s = x - 2 * CELL; s <= x + CELL; s += 16) {
+  const startX = x - CELL - margin, endX = x + margin;
+  const step = margin === CELL ? 16 : 4;
+  for (let s = startX; s <= endX; s += step) {
     const slope = (lift(s + 1) - lift(s - 1)) / 2;
     up = Math.max(up, slope);
     down = Math.max(down, -slope);
@@ -33,13 +38,13 @@ function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number
   // A short quintic ramp can reach its steepest point between two samples.
   if (roll) {
     const { start, split, end, peak } = roll;
-    if ([start, split, end].some(at => at >= x - 2 * CELL && at <= x + CELL)) {
+    if ([start, split, end].some(at => at >= startX && at <= endX)) {
       up = Math.max(0, up);
       down = Math.max(0, down);
     }
     for (const [a, b, rise] of [[start, split, peak], [split, end, -peak]]) {
-      if (b <= x - 2 * CELL || a >= x + CELL) continue;
-      const at = Math.max(x - 2 * CELL, Math.min(x + CELL, (a + b) / 2));
+      if (b <= startX || a >= endX) continue;
+      const at = Math.max(startX, Math.min(endX, (a + b) / 2));
       const t = (at - a) / (b - a);
       const slope = 30 * t ** 2 * (1 - t) ** 2 * rise / (b - a);
       up = Math.max(up, slope);
@@ -129,6 +134,7 @@ export class MainRoadGuide {
   constructor(private readonly road: RoadGenerator, options: Readonly<WorldOptions>, private readonly track: RailGeometry,
     readonly start: number, private readonly heightStart: number, private readonly seed: number,
     private readonly elevation: number, private readonly lift: (x: number) => number,
+    private readonly station: (x: number) => number,
     private readonly rolling: (x: number, margin: number) => RollingProfile | undefined) {
     this.cursor = { point: road.start, cells: new Map() };
     this.straight = !options.routeStyle;
@@ -143,11 +149,15 @@ export class MainRoadGuide {
     this.radius = 1 / (1 / radius - 2 * SLOPE / this.step);
   }
 
-  // Adjacent height differences bound the derivative of a cubic B-spline.
-  // Leave enough grade for the existing tunnel ramps and flyovers.
+  // Spend only the part of each cell outside the station on climbing.
   private gradeBudget(x: number) {
-    if (!this.followHeight || x <= this.heightStart + CELL * 2) return { up: 0, down: 0 };
-    return gradeBudget(x, this.track, this.lift, this.rolling(x, 2 * CELL));
+    const stop = this.station(x), half = 62;
+    const from = Math.max(x - CELL, Math.min(x, stop <= x ? stop + half : x - CELL));
+    const to = Math.max(from, Math.min(x, stop > x ? stop - half : x));
+    if (!this.followHeight || x <= this.heightStart + CELL + 12 || from === to) return { from, to, up: 0, down: 0 };
+    const { up, down } = gradeBudget(x, this.track, this.lift, this.rolling(x, 2 * CELL), 12);
+    const ratio = (to - from) / CELL;
+    return { from, to, up: up * ratio, down: down * ratio };
   }
 
   // Project the upcoming climbs and descents back to this knot. Give
@@ -197,12 +207,12 @@ export class MainRoadGuide {
         const current = cells.get(cell);
         const goal = (p.y - this.elevation - .38) * this.track.roadRelief / 100;
         if (current) {
-          if (p.x > current.east) cells.set(cell, { ...current, east: p.x, goal });
+          if (p.x > current.east) cells.set(cell, { ...current, east: p.x, roadY: p.y, goal });
         } else {
           const u = (cell * CELL - this.start) / this.step;
           const variation = this.straight ? 0 : this.track.roadVariation *
             (.5 + .32 * Math.sin(.67 * u + this.seed) + .18 * Math.sin(.31 * u - this.seed));
-          cells.set(cell, { east: p.x, variation, goal, ...this.gradeBudget(cell * CELL) });
+          cells.set(cell, { east: p.x, roadY: p.y, variation, goal, ...this.gradeBudget(cell * CELL) });
           if (this.followHeight) this.planHeight(cells, cell - HEIGHT_WINDOW);
         }
       }
@@ -242,6 +252,13 @@ export class MainRoadGuide {
     return spline(t, this.knot(i - 1), this.knot(i), this.knot(i + 1), this.knot(i + 2));
   }
 
+  roadAt(x: number) {
+    const u = x / CELL, i = Math.floor(u);
+    if (!this.cells.has(i) || !this.cells.has(i + 1)) this.prepare(x);
+    const a = this.cells.get(i), b = this.cells.get(i + 1);
+    if (a && b) return { x: a.east + (b.east - a.east) * (u - i), y: a.roadY + (b.roadY - a.roadY) * (u - i) };
+  }
+
   verge(x: number, west: number): number {
     if (x <= this.start || this.straight) return Math.min(52, this.offset - 43);
     const u = x / CELL, i = Math.floor(u);
@@ -256,6 +273,14 @@ export class MainRoadGuide {
     if (!this.followHeight || x <= this.heightStart) return 0;
     const u = x / CELL, i = Math.floor(u);
     if (this.cells.get(i + 2)?.y === undefined || !this.cells.has(i - 1)) this.prepare(x);
-    return spline(u - i, this.cells.get(i - 1)!.y!, this.cells.get(i)!.y!, this.cells.get(i + 1)!.y!, this.cells.get(i + 2)!.y!);
+    let y = this.cells.get(i - 1)!.y!;
+    for (let j = i; j <= i + 2; j++) {
+      const cell = this.cells.get(j)!;
+      if (x >= cell.to + 10) { y = cell.y!; continue; }
+      if (x <= cell.from - 10) break;
+      if (cell.to > cell.from) y += (cell.y! - this.cells.get(j - 1)!.y!) *
+        (ramp(x - cell.from) - ramp(x - cell.to)) / (cell.to - cell.from);
+    }
+    return y;
   }
 }

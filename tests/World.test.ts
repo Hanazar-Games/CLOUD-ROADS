@@ -211,7 +211,7 @@ it.each(['alpine', 'forest', 'desert', 'mars'] as const)('gives the standalone g
 });
 
 it('streams a reproducible valley crossing and keeps its viewing control safe during loading', () => {
-  const scene = new Scene(), world = new World(scene, 'VALLEY-1', { ...DEFAULT_OPTIONS, valleyWidth: 0, terrain: 'forest', terrainFollow: 0.5, bridgeHeight: 1000 });
+  const scene = new Scene(), world = new World(scene, 'VALLEY-1', { ...DEFAULT_OPTIONS, landmarkBridges: false, valleyWidth: 0, terrain: 'forest', terrainFollow: 0.5, bridgeHeight: 1000 });
   const camera = new PerspectiveCamera(); world.resetCamera(camera);
   expect(world.inspectCrossing(camera)).toBeUndefined();
   for (let z = 128; z > -30000 && !world.crossings.length; z -= 4000) {

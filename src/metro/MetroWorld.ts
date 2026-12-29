@@ -1,17 +1,20 @@
 import {
   Box3, BoxGeometry, CanvasTexture, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, Quaternion, SpotLight, SRGBColorSpace, type Material, type Scene,
+  MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, Quaternion, SpotLight, SRGBColorSpace, Vector3, type Material, type Scene,
 } from 'three';
 import { disposeAircraftObject } from '../aviation/aircraft-models.js';
 import { batchMeshes } from '../aviation/model-utils.js';
+import { detailSurface } from '../render/SurfaceDetail';
 import { RAIL_ORIGIN, RAIL_ROTATION, railLocal, railPose } from './RailFrame';
-import { AIRPORT_PLATFORM_COUNT, CATENARY_MAST_OFFSET, TUNNEL_CEILING, TUNNEL_ROOF, type MetroLine, type MetroStation, type RailDepot } from './MetroLine';
+import { AIRPORT_PLATFORM_COUNT, CATENARY_MAST_OFFSET, PLATFORM_DEPTH, PLATFORM_HEIGHT, TUNNEL_CEILING, TUNNEL_ROOF, type MetroLine, type MetroStation, type RailDepot } from './MetroLine';
 import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, DEFAULT_RAIL_TRAFFIC, DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, FREIGHT_MODELS, METRO_MODELS,
-  METRO_CABS, METRO_COUPLER_GAP, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, cabPartitionDepth, carDoors, freightForSupply,
+  METRO_CABS, METRO_COUPLER_GAP, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, cabPartitionDepth, carDoors, inwardDoors, freightForSupply,
   type RailTrafficSettings, type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailKind, type RailRoute, type RailTuning } from './MetroConfig';
 import { LINK_PLATFORM_WALL } from './TerminalLink';
+import { translate, type Language } from '../i18n/Localization';
+import type { MetroAutopilot } from './MetroAutopilot';
 import { MetroPhysics } from './MetroPhysics';
-import { bendPlatformMeshes, MetroStationKit, platformSupports } from './MetroStationKit';
+import { bendPlatformMeshes, MetroStationKit, platformBenches, platformSupports } from './MetroStationKit';
 import { createBallastProfile, createConcreteSleeper, createRailProfile } from './RailTrackGeometry';
 import { HALL_HALF, railBoreLining, terminalVault } from './RailBore';
 import { RailTunnelLand, type RailLandscape } from './RailTunnelLand';
@@ -20,11 +23,14 @@ import { StationTransit } from './StationTransit';
 import type { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { PORTAL_LAMP_LENGTH, RUNNING_LAMP_LENGTH, lightTerminalTube, platformLights, portalLamps, railTunnelLighting, stationLamps, terminalLamps } from './RailTunnelLighting';
 import { airportRailTunnel } from './AirportRailTunnel';
+import { createRailSignals } from './RailSignals';
+import { addGangway } from './RailGangway';
+import { addRailCatenary, CONTACT_SHOE_Y, railContactPoint } from './RailCatenary';
 import { RailTraffic } from './RailTraffic';
 import { createCabDisplay, updateCabDisplay, type CabDisplay } from './MetroCabDisplay';
 import { doorBank, maglevSuspension, MetroCarKit, metroCarProfiles, type MetroCarDetails, type MetroDoors } from './MetroCarKit';
 import { createMetroNose, setMetroLampDirection, type MetroLamps } from './MetroNose';
-import { addRailPantograph, createLocomotiveModel, createStagedMetroCar, createWagonModel, type LocomotiveAppearance } from './RailVehicleModel';
+import { createPantograph, createLocomotiveModel, createStagedMetroCar, createWagonModel, type LocomotiveAppearance } from './RailVehicleModel';
 import { runtimeLog } from '../debug/RuntimeLog';
 import { createFlyoverTracks, createRailBridge, createRailTurnout, updateRailBridgeClearance } from './RailInfrastructure';
 import type { RoadCorridor } from '../road/RoadCorridor';
@@ -50,7 +56,7 @@ interface RailCar {
   locomotiveLamps?: LocomotiveAppearance['lamps']; wheelsets?: Group[]; wagonLod?: true;
 }
 interface Formation {
-  root: Group; cars: (RailCar & { bogies: Object3D[] })[]; couplers: Group[];
+  root: Group; cars: (RailCar & { bogies: Object3D[]; collectors: Object3D[] })[]; couplers: { root: Group; seal?: ReturnType<typeof addGangway> }[];
   detailed: boolean;
   request?: AbortController;
 }
@@ -60,8 +66,14 @@ export class MetroWorld {
   readonly transit: StationTransit;
   private root?: Group;
   private readonly linkChunks = new Map<number, Group>();
+  clock = '13:00';
+  driver?: MetroAutopilot;
+  private forecastAge = 0;
+  private forecastRevision = 0;
+  private readonly forecasts = new Map<number, ReturnType<RailTraffic['departures']>>();
   private readonly halls = new WeakMap<Object3D, ReturnType<typeof stationHall>>();
   private readonly chunks = new Map<number, Group>();
+  private readonly signals = new WeakMap<Object3D, NonNullable<ReturnType<typeof createRailSignals>>>();
   private readonly airportTracks = new Map<number, Group>();
   private airportPlatforms?: Group;
   private yardTrack?: Group;
@@ -73,12 +85,16 @@ export class MetroWorld {
   private get cars() { return this.formation?.cars ?? []; }
   private instruments: CabDisplay[] = [];
   private readonly panelMatrix = new Matrix4();
+  private readonly contact = new Vector3();
   private readonly inverseBody = new Quaternion();
   private readonly cabin = new Box3();
   private readonly interiorLight = new PointLight(0xe5f6ff, 0, 7, 1.6);
+  private readonly trackLampColor = new Color();
+  private readonly trackSpill = new Color(0);
   private readonly beam = new SpotLight(0xfff1d8, 0, 115, .32, .72, 1.55);
   private kit?: MetroCarKit;
   private stationKit?: MetroStationKit;
+  private fittings?: { id: number; length: number; posts: number[]; benches: number[] };
   private stationRequest?: AbortController;
   private modelRequest?: AbortController;
   private selectedModel: MetroModelId;
@@ -117,6 +133,42 @@ export class MetroWorld {
     return nearest;
   }
 
+  private forecast(station: MetroStation) {
+    let rows = this.forecasts.get(station.id);
+    if (!rows) {
+      rows = this.traffic.departures(station);
+      this.forecasts.set(station.id, rows);
+    }
+    return rows;
+  }
+
+  departureInfo(station?: MetroStation, driver = this.driver) {
+    const { train } = this;
+    const language = typeof document === 'undefined' ? 'zh-CN' : document.documentElement.lang as Language;
+    const label = (text: string) => translate(text, language);
+    const countdown = (time: number) => {
+      const seconds = Math.max(0, Math.ceil(time));
+      return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+    };
+    let departure = '', standing = '', next = '';
+    if (station && !train.freight && (train.station?.id === station.id || station.id === -1 && train.airportPlatform)) {
+      const seconds = driver?.departureSeconds;
+      departure = seconds !== undefined ? countdown(seconds)
+        : !train.powered || train.emergency || train.derailed || !train.hasSupply ? label('暂停发车')
+          : driver?.active ? label('准备发车') : label('手动发车');
+    }
+    if (station && this.npcTraffic) for (const service of this.forecast(station)) {
+      const number = service.lane + 1;
+      const platform = (language === 'en' || language === 'es' ? label('号站台') + ' ' + number : number + label('号站台')) + ' · ';
+      if (!service.arrival) standing = platform + (service.departure === undefined ? label('本站终到') : countdown(service.departure));
+      else if (Number.isFinite(service.arrival)) {
+        next = platform + '≈ ' + countdown(service.arrival);
+        break;
+      }
+    }
+    return { departure, standing, next };
+  }
+
   get opposingStyle() {
     const npc = this.opposingTrain;
     return this.traffic.services.find(service => service.train === npc)?.driver.profile.style;
@@ -136,7 +188,7 @@ export class MetroWorld {
 
   updateRoadClearance(corridor: RoadCorridor): void {
     this.roadCorridor = corridor;
-    if (this.line.geometry.structure === 'viaduct' || this.line.geometry.flyovers || this.line.spansValleys) {
+    if (this.line.geometry.structure === 'viaduct' || this.line.geometry.flyovers || this.line.spansValleys || this.line.sharedBridge) {
       this.root?.traverse(object => {
         if (object.name === 'rail-bridge') updateRailBridgeClearance(object, corridor, this.elevation);
       });
@@ -190,7 +242,38 @@ export class MetroWorld {
     return ceiling !== undefined && y < this.elevation + ceiling && y >= this.elevation + this.line.railY(x) - 1;
   }
 
-  constrainWalker(body: { x: number; y: number; z: number }, previousX: number): boolean {
+  private slopedPlatform(x: number, length: number) {
+    const y = this.line.railY(x);
+    return [-1, 1].some(side => Math.abs(this.line.railY(x + side * length / 2) - y) > .025);
+  }
+
+  private platformFittings(station: MetroStation, length: number) {
+    if (this.fittings?.id === station.id && this.fittings.length === length) return this.fittings;
+    const posts = platformSupports(length);
+    const benches = platformBenches(this.slopedPlatform(station.x, length) ? Math.min(length, 96) : length, posts);
+    return this.fittings = { id: station.id, length, posts: this.line.inTunnel(station.x) ? [] : posts.filter(x => Math.abs(x) >= 40), benches };
+  }
+
+  private blockTrain(body: { x: number; y: number; z: number }, x: number, y: number, z: number, train: MetroPhysics) {
+    if (train.x > this.line.openStart + train.length / 2 && Math.abs(x - train.x) > train.length / 2 + 3) return false;
+    const car = train.nearestCar(x, y, z);
+    if (y < car.point.y - 1.65 || y > car.point.y + (train.freight ? 4.65 : 3.64)) return false;
+    const side = (train.freight ? 2 : 1.86) - Math.abs(car.lateral);
+    const end = car.half + .42 - Math.abs(car.along);
+    if (side <= 0 || end <= 0) return false;
+    const nose = car.index === (car.along > 0 ? train.vehicleLengths.length - 1 : 0);
+    if (nose && end < side) {
+      body.x -= Math.sign(car.along) * end * car.cos;
+      body.z -= Math.sign(car.along) * end * car.sin;
+    } else {
+      const push = (Math.sign(car.lateral) || -1) * side;
+      body.x += push * car.sin;
+      body.z -= push * car.cos;
+    }
+    return true;
+  }
+
+  constrainWalker(body: { x: number; y: number; z: number }, previousX: number, previousZ = body.z): boolean {
     const { x, z } = railLocal(body.x, body.z);
     const { link } = this.line;
     if (Math.abs(body.y - this.elevation - link.y - 1.04) < 3 && Math.abs(x - link.x) < 330 && Math.abs(z - link.z - 4) < 8) {
@@ -202,16 +285,55 @@ export class MetroWorld {
       body.z = RAIL_ORIGIN.z - link.x - along;
       return Math.abs(z - link.z - across) > .0001 || Math.abs(x - link.x - along) > .0001;
     }
-    if (this.transit.constrain(body, previousX)) return true;
-    const station = this.line.platformStationAt(x, this.train.length);
+    const y = body.y - this.elevation;
+    if (this.blockTrain(body, x, y, z, this.train)) return true;
+    for (const { train } of this.traffic.services) if (this.blockTrain(body, x, y, z, train)) return true;
+    for (const parked of this.airportPlatforms?.children ?? []) {
+      if (!parked.visible || parked.userData.parkedLane === undefined || y < -1 || y > 5) continue;
+      for (const car of parked.children) {
+        const dz = z - car.position.z;
+        if (Math.abs(dz) >= 1.92 || Math.abs(x - this.airportPlatforms!.position.x - car.position.x) >= car.userData.halfLength) continue;
+        body.x += (Math.sign(dz) || -1) * 1.92 - dz;
+        return true;
+      }
+    }
+    if (this.transit.constrain(body, previousX, previousZ)) return true;
+    const station = this.line.platformStationAt(x, this.train.length, .4);
     if (!station) return false;
-    if (!this.line.inTunnel(station.x)) {
-      const offset = this.line.platformWidth(station) / 2 - .06;
-      for (const lane of this.line.platformLanesAt(station.id)) {
-        const platform = this.line.platform(station, lane, x), feet = body.y - this.elevation - platform.y;
-        const edge = platform.z + (lane ? offset : -offset);
-        if (feet < -1.7 || feet > 1.4 || Math.abs(z - edge) >= .36) continue;
-        body.x += edge - z + (Math.sign(z - edge + previousX - body.x) || (lane ? -1 : 1)) * .36;
+    const offset = this.line.platformWidth(station) / 2 - .06;
+    const dx = x - station.x, length = this.line.platformLength(station, this.train.length), end = length / 2 - .16;
+    for (const lane of this.line.platformLanesAt(station.id)) {
+      const platform = this.line.platform(station, lane, x), feet = y - platform.y;
+      const side = lane ? 1 : -1, across = (z - platform.z) * side;
+      if (feet < -2.52 || feet > 3.97 || Math.abs(across) > offset + .42) continue;
+      if (Math.abs(Math.abs(dx) - end) < .42) {
+        const before = Math.abs(dx + body.z - previousZ);
+        body.z += dx - Math.sign(dx) * (end + (before > end ? .42 : -.42));
+        return true;
+      }
+      if (Math.abs(dx) > end) continue;
+      if (feet < -.15 && Math.abs(across) < offset + .36) {
+        body.x += side * ((Math.sign(across) || 1) * (offset + .36) - across);
+        return true;
+      }
+      if (Math.abs(across - offset) < .36) {
+        const before = across + (previousX - body.x) * side - offset;
+        body.x += side * (offset + (Math.sign(before) || -1) * .36 - across);
+        return true;
+      }
+      if (Math.abs(dx) > 33 && across > offset - 1.44 && across < offset) {
+        const { posts, benches } = this.platformFittings(station, length);
+        const seat = this.stationKit && feet < 1.1 &&
+          benches.some(x => Math.abs(dx - x) < 1.99 || Math.abs(dx - x - 2.35) < .56);
+        const limit = seat ? offset - 1.44 : offset - .94;
+        if (across > limit && (seat || posts.some(x => Math.abs(dx - x) < .56))) {
+          body.x += side * (limit - across);
+          return true;
+        }
+      }
+      const before = across + (previousX - body.x) * side;
+      if (before < -offset && across >= -offset) {
+        body.x += side * (-offset - .01 - across);
         return true;
       }
     }
@@ -374,9 +496,10 @@ export class MetroWorld {
       const car = this.createCar(train, kit, i, powered);
       if (middle) middleTemplates.set(powered, car);
       return car;
-    }).map(car => ({ ...car, bogies: car.root.getObjectsByProperty('name', 'rail-bogie') }));
+    }).map(car => ({ ...car, bogies: car.root.getObjectsByProperty('name', 'rail-bogie'),
+      collectors: car.root.getObjectsByProperty('name', 'metro-roof-pantograph') }));
     const couplers = this.createCouplers(count - 1, train);
-    root.add(...cars.map(car => car.root), ...couplers);
+    root.add(...cars.map(car => car.root), ...couplers.map(c => c.root));
     return { root, cars, couplers, detailed };
   }
 
@@ -404,6 +527,8 @@ export class MetroWorld {
     }
     if (this.yardTrack) this.updateTrackDetail(this.yardTrack, viewer);
     for (const section of this.airportTracks.values()) for (const track of section.children) this.updateTrackDetail(track, viewer);
+    const opponents = this.opposingTrains;
+    for (const chunk of this.chunks.values()) this.signals.get(chunk)?.update(this.train, opponents);
     for (const chunk of this.chunks.values()) for (const track of chunk.children) {
       if (track.name === 'metro-tunnel') {
         const land = track.getObjectByName('rail-tunnel-land');
@@ -411,8 +536,13 @@ export class MetroWorld {
       } else if (track.name.startsWith('metro-station-')) {
         const detailed = Math.abs(track.position.x - x) < 300 && Math.abs(this.line.centerZ(track.position.x) - z) < 300;
         const active = this.transit.station?.x === track.position.x;
-        if (active || track.userData.activeHall) {
-          this.halls.get(track)?.(active ? this.transit : undefined);
+        const language = typeof document === 'undefined' ? 'zh-CN' : document.documentElement.lang;
+        const refresh = detailed && (track.userData.clock !== this.clock || track.userData.forecast !== this.forecastRevision || track.userData.language !== language);
+        if (active || track.userData.activeHall || refresh) {
+          this.halls.get(track)?.(active ? this.transit : undefined, this.clock, refresh ? this.departureInfo(track.userData.stop) : undefined);
+          track.userData.clock = this.clock;
+          track.userData.forecast = detailed ? this.forecastRevision : undefined;
+          track.userData.language = language;
           track.userData.activeHall = active;
         }
         if (track.userData.hallDetail !== detailed) {
@@ -426,7 +556,8 @@ export class MetroWorld {
     if (this.formation) this.updateFormation(viewer, this.train, this.formation);
   }
 
-  private updateFormation(viewer: { x: number; y: number; z: number }, train: MetroPhysics, { cars, couplers }: Formation): void {
+  private updateFormation(viewer: { x: number; y: number; z: number }, train: MetroPhysics, formation: Formation): void {
+    const { cars, couplers } = formation;
     const mileage = train.x < this.line.openStart + train.length ? this.line.link.mileage(viewer.x, viewer.z) : viewer.x;
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
@@ -444,10 +575,17 @@ export class MetroWorld {
       if (!car.wagonLod || car.root.children[0].visible) {
         if (!train.derailed) {
           this.inverseBody.copy(car.root.quaternion).invert();
+          for (const collector of car.collectors) {
+            const rail = train.trackAtOffset(offset - collector.position.z);
+            const base = collector.userData.base;
+            const y = railContactPoint(rail, this.contact, CONTACT_SHOE_Y).sub(car.root.position).applyQuaternion(this.inverseBody).y;
+            collector.scale.y = Math.max(.45, Math.min(1.55, (y - base) / (CONTACT_SHOE_Y - base)));
+            collector.position.y = base * (1 - collector.scale.y);
+          }
           for (const truck of car.bogies) {
             const point = truck.position.z < 0 ? frame.front : frame.rear;
             truck.position.set(point.x, point.y, point.z).sub(car.root.position).applyQuaternion(this.inverseBody);
-            truck.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
+            truck.rotation.set(point.pitch, -point.heading, point.bank, 'YXZ');
             truck.quaternion.premultiply(this.inverseBody);
           }
         }
@@ -476,14 +614,15 @@ export class MetroWorld {
       if (car.doors.position !== train.doorPosition) this.updateDoors(car.doors, train.doorPosition);
     }
     for (let i = 0; i < couplers.length; i++) {
-      const offset = train.couplerOffset(i), coupler = couplers[i];
-      coupler.visible = Math.abs(mileage - train.x - offset) < 1700;
+      const offset = train.couplerOffset(i), { root: coupler, seal } = couplers[i];
+      coupler.visible = Math.abs(mileage - train.x - offset) < 1700 && (!seal || cars[i].root.visible && cars[i + 1].root.visible);
       if (!coupler.visible) continue;
       const a = train.carTrack(i, train.vehicleLengths[i] / 2), b = train.carTrack(i + 1, -train.vehicleLengths[i + 1] / 2);
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       this.placeVehicle(coupler, train, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
-        heading: Math.atan2(dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) });
+        heading: Math.atan2(dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), bank: (a.bank + b.bank) / 2 });
       coupler.scale.z = Math.hypot(dx, dy, dz) / METRO_COUPLER_GAP;
+      seal?.(cars[i].root, cars[i + 1].root);
     }
   }
 
@@ -523,6 +662,9 @@ export class MetroWorld {
 
   updateWeather(dt: number, rain: number, night: number, visibility: number, driving = true): void {
     if (!this.root?.visible) return;
+    const light = Math.max(night, rain * .35, 1 - visibility / 500);
+    this.trackSpill.setRGB(.74 * light, .58 * light, .39 * light);
+    this.trackLampColor.setRGB(.42 + 2.8 * light, .46 + 2.4 * light, .45 + 1.65 * light);
     const train = this.train, beam = this.beam, index = train.drivingCabIndex;
     const active = driving && train.powered && train.hasSupply;
     if (!train.freight && dt > 0) {
@@ -585,7 +727,7 @@ export class MetroWorld {
 
   private placeVehicle(object: Object3D, train: MetroPhysics, point: Omit<ReturnType<MetroLine['track']>, 's'>): void {
     object.position.set(point.x, point.y, point.z);
-    object.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
+    object.rotation.set(point.pitch, -point.heading, point.bank, 'YXZ');
     if (train.derailed) {
       object.position.z += train.derailSide * 1.75;
       object.rotation.z = train.derailSide * .23;
@@ -722,7 +864,7 @@ export class MetroWorld {
       const chunk = new Group();
       chunk.name = `metro-section-${id}`;
       const start = this.line.openStart + id * RAIL_CHUNK_METRES, end = start + RAIL_CHUNK_METRES;
-      const lighting = railTunnelLighting(this.line, start, end);
+      const lighting = railTunnelLighting(this.line, start, end, false, this.trackSpill);
       for (let lane = 0; lane < this.line.trackCount; lane++) {
         const begin = lane ? Math.max(start, this.line.parallelStart) : start;
         if (begin < end) chunk.add(this.createTrack('main', lane, begin, end, lighting));
@@ -770,6 +912,11 @@ export class MetroWorld {
           if (land) chunk.add(land);
         }
       }
+      const signals = createRailSignals(this.line, start, end, this.train.length, this.sign.bind(this));
+      if (signals) {
+        this.signals.set(chunk, signals);
+        chunk.add(signals.root);
+      }
       this.chunks.set(id, chunk);
       this.root?.add(chunk);
     }
@@ -816,18 +963,25 @@ export class MetroWorld {
 
   private invalidateStations(previousLength = this.train.length): void {
     if (this.airportPlatforms) { disposeAircraftObject(this.airportPlatforms); this.airportPlatforms = undefined; }
+    if (previousLength !== this.train.length && this.chunks.size) {
+      // Platform clearance affects masts, lights and signals in adjoining sections too.
+      const x = this.line.openStart + this.streamIndex * RAIL_CHUNK_METRES;
+      for (const [id, chunk] of this.chunks) {
+        const start = this.line.openStart + id * RAIL_CHUNK_METRES;
+        const stop = this.line.nearestStation(start + RAIL_CHUNK_METRES / 2);
+        if (stop.x < start - 365 || stop.x > start + RAIL_CHUNK_METRES + 365) continue;
+        disposeAircraftObject(chunk);
+        this.chunks.delete(id);
+      }
+      this.streamIndex = -Infinity;
+      this.stream(x);
+      return;
+    }
     for (const chunk of this.chunks.values()) {
       for (const station of chunk.children.filter(node => node.name.startsWith('metro-station-'))) {
         const id = Number(station.name.slice('metro-station-'.length));
         disposeAircraftObject(station);
-        const stop = this.line.stationAt(id);
-        chunk.add(this.createStation(stop));
-        if (this.line.platformLength(stop, previousLength) === this.line.platformLength(stop, this.train.length)) continue;
-        const tunnel = chunk.children.find(node => node.name === 'metro-tunnel' && node.position.x === stop.x);
-        if (tunnel) {
-          disposeAircraftObject(tunnel);
-          chunk.add(this.createTunnel(stop));
-        }
+        chunk.add(this.createStation(this.line.stationAt(id)));
       }
     }
   }
@@ -849,14 +1003,25 @@ export class MetroWorld {
   resetTraffic(): void {
     this.clearNpcModels();
     this.traffic.reset();
+    this.invalidateForecasts();
+  }
+
+  private invalidateForecasts(): void {
+    this.forecastAge = 0;
+    this.forecastRevision++;
+    this.forecasts.clear();
   }
 
   stepTraffic(dt: number): void {
+    this.forecastAge += dt;
+    if (this.forecastAge >= .5) this.invalidateForecasts();
     if (!this.npcTraffic) {
       if (this.traffic.services.length) this.resetTraffic();
       return;
     }
+    const first = this.traffic.services[0]?.train, doors = first?.doors;
     this.traffic.step(this.train, this.freightSetup, this.trafficSettings, dt);
+    if (first !== this.traffic.services[0]?.train || doors !== first?.doors) this.invalidateForecasts();
     for (const [train, model] of this.npcModels) {
       if (this.traffic.services.some(service => service.train === train)) continue;
       model.request?.abort();
@@ -909,9 +1074,23 @@ export class MetroWorld {
   private updateDoors(doors: MetroDoors, position: number): void {
     const release = Math.min(1, position / .14);
     const travel = doors.halfWidth * (.5 + Math.max(0, position - .14) / .86);
+    const inward = inwardDoors(doors.centers);
+    const angle = inward ? position * Math.PI / 2 : 0;
+    const c = Math.cos(angle), sin = Math.sin(angle);
     for (const { mesh, x, y, width, height, depth } of doors.panels) {
       const matrix = this.panelMatrix.makeScale(width, height, depth);
       for (const [index, center] of doors.centers.entries()) {
+        if (inward) {
+          // Pivot both rigid leaves into the vestibule when there is no sliding pocket.
+          const hinge = doors.halfWidth - .035;
+          for (const sign of [-1, 1]) {
+            const s = -sign * sin, dx = x + 1.465, dz = sign * (doors.halfWidth / 2 - hinge);
+            matrix.set(c * width, 0, s * depth, -1.465 + c * dx + s * dz,
+              0, height, 0, y, -s * width, 0, c * depth, center + sign * hinge - s * dx + c * dz, 0, 0, 0, 1);
+            mesh.setMatrixAt(index * 2 + (sign + 1) / 2, matrix);
+          }
+          continue;
+        }
         mesh.setMatrixAt(index * 2, matrix.setPosition(x - .052 * release, y, center - travel));
         mesh.setMatrixAt(index * 2 + 1, matrix.setPosition(x - .052 * release, y, center + travel));
       }
@@ -920,25 +1099,12 @@ export class MetroWorld {
     doors.position = position;
   }
 
-  private createCouplers(count: number, train: MetroPhysics): Group[] {
+  private createCouplers(count: number, train: MetroPhysics) {
     if (count === 0) return [];
     const joint = new Group();
     joint.name = 'metro-coupler';
     const rubber = new MeshStandardMaterial({ color: 0x26323a, roughness: .94 });
     const metal = new MeshStandardMaterial({ color: 0x4d5a5f, metalness: .6, roughness: .53 });
-    if (!train.freight) {
-      this.box(joint, rubber, 0, 3.31, 0, 1.75, .22, METRO_COUPLER_GAP + .12);
-      this.box(joint, metal, 0, 1.085, 0, 1.49, .13, METRO_COUPLER_GAP + .12);
-      for (const side of [-1, 1]) this.box(joint, rubber, side * .835, 2.27, 0, .19, 2.3, METRO_COUPLER_GAP + .12);
-      if (train.model === 'steel') {
-        for (const side of [-1, 1]) this.box(joint, metal, side * .694, 2.01, 0, .045, .046, METRO_COUPLER_GAP + .16);
-        for (let i = -3; i <= 3; i++) this.box(joint, metal, 0, 1.159, i * .11, 1.33, .019, .038);
-      }
-      for (const z of [-.24, 0, .24]) {
-        this.box(joint, rubber, 0, 3.44, z, 1.86, .13, .1);
-        for (const side of [-1, 1]) this.box(joint, rubber, side * .91, 2.27, z, .08, 2.4, .1);
-      }
-    }
     if (train.freight) {
       this.box(joint, metal, 0, .76, 0, .49, .13, .25);
       for (const side of [-1, 1]) {
@@ -948,7 +1114,8 @@ export class MetroWorld {
     }
     this.box(joint, metal, 0, .64, 0, .38, .24, METRO_COUPLER_GAP + .26);
     batchMeshes(joint);
-    return Array.from({ length: count }, (_, index) => index === 0 ? joint : joint.clone());
+    return Array.from({ length: count }, (_, index) => index === 0 ? joint : joint.clone())
+      .map(root => ({ root, seal: train.freight ? undefined : addGangway(root, train.consist.carLength) }));
   }
 
   private createTrack(route: RailRoute, lane: number, start: number, end: number, lighting?: TunnelLightStrip): Group {
@@ -963,6 +1130,10 @@ export class MetroWorld {
     const ballast = new MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
     const profile = steel.clone();
     profile.vertexColors = true;
+    detailSurface(profile, 'steel');
+    detailSurface(steel, 'steel');
+    detailSurface(ballast, 'ballast', start);
+    detailSurface(timber, 'concrete', start);
     lighting?.bind([ballast, steel, profile, timber], start);
     const ballastColor = new Color();
     const steps = Math.ceil((end - start) / 5);
@@ -996,40 +1167,43 @@ export class MetroWorld {
     drains.name = 'rail-drainage-channels';
     const { separation, supply } = this.line.geometry;
     const bedWidth = route === 'main' ? Math.min(this.line.geometry.bedWidth, separation - .18) : this.line.geometry.bedWidth;
-    const conductor = supply === 'none' ? undefined : new InstancedMesh(boxes,
-      new MeshStandardMaterial({ color: supply === 'third' ? 0x615747 : 0x485962, roughness: .51, metalness: .35 }), spans);
-    if (conductor) conductor.name = supply === 'overhead' ? 'rail-overhead-wire' : 'rail-third-rail';
+    const conductor = supply === 'third' ? new InstancedMesh(boxes,
+      new MeshStandardMaterial({ color: 0x615747, roughness: .51, metalness: .35 }), spans) : undefined;
+    if (conductor) conductor.name = 'rail-third-rail';
     const cover = supply === 'third' ? new InstancedMesh(boxes, new MeshStandardMaterial({ color: 0xbd9c55, roughness: .67 }), spans) : undefined;
     if (cover) cover.name = 'rail-third-rail-cover';
     const insulators = cover ? new InstancedMesh(boxes, new MeshStandardMaterial({ color: 0x817169, roughness: .51 }), spans) : undefined;
     if (insulators) insulators.name = 'rail-third-rail-insulators';
     const hardwareSide = route === 'main' && lane > 0 && lane === this.line.trackCount - 1 ? -1 : 1;
     const thirdRailSide = hardwareSide * 1.29;
-    const poleCount = Math.floor((end - start) / 47);
-    const poles = supply === 'overhead' && poleCount ? new InstancedMesh(boxes, steel, poleCount * 4) : undefined;
-    const hangers = poles ? new InstancedMesh(boxes, steel, poleCount * 2) : undefined;
-    if (poles && hangers) {
-      poles.name = 'rail-catenary-poles'; poles.count = 0;
-      hangers.name = 'rail-catenary-hangers'; hangers.count = 0;
-    }
     const matrix = new Object3D();
+    const leftEnd = new Vector3(), rightEnd = new Vector3();
+    const local = (out: Vector3, p: ReturnType<MetroLine['track']>, across: number, height: number) => {
+      matrix.rotation.set(p.pitch, -p.heading, p.bank, 'YXZ');
+      out.set(across, height, 0).applyQuaternion(matrix.quaternion).add(p);
+      out.x -= start;
+    };
     let cachedTrack: ReturnType<MetroLine['track']> | undefined;
     const pointAt = (x: number) => cachedTrack?.s === x ? cachedTrack : (cachedTrack = this.line.track(x, route, lane));
     const put = (mesh: InstancedMesh, slot: number, x: number, across: number, y: number, w: number, h: number, len: number) => {
       const track = pointAt(x);
-      matrix.position.set(track.x - start + across * Math.cos(track.heading), track.y + y, track.z + across * Math.sin(track.heading));
-      matrix.rotation.set(track.pitch, -track.heading, 0, 'YXZ');
+      if (mesh === ties || mesh === clips || mesh === bed || mesh === drains || mesh === insulators) {
+        local(matrix.position, track, across, y);
+      } else {
+        matrix.position.set(track.x - start + across * Math.cos(track.heading), track.y + y, track.z + across * Math.sin(track.heading));
+        matrix.rotation.set(0, -track.heading, 0);
+      }
       matrix.scale.set(w, h, len);
       matrix.updateMatrix();
       mesh.setMatrixAt(slot, matrix.matrix);
     };
     const span = (mesh: InstancedMesh, slot: number, a: ReturnType<MetroLine['track']>, b: ReturnType<MetroLine['track']>,
       across: number, height: number, width: number, thickness: number) => {
-      const ax = a.x + across * Math.cos(a.heading), az = a.z + across * Math.sin(a.heading);
-      const bx = b.x + across * Math.cos(b.heading), bz = b.z + across * Math.sin(b.heading);
-      const dx = bx - ax, dz = bz - az, dy = b.y - a.y;
-      matrix.position.set((ax + bx) / 2 - start, (a.y + b.y) / 2 + height, (az + bz) / 2);
-      matrix.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), -Math.atan2(dx, -dz), 0, 'YXZ');
+      local(leftEnd, a, across, height);
+      local(rightEnd, b, across, height);
+      matrix.position.addVectors(leftEnd, rightEnd).multiplyScalar(.5);
+      const { x: dx, y: dy, z: dz } = rightEnd.sub(leftEnd);
+      matrix.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), -Math.atan2(dx, -dz), (a.bank + b.bank) / 2, 'YXZ');
       matrix.scale.set(width, thickness, Math.hypot(dx, dz, dy) + .028);
       matrix.updateMatrix();
       mesh.setMatrixAt(slot, matrix.matrix);
@@ -1046,10 +1220,7 @@ export class MetroWorld {
       for (const side of [-1, 1]) put(drains, i * 2 + Number(side > 0), x, side * (bedWidth / 2 + .25), -.30, .26, .20, length + .13);
       if (insulators) put(insulators, i, x, thirdRailSide, .014, .20, .19, .25);
       if (cover) span(cover, i, left, right, thirdRailSide, .21, .18, .035);
-      if (conductor) {
-        if (supply === 'third') span(conductor, i, left, right, thirdRailSide, .16, .06, .07);
-        else span(conductor, i, left, right, 0, 4.32, .035, .042);
-      }
+      if (conductor) span(conductor, i, left, right, thirdRailSide, .16, .06, .07);
     }
     for (let i = 0; i < sleepers; i++) {
       const x = start + (i + .5) * (end - start) / sleepers;
@@ -1059,30 +1230,38 @@ export class MetroWorld {
         put(clips, i / 2 * 4 + slot, x, across, -.115, .065, .065, .10);
       }
     }
-    if (poles && hangers) for (let i = 0; i < poleCount; i++) {
-      const x = start + (i + .5) * (end - start) / poleCount;
-      const point = pointAt(x), link = x < this.line.openStart;
-      if (link || this.line.roofSurface(x, point.z, this.train.length) !== undefined) {
-        const ceiling = link ? 6.1 : TUNNEL_CEILING + this.line.datum(x) - point.y;
-        if (ceiling > 4.36) {
-          put(hangers, hangers.count++, x, 0, (ceiling + 4.34) / 2, .062, ceiling - 4.34, .062);
-          put(hangers, hangers.count++, x, 0, ceiling - .045, .32, .11, .25);
-        }
-        continue;
-      }
-      const side = [hardwareSide, -hardwareSide].find(side => {
-        const offset = side * CATENARY_MAST_OFFSET;
-        return this.line.mastClearsTracks(x + offset * Math.cos(point.heading), point.z + offset * Math.sin(point.heading));
-      });
-      if (side === undefined) continue;
-      const offset = side * CATENARY_MAST_OFFSET;
-      put(poles, poles.count++, x, offset, 2.06, .18, 4.76, .20);
-      put(poles, poles.count++, x, offset / 2, 4.44, CATENARY_MAST_OFFSET + .22, .12, .14);
-      put(poles, poles.count++, x, offset, -.43, .58, .31, .62);
-      put(poles, poles.count++, x, offset, .24, .27, .82, .29);
-    }
-    for (const mesh of [bed, ties, rails, conductor, poles, hangers, clips, drains, cover, insulators]) if (mesh) {
+    for (const mesh of [bed, ties, rails, conductor, clips, drains, cover, insulators]) if (mesh) {
       mesh.receiveShadow = true; mesh.computeBoundingSphere(); root.add(mesh);
+      if (mesh === rails) addRailCatenary(root, this.line, route, lane, start, end, path, this.train.length, steel);
+    }
+    if (route === 'main' && lane === 0 && end > this.line.openStart) {
+      const first = Math.ceil((start - 16) / 42) * 42;
+      const positions: number[] = [];
+      const offset = -Math.max(CATENARY_MAST_OFFSET, bedWidth / 2 + .5);
+      for (let x = first; x < end + 16; x += 42) {
+        if (x < this.line.openStart || this.line.tunnelOverlaps(x - 16, x + 16) || this.line.platformStationAt(x, this.train.length, 20)
+          || this.line.branchAt(x) || this.line.depotAt(x)) continue;
+        const point = pointAt(x);
+        if (!this.line.mastClearsTracks(x + offset * Math.cos(point.heading), point.z + offset * Math.sin(point.heading))) continue;
+        lighting?.waysideLamp(x);
+        if (x >= start && x < end) positions.push(x);
+      }
+      if (positions.length) {
+        const frames = new InstancedMesh(boxes, steel, positions.length * 4);
+        const glow = new MeshBasicMaterial({ toneMapped: false });
+        glow.color = this.trackLampColor;
+        const lamps = new InstancedMesh(boxes, glow, positions.length);
+        frames.name = 'rail-light-poles';
+        lamps.name = 'rail-line-lights';
+        for (const [i, x] of positions.entries()) {
+          put(frames, i * 4, x, offset, -.37, .54, .62, .52);
+          put(frames, i * 4 + 1, x, offset, 2.63, .125, 5.52, .13);
+          put(frames, i * 4 + 2, x, offset + .53, 5.36, 1.16, .1, .12);
+          put(frames, i * 4 + 3, x, offset + 1.22, 5.31, .75, .15, .41);
+          put(lamps, i, x, offset + 1.22, 5.215, .66, .065, .33);
+        }
+        root.add(frames, lamps);
+      }
     }
     const distant = new InstancedMesh(new BoxGeometry(.07, .16, 1).translate(0, -.08, 0), steel, rails.count);
     distant.name = 'rail-distant-profile';
@@ -1154,6 +1333,7 @@ export class MetroWorld {
       let front = platformEnd - 26;
       const park = (body: Group, carLength: number) => {
         const point = this.line.track(front - carLength / 2, 'airport', lane);
+        body.userData.halfLength = carLength / 2 + .4;
         body.position.set(point.x - middle, point.y, point.z);
         body.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
         front -= carLength + METRO_COUPLER_GAP;
@@ -1376,6 +1556,7 @@ export class MetroWorld {
   private createStation(station: MetroStation): Group {
     const root = new Group(), staticParts = new Group();
     root.name = `metro-station-${station.id}`;
+    root.userData.stop = station;
     const y = this.line.railY(station.x);
     const x = 0, underground = this.line.inTunnel(station.x);
     root.position.x = station.x;
@@ -1391,10 +1572,10 @@ export class MetroWorld {
     const yellow = new MeshBasicMaterial({ color: 0xd7af42 });
     const paving = new MeshStandardMaterial({ color: 0x393e43, roughness: .88 });
     const streetLight = new MeshBasicMaterial({ color: 0xd9ecee });
-    const glazing = new MeshStandardMaterial({ color: 0x40758a, metalness: .22, roughness: .26 });
+    const glazing = new MeshStandardMaterial({ color: 0x40758a, emissive: 0x183648, metalness: .22, roughness: .26 });
     if (underground) railTunnelLighting(this.line, station.x - platformLength / 2, station.x + platformLength / 2)
       ?.bind([platform, canopy, trim], station.x);
-    const sloped = [-1, 1].some(side => Math.abs(this.line.railY(station.x + side * platformLength / 2) - y) > .025);
+    const sloped = this.slopedPlatform(station.x, platformLength);
     const strip = (group: Group, material: Material, center: number, total: number, width: number, height: number, aboveRail: number, cant = 0, offset = 0) => {
       const count = sloped ? Math.ceil(total / 16) : 1, length = total / count;
       for (let i = 0; i < count; i++) {
@@ -1406,12 +1587,30 @@ export class MetroWorld {
       }
     };
     const deck = (group: Group, center: number, side: number) => {
-      strip(group, platform, center, platformLength, platformWidth, 1.16, .46);
+      strip(group, platform, center, platformLength, platformWidth, PLATFORM_DEPTH, PLATFORM_HEIGHT - PLATFORM_DEPTH / 2);
+      const back = center - side * (platformWidth / 2 - .06);
+      const wall = underground ? canopy : glazing;
+      strip(group, wall, back, platformLength, .1, 4.12, 3.04);
+      strip(group, trim, back, platformLength, .15, .17, 2.35);
+      strip(group, canopy, back, platformLength, .16, .29, 1.18);
+      strip(group, streetLight, back + side * .08, platformLength, .045, .045, 4.73);
       if (!underground) {
-        const back = center - side * (platformWidth / 2 - .06);
-        strip(group, glazing, back, platformLength, .07, 1.29, 1.69);
-        strip(group, trim, back, platformLength, .13, .1, 2.36);
-        strip(group, canopy, back, platformLength, .15, .16, 1.13);
+        strip(group, platform, back, platformLength, .26, 1.85, .13);
+        strip(group, glazing, back, 78, .11, 1.36, 5.76);
+        strip(group, canopy, back, 78, .26, .25, 6.31);
+        strip(group, streetLight, back - side * .14, 78, .046, .078, 6.21);
+        strip(group, trim, back, platformLength, .18, .16, 1.4);
+      }
+      const panels = Math.ceil(platformLength / 5.4);
+      for (let i = 0; i <= panels; i++) {
+        const along = platformLength * (i / panels - .5);
+        const top = !underground && Math.abs(along) < 39 ? 6.42 : 5.09;
+        this.box(group, canopy, along, this.line.railY(station.x + along) + (top + 1) / 2, back, .15, top - 1, .2);
+      }
+      for (const sign of [-1, 1]) {
+        const along = sign * (platformLength / 2 - .16), base = this.line.railY(station.x + along);
+        this.box(group, wall, along, base + 2.52, center, .13, 3.04, platformWidth);
+        for (const h of [1.19, 2.34, 3.99]) this.box(group, trim, along, base + h, center, .18, .13, platformWidth);
       }
       strip(group, canopy, center + side * platformWidth / 2, platformLength, .045, .18, .87);
       strip(group, trim, center + side * platformWidth / 2, platformLength, .052, .12, .54);
@@ -1419,7 +1618,7 @@ export class MetroWorld {
       strip(group, yellow, center + side * (platformWidth / 2 - .24), platformLength, .22, .015, 1.049);
       for (let along = -platformLength / 2 + 15; along < platformLength / 2 - 8; along += 32) {
         const lift = this.line.bridgeLift(station.x + along);
-        if (lift <= 3) continue;
+        if (lift <= 3 || this.line.crossesStationPassage(station.x + along, .66)) continue;
         const trackY = this.line.railY(station.x + along);
         this.box(group, platform, along, trackY - lift / 2, center, 1.3, lift, 1.8);
         this.box(group, platform, along, trackY - .23, center, 2.03, .48, platformWidth);
@@ -1493,7 +1692,7 @@ export class MetroWorld {
       }
       for (const dx of platformLights) {
         const at = station.x + dx;
-        const top = underground ? TUNNEL_CEILING + this.line.datum(at) : this.line.railY(at) + 6.79;
+        const top = underground ? TUNNEL_CEILING + this.line.datum(at) : this.line.hallY(at) - .46;
         this.box(structure, canopy, dx, top - .095, center + side * 1.94, 2.64, .19, .58);
         this.box(structure, streetLight, dx, top - .21, center + side * 1.94, 2.42, .05, .43);
       }
@@ -1519,7 +1718,7 @@ export class MetroWorld {
     if (underground) { glazing.dispose(); roofing.dispose(); }
     const access = this.line.stationAccess(station);
     this.walkway(staticParts, platform, x, access.startZ, access.endZ, access.startY, access.endY, access.halfWidth * 2, false);
-    this.halls.set(root, stationHall(root, this.line, station, this.sign.bind(this)));
+    this.halls.set(root, stationHall(root, this.line, station, this.sign.bind(this), this.train.length));
     const court = this.line.stationForecourt(station), entrance = access.startY - .3;
     this.walkway(staticParts, paving, x, court.startZ, court.endZ, court.startY, court.endY, 12, false);
     for (const side of [-1, 1]) {
@@ -1563,7 +1762,37 @@ export class MetroWorld {
     context.fillStyle = background; context.fillRect(0, 0, canvas.width, canvas.height);
     context.font = wide ? 'bold 42px sans-serif' : 'bold 65px sans-serif';
     context.fillStyle = color; context.textAlign = 'center'; context.textBaseline = 'middle';
-    context.fillText(text, canvas.width / 2, canvas.height / 2 + 2, canvas.width - 12);
+    const icon = wide && (/电梯|直梯/.test(text) ? 'lift' : /卫生间/.test(text) ? 'wc'
+      : /站台入口|候车厅/.test(text) ? 'train' : /安检|出口|出站/.test(text) ? 'gate' : undefined);
+    if (icon) {
+      context.save();
+      context.translate(37, 36);
+      context.fillStyle = '#ecf9f8';
+      context.beginPath();
+      context.roundRect(-26, -26, 52, 52, 9);
+      context.fill();
+      context.fillStyle = background;
+      if (icon === 'train') {
+        context.fillRect(-15, -18, 30, 30);
+        for (const x of [-13, 8]) context.fillRect(x, 11, 5, 7);
+        context.fillStyle = color;
+        context.fillRect(-11, -14, 22, 12);
+        for (const x of [-10, 6]) context.fillRect(x, 4, 4, 4);
+      } else if (icon === 'wc') {
+        for (const x of [-10, 10]) {
+          context.beginPath(); context.arc(x, -14, 4, 0, 2 * Math.PI); context.fill();
+          context.fillRect(x - 5, -8, 10, 16);
+          for (const d of [-4, 1]) context.fillRect(x + d, 8, 3, 10);
+        }
+        context.beginPath(); context.moveTo(10, -8); context.lineTo(1, 9); context.lineTo(19, 9); context.fill();
+      } else {
+        context.font = 'bold 34px sans-serif';
+        if (icon === 'gate') context.fillRect(-17, -16, 5, 32);
+        context.fillText(icon === 'lift' ? '↑↓' : '➜', 1, 1, 36);
+      }
+      context.restore();
+    }
+    context.fillText(text, canvas.width / 2 + (icon ? 32 : 0), canvas.height / 2 + 2, canvas.width - (icon ? 88 : 12));
     const map = new CanvasTexture(canvas); map.colorSpace = SRGBColorSpace;
     return new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map }));
   }
@@ -1576,11 +1805,7 @@ export class MetroWorld {
     const cabEnds = [-1, 1].filter(side => side < 0 ? eastCab : westCab);
     const { centers, width } = carDoors(train.consist, train.model, cabEnds);
     if (powered) {
-      const collector = new Group();
-      collector.name = 'metro-roof-pantograph';
-      const roofY = !kit && train.model === 'express' ? 3.53 : 3.62;
-      addRailPantograph(collector, 0, roofY);
-      root.add(batchMeshes(collector));
+      root.add(createPantograph(0, !kit && train.model === 'express' ? 3.53 : 3.62));
     }
     if (kit) {
       const details = kit.buildCar(root, length, centers, width, cabEnds, train.tuning);
@@ -1635,32 +1860,47 @@ export class MetroWorld {
     const teal = stripeStyle === 'plain' ? white : new MeshStandardMaterial({ color: color || profile.band, metalness: .18, roughness: .58 });
     const window = new MeshStandardMaterial({ color: 0x233c4e, roughness: .32, metalness: .29, emissive: 0x152839, emissiveIntensity: .55 });
     const interior = train === this.train;
-    if (interior) { window.transparent = true; window.opacity = .38; window.depthWrite = false; }
+    window.transparent = true;
+    window.opacity = interior ? .38 : .68;
+    window.depthWrite = false;
     const seats = new MeshStandardMaterial({ color: profile.seats, roughness: .72, emissive: profile.seats, emissiveIntensity: .22 });
     const lining = new MeshStandardMaterial({ color: profile.interior, emissive: profile.interior, emissiveIntensity: .23 });
     const lights = new MeshBasicMaterial({ color: model === 'steel' || model === 'vintage' ? 0xffe2a8 : 0xe5faff });
     const lamps: MetroLamps[] = [];
     const controls: CabControls[] = [];
     const lower = profile.lower !== profile.body && !bodyColor ? new MeshStandardMaterial({ color: profile.lower }) : white;
+    for (const material of new Set([white, lower, teal, roof])) detailSurface(material, model === 'steel' ? 'steel' : 'paint');
     const first = -length / 2 + (eastCab ? METRO_NOSE_DEPTH[model] : 0);
     const last = length / 2 - (westCab ? METRO_NOSE_DEPTH[model] : 0);
     const middle = (first + last) / 2, span = last - first, top = model === 'express' ? 3.51 : 3.60;
     const left = -length / 2 + (eastCab ? cabPartitionDepth(model) : 0);
     const right = length / 2 - (westCab ? cabPartitionDepth(model) : 0);
-    this.box(body, lower, 0, .91, middle, 2.83, .44, span);
-    this.box(body, white, 0, top - .225, middle, 2.83, .32, span);
+    this.box(body, lower, 0, .92, middle, 2.88, .46, span);
+    this.box(body, white, 0, top - .325, middle, 2.86, .12, span);
     if (interior) this.box(body, lining, 0, top - .39, middle, 2.66, .014, span);
     if (interior) {
       for (const x of [-.7, .7]) this.box(body, lights, x, top - .412, (left + right) / 2, .11, .025, right - left);
       for (const z of centers) this.box(body, roof, 0, 2.17, z, .04, 2.1, .04);
     }
-    this.box(body, roof, 0, top - .095, middle, 2.52, .19, span);
+    const cap = new BoxGeometry(2.9, .29, span, 1, 4);
+    const vertices = cap.getAttribute('position');
+    for (let i = 0; i < vertices.count; i++) {
+      const t = (vertices.getY(i) + .145) / .29;
+      vertices.setX(i, vertices.getX(i) * (1 - .13 * t ** 3));
+    }
+    cap.computeVertexNormals();
+    const crown = new Mesh(cap, roof);
+    crown.position.set(0, top - .145, middle);
+    body.add(crown);
     this.box(body, dark, 0, .67, middle, 2.05, .48, span - .9);
     for (const cabSide of [-1, 1]) {
       const z = cabSide * length / 2;
       const cab = cabSide < 0 ? eastCab : westCab;
       if (cab) {
         const nose = createMetroNose(model, z, cabSide, white, dark, teal, { lower, interior: train === this.train, doubleStripe: stripeStyle === 'double' });
+        const seam = z - cabSide * METRO_NOSE_DEPTH[model];
+        for (const side of [-1, 1]) this.box(body, white, side * 1.389, 2.22, seam, .124, 2.21, .074);
+        this.box(body, roof, 0, top - .16, seam, 2.78, .29, .062);
         if (interior) {
           const partition = cabSide < 0 ? left : right;
           for (const side of [-1, 1]) this.box(body, white, side * .93, 2.18, partition, .95, 2.14, .08);
@@ -1674,52 +1914,76 @@ export class MetroWorld {
         lamps.push(nose.lamps);
         continue;
       }
-      this.box(body, dark, 0, 3.19, z, 2.76, .23, .09);
-      for (const side of [-1, 1]) this.box(body, dark, side * 1.08, 2.15, z, .68, 2.05, .12);
+      this.box(body, dark, 0, 3.225, z - cabSide * .045, 2.88, .27, .09);
+      for (const side of [-1, 1]) this.box(body, dark, side * 1.066, 2.11, z - cabSide * .045, .768, 1.98, .09);
     }
+    // Keep the leaf transforms rigid and cut the glazing aperture into the shared mesh.
+    const frame = new Group(), depth = halfWidth - .008;
+    this.box(frame, white, 0, -.5, 0, 1, .93, depth);
+    this.box(frame, white, 0, .925, 0, 1, .08, depth);
+    for (const sign of [-1, 1]) {
+      this.box(frame, white, 0, .425, sign * depth * .435, 1, .92, depth * .13);
+      this.box(frame, white, 0, 0, sign * depth / 2, .8, 1.93, .01);
+    }
+    const frameGeometry = (batchMeshes(frame).children[0] as Mesh).geometry.scale(1, 1 / 1.93, 1 / depth);
     const doorParts = [
-      { name: 'metro-sliding-doors', x: 1.463, y: 2.22, width: .07, height: 2.05, depth: halfWidth - .008, material: white },
-      { name: 'metro-door-windows', x: 1.505, y: 2.64, width: .035, height: .74, depth: halfWidth * .64, material: window },
+      { name: 'metro-sliding-doors', x: 1.463, y: 2.085, width: .07, height: 1.93, depth, material: white },
+      { name: 'metro-door-windows', x: 1.463, y: 2.51, width: .035, height: .93, depth: depth * .75, material: window },
       { name: 'metro-door-trim', x: 1.51, y: 1.82, width: .03, height: .12, depth: halfWidth - .02, material: teal },
     ];
     if (stripeStyle === 'double') doorParts.push({ name: 'metro-door-stripe-1', x: 1.51, y: 1.64, width: .03, height: .055, depth: halfWidth - .02, material: teal });
-    const { bank, indicator } = doorBank(root, centers, halfWidth * 2, 3.29);
+    const { bank, indicator } = doorBank(root, centers, halfWidth * 2, 3.19);
     const fixedDoors = new Group(), doorGeometry = new BoxGeometry();
     const panels = doorParts.map(({ name, material, x, ...size }) => {
-      const mesh = new InstancedMesh(doorGeometry, material, centers.length * 2);
+      const mesh = new InstancedMesh(name === 'metro-sliding-doors' ? frameGeometry : doorGeometry, material, centers.length * 2);
       mesh.name = name;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.receiveShadow = true;
       bank.add(mesh);
+      const fixedGeometry = mesh.geometry.clone();
+      for (const z of centers) for (const direction of [-1, 1]) {
+        const panel = new Mesh(fixedGeometry, material);
+        panel.position.set(x, size.y, z + direction * halfWidth / 2);
+        panel.scale.set(size.width, size.height, size.depth);
+        fixedDoors.add(panel);
+      }
       return { mesh, x: -x, ...size };
     });
     const doors: MetroDoors = { bank, indicator, panels, centers, halfWidth, position: 0 };
     this.prepareDoors(doors, train);
-    for (const z of centers) for (const direction of [-1, 1]) {
-      const center = z + direction * halfWidth / 2;
-      for (const part of doorParts) this.box(fixedDoors, part.material, part.x, part.y, center, part.width, part.height, part.depth);
-    }
     bank.add(batchMeshes(fixedDoors));
     for (const side of [-1, 1]) {
+      for (const z of centers) {
+        this.box(body, dark, side * 1.407, 3.185, z, .174, .274, halfWidth * 2);
+        this.box(body, roof, side * 1.45, 1.12, z, .17, .056, halfWidth * 2 + .05);
+        for (const sign of [-1, 1]) this.box(body, dark, side * 1.41, 2.1, z + sign * (halfWidth + .012), .142, 1.91, .028);
+      }
       for (let i = 0; i <= centers.length; i++) {
         const start = i === 0 ? first : centers[i - 1] + halfWidth;
         const end = i === centers.length ? last : centers[i] - halfWidth;
         const span = end - start, center = (start + end) / 2;
+        if (span < .53) {
+          this.box(body, white, side * 1.385, 2.22, center, .13, 2.2, span);
+          continue;
+        }
         const sill = profile.sill, upper = profile.windowTop;
-        this.box(body, lower, side * 1.37, (sill + 1.12) / 2, center, .1, sill - 1.12, span);
-        this.box(body, white, side * 1.37, (upper + 3.32) / 2, center, .1, 3.32 - upper, span);
+        this.box(body, lower, side * 1.385, (sill + 1.12) / 2, center, .13, sill - 1.12, span);
+        this.box(body, white, side * 1.385, (upper + 3.32) / 2, center, .13, 3.32 - upper, span);
         const windows = Math.ceil(span / (model === 'steel' ? 1.62 : model === 'vista' ? 3.8 : 2.9));
         for (let j = 0; j < windows; j++) {
           const pitch = span / windows, z = start + pitch * (j + .5);
-          this.box(body, white, side * 1.37, (sill + upper) / 2, z - pitch / 2 + .052, .1, upper - sill, .104);
-          this.box(body, window, side * 1.39, (sill + upper) / 2, z + .052, .04, upper - sill, pitch - .104);
+          for (const sign of [-1, 1]) {
+            this.box(body, white, side * 1.385, (sill + upper) / 2, z + sign * (pitch / 2 - .034), .13, upper - sill, .068);
+            this.box(body, dark, side * 1.39, (sill + upper) / 2, z + sign * (pitch / 2 - .077), .114, upper - sill, .02);
+          }
+          this.box(body, window, side * 1.39, (sill + upper) / 2, z, .04, upper - sill + .01, pitch - .16);
         }
         const lo = Math.max(start, left) + .16, hi = Math.min(end, right) - .16;
         if (interior && hi - lo > .55) {
           this.box(body, seats, side * 1.11, 1.53, (lo + hi) / 2, .46, .12, hi - lo);
           this.box(body, seats, side * 1.27, 1.79, (lo + hi) / 2, .10, .42, hi - lo);
         }
-        if (model === 'steel') for (const y of [1.28, 1.40, 1.52, 3.03]) this.box(body, roof, side * 1.43, y, center, .025, .045, span - .06);
+        if (model === 'steel') for (const y of [1.28, 1.40, 1.52, 3.03]) this.box(body, roof, side * 1.455, y, center, .025, .045, span - .06);
         if (stripeStyle !== 'plain') this.box(body, teal, side * 1.438, 1.82, center, .035, .12, span);
         if (stripeStyle === 'double') this.box(body, teal, side * 1.438, 1.64, center, .029, .055, span);
       }
@@ -1741,7 +2005,10 @@ export class MetroWorld {
 
   private prepareDoors(doors: MetroDoors, train: MetroPhysics): void {
     this.updateDoors(doors, 1);
-    for (const { mesh } of doors.panels) mesh.computeBoundingSphere();
+    for (const { mesh } of doors.panels) {
+      mesh.computeBoundingSphere();
+      if (inwardDoors(doors.centers)) mesh.boundingSphere!.radius += doors.halfWidth;
+    }
     this.updateDoors(doors, train.doorPosition);
   }
 

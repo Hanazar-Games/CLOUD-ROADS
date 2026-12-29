@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { AudioSystem } from '../src/audio/AudioSystem';
 import { AudioEngine } from '../src/aviation/audio.js';
-import { MetroAudio } from '../src/metro/MetroAudio';
+import { MetroAudio, readRailMix, storeRailMix } from '../src/metro/MetroAudio';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { MetroLine } from '../src/metro/MetroLine';
 import { readRailGeometry } from '../src/metro/MetroConfig';
@@ -36,6 +36,33 @@ it.each(['pause', 'blur', 'mute', 'volume', 'dispose'])('cancels a pending rail 
   host.dispose();
 });
 
+it('hears the nearest carriage in free view and pans other traffic independently', () => {
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
+  const update = vi.spyOn(AudioEngine.prototype, 'update');
+  const host = new AudioSystem(), audio = new MetroAudio(host);
+  const train = new MetroPhysics(new MetroLine(), { carLength: 25, cars: 25, doors: 5 });
+  train.resetAt(22000);
+  train.speed = 22;
+  const rear = train.carTrack(0), other = new MetroPhysics(train.line);
+  const sample = (height: number, rightZ = 1) => {
+    audio.update(train, true, false, false, [other], { ...rear, y: rear.y + height, z: rear.z - 6, rightX: 0, rightZ, free: true });
+    return update.mock.calls.at(-1)![0].rail;
+  };
+  const close = sample(1.4);
+  expect(close.distanceGain).toBeGreaterThan(.9);
+  expect(close.pan).toBeGreaterThan(.5);
+  expect(sample(1.4, -1).pan).toBeLessThan(-.5);
+  expect(sample(90).distanceGain).toBeLessThan(.25);
+  expect(sample(750).distanceGain).toBe(0);
+  other.resetAt(rear.s); other.speed = 30;
+  expect(sample(1.4).passing).toBeGreaterThan(.3);
+  audio.setVolume('friction', 0);
+  expect(sample(1.4).friction).toBe(0);
+  expect(sample(1.4).rolling).toBeGreaterThan(0);
+  audio.dispose(); host.dispose();
+});
+
 it('follows an opposing cab through a pass, and separates wheel noise from maglev', () => {
   vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
   vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
@@ -46,7 +73,7 @@ it('follows an opposing cab through a pass, and separates wheel noise from magle
   other.lane = 1; other.direction = -1;
   const sample = (distance: number) => {
     other.resetAt(train.x + distance); other.speed = 23;
-    audio.update(train, true, false, false, other);
+    audio.update(train, true, false, false, [other]);
     return update.mock.calls.at(-1)![0].rail;
   };
   const approach = sample(120), alongside = sample(0), leaving = sample(-120);
@@ -97,7 +124,7 @@ it('tracks actual viaduct joints and fades tunnel pressure on both sides of a po
     audio.update(train, true, false, line.inTunnel(position));
     return update.mock.calls.at(-1)![0].rail;
   };
-  const joint = 48 * 638, portal = line.stationX(27) + line.geometry.tunnelLength / 2;
+  const joint = Math.ceil((line.sharedBridge!.start + 100) / 48) * 48, portal = line.stationX(27) + line.geometry.tunnelLength / 2;
   expect(sample(joint - 2).bridge).toBeGreaterThan(.8);
   sample(joint + 2);
   expect(tone.mock.calls.some(call => call[0] < 100 && call[7] === 'runway')).toBe(true);
@@ -193,7 +220,40 @@ it('plays distinct door cues, latch and brake air sounds on SFX buses with music
   audio.dispose();
 });
 
-it('does not replay the opening melody when boarding an already open train', () => {
+it.each(['railDoor', 'mechanical'] as const)('keeps the other interlock cue when %s is muted', muted => {
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
+  const tone = vi.spyOn(AudioEngine.prototype, 'tone').mockImplementation(() => {});
+  const audio = new MetroAudio(new AudioSystem()), train = new MetroPhysics();
+  audio.setVolume(muted, 0);
+  train.toggleDoors();
+  audio.update(train, true, true, false);
+  train.toggleDoors();
+  tone.mockClear();
+  for (let i = 0; i < 80; i++) { train.step(.05); audio.update(train, true, true, false); }
+  expect(tone.mock.calls.filter(call => call[0] === 680 || call[0] === 1190).map(call => call[7]))
+    .toEqual([muted === 'railDoor' ? 'mechanical' : 'railDoor']);
+  audio.dispose();
+});
+
+it('retains the selected mix when boarding and leaving a train with storage full', () => {
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
+  let full = true;
+  vi.stubGlobal('localStorage', { getItem: () => '{"echo":0.2}', setItem() { if (full) throw new Error('quota'); } });
+  storeRailMix({ echo: .9, friction: .3 });
+  const audio = new MetroAudio(new AudioSystem());
+  expect(audio.volume('echo')).toBe(.9);
+  audio.setVolume('friction', .6);
+  audio.saveVolumes();
+  audio.dispose();
+  expect(readRailMix()).toEqual({ echo: .9, friction: .6 });
+  full = false;
+  storeRailMix({ echo: .2 });
+  expect(readRailMix()).toEqual({ echo: .2 });
+});
+
+it('skips an already open door but warns exactly once when closing during a camera change', () => {
   vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
   vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
   const tone = vi.spyOn(AudioEngine.prototype, 'tone').mockImplementation(() => {});
@@ -204,7 +264,12 @@ it('does not replay the opening melody when boarding an already open train', () 
   audio.update(train, true, true, false);
   expect(tone).not.toHaveBeenCalled();
   train.toggleDoors();
-  audio.update(train, true, true, false);
-  expect(tone).toHaveBeenCalled();
+  const listener = { ...train.carTrack(0), rightX: 1, rightZ: 0, free: true };
+  expect(train.doorMoving).toBe(false);
+  audio.update(train, true, false, false, [], listener);
+  const warnings = () => tone.mock.calls.filter(call => call[7] === 'railDoor' && call[0] === 1660);
+  expect(warnings()).toHaveLength(1);
+  for (let i = 0; i < 10; i++) { train.step(.05); audio.update(train, true, true, false); }
+  expect(warnings()).toHaveLength(1);
   audio.dispose();
 });

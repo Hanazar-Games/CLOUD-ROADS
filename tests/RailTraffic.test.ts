@@ -90,7 +90,7 @@ test('default opponents use the active freight consist even with a different sto
 test('default traffic upgrades a matching train from the loaded kit with independent doors', async () => {
   const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line, consist, 'steel');
   world.stepTraffic(.05);
-  expect(world.opposingTrains).toHaveLength(2);
+  expect(world.opposingTrains).toHaveLength(3);
   expect(world.opposingTrains[1].consist).toEqual(consist);
   const npc = world.opposingTrain!;
   expect(npc.model).toBe('steel');

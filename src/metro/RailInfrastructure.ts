@@ -14,7 +14,9 @@ export function updateRailBridgeClearance(bridge: Object3D, corridor: RoadCorrid
 
 export function createRailBridge(line: MetroLine, route: RailRoute, lane: number, start: number, end: number): Group | undefined {
   if (route === 'siding' || route === 'main' && lane > 0) return;
-  const automatic = route === 'main' && line.spansValleys && end > line.underpass.end;
+  const shared = line.sharedBridge;
+  const automatic = route === 'main' && (line.spansValleys && end > line.underpass.end
+    || shared && start < shared.end + 650 && end > shared.start - 650);
   const crossings = [...line.flyoversIn(start - 2500, end + 2500)];
   if (!automatic && !crossings.length && line.geometry.structure !== 'viaduct') return;
   const clearance = (x: number) => line.bridgeClearance(x, route, lane);
@@ -74,12 +76,13 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
   }
   for (let x = Math.ceil(start / BRIDGE_SPAN) * BRIDGE_SPAN; x < end; x += BRIDGE_SPAN) {
     const lift = clearance(x);
-    if (lift < 4.2) continue;
+    if (lift < 4.2 || shared && x > shared.start && x < shared.end) continue;
     if (crossings.some(crossing => Math.abs(crossing.x - x) < 16)) continue;
     const at = section(x), { width, point, center } = at;
     const paired = width >= 13 || lift > 48 && width >= 9;
     const shaftWidth = paired ? Math.min(width * .32, 1.9 + lift * .035) : Math.min(6.2, 2.65 + lift * .06);
     const shaftDepth = Math.min(7.5, 2.45 + Math.max(0, lift - 20) * .05);
+    if (route === 'main' && line.crossesStationPassage(x, shaftDepth / 2 + 1.1 + width * Math.abs(Math.cos(point.heading)))) continue;
     const support = new Group();
     for (const offset of paired ? [-width * .24, width * .24] : [0]) {
       const foot = x + (center + offset) * Math.cos(point.heading);

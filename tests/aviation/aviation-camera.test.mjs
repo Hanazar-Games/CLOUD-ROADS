@@ -118,14 +118,21 @@ test('aviation resize only reallocates changed buffers and resolution alone pres
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio');
   t.after(() => previous ? Object.defineProperty(globalThis, 'devicePixelRatio', previous) : delete globalThis.devicePixelRatio);
   globalThis.devicePixelRatio = 2;
-  let writes = 0, projections = 0;
+  let writes = 0, projections = 0, resolution;
+  const gl = { MAX_VIEWPORT_DIMS: 1, MAX_RENDERBUFFER_SIZE: 2, getParameter: key => key === 1 ? [4096, 2048] : 3072 };
   const camera = () => ({ updateProjectionMatrix() { projections++; } });
   const world = Object.assign(Object.create(AviationWorld.prototype), {
-    host: { world: { origin: { x: 0, z: 0 } }, updateWorld() {}, configureEnvironment() {}, resize() {}, renderWorld() {} },
-    container: { clientWidth: 1280, clientHeight: 720 }, quality: 1.25, camera: camera(), cockpitCamera: camera(),
-    renderer: { setDrawingBufferSize() { writes++; }, setPixelRatio() { writes++; }, setSize() { writes++; } },
+    host: { resize(width, height) { resolution = [width, height]; } },
+    container: { clientWidth: 1281, clientHeight: 720 }, quality: 1.25, camera: camera(), cockpitCamera: camera(),
+    renderer: {
+      getContext: () => gl, capabilities: { maxTextureSize: 4096 }, domElement: {},
+      setDrawingBufferSize(width, height, ratio) {
+        writes++; this.domElement.width = Math.floor(width * ratio); this.domElement.height = Math.floor(height * ratio);
+      },
+    },
   });
   world.resize(); assert.equal(writes, 1); assert.equal(projections, 2);
+  assert.deepEqual(resolution, [1601, 900]);
   world.resetCamera = false; world.resize(); assert.equal(writes, 1);
   world.quality = .5; world.resize(); assert.equal(writes, 2); assert.equal(projections, 2);
   assert.equal(world.resetCamera, false);
@@ -133,6 +140,9 @@ test('aviation resize only reallocates changed buffers and resolution alone pres
   world.quality = 2; world.resize(); assert.equal(writes, 3, 'equivalent effective pixel ratios need no buffer writes');
   world.container.clientWidth = 900; world.resize(); assert.equal(writes, 4);
   assert.equal(world.camera.aspect, 900 / 720); assert.equal(world.resetCamera, true);
+  world.container.clientHeight = 3600; world.resize();
+  assert.deepEqual(resolution, [512, 2048]);
+  assert.equal(world.pixelRatio, 2048 / 3600);
 });
 
 test('distance, elevation, orbit and field of view affect real camera geometry', () => {

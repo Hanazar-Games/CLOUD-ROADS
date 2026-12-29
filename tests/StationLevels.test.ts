@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
-import { Scene, type InstancedMesh } from 'three';
+import { Group, Matrix4, Scene, type InstancedMesh } from 'three';
 import { WalkingPhysics } from '../src/walking/WalkingPhysics';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { railPose, railWorld } from '../src/metro/RailFrame';
+import { stationHall } from '../src/metro/StationHall';
+import { StationTransit } from '../src/metro/StationTransit';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { TerrainSurface } from '../src/terrain/TerrainSurface';
 import { CHUNK_SIZE } from '../src/world/ChunkPlanner';
@@ -57,6 +59,45 @@ it('prepares an independent long-distance profile incrementally without displaci
   expect(a.railY(x)).toBe(expected);
 });
 
+it.each([800, 930])('builds uphill stair and escalator treads by the airport ramp at %i m spacing', firstGap => {
+  const line = new TerrainGenerator('CLOUD-METRO-CUSTOM', undefined, { firstGap, secondGap: 1600 }).height.metroLine;
+  const station = line.stationAt(2), plan = line.hallPlan(station), scene = new Group();
+  expect(plan.street).toBeGreaterThan(plan.lobby);
+  stationHall(scene, line, station, () => undefined, 197.6);
+  const rise = plan.street - plan.lobby, count = Math.ceil(rise / .16);
+  for (const name of ['rail-exit-steps', 'rail-exit-escalators']) {
+    const batch = scene.getObjectByName(name) as InstancedMesh;
+    expect(batch.count).toBe(count * plan.exits.length);
+    expect(batch.instanceMatrix.count).toBe(batch.count);
+    const matrix = new Matrix4();
+    for (let i = 0; i < batch.count; i++) {
+      batch.getMatrixAt(i, matrix);
+      expect(matrix.elements[13]).toBeCloseTo(plan.lobby + (i % count) * rise / count);
+    }
+  }
+});
+
+it.each([800, 930])('keeps rising exits clear and accessible in both directions at %i m spacing', firstGap => {
+  const line = new TerrainGenerator('CLOUD-METRO-CUSTOM', undefined, { firstGap, secondGap: 1600 }).height.metroLine;
+  const station = line.stationAt(2), plan = line.hallPlan(station), exit = plan.exits[1];
+  const person = new WalkingPhysics(), transit = new StationTransit(line, 0);
+  const move = (dx: number, across: number, y: number) => {
+    const x = station.x + dx, z = across + line.centerZ(x) - line.centerZ(station.x), p = railWorld(x, z);
+    person.reset(p.x, y, p.z, 0);
+    transit.update(person, .05, () => {});
+    return line.stationCeiling(x, z, y);
+  };
+  expect(move(41, exit.z, plan.lobby)).toBeCloseTo(plan.street + 3.45);
+  expect(transit.hint).toContain(exit.code);
+  move(41, exit.z + 2.64, plan.lobby);
+  expect(transit.constrain(person, person.x)).toBe(true);
+  const lift = plan.streetLift!;
+  move(lift.x, lift.z - 2.36, plan.street);
+  expect(transit.destination).toBe('3F 大厅');
+  move(lift.x, lift.z + 2.36, plan.lobby);
+  expect(transit.destination).toBe('街面');
+});
+
 it.each([6, 12, 80])('connects each exit of a %i m viaduct to the pavement via alternating flights', bridgeHeight => {
   const line = route({ structure: 'viaduct', tracks: 4, bridgeHeight, stationCurve: 80 });
   const scene = new Scene(), world = new MetroWorld(scene, 200, line), station = line.stationAt(16);
@@ -72,6 +113,7 @@ it.each([6, 12, 80])('connects each exit of a %i m viaduct to the pavement via a
   world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
   expect(detail.visible).toBe(true);
   expect(stairs.count).toBeGreaterThan(4 * 60);
+  expect(stairs.instanceMatrix.count).toBe(stairs.count);
   const plan = line.hallPlan(station);
   expect(plan.exits).toHaveLength(4);
   const height = (dx: number, across: number, ceiling: number) => {
@@ -146,7 +188,7 @@ it.each([1, 4])('aligns underground station %i with the street above both clear 
     for (let d = 38; d <= 64; d++) {
       const x = station.x + d * exit.side;
       const z = exit.z + line.centerZ(x) - line.centerZ(station.x);
-      expect(line.concourseSurface(x, z)).toBeCloseTo(plan.street + plan.rise(d * exit.side));
+      expect(line.concourseSurface(x, z)).toBeCloseTo(plan.street);
     }
   }
   expect(line.terrainHeight(station.x, plan.left + 7, 0, 800)).toBeLessThan(level);
@@ -157,16 +199,38 @@ it.each([1, 4])('aligns underground station %i with the street above both clear 
   world.dispose();
 });
 
-it('keeps the rendered terrain below both underground platforms while supporting the four exits', () => {
-  const generator = new TerrainGenerator('CLOUD-ROAD-001'), line = generator.height.metroLine;
-  const station = line.stationAt(1), plan = line.hallPlan(station), tiles = new Map<string, TerrainSurface>();
-  const ground = (dx: number, across: number) => {
+function stationTerrain(generator: TerrainGenerator, id: number) {
+  const line = generator.height.metroLine, station = line.stationAt(id), tiles = new Map<string, TerrainSurface>();
+  return (dx: number, across: number) => {
     const at = station.x + dx;
     const { x, z } = railWorld(at, across + line.centerZ(at) - line.centerZ(station.x));
     const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), key = cx + ',' + cz;
     if (!tiles.has(key)) tiles.set(key, new TerrainSurface(64, generator.generate(cx, cz, 64, [], [], false).positions));
     return tiles.get(key)!.sample(x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE).height - generator.height.airports[0].elevation;
   };
+}
+
+it.each([800, 930])('clears the rendered lobby and uphill flights up to the street at %i m spacing', firstGap => {
+  const generator = new TerrainGenerator('CLOUD-METRO-CUSTOM', undefined, { firstGap, secondGap: 1600 });
+  const line = generator.height.metroLine, station = line.stationAt(2), plan = line.hallPlan(station);
+  const ground = stationTerrain(generator, station.id);
+  for (const dx of [-38, -20, 0, 20, 38]) {
+    expect(ground(dx, plan.left + 3.1)).toBeLessThan(plan.level);
+    for (const lane of line.platformLanesAt(station.id))
+      expect(ground(dx, line.platform(station, lane).z)).toBeLessThan(line.railY(station.x + dx));
+  }
+  for (const exit of plan.exits) {
+    for (let d = 39; d <= 55; d++) {
+      const step = plan.lobby + Math.max(0, d - 42) / 14 * (plan.street - plan.lobby);
+      for (const offset of [-2, -1.4, -.6]) expect(ground(exit.side * d, exit.z + offset)).toBeLessThan(step);
+    }
+    expect(ground(exit.side * 66, exit.z)).toBeCloseTo(plan.street, 1);
+  }
+});
+
+it('keeps the rendered terrain below both underground platforms while supporting the four exits', () => {
+  const generator = new TerrainGenerator('CLOUD-ROAD-001'), line = generator.height.metroLine;
+  const station = line.stationAt(1), plan = line.hallPlan(station), ground = stationTerrain(generator, station.id);
   for (const lane of line.platformLanesAt(station.id)) {
     const platform = line.platform(station, lane);
     for (let dx = -70; dx <= 70; dx += 2) for (const dz of [-2.4, 0, 2.4])
@@ -175,7 +239,7 @@ it('keeps the rendered terrain below both underground platforms while supporting
   for (const exit of plan.exits) {
     for (const dx of [61, 63, 64]) expect(ground(exit.side * dx, exit.z)).toBeCloseTo(plan.street, 1);
     for (const dz of [-1.9, 0, 1.9]) {
-      const street = plan.street + plan.rise(exit.side * 68);
+      const street = plan.street;
       expect(Math.abs(ground(exit.side * 68, exit.z + dz) - street)).toBeLessThan(.35);
     }
   }
@@ -201,7 +265,7 @@ it.each([2, 3, 4])('provides exterior landings only at the configured %i doors',
     for (const d of [64.1, 66, 67.9]) {
       const x = station.x + side * d;
       const floor = line.concourseSurface(x, z + line.centerZ(x) - line.centerZ(station.x));
-      if (active) expect(floor).toBeCloseTo(plan.street + plan.rise(side * d) + .04);
+      if (active) expect(floor).toBeCloseTo(plan.street + .04);
       else expect(floor).toBeUndefined();
     }
   }
@@ -214,6 +278,17 @@ it('keeps exit landings level where an 80 m viaduct descends toward the airport'
     const at = (dx: number) => line.concourseSurface(station.x + dx, exit.z)!;
     expect(at(exit.side * 42) - at(exit.side * 56)).toBeLessThanOrEqual(6.0001);
     expect(at(exit.side * 61)).toBeCloseTo(at(exit.side * 64));
+  }
+});
+
+it('keeps walkers below the actual underside of long elevated platforms, including past the hall', () => {
+  const line = route({ structure: 'viaduct', bridgeHeight: 8, tracks: 4, platformLength: 300 });
+  const station = line.stationAt(8);
+  for (const lane of line.platformLanesAt(station.id)) for (const dx of [-130, 0, 130]) {
+    const x = station.x + dx, p = line.platform(station, lane, x);
+    expect(line.stationCeiling(x, p.z, p.y - 5)).toBeCloseTo(p.y - 1.16);
+    const overhead = line.stationCeiling(x, p.z, p.y) ?? Infinity;
+    expect(overhead).toBeGreaterThan(p.y + 2.5);
   }
 });
 

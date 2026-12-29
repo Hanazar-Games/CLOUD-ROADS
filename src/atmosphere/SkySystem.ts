@@ -1,5 +1,6 @@
 import { DirectionalLight, HemisphereLight, Vector3, type PerspectiveCamera, type Scene } from 'three';
 import { SunSystem } from './SunSystem';
+import { SkyReflection } from './SkyReflection';
 import type { SeasonState } from '../season/SeasonState';
 
 const SHADOW_RADIUS = 1800, GROUND_RADIUS = 320;
@@ -13,9 +14,12 @@ export class SkySystem {
   private readonly focus = new Vector3();
   private readonly right = new Vector3();
   private readonly vertical = new Vector3();
+  private reflection?: SkyReflection;
+  private reflectionStrength = .65;
 
-  constructor(scene: Scene) {
+  constructor(private readonly scene: Scene) {
     this.light.castShadow = true;
+    this.light.shadow.radius = 1.2;
     this.light.shadow.mapSize.set(2048, 2048);
     const camera = this.light.shadow.camera;
     camera.left = camera.bottom = -SHADOW_RADIUS;
@@ -24,6 +28,38 @@ export class SkySystem {
     camera.far = 10000;
     camera.updateProjectionMatrix();
     scene.add(this.light, this.light.target, this.ambient);
+  }
+
+  configureLighting(reflections: number, softness: number): void {
+    this.reflectionStrength = Math.max(0, Math.min(1.5, reflections));
+    this.light.shadow.radius = Math.max(0, Math.min(3, softness));
+  }
+
+  setShadowSize(size: number): void {
+    this.light.castShadow = size > 0;
+    const { mapSize } = this.light.shadow;
+    if (size === mapSize.x) return;
+    this.releaseShadow();
+    if (size > 0) mapSize.set(size, size);
+  }
+
+  releaseTargets(): void {
+    this.releaseShadow();
+    this.releaseReflection();
+  }
+
+  private releaseShadow(): void {
+    const { shadow } = this.light;
+    shadow.dispose();
+    shadow.map = shadow.mapPass = null;
+  }
+
+  private releaseReflection(): void {
+    if (!this.reflection) return;
+    this.scene.environment = null;
+    this.scene.environmentIntensity = 0;
+    this.reflection.texture.dispose();
+    this.reflection = undefined;
   }
 
   update(camera: PerspectiveCamera, origin: { x: number; z: number }, sunlight = 1, shelter = 0, season?: SeasonState, groundView = false): void {
@@ -42,6 +78,13 @@ export class SkySystem {
     const nightFill = this.sun.extraterrestrial ? 0.5 : 1.9;
     this.ambient.intensity = ((2.4 - Math.max(0, this.sun.time) * 0.6) * (1 - this.sun.night) + nightFill * this.sun.night) * (1 - shelter * 0.72);
     this.ambient.intensity *= this.sun.terrain === 'moon' ? 0.22 : this.sun.terrain === 'mars' ? 0.65 : 1;
+    if (this.reflectionStrength > 0 && !this.sun.extraterrestrial) {
+      this.reflection ??= new SkyReflection();
+      if (shelter < 1) this.reflection.update(this.sun, this.ambient.groundColor, sunlight);
+      this.scene.environment = this.reflection.texture;
+      this.scene.environmentIntensity = this.reflectionStrength * (.45 + .55 * sunlight) * (1 - shelter);
+      this.ambient.intensity *= 1 - .18 * this.scene.environmentIntensity;
+    } else this.releaseReflection();
     const shadow = this.light.shadow, radius = groundView ? GROUND_RADIUS : SHADOW_RADIUS;
     shadow.autoUpdate = this.light.intensity > 0 || !shadow.map;
     if (shadow.camera.right !== radius) {
@@ -53,7 +96,6 @@ export class SkySystem {
     this.right.crossVectors(this.sun.direction, up).normalize();
     this.vertical.crossVectors(this.right, this.sun.direction).normalize();
     const texel = radius * 2 / shadow.mapSize.x;
-    shadow.radius = groundView ? 0.65 : 1;
     shadow.normalBias = groundView ? texel * 0.55 : 1.8;
     shadow.bias = groundView ? -texel * 0.000016 : -0.00005;
     // Snap in logical light space so small moves and origin rebases share the same shadow grid.
@@ -68,6 +110,7 @@ export class SkySystem {
   }
 
   dispose(): void {
+    this.releaseReflection();
     this.light.removeFromParent();
     this.light.target.removeFromParent();
     this.ambient.removeFromParent();

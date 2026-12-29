@@ -25,13 +25,15 @@ export class WalkingSystem {
   private readonly speedLabel = element('walking-speed');
   private readonly statusLabel = element('walking-status');
 
-  private readonly lift = element<HTMLButtonElement>('station-lift');
+  private readonly lifts = ['station-lift', 'station-lift-alt'].map(id => element<HTMLButtonElement>(id));
   private readonly hint = element('station-hint');
-  private readonly callLift = () => { this.canvas.focus(); this.action('Digit1'); };
+  private readonly departures = element('station-departures');
+  private readonly times = (['departure', 'standing', 'next'] as const).map(key => ({ key, node: element('station-' + key) }));
+  private readonly callLift = (event: Event) => { this.canvas.focus(); this.action(event.currentTarget === this.lifts[0] ? 'Digit1' : 'Digit2'); };
 
   constructor(private readonly camera: PerspectiveCamera, private readonly input: InputManager, private readonly getWorld: () => World,
     private readonly getParkedVehicle: () => VehiclePhysics | undefined, private readonly sound: (event: StationEffect) => void) {
-    this.lift.addEventListener('click', this.callLift);
+    for (const lift of this.lifts) lift.addEventListener('click', this.callLift);
   }
 
   start(position?: { x: number; y: number; z: number; heading: number }, railWalk = false): boolean {
@@ -77,7 +79,7 @@ export class WalkingSystem {
     if (!this.active || !this.surface) return;
     const world = this.getWorld(), transit = world.metro.transit;
     if (transit.riding) return;
-    if (code === 'Digit1') { transit.call(); return; }
+    if (code === 'Digit1' || code === 'Digit2') { transit.call(code === 'Digit2'); return; }
     if (!world.roadReady && !this.railWalk) return;
     if (code === 'Space') this.jumpRequested = true;
     if (code !== 'KeyR' || !world.roadReady) return;
@@ -125,15 +127,23 @@ export class WalkingSystem {
     if (this.hudTime >= 0.1) {
       this.hudTime = 0;
       const destination = transit.destination;
-      this.lift.hidden = !destination || transit.riding;
-      this.lift.disabled = frozen || !ready;
-      if (!this.lift.hidden) {
-        const label = this.input.bindings.label('Digit1') + '  乘电梯到' + destination;
-        if (sourceText(this.lift) !== label) this.lift.textContent = label;
+      for (const [i, lift] of this.lifts.entries()) {
+        const to = i ? transit.alternative : destination;
+        lift.hidden = !to || transit.riding;
+        lift.disabled = frozen || !ready;
+        if (!lift.hidden) {
+          const label = this.input.bindings.label(i ? 'Digit2' : 'Digit1') + '  乘电梯到' + to;
+          if (sourceText(lift) !== label) lift.textContent = label;
+        }
       }
       const hint = transit.riding ? '电梯运行中 · 前往' + destination : transit.hint;
       this.hint.hidden = !hint;
       if (sourceText(this.hint) !== hint) this.hint.textContent = hint;
+      const schedule = transit.station && !transit.riding && hint ? metro.departureInfo(transit.station) : undefined;
+      this.departures.hidden = !schedule || !this.times.some(({ key }) => schedule[key]);
+      if (schedule) for (const { key, node } of this.times) {
+        if (node.textContent !== schedule[key]) node.textContent = schedule[key];
+      }
       const speed = `${(person.speed * 3.6).toFixed(1)} km/h`;
       const status = frozen ? '已暂停' : !ready ? '等待地形生成' : !focused ? '点击画面继续步行'
         : !person.grounded ? '腾空' : person.speed > 5 ? '疾跑' : person.speed > 2.5 ? '跑步' : person.speed > 0.1 ? '行走' : '站立';
@@ -156,5 +166,5 @@ export class WalkingSystem {
     element('world').setAttribute('aria-label', this.active ? '步行探索；WASD 移动，Shift 跑步，E 疾跑，Space 跳跃，F 靠近驾驶室上车，R 回到道路' : '无限山地 3D 视图；拖动鼠标观察，WASD 飞行');
   }
 
-  dispose(): void { this.lift.removeEventListener('click', this.callLift); this.stop(); }
+  dispose(): void { for (const lift of this.lifts) lift.removeEventListener('click', this.callLift); this.stop(); }
 }

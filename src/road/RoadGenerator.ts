@@ -12,7 +12,7 @@ import { roadFrame } from './RoadFrame';
 import { roadProfile } from './RoadProfile';
 import { TURN_Z, type MainRoadCourse } from './MainRoadCourse';
 
-export interface RoadTerrain { sample(x: number, z: number): number; route?(z: number): MountainGuide | undefined; course?: MainRoadCourse }
+export interface RoadTerrain { sample(x: number, z: number): number; railDeckWidth?(x: number, z: number): number; route?(z: number): MountainGuide | undefined; course?: MainRoadCourse }
 const clamp = (value: number, limit: number): number => Math.max(-limit, Math.min(limit, value));
 
 export class RoadGenerator {
@@ -23,6 +23,8 @@ export class RoadGenerator {
   private readonly structures: StructurePlanner;
   private readonly main: boolean;
   private readonly halfWidth: number;
+  private readonly earlyBridge: boolean;
+  private opening?: RoadControlPoint;
 
   constructor(private readonly seed: string, terrain: RoadTerrain | undefined = undefined, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, origin?: RoadControlPoint) {
     // Rail earthworks are derived from the main road, never the reverse.
@@ -30,6 +32,9 @@ export class RoadGenerator {
       : terrain ?? new HeightFunction(seed, options.terrain, options.roadType, options).roadTerrain;
     this.main = !origin && !!(this.terrain.route || this.terrain.course);
     if (this.main) this.course = this.terrain.course;
+    this.earlyBridge = this.main && !this.course && options.landmarkBridges && options.maxGrade >= .02
+      && options.elevationMode === 'natural' && (!junctionsEnabled(options)
+        || options.landmarkFirst + options.landmarkLength + 850 < junctionInterval(options) - junctionLead(options));
     this.noise = new Noise(hashSeed(`${seed}:road`));
     this.structures = new StructurePlanner(this.terrain, options);
     this.halfWidth = roadProfile(options).outerHalfWidth;
@@ -38,7 +43,43 @@ export class RoadGenerator {
     if (!origin && absoluteElevation(options)) this.start.position.y = this.initialAscent() ? options.altitudeMin : options.altitudeMax;
   }
 
+  get firstBridge() {
+    if (!this.earlyBridge) return;
+    if (!this.opening) {
+      let p = this.start;
+      while (p.distance < this.options.landmarkFirst + 200) {
+        const segment = this.next(p);
+        if (segment.start.structure?.landmark) { this.opening = segment.start; break; }
+        p = segment.end;
+      }
+    }
+    return this.opening;
+  }
+
+  private bridgeApproach(start: RoadControlPoint, remaining: number) {
+    const steps = Math.round(remaining / 96);
+    const target = this.start.position.y + 13.38;
+    const run = Math.max(1, steps - 6);
+    const grade = run > 1 ? (target - start.position.y - start.grade * 48) / ((run - 1) * 96)
+      : clamp((target - start.position.y) / 96 - start.grade / 2, this.options.maxGrade / 4);
+    const aim = clamp((ROAD_START.x - start.position.x) / 1000, .35);
+    const curve = this.options.routeStyle && steps > 9 ? aim + .18 * this.noise.sample(start.distance / 850, 17) : 0;
+    const heading = this.limitHeading(start, start.heading + clamp(curve - start.heading, this.options.roadType === 'highway' ? .05 : .19));
+    const delta = this.structures.gradeStep;
+    const goal = steps <= 2 ? 0 : clamp(grade, Math.min(this.options.maxGrade, (steps - 2) * delta));
+    return new RoadSegment({ ...start, mountain: undefined }, heading, start.grade + clamp(goal - start.grade, delta));
+  }
+
   next(start: RoadControlPoint): RoadSegment {
+    if (this.earlyBridge && start.nextLandmark === undefined) {
+      const remaining = this.options.landmarkFirst - start.distance;
+      if (remaining < 48 && start.grade === 0 && start.heading === 0) {
+        const end = start.distance + this.options.landmarkLength;
+        start = { ...start, structure: { kind: 'bridge', landmark: true, start: start.distance, end,
+          finish: end + 672, heading: 0, grade: 0, approach: [] }, nextLandmark: landmarkTarget(this.seed, end, this.options) };
+      } else if (remaining < 3600 && remaining > -192) return this.bridgeApproach(start, remaining);
+      else if (remaining > 0) start = { ...start, nextStructure: this.options.landmarkFirst };
+    }
     if (absoluteElevation(this.options)) start = this.elevationTarget(start);
     if (this.course && !start.eastbound && start.position.z <= TURN_Z && (!start.structure || start.distance >= start.structure.finish)) {
       const heading = this.limitHeading(start, start.heading + clamp(Math.PI / 2 - start.heading, .2));
@@ -70,7 +111,7 @@ export class RoadGenerator {
       const grade = approaching ? plan.approach![step] : 0;
       const remaining = start.distance < plan.end - 1e-6 ? plan.end - start.distance : plan.finish - start.distance;
       const segment = new RoadSegment({ ...start, mountain: undefined, junction: undefined }, plan.heading, grade,
-        approaching ? 96 : Math.min(96, remaining));
+        approaching ? 96 : remaining / Math.max(1, Math.floor(remaining / 96 + 1e-8)));
       segment.end.structureStep = approaching ? step + 1 : step;
       segment.end.nextMountain = segment.end.nextStructure = plan.finish + 192;
       return segment;
@@ -131,7 +172,7 @@ export class RoadGenerator {
     if (structure) {
       const grade = Math.abs(structure.grade - start.grade) <= this.structures.gradeStep ? structure.grade
         : start.grade + Math.sign(structure.grade - start.grade) * this.structures.gradeStep;
-      const segment = new RoadSegment({ ...start, mountain: undefined }, structure.heading, grade);
+      const segment = new RoadSegment({ ...start, mountain: undefined }, structure.heading, clamp(grade, this.gradeLimit(start)));
       segment.end.nextMountain = structure.finish + 192;
       segment.end.nextStructure = structure.finish + 192;
       return segment;
@@ -251,8 +292,15 @@ export class RoadGenerator {
     return best;
   }
 
+  private gradeLimit(start: RoadControlPoint): number {
+    const max = this.options.maxGrade;
+    if (!this.earlyBridge || !start.nextLandmark) return max;
+    const distance = start.distance - this.options.landmarkFirst - this.options.landmarkLength;
+    return Math.min(max, .042 + Math.max(0, distance - 9100) * .00002);
+  }
+
   private nextGrade(start: RoadControlPoint, target: number): number {
-    const limit = this.options.maxGrade;
+    const limit = this.gradeLimit(start);
     return limit === 0 ? 0 : clamp(start.grade + clamp(target - start.grade, Math.max(0.002, limit / 3)), limit);
   }
 
@@ -309,7 +357,7 @@ export class RoadGenerator {
       : this.start.heading + clamp(guide ? direction * 0.6 + Math.atan2(guide.x - x, 1800) * 0.4
         : this.main ? direction + Math.atan2(ROAD_START.x - x, 2400) : direction, 0.35);
     const heading = this.limitHeading(start, straight ? this.start.heading : start.heading + clamp((desired - start.heading) * 0.16, Math.PI / 60));
-    const limit = this.options.maxGrade;
+    const limit = this.gradeLimit(start);
     const desiredGrade = this.desiredGrade(start, heading, 96 + this.options.terrainFollow * 384);
     const grade = absoluteElevation(this.options) ? this.nextGrade(start, desiredGrade)
       : limit === 0 ? 0 : clamp(start.grade + clamp(desiredGrade - start.grade, 0.002 * Math.max(1, limit / 0.03)), limit);

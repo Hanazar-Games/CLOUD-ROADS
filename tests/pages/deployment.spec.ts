@@ -55,6 +55,9 @@ test('loads built scripts, styles, workers and the world under the Pages project
   await expect(page.locator('#error')).toBeHidden();
   expect(Number(await page.locator('[data-metric="Draw calls"]').textContent())).toBeGreaterThan(10);
   expect(assets.some(path => /TerrainWorker.+\.js$/.test(path))).toBe(true);
+  await expect(page.locator('#train-detail')).toHaveValue('0');
+  await (await control(page, page.locator('#train-detail'))).fill('1');
+  await closeSettings(page);
   await page.locator('#metro-toggle').click();
   await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'glb');
   expect(assets.some(path => /^\/CLOUD-ROADS\/assets\/metro-car-kit-.+\.glb$/.test(path))).toBe(true);

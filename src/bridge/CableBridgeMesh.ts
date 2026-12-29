@@ -7,7 +7,7 @@ import { roadProfile } from '../road/RoadProfile';
 import type { WorldOptions } from '../world/WorldOptions';
 import { bridgeDeckDepth, BRIDGE_SPACING } from './BridgeProfile';
 
-interface CableSpan { routeId?: string; start: number; end: number; towers: RoadSample[]; depths: number[]; at: (distance: number) => RoadSample }
+interface CableSpan { railWidth: number; routeId?: string; start: number; end: number; towers: RoadSample[]; depths: number[]; at: (distance: number) => RoadSample }
 export const cablePylonWidth = (depth: number, reach: number): number => 2.2 + reach / 120 + Math.sqrt(depth) * 0.28;
 
 export function cableSpans(spans: readonly BridgeSpan[], terrain: RoadTerrain, corridor: RoadCorridor, options: Readonly<WorldOptions>): CableSpan[] {
@@ -36,7 +36,9 @@ export function cableSpans(spans: readonly BridgeSpan[], terrain: RoadTerrain, c
         position: { x: anchor.position.x + sin * along, y: anchor.position.y + plan.grade * along, z: anchor.position.z - cos * along } };
     };
     const towers = [at(center - length / 4), at(center + length / 4)];
-    if (towers.some(s => corridor.crossesBelow(s, profile.outerHalfWidth + 20)
+    const mid = at(center).position;
+    const railWidth = plan.landmark ? terrain.railDeckWidth?.(mid.x, mid.z) ?? 0 : 0;
+    if (towers.some(s => corridor.crossesBelow(s, profile.outerHalfWidth + 20, !!railWidth)
       || profile.centers.some(offset => s.position.y - terrain.sample(s.position.x + cos * offset, s.position.z + sin * offset) <= (plan.landmark ? 5 : 200)))) continue;
     if (span.samples.some(s => s.distance >= start && s.distance <= end && (Math.abs(s.curvature) > 1e-8 || Math.abs(s.bank) > 1e-8
       || Math.abs(s.grade - plan.grade) > 1e-8 || Math.abs(s.heading - plan.heading) > 1e-8
@@ -44,7 +46,7 @@ export function cableSpans(spans: readonly BridgeSpan[], terrain: RoadTerrain, c
     if (Array.from({ length: 37 }, (_, i) => at(start + length * i / 36)).some(s => profile.centers.some(offset =>
       s.position.y - terrain.sample(s.position.x + cos * offset, s.position.z + sin * offset) < 8))) continue;
     const depths = towers.map(s => Math.max(...profile.centers.map(offset => s.position.y - terrain.sample(s.position.x + cos * offset, s.position.z + sin * offset))));
-    result.push({ routeId: anchor.routeId, start, end, towers, depths, at });
+    result.push({ railWidth, routeId: anchor.routeId, start, end, towers, depths, at });
   }
   return result;
 }
@@ -72,7 +74,30 @@ export class CableBridgeMesh {
       const width = this.profile.outerHalfWidth * 2 + 0.8, reach = (span.end - span.start) / 4, height = reach * 0.42;
       const cos = Math.cos(tower.heading), sin = Math.sin(tower.heading);
       const point = (sample: RoadSample, offset: number, y: number) => new Vector3(sample.position.x + cos * offset, sample.position.y + y, sample.position.z + sin * offset);
-      const column = cablePylonWidth(span.depths[index], reach), lateral = width / 2 + column / 2 + 0.3;
+      const column = cablePylonWidth(span.depths[index], reach), lateral = Math.max(width, span.railWidth) / 2 + column / 2 + 0.3;
+      if (span.railWidth) {
+        const base = -span.depths[index] - 3;
+        for (const side of [-1, 1]) {
+          const foot = side * lateral;
+          this.beam(this.towers, point(tower, foot, base), point(tower, foot, -bridgeDeckDepth(this.options)), column, column * 1.15, tower.heading);
+          this.beam(this.towers, point(tower, foot, base - 1), point(tower, foot, base + 4), column + 4, column + 4, tower.heading);
+        }
+        for (const y of [-17, -bridgeDeckDepth(this.options) - .65])
+          this.beam(this.towers, point(tower, -lateral, y), point(tower, lateral, y), 1.8, column, tower.heading);
+        const bays = Math.ceil(reach * 2 / 22);
+        const edge = span.railWidth / 2 + .22;
+        for (let i = 0; i < bays; i++) {
+          const a = span.at(tower.distance - reach + i * 2 * reach / bays);
+          const b = span.at(tower.distance - reach + (i + 1) * 2 * reach / bays);
+          const top = -bridgeDeckDepth(this.options) + .25;
+          this.beam(this.towers, point(a, -edge, top), point(a, edge, top), .68, .64, tower.heading);
+          for (const side of [-edge, edge]) {
+            this.beam(this.towers, point(a, side, top), point(b, side, top), .42, .69, tower.heading);
+            this.beam(this.towers, point(a, side, -15.1), point(b, side, -15.1), .46, .74, tower.heading);
+            this.beam(this.towers, point(a, side, i % 2 ? top : -15.1), point(b, side, i % 2 ? -15.1 : top), .36, .44, tower.heading);
+          }
+        }
+      }
       for (const side of [-1, 1]) {
         this.beam(this.towers, point(tower, side * lateral, -bridgeDeckDepth(this.options) - 0.51), point(tower, side * lateral, height), column, column * 1.15, tower.heading);
         for (const direction of [-1, 1]) for (let i = 1; i <= 12; i++) {

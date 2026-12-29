@@ -35,6 +35,7 @@ export interface WorldOptions {
   terrainFollow: number;
   bridgeHeight: number;
   landmarkBridges: boolean;
+  landmarkFirst: number;
   landmarkMin: number;
   landmarkMax: number;
   landmarkLength: number;
@@ -53,7 +54,7 @@ export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', wate
   eastbound: false, roadNorth: 3400, roadSwing: 1400, roadPeriod: 6000, regionSize: 5000, valleyWidth: 1200, terrainRelief: 1,
   elevationMode: 'natural', climbMin: 300, climbMax: 900, altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up',
   mountainHeight: 'natural', mountainMin: 0, mountainMax: 3500, mountainDensity: 1, vegetationDensity: 1,
-  terrainFollow: 0.8, bridgeHeight: 120, landmarkBridges: true, landmarkMin: 100000, landmarkMax: 200000, landmarkLength: 1200, landmarkClearance: 60,
+  terrainFollow: 0.8, bridgeHeight: 120, landmarkBridges: true, landmarkFirst: 5000, landmarkMin: 100000, landmarkMax: 200000, landmarkLength: 1200, landmarkClearance: 60,
   junctions: true, interchanges: true, interchangeLayout: 'four', interchangeInterval: 20000, rampCount: 8, rampRadius: 420,
   crossroads: false, crossroadInterval: 3000 };
 export const absoluteElevation = (options: Readonly<WorldOptions>): boolean => options.elevationMode === 'fixed' || options.elevationMode === 'random';
@@ -97,13 +98,13 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
     roadWidth: [5, 12], roadLanes: [1, 4], highwayRadius: [50, 2000], maxGrade: [0, 0.4], climbMin: [50, 2000], climbMax: [50, 2000],
     roadNorth: [2400, 6000], roadSwing: [0, 2000], roadPeriod: [3000, 12000], regionSize: [2000, 16000], valleyWidth: [0, 3000], terrainRelief: [.25, 1.75],
     altitudeMin: [0, 6000], altitudeMax: [0, 6000], mountainMin: [0, 6000], mountainMax: [0, 6000], mountainDensity: [0.25, 2], vegetationDensity: [0, 2],
-    terrainFollow: [0, 1], bridgeHeight: [20, 1000], landmarkMin: [50000, 300000], landmarkMax: [50000, 300000], landmarkLength: [800, 2000], landmarkClearance: [20, 300], crossroadInterval: [1000, 30000] };
+    terrainFollow: [0, 1], bridgeHeight: [20, 1000], landmarkFirst: [5000, 10000], landmarkMin: [50000, 300000], landmarkMax: [50000, 300000], landmarkLength: [800, 2000], landmarkClearance: [20, 300], crossroadInterval: [1000, 30000] };
   for (const [key, [min, max]] of Object.entries(ranges)) if (typeof v[key] !== 'number' || !Number.isFinite(v[key]) || v[key] < min || v[key] > max) return false;
   const steps = { waterLevel: 1, waterCoverage: 5, shoreCityDensity: 5, interchangeInterval: 1000, rampRadius: 10,
     roadWidth: 0.5, roadLanes: 1, highwayRadius: 10, maxGrade: 0.01, climbMin: 50, climbMax: 50, altitudeMin: 1, altitudeMax: 1,
     roadNorth: 200, roadSwing: 100, roadPeriod: 500, regionSize: 500, valleyWidth: 100, terrainRelief: .05,
     mountainMin: 1, mountainMax: 1, mountainDensity: 0.05, vegetationDensity: 0.05,
-    terrainFollow: 0.05, bridgeHeight: 10, landmarkMin: 10000, landmarkMax: 10000, landmarkLength: 100, landmarkClearance: 10, crossroadInterval: 500 };
+    terrainFollow: 0.05, bridgeHeight: 10, landmarkFirst: 500, landmarkMin: 10000, landmarkMax: 10000, landmarkLength: 100, landmarkClearance: 10, crossroadInterval: 500 };
   for (const [key, step] of Object.entries(steps)) if (Math.abs((v[key] as number) / step - Math.round((v[key] as number) / step)) > 1e-7) return false;
   const o = value as WorldOptions;
   return Object.hasOwn(terrainNames, o.terrain) && ['off', 'river', 'lakes', 'coast'].includes(o.water) && Object.hasOwn(roadNames, o.roadType)

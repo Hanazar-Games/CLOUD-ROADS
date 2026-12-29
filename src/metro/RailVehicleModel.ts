@@ -4,7 +4,9 @@ import {
   type Material,
 } from 'three';
 import { batchMeshes } from '../aviation/model-utils.js';
+import { detailSurface } from '../render/SurfaceDetail';
 import { carDoors, FREIGHT_MODELS, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, type FreightModelId, type MetroConsist, type MetroModelId, type RailAppearance, type RailCargo, type RailSupply } from './MetroConfig';
+import { CONTACT_SHOE_Y } from './RailCatenary';
 import { maglevSuspension, metroCarProfiles } from './MetroCarKit';
 import { createMetroNose, setMetroLampDirection } from './MetroNose';
 
@@ -165,7 +167,7 @@ function freightFittings(length: number, frame: MeshStandardMaterial, steel: Mes
   return batchMeshes(root);
 }
 
-export function addRailPantograph(root: Group, z: number, base: number): void {
+function addRailPantograph(root: Group, z: number, base: number): void {
   const frame = metal(0x2c383e, .48), arm = metal(0xaa5443, .43), ceramic = metal(0xa28d73, .57);
   box(root, frame, 0, base, z, 1.04, .086, 1.06);
   for (const side of [-1, 1]) {
@@ -173,9 +175,28 @@ export function addRailPantograph(root: Group, z: number, base: number): void {
     tube(root, ceramic, [x, base, z - .37], [x, base + .145, z - .37], .072);
     tube(root, ceramic, [x, base, z + .38], [x, base + .145, z + .38], .072);
     tube(root, arm, [x, base + .15, z - .37], [x, 4.095, z + .31], .029);
-    tube(root, frame, [x, 4.095, z + .31], [x, 4.27, z - .12], .021);
+    tube(root, frame, [x, 4.095, z + .31], [x, 4.235, z], .021);
+    tube(root, arm, [x, base + .15, z + .38], [x, 4.095, z + .31], .014);
+    tube(root, ceramic, [x - .052, 4.095, z + .31], [x + .052, 4.095, z + .31], .043);
+    box(root, frame, x, 4.236, z, .055, .048, .32);
   }
-  box(root, frame, 0, 4.275, z - .12, 1.06, .039, .15);
+  for (const at of [z - .105, z + .105]) {
+    box(root, frame, 0, CONTACT_SHOE_Y - .018, at, 1.44, .036, .069);
+    box(root, arm, 0, CONTACT_SHOE_Y - .043, at, 1.34, .018, .073);
+    for (const side of [-1, 1]) {
+      tube(root, frame, [side * .71, 4.274, at], [side * .83, 4.24, at], .018);
+      tube(root, frame, [side * .83, 4.24, at], [side * .91, 4.14, at], .018);
+    }
+  }
+}
+
+export function createPantograph(z: number, base: number) {
+  const collector = new Group();
+  collector.name = 'metro-roof-pantograph';
+  collector.userData.base = base;
+  collector.position.z = z;
+  addRailPantograph(collector, 0, base);
+  return batchMeshes(collector);
 }
 
 export interface LocomotiveAppearance {
@@ -194,6 +215,8 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
   const stripe = appearance.stripeStyle === 'plain' ? paint : metal(appearance.color || shape.nose, .44);
   const frame = metal(0x29343a), steel = metal(0x797e7a, .47, .53), grille = metal(0x172026, .88, .10);
   const roofPaint = appearance.roofColor ? metal(appearance.roofColor, .48, .34) : frame;
+  for (const material of new Set([paint, stripe, roofPaint])) detailSurface(material, 'paint');
+  detailSurface(steel, 'steel');
   const glass = new MeshStandardMaterial({
     color: 0x476f85, metalness: .27, roughness: .19, transparent: workingCab, opacity: workingCab ? .24 : 1,
     depthWrite: !workingCab, side: DoubleSide, emissive: 0x0c2638, emissiveIntensity: .25,
@@ -236,8 +259,10 @@ export function createLocomotiveModel(model: FreightModelId, length: number, sup
     }
   }
   if (electric && supply === 'overhead') {
-    addRailPantograph(solid, -3.55, 3.845);
-    addRailPantograph(solid, 3.55, 3.845);
+    for (const z of [-3.55, 3.55]) {
+      if (animated) root.add(createPantograph(z, 3.845));
+      else addRailPantograph(solid, z, 3.845);
+    }
     tube(solid, frame, [-.47, 3.845, -2.61], [-.47, 3.845, 2.61], .035);
   } else if (!electric) {
     for (const z of model === 'harbor' ? [-1.15] : model === 'canyon' ? [-3.5, -2, -.5, 1] : [-2.1, .63]) {
@@ -317,6 +342,8 @@ export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist,
   root.name = `rail-staged-metro-${model}`;
   const paint = metal(profile.body, .37), lower = metal(profile.lower, .45), stripe = metal(profile.band, .43);
   const frame = metal(0x26363f), steel = metal(0x899395, .52, .41), window = metal(0x294456, .22, .37);
+  for (const material of [paint, lower, stripe]) detailSurface(material, model === 'steel' ? 'steel' : 'paint');
+  detailSurface(steel, 'steel');
   const { width, centers } = carDoors(consist, model, [cabEnd]);
   const half = length / 2, rake = METRO_NOSE_DEPTH[model];
   const start = -half + (cabEnd === -1 ? rake : 0), end = half - (cabEnd === 1 ? rake : 0);
@@ -336,13 +363,14 @@ export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist,
       box(root, frame, side * 1.469, 2.06, center, .034, 1.95, width + .054);
       for (const offset of [-1, 1]) {
         const z = center + offset * width / 4;
-        box(root, paint, side * 1.492, 2.064, z, .025, 1.92, width / 2 - .018);
+        box(root, paint, side * 1.492, 2.085, z, .025, 1.93, width / 2 - .008);
         box(root, window, side * 1.512, 2.60, z, .022, .69, width / 2 - .16);
       }
-      box(root, steel, side * 1.457, 1.095, center, .125, .046, width + .075);
+      box(root, steel, side * 1.457, 1.095, center, .125, .046, width + .05);
     }
     for (let i = 0; i <= centers.length; i++) {
       const from = i ? centers[i - 1] + width / 2 : start, to = i < centers.length ? centers[i] - width / 2 : end;
+      if (to - from < .53) continue;
       const windows = Math.max(1, Math.round((to - from) / 1.85)), pitch = (to - from) / windows;
       for (let slot = 0; slot < windows; slot++) {
         const z = from + pitch * (slot + .5), y = (profile.windowTop + profile.sill) / 2;
@@ -509,6 +537,8 @@ export function createWagonModel(kind: RailCargo, length: number, load: number, 
   const root = new Group();
   root.name = `rail-cargo-${kind}${reinforced ? '-reinforced' : ''}`;
   const frame = metal(0x353c3d), steel = metal(0x9a9d95, .43, .55), paint = metal(cargoPaint[kind], .59);
+  detailSurface(steel, 'steel');
+  if (kind !== 'timber') detailSurface(paint, kind === 'steel' ? 'steel' : 'paint');
   const moving = animated && detail ? new Group() : undefined;
   if (moving) moving.name = 'rail-running-gear';
   underframe(root, frame, -length / 2, length / 2);

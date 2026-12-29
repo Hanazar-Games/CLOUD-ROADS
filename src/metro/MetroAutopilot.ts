@@ -10,7 +10,24 @@ export class MetroAutopilot {
   private skip?: { station: MetroStation; direction: number };
   active = false;
 
-  constructor(private readonly train: MetroPhysics, readonly profile = standardDriver) {}
+  constructor(private readonly train: MetroPhysics, readonly profile = standardDriver, private readonly runOut = false) {}
+
+  get departureSeconds(): number | undefined {
+    const train = this.train;
+    if (!this.active || train.emergency || !train.powered || !train.hasSupply || train.derailed || train.freight) return;
+    if (this.phase !== 'running') return Math.max(0, this.dwell) + train.doorSeconds();
+    if (!train.destination && this.target && train.station?.id === this.target.id)
+      return this.profile.dwell + train.doorSeconds(true);
+  }
+
+  get scheduledStop(): MetroStation | undefined { return this.target; }
+
+  get serviceBraking() { return Math.min(this.train.freight ? .53 : .74, this.train.serviceDecel * .65) * this.profile.braking; }
+
+  approachSpeed(distance: number, decel: number) {
+    const delay = 1.1 * decel;
+    return Math.sqrt(2 * decel * Math.max(.12, distance - .55) + delay ** 2) - delay;
+  }
 
   get skippedStation(): MetroStation | undefined {
     const skip = this.skip;
@@ -100,8 +117,8 @@ export class MetroAutopilot {
     this.active = true;
     if (train.airportPlatform || train.locked) {
       if (train.airportPlatform && !train.freight && !train.doors) train.toggleDoors();
-      this.phase = train.freight ? 'closing' : 'boarding';
-      this.dwell = this.profile.dwell;
+      this.phase = train.doors ? 'boarding' : 'closing';
+      if (train.doors) this.dwell = this.profile.dwell;
     }
     return true;
   }
@@ -146,10 +163,9 @@ export class MetroAutopilot {
     }
     if (distance < -3.5) this.target = this.nextStop;
 
-    const service = Math.min(train.freight ? .53 : .74, train.serviceDecel * .65) * this.profile.braking;
+    const service = this.serviceBraking;
     const decel = Math.max(Math.min(.27, service * .5), Math.min(.91, service + train.grade * 9.81));
-    const delay = 1.1 * decel;
-    const stationSpeed = Math.sqrt(2 * decel * Math.max(.12, distance - .55) + delay ** 2) - delay;
+    const stationSpeed = this.approachSpeed(distance, decel);
     const cap = train.permittedSpeed * this.profile.cruise;
     const target = Math.min(cap - Math.min(.55, cap * .1), stationSpeed);
     const error = target - train.speed;
@@ -163,7 +179,7 @@ export class MetroAutopilot {
     const { train } = this;
     train.setNotch(0);
     if (this.phase === 'boarding') {
-      if (train.doors && train.doorPosition < .99) return;
+      if (train.doors && train.doorPosition < 1) return;
       this.dwell -= dt;
       if (this.dwell > 0) return;
       if (train.doors) train.toggleDoors();
@@ -171,7 +187,7 @@ export class MetroAutopilot {
     }
     if (train.locked || waitInSiding) return;
     this.target = this.nextStop;
-    if (!this.target) {
+    if (!this.target && !this.runOut) {
       if (!train.reverse()) { this.stop(); return; }
       this.target = this.nextStop;
     }

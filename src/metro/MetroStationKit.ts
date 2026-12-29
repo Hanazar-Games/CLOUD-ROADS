@@ -17,6 +17,13 @@ export function platformSupports(length: number): number[] {
   return posts;
 }
 
+export function platformBenches(length: number, posts: readonly number[]) {
+  const offsets: number[] = [];
+  for (let x = -length / 2 + 11; x < length / 2 - 6; x += 16)
+    if (Math.abs(x) > 36 && posts.every(post => Math.abs(post - x) > 3.5)) offsets.push(x);
+  return offsets;
+}
+
 export function bendPlatformMeshes(group: Group, bend: (x: number) => number, rise?: (x: number) => number): void {
   group.traverse(mesh => {
     if (!(mesh instanceof Mesh) || mesh instanceof InstancedMesh) return;
@@ -88,9 +95,7 @@ export class MetroStationKit {
       const strip = part(name);
       strip.scale.x = length; strip.position.z = width / 2;
     }
-    const offsets: number[] = [], posts = partialPosts ?? platformSupports(length);
-    for (let x = -length / 2 + 11; x < length / 2 - 6; x += 16)
-      if (Math.abs(x) > 36 && posts.every(post => Math.abs(post - x) > 3.5)) offsets.push(x);
+    const offsets = platformBenches(length, partialPosts ?? platformSupports(length));
     const transform = new Object3D();
     for (const name of ['bench-seat', 'bench-frame'] as const) {
       const benches = part(name, offsets.length) as InstancedMesh;

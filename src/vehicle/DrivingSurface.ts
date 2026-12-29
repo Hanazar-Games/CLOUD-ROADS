@@ -265,7 +265,7 @@ export class DrivingSurface {
   constrainWalker(body: { x: number; y: number; z: number }, previousX: number, previousZ: number): boolean {
     if (this.world.constrainShore?.(body, previousX, previousZ, .42)) return true;
     const parked = this.parkedVehicle && constrainVehicle(body, previousX, previousZ, 0.42, body.y, this.parkedVehicle);
-    const world = this.world.metro?.constrainWalker(body, previousX) || this.constrainService(body, previousX, previousZ, 0.42, body.y)
+    const world = this.world.metro?.constrainWalker(body, previousX, previousZ) || this.constrainService(body, previousX, previousZ, 0.42, body.y)
       || this.constrainRoad(body, previousX, previousZ, 0.32, body.y, 1.75);
     return world || !!parked;
   }
@@ -314,7 +314,7 @@ export class DrivingSurface {
     let ceiling = Math.min(access && feet < access.ceiling ? access.ceiling : Infinity, ...this.garages.map(g => g.ceiling(x, z, feet)));
     const metro = this.world.metro;
     const rail = railLocal(x, z);
-    const hall = metro?.line.stationCeiling(rail.x, rail.z, feet - metro.elevation);
+    const hall = metro?.line.stationCeiling(rail.x, rail.z, feet - metro.elevation, metro.train.length);
     if (metro && hall !== undefined) ceiling = Math.min(ceiling, metro.elevation + hall);
     const tube = metro?.line.link.interior(rail.x, rail.z, metro.line.linkRadius);
     const inside = tube?.ceiling ?? metro?.line.boreCeiling(rail.x, rail.z, metro.train.length);

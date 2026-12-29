@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Group, Scene, type InstancedMesh, type Mesh } from 'three';
+import { Group, Matrix4, Scene, ShaderLib, type InstancedMesh, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial } from 'three';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine, TUNNEL_ROOF } from '../src/metro/MetroLine';
 import { MetroWorld } from '../src/metro/MetroWorld';
@@ -28,6 +28,49 @@ it('leaves wide intact reaches between deep gorges in the central alpine valley'
 
 const lineFor = (stationStyle = 'metro', stationExits = 4, structure = 'ground', tracks = 2) =>
   new MetroLine({ firstGap: 1359, secondGap: 1425, track: readRailGeometry({ stationStyle, stationExits, structure, tracks, cityDensity: 100 }) });
+
+it('keeps wayside lights inside a narrow bridge parapet and dims them in daylight', () => {
+  const height = new HeightFunction('CLOUD-ROAD-001', 'alpine', 'mountain', undefined, {
+    firstGap: 1359, secondGap: 1425, track: readRailGeometry({ bedWidth: 3.8 }),
+  });
+  const line = height.metroLine, bridge = line.sharedBridge!;
+  const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const mid = (bridge.start + bridge.end) / 2;
+  world.update({ x: 0, z: 0 }, railPose(line.track(mid)));
+  const lamps = scene.getObjectsByProperty('name', 'rail-line-lights') as InstancedMesh[];
+  const bases = scene.getObjectsByProperty('name', 'rail-light-poles') as InstancedMesh[];
+  const matrix = new Matrix4();
+  let onDeck = 0;
+  for (const mesh of bases) for (let i = 0; i < mesh.count; i += 4) {
+    mesh.getMatrixAt(i, matrix);
+    const x = mesh.parent!.position.x + matrix.elements[12];
+    if (x < bridge.start || x > bridge.end) continue;
+    const edge = bridge.z - line.bridgeSection(x).width / 2;
+    expect(matrix.elements[14] - .27).toBeGreaterThan(edge + .32);
+    expect(line.centerZ(x) - matrix.elements[14]).toBeGreaterThan(2.22);
+    onDeck++;
+  }
+  expect(onDeck).toBeGreaterThan(20);
+  const mesh = lamps.find(m => Math.abs(m.parent!.position.x - mid) < 768)!;
+  const lamp = mesh.material as MeshBasicMaterial;
+  const sleepers = mesh.parent!.getObjectByName('rail-track-sleepers') as InstancedMesh;
+  const material = sleepers.material as MeshStandardMaterial;
+  const shader = { ...ShaderLib.standard, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
+  material.onBeforeCompile(shader, null!);
+  expect(shader.uniforms.waysideTint).toBeDefined();
+  const data = shader.uniforms.tunnelStrip.value.image.data;
+  mesh.getMatrixAt(0, matrix);
+  const x = Math.round(matrix.elements[12] + shader.uniforms.stripGrid.value.x - .5);
+  expect(data[x * 4 + 2]).toBeGreaterThan(220);
+  expect(data[(x + 19) * 4 + 2]).toBe(0);
+  world.updateWeather(.1, 0, 0, 1800, false);
+  const day = lamp.color.r;
+  expect(shader.uniforms.waysideTint.value.r).toBe(0);
+  world.updateWeather(.1, 0, 1, 1800, false);
+  expect(lamp.color.r).toBeGreaterThan(day);
+  expect(shader.uniforms.waysideTint.value.r).toBeGreaterThan(0);
+  world.dispose();
+});
 
 it('restores soil on covered railway segments without filling the bore, entrances or portals', () => {
   const line = lineFor(), scene = new Scene(), world = new MetroWorld(scene, 200, line);
@@ -88,7 +131,7 @@ it.each([['metro', 'underground', 4, 2], ['metro', 'surface', 2, 1], ['terminal'
       const across = z + line.centerZ(at) - line.centerZ(station.x + x);
       expect(y + box.min.y - line.concourseSurface(at, across)!).toBeGreaterThan(2.2);
     }
-    expect(hall.getObjectsByProperty('name', 'rail-escalator')).toHaveLength(4);
+    expect(hall.getObjectsByProperty('name', 'rail-escalator')).toHaveLength(2 * line.platformLanesAt(station.id).length);
     for (const name of ['rail-ticket-office', 'rail-security', 'rail-gates', 'rail-lift', 'rail-restroom', 'rail-stairs'])
       expect(hall.getObjectByName(name)).toBeDefined();
     expect(!!hall.getObjectByName('rail-vault')).toBe(style === 'terminal');

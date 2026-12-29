@@ -89,7 +89,7 @@ test('changes a main-line station from underground to surface and saves its plat
   const openSettings = async () => {
     await page.locator('#metro-config').click();
     const group = page.locator('.rail-settings').filter({ has: page.locator('#rail-structure') });
-    if (await group.getAttribute('open') === null) await group.locator('summary').click();
+    if (await group.getAttribute('open') === null) await group.locator(':scope > summary').click();
   };
   await openSettings();
   await page.locator('#rail-structure').selectOption('underground');

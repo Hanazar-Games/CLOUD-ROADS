@@ -58,6 +58,17 @@ test('changes the sky and lighting continuously without moving terrain or losing
   expect(errors).toEqual([]);
 });
 
+test('restores the selected shadow resolution after toggling terrain shadows', async ({ page }) => {
+  await page.goto('/?seed=SHADOW-QUALITY');
+  await (await control(page, page.locator('#shadow-quality'))).fill('1');
+  const toggle = await control(page, page.locator('#shadows'));
+  await toggle.click();
+  await expect(page.locator('#shadow-quality')).toHaveValue('0');
+  await toggle.click();
+  await expect(page.locator('#shadow-quality')).toHaveValue('1');
+  await expect(page.locator('#shadow-quality-value')).toHaveText('1024');
+});
+
 test('renders shadows and restores the sunset sky after a context loss and resize', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -73,10 +84,12 @@ test('renders shadows and restores the sunset sky after a context loss and resiz
   const shadowed = await sceneShot(page, { clip });
   await (await control(page, page.locator('#shadows'))).click();
   await expect(metric('Terrain shadows')).toHaveText('off');
+  await expect.poll(async () => Number(await metric('GPU textures').textContent())).toBeLessThan(Number(textures));
   expect(Number(await metric('Draw calls').textContent())).toBeLessThan(calls);
   expect((await sceneShot(page, { clip })).equals(shadowed)).toBe(false);
   await (await control(page, page.locator('#shadows'))).click();
   await expect(metric('Terrain shadows')).toHaveText('on');
+  await expect(metric('GPU textures')).toHaveText(textures!);
   const before = await sceneShot(page, { clip });
   await page.locator('#world').evaluate((canvas) => {
     const extension = (canvas as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
