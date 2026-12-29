@@ -115,6 +115,20 @@ it('tracks actual viaduct joints and fades tunnel pressure on both sides of a po
   audio.dispose(); host.dispose();
 });
 
+it('does not start train music when the global music layers are all muted', () => {
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
+  const host = new AudioSystem();
+  host.musicVolume = .4;
+  host.melodyVolume = host.harmonyVolume = host.rhythmVolume = host.bassVolume = 0;
+  const audio = new MetroAudio(host);
+  expect(audio.music).toBe(false);
+  expect(audio.enabled).toBe(true);
+  audio.toggleMusic();
+  expect(audio.music).toBe(true);
+  audio.dispose(); host.dispose();
+});
+
 it('starts with effects but no score and derives squeal from real curvature and speed', () => {
   vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
   vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);

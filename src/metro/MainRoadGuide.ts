@@ -195,7 +195,7 @@ export class MainRoadGuide {
         const p = segment.sample(i / n).position;
         const cell = Math.round((RAIL_ORIGIN.z - p.z) / CELL);
         const current = cells.get(cell);
-        const goal = p.y - this.elevation - .38;
+        const goal = (p.y - this.elevation - .38) * this.track.roadRelief / 100;
         if (current) {
           if (p.x > current.east) cells.set(cell, { ...current, east: p.x, goal });
         } else {

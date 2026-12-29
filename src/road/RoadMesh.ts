@@ -72,7 +72,8 @@ export class RoadMesh {
       const roadAccess = this.mesh.geometry.getAttribute('roadAccess') as BufferAttribute;
       const cycleStart = Math.floor(first.distance / 78000) * 78000; // Shared period of lane markings, arrows and grooves.
       const facilities = services.filter(site => !site.accessWindows);
-      const parking = services.flatMap(site => site.accessWindows ?? []);
+      const parking = services.flatMap(site => site.stationId === undefined ? site.accessWindows ?? [] : []);
+      const stations = services.flatMap(site => site.stationId !== undefined ? site.accessWindows ?? [] : []);
       this.parkingAccess.forEach((range, i) => {
         const opening = parking[i];
         if (opening) range.set(opening.start - cycleStart, opening.end - cycleStart, opening.side, 0); else range.set(-1, -1, 0, 0);
@@ -94,6 +95,7 @@ export class RoadMesh {
         const pool = tunnel ? 1 - .78 * t * t * (3 - 2 * t) : 0;
         const cover = tunnel ? Math.max(0, Math.min(1, tunnel.openStart ? 1 : (sample.distance - tunnel.start.distance) / 8,
           tunnel.openEnd ? 1 : (tunnel.end.distance - sample.distance) / 8)) : 0;
+        const junction = stations.find(w => sample.distance >= w.start && sample.distance <= w.end);
         for (const [strip, center] of centers.entries()) for (let side = 0; side < 2; side++) {
           const index = i * stride + strip * 2 + side, offset = center + (side === 0 ? -halfWidth : halfWidth);
           positions.setXYZ(index, sample.position.x - this.anchorX + right.x * offset, sample.position.y + right.y * offset, sample.position.z - this.anchorZ + right.z * offset);
@@ -101,8 +103,8 @@ export class RoadMesh {
           uv.setXY(index, offset, sample.distance - cycleStart);
           exposure.setX(index, 1 - cover);
           tunnelLight.setX(index, pool);
-          roadAccess.setXY(index, Number(centers.length === 2 && (sample.opening === -1 || sample.opening === 0)),
-            Number(centers.length === 2 && (sample.opening === 1 || sample.opening === 0)));
+          roadAccess.setXY(index, Number(junction?.side === -1 || centers.length === 2 && (sample.opening === -1 || sample.opening === 0)),
+            Number(junction?.side === 1 || centers.length === 2 && (sample.opening === 1 || sample.opening === 0)));
         }
         if (centers.length === 2 && i > 0 && roadDistanceSquared(sample, focus) <= BARRIER_RANGE ** 2) {
           const previous = spine.samples[i - 1];

@@ -135,6 +135,7 @@ export class Game {
     this.metroEditor = new MetroEditor({
       settings: () => this.currentMetroSettings(),
       layoutLocked: () => !!this.multiplayer.world,
+      roadGrade: () => this.world.metro.line.guide ? this.world.options.maxGrade : undefined,
       apply: settings => this.applyMetroSettings(settings),
       close: () => this.settings.close(),
     });
@@ -316,6 +317,10 @@ export class Game {
     }, { signal: this.events.signal });
     for (const id of ['aircraft-toggle', 'aircraft-settings']) element(id).addEventListener('click', () => this.teleportAirport(), { signal: this.events.signal });
     element('metro-toggle').addEventListener('click', () => this.teleportMetro(), { signal: this.events.signal });
+    const departures = element<HTMLDetailsElement>('metro-dock');
+    departures.addEventListener('toggle', () => {
+      if (!departures.open && this.walking.active) this.canvas.focus();
+    }, { signal: this.events.signal });
     element('metro-board').addEventListener('click', () => this.boardMetro(), { signal: this.events.signal });
     const metroModel = element<HTMLSelectElement>('metro-model');
     metroModel.replaceChildren(...Object.entries(METRO_MODELS).map(([id, model]) => new Option(model.name, id)));
@@ -939,6 +944,7 @@ export class Game {
     if (this.aviation || this.aviationLoading || this.contextLost || !this.input.enabled || this.world.searching) return;
     this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
     element<HTMLDialogElement>('roadbook-dialog').close();
+    element<HTMLDetailsElement>('metro-dock').open = true;
     if (place) this.railDeparture = place;
     this.placeAtRailDeparture(this.nearestMetroStation());
   }

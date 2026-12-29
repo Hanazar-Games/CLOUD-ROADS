@@ -55,7 +55,9 @@ test('switches from road height to seeded rail elevation without editing the roa
   const mode = page.locator('#rail-altitude-mode'), direction = page.locator('#rail-elevation-direction');
   await expect(mode).toHaveValue('relative');
   await expect(direction).toBeDisabled();
+  await page.locator('#rail-roadRelief').fill('85');
   await mode.selectOption('cycles');
+  await expect(page.locator('#rail-roadRelief')).toBeDisabled();
   await page.locator('#rail-climbMin').fill('650');
   await page.locator('#rail-climbMax').fill('400');
   await expect(page.locator('#metro-editor-preview')).toHaveText('上限不能低于下限。');
@@ -134,10 +136,18 @@ test('opens railway generation directly from main settings and restores its road
   await expect(page.locator('[data-settings-target="rail"]')).toHaveAttribute('aria-current', 'true');
   await page.locator('#rail-profile-preset').selectOption('mountain');
   await expect(page.locator('#rail-curveBends')).toHaveValue('3');
+  await page.locator('#rail-structure').selectOption('surface');
+  await expect(page.locator('#rail-bridgeThreshold')).toBeDisabled();
+  await page.locator('#rail-structure').selectOption('ground');
+  await page.locator('#rail-bridgeThreshold').fill('9');
+  await page.locator('#rail-bridgeTransition').fill('120');
+  await page.locator('#rail-roadRelief').fill('95');
   await page.locator('#rail-cityDensity').fill('70');
   await page.locator('#rail-city-style').selectOption('commercial');
   await page.locator('#rail-radius').fill('777.7');
+  await expect(page.locator('#rail-syncRoadGrade')).toBeChecked();
   await page.locator('#rail-grade-slider').press('End');
+  await expect(page.locator('#rail-syncRoadGrade')).not.toBeChecked();
   await expect(page.locator('#rail-grade')).toHaveValue('40');
   await page.locator('#rail-downhillGrade').fill('1');
   await page.getByText('行车与外观', { exact: true }).click();
@@ -155,7 +165,8 @@ test('opens railway generation directly from main settings and restores its road
   await page.reload();
   await page.locator('#controls-toggle').click();
   await page.locator('[data-settings-target="rail"]').click();
-  for (const [key, value] of Object.entries({ grade: '40', downhillGrade: '1', radius: '777.7', cityDensity: '70', 'city-style': 'commercial',
+  await expect(page.locator('#rail-syncRoadGrade')).not.toBeChecked();
+  for (const [key, value] of Object.entries({ grade: '40', downhillGrade: '1', radius: '777.7', roadRelief: '95', bridgeThreshold: '9', bridgeTransition: '120', cityDensity: '70', 'city-style': 'commercial',
     'body-color': '#4467af', color: '#da532b', 'roof-color': '#c3bf46', 'stripe-style': 'double' })) {
     await expect(page.locator(`#rail-${key}`)).toHaveValue(value);
   }

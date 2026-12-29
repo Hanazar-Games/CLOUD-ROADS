@@ -1,3 +1,5 @@
+import { railLocal } from '../metro/RailFrame';
+import type { MetroLine } from '../metro/MetroLine';
 import type { RoadTerrain } from '../road/RoadGenerator';
 import type { RoadSample } from '../road/RoadSegment';
 import { roadProfile } from '../road/RoadProfile';
@@ -18,14 +20,14 @@ import { exposedBarriers, roadBarrierQuads } from '../road/RampBarrier';
 
 const SERVICE_HALF_LENGTH = 245;
 
-export interface ServiceArea { id: number; sample: RoadSample; start: number; end: number; ground: ServiceGround; facility?: ServiceFacility; garages?: Garage[]; mergeEnd?: number; accessSide?: number; accessWindows?: { start: number; end: number; side: number }[] }
+export interface ServiceArea { id: number; stationId?: number; sample: RoadSample; start: number; end: number; ground: ServiceGround; facility?: ServiceFacility; garages?: Garage[]; mergeEnd?: number; accessSide?: number; accessWindows?: { start: number; end: number; side: number }[] }
 
 export class ServicePlanner {
   private readonly profile;
   private readonly cache = new Map<number, ServiceArea>();
   private readonly tunnels: TunnelDetector;
 
-  constructor(private readonly seed: string, private readonly terrain: RoadTerrain, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(private readonly seed: string, private readonly terrain: RoadTerrain & { metroLine?: MetroLine }, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
     this.profile = roadProfile(options);
     this.tunnels = new TunnelDetector(terrain, options);
   }
@@ -40,6 +42,16 @@ export class ServicePlanner {
   private clear(pad: ServicePad, index: RoadIndex, edges: RoadEdge[]): boolean {
     const width = pad.halfWidth + this.profile.outerHalfWidth + 10, length = pad.halfLength + this.profile.outerHalfWidth + 10;
     const radius = Math.hypot(width, length), cos = Math.cos(pad.heading), sin = Math.sin(pad.heading);
+    const line = this.terrain.metroLine;
+    if (line) {
+      const { x, z } = railLocal(pad.x, pad.z);
+      const span = Math.abs(sin) * width + Math.abs(cos) * length + 70;
+      const across = Math.abs(cos) * width + Math.abs(sin) * length;
+      for (const station of line.stationsIn(x - span, x + span)) {
+        const center = line.centerZ(station.x);
+        if (z + across >= center - 40 && z - across <= center + line.extraWidth + 32) return false;
+      }
+    }
     for (const i of index.within(pad.x - radius, pad.z - radius, pad.x + radius, pad.z + radius)) {
       const { a, b } = edges[i], ax = a.x - pad.x, az = a.z - pad.z, dx = b.x - a.x, dz = b.z - a.z;
       let enter = 0, leave = 1;
@@ -116,8 +128,9 @@ export class ServicePlanner {
             const localX = (x - pad.x) * Math.cos(pad.heading) + (z - pad.z) * Math.sin(pad.heading);
             const localAlong = (x - pad.x) * Math.sin(pad.heading) - (z - pad.z) * Math.cos(pad.heading);
             const padDistance = Math.max(Math.abs(localX) - pad.halfWidth, Math.abs(localAlong) - pad.halfLength);
-            const settle = Math.max(0, Math.min(1, Math.max((separation - 6 - (merging ? this.profile.laneWidth : 0)) / 12,
-              1 - (padDistance - 5) / 12)));
+            const roadGap = Math.max(0, separation - 5 - (merging ? this.profile.laneWidth : 0));
+            const padGap = Math.max(0, padDistance - 5);
+            const settle = padGap ? roadGap / (roadGap + padGap) : 1;
             const vertical = settle * settle * (3 - 2 * settle);
             const roadY = point.position.y - (normal.x * (x - point.position.x) + normal.z * (z - point.position.z)) / normal.y;
             points.push({ x, y: roadY + (pad.y + pad.grade * localAlong - roadY) * vertical, z,

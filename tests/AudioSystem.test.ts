@@ -47,6 +47,22 @@ it('plays distinct station cues through the effects bus and respects mute and pa
   audio.dispose();
 });
 
+it.each(['pause', 'effectsVolume', 'sfxVolume', 'masterVolume', 'dispose'] as const)('cuts off queued station tones on %s and never replays them', async action => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem();
+  audio.unlock(); await Promise.resolve();
+  audio.stationEffect('security');
+  const tones = context.oscillators.slice(-2);
+  if (action === 'pause') audio.setActive(false);
+  else if (action === 'dispose') audio.dispose();
+  else {
+    audio[action] = 0;
+    audio.update(.01, idle);
+  }
+  for (const tone of tones) expect(tone.stop).toHaveBeenLastCalledWith(context.currentTime);
+  audio.dispose();
+});
+
 it('clears transient effects on SFX mute and does not replay events collected while muted', async () => {
   const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
   const audio = new AudioSystem(); audio.musicVolume = .3; audio.unlock(); await Promise.resolve();

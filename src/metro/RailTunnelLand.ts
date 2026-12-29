@@ -7,7 +7,7 @@ import { createTerrainMaterial } from '../terrain/TerrainMaterial';
 import { plantGeometry } from '../vegetation/PlantGeometry';
 import { createRng } from '../world/WorldSeed';
 import { RAIL_ORIGIN } from './RailFrame';
-import { TUNNEL_ROOF, type MetroLine } from './MetroLine';
+import { stationStreetOffset, TUNNEL_ROOF, type MetroLine } from './MetroLine';
 
 const ease = (value: number) => {
   const t = Math.min(1, Math.max(0, value));
@@ -54,7 +54,7 @@ export class RailTunnelLand {
       + this.noise.sample(x / 161, 18) * (1 + 3 * ridge);
     if (natural !== undefined) {
       const room = line.guide?.verge(x, main - 35) ?? 52;
-      left = a - Math.min(room + 14, 34 + 104 * ridge);
+      left = Math.max(a - Math.min(room + 14, 34 + 104 * ridge), main - stationStreetOffset(gap) + 10);
       const district = line.inDistrict(station.x, line.centerZ(station.x) + line.extraWidth + 100);
       right = b + (district ? 30 : 49 + 139 * ridge);
     }

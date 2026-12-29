@@ -358,6 +358,14 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     }
   }
   for (const { side, z, code, flights } of plan.exits) {
+    if (z > center) {
+      box(stone, side * 66, street - .105, z, 4, .29, 5.4);
+      box(yellow, side * 65.8, street + .049, z, 3.6, .018, .22);
+      for (const edge of [-2.46, 2.46]) {
+        box(frame, side * 67.5, street + .53, z + edge, .2, 1, .2);
+        box(light, side * 67.5, street + .91, z + edge, .22, .16, .22);
+      }
+    }
     for (const [i, f] of flights.entries()) {
       const x = i % 2 ? 57.5 : 40.5;
       box(stone, side * x, f.top - .17, z, 3.02, .34, 5.52);
@@ -367,8 +375,10 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
         box(frame, side * x, f.top + 1.08, z + edge, 3, .09, .11);
       }
       if (!i) {
-        box(glass, side * 42, f.top + .54, z + 1.36, .08, 1.06, 2.66);
-        box(frame, side * 42, f.top + 1.08, z + 1.36, .1, .09, 2.72);
+        for (const [end, y] of [[42, f.top], [56, street]]) {
+          box(glass, side * end, y + .54, z + 1.36, .08, 1.06, 2.66);
+          box(frame, side * end, y + 1.08, z + 1.36, .1, .09, 2.72);
+        }
       } else {
         const edge = side * (i % 2 ? 59 : 39);
         box(glass, edge, f.top + .54, z, .08, 1.06, 5.4);

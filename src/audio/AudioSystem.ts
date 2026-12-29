@@ -143,6 +143,7 @@ export class AudioSystem {
   private previewKind = '';
   private readonly voices: OscillatorNode[] = [];
   private readonly sources: AudioScheduledSourceNode[] = [];
+  private readonly stationTones = new Set<OscillatorNode>();
   private active = true;
   private transitioning = false;
   private activationBlocked = false;
@@ -282,6 +283,7 @@ export class AudioSystem {
       }
     }
     const effects = audible && this.sfxVolume > 0;
+    if (!effects || this.effectsVolume <= 0) this.stopStationTones();
     if (this.effectsActive && !effects) {
       this.playerHorn?.mute(); this.npcHorns.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
       this.nearbyEngines.forEach(slot => { slot.voice.mute(); slot.id = undefined; });
@@ -563,10 +565,18 @@ export class AudioSystem {
     return !this.error;
   }
 
+  private stopStationTones(): void {
+    for (const tone of this.stationTones) {
+      tone.stop(this.context!.currentTime);
+      tone.disconnect();
+    }
+    this.stationTones.clear();
+  }
+
   stationEffect(event: StationEffect): void {
     const context = this.context, bus = this.sfx;
     if (!context || !bus || !this.audible || !this.active || !this.enabled || this.disposed || context.state !== 'running'
-      || this.sfxVolume <= 0 || this.effectsVolume <= 0) return;
+      || this.masterVolume <= 0 || this.sfxVolume <= 0 || this.effectsVolume <= 0) return;
     const beep = (frequency: number, delay: number, duration: number, level: number) => {
       const start = context.currentTime + delay, osc = context.createOscillator(), gain = context.createGain();
       osc.frequency.value = frequency;
@@ -575,7 +585,8 @@ export class AudioSystem {
       gain.gain.linearRampToValueAtTime(level * this.effectsVolume, start + .008);
       gain.gain.setTargetAtTime(0, start + duration * .36, duration * .12);
       osc.connect(gain); gain.connect(bus);
-      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+      this.stationTones.add(osc);
+      osc.onended = () => { this.stationTones.delete(osc); osc.disconnect(); gain.disconnect(); };
       osc.start(start); osc.stop(start + duration);
     };
     if (event === 'security') { beep(1650, 0, .082, .13); beep(1650, .11, .082, .11); }
@@ -603,6 +614,7 @@ export class AudioSystem {
     this.playerHorn?.dispose(); this.npcHorns.forEach(slot => slot.voice.dispose()); this.npcHorns.length = 0;
     this.nearbyEngines.forEach(slot => slot.voice.dispose()); this.nearbyEngines.length = 0;
     this.playerHorn = undefined;
+    this.stopStationTones();
     for (const source of this.sources) { source.stop(); source.disconnect(); }
     this.sources.length = this.voices.length = this.pads.length = 0;
     this.master?.disconnect(); this.master = undefined;

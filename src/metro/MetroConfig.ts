@@ -75,11 +75,13 @@ export interface RailGeometry {
   readonly airportSpeed: number; readonly yardSpeed: number; readonly turnoutSpeed: number;
   readonly sidingInterval: number; readonly sidingOffset: number;
   readonly depotInterval: number;
+  readonly syncRoadGrade: boolean; readonly roadRelief: number; readonly bridgeThreshold: number; readonly bridgeTransition: number;
   readonly roadOffset: number; readonly roadVariation: number; readonly stationCurve: number;
   readonly hubInterval: number; readonly flyovers: boolean;
   readonly cityDensity: number; readonly cityStyle: RailCityStyle;
 }
 export const RAIL_GEOMETRY_RANGES = {
+  roadRelief: [0, 150], bridgeThreshold: [2, 40], bridgeTransition: [30, 300],
   radius: [100.1, 1600], grade: [1, 40], downhillGrade: [1, 40], curve: [0, 120], curveBends: [1, 6], curveCoverage: [10, 100], rise: [0, 45], fall: [0, 45],
   altitudeMin: [0, 6000], altitudeMax: [0, 6000], climbMin: [50, 2000], climbMax: [50, 2000],
   airportMergeSpacing: [80, 200], tunnelMargin: [3.6, 7], tunnelLightSpacing: [6, 24],
@@ -91,6 +93,7 @@ export const RAIL_GEOMETRY_RANGES = {
 export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   radius: 300, grade: 6, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 32,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
+  syncRoadGrade: true, roadRelief: 100, bridgeThreshold: 6, bridgeTransition: 90,
   structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, stationCurve: 100,
   platformLength: 0, stationStyle: 'metro', stationExits: 4, curveDirection: 'alternating', curveCoverage: 100,
   curveBends: 1, downhillGrade: 6, rise: 0, fall: 0,
@@ -99,6 +102,7 @@ export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   airportSpeed: 35, yardSpeed: 25, turnoutSpeed: 55, sidingInterval: 4, sidingOffset: 5.4, depotInterval: 10, hubInterval: 0, flyovers: false,
   cityDensity: 35, cityStyle: 'mixed',
 });
+export const railGradeFromRoad = (grade: number) => Math.max(1, Math.round(grade * 100));
 export const railSpeed = (kmh: number): number => kmh === 0 ? Infinity : kmh / 3.6;
 export const integerRailGeometry = (key: string): boolean => ['airportMergeSpacing', 'tunnelLightSpacing', 'tracks', 'curveBends', 'curveCoverage', 'hubInterval', 'platformLength', 'stationExits', 'cityDensity', 'sidingInterval', 'depotInterval'].includes(key);
 export const DEFAULT_RAIL_FREIGHT: RailFreight = Object.freeze({ wagons: 4, wagonLength: 14, load: 35, cargo: 'containers' });
@@ -246,8 +250,9 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   if (stationStyle !== 'metro' && stationStyle !== 'terminal') return;
   const cityStyle = raw.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
   if (!['mixed', 'residential', 'commercial', 'industrial'].includes(cityStyle)) return;
-  for (const flag of [raw.flyovers, raw.mainOnly]) if (flag !== undefined && typeof flag !== 'boolean') return;
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, supply, structure, curveDirection, altitudeMode, elevationDirection, cityStyle, stationStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
+  for (const flag of [raw.flyovers, raw.mainOnly, raw.syncRoadGrade]) if (flag !== undefined && typeof flag !== 'boolean') return;
+  const syncRoadGrade = raw.syncRoadGrade ?? (raw.grade === undefined && raw.downhillGrade === undefined);
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, syncRoadGrade, supply, structure, curveDirection, altitudeMode, elevationDirection, cityStyle, stationStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];

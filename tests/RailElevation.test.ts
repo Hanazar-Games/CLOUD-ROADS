@@ -8,6 +8,7 @@ import { readRailGeometry } from '../src/metro/MetroConfig';
 import { railLocal, railWorld } from '../src/metro/RailFrame';
 import { createRailBridge } from '../src/metro/RailInfrastructure';
 import { RailTunnelLand } from '../src/metro/RailTunnelLand';
+import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { TUNNEL_ROOF } from '../src/metro/MetroLine';
 
 const terrain = (settings?: Record<string, unknown>) => new HeightFunction('CLOUD-ROAD-001', 'alpine', 'mountain', undefined,
@@ -35,6 +36,50 @@ it.each(['ground', 'underground'])('reserves grade for short rises between %s tu
   expect(Math.max(...slopes)).toBeLessThanOrEqual(.0401);
   expect(Math.min(...slopes)).toBeGreaterThanOrEqual(-.0501);
   expect(Math.abs(line.datum(line.stationX(13)) - line.datum(line.stationX(9)))).toBeGreaterThan(1);
+});
+
+it('matches a steeper road grade by default while respecting manually set uphill and downhill limits', () => {
+  const options = { ...DEFAULT_OPTIONS, maxGrade: .12 };
+  const make = (track?: Record<string, unknown>) => new HeightFunction('RAIL-GRADES', 'alpine', 'mountain', options,
+    { firstGap: 1359, secondGap: 1425, track: readRailGeometry(track) }).metroLine;
+  expect(make().geometry).toMatchObject({ grade: 12, downhillGrade: 12 });
+  expect(make({ curve: 12 }).geometry).toMatchObject({ grade: 12, downhillGrade: 12 });
+  expect(make({ grade: 3, downhillGrade: 5 }).geometry).toMatchObject({ grade: 3, downhillGrade: 5 });
+  expect(make({ grade: 4, syncRoadGrade: true }).geometry).toMatchObject({ grade: 12, downhillGrade: 12 });
+  expect(make({ altitudeMode: 'fixed' }).geometry).toMatchObject({ grade: 6, downhillGrade: 6 });
+  expect(readRailGeometry({ syncRoadGrade: 'yes' })).toBeUndefined();
+});
+
+it('follows road relief after clearing the airport access and keeps manual elevations independent', () => {
+  const full = terrain(), half = terrain({ roadRelief: 50 }), flat = terrain({ roadRelief: 0 });
+  const x = full.metroLine.stationX(6);
+  expect(full.metroLine.datum(full.metroLine.underpass.end)).toBe(0);
+  expect(full.metroLine.datum(x)).toBeGreaterThan(80);
+  expect(flat.metroLine.datum(x)).toBe(0);
+  expect(half.metroLine.datum(x)).toBeGreaterThan(20);
+  expect(half.metroLine.datum(x)).toBeLessThan(full.metroLine.datum(x));
+  for (const { metroLine: line } of [full, half, flat]) {
+    expect(line.datum(line.airport.tunnelStart + 120)).toBe(0);
+    for (let at = line.airport.tunnelStart; at < x + 1200; at += 9) expect(Math.abs(line.grade(at))).toBeLessThan(.0601);
+  }
+  const manual = (roadRelief: number) => terrain({ altitudeMode: 'fixed', roadRelief }).metroLine.datum(20000);
+  expect(manual(0)).toEqual(manual(150));
+});
+
+it('tunes automatic viaducts without changing rail heights or filling the valley floor', () => {
+  const low = terrain({ bridgeThreshold: 3, bridgeTransition: 40 }).metroLine;
+  const high = terrain({ bridgeThreshold: 40, bridgeTransition: 40 }).metroLine;
+  const gradual = terrain({ bridgeThreshold: 3, bridgeTransition: 240 }).metroLine;
+  let threshold = false, transition = false;
+  for (let x = 8500; x < 34000 && !(threshold && transition); x += 16) {
+    const lift = low.bridgeClearance(x);
+    threshold ||= lift > high.bridgeClearance(x) + 2;
+    transition ||= lift > gradual.bridgeClearance(x) + 2;
+    expect(low.railY(x)).toBeCloseTo(high.railY(x));
+  }
+  expect(threshold && transition).toBe(true);
+  for (const invalid of [{ roadRelief: 151 }, { bridgeThreshold: 0 }, { bridgeTransition: 10 }])
+    expect(readRailGeometry(invalid)).toBeUndefined();
 });
 
 it('plans the same heights when visiting distant stations first or cancelling a jump', () => {

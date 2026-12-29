@@ -53,6 +53,30 @@ it('turns out of the airport toward the longitudinal garage road without laying 
   world.dispose();
 });
 
+it('keeps the station approach rendered, drivable and clear of terrain after streaming back from the road', () => {
+  const world = new World(new Scene(), 'CLOUD-ROAD-001'), camera = new PerspectiveCamera();
+  const surface = new DrivingSurface(world), line = world.metro.line, station = line.stationAt(0);
+  const spawn = world.metro.entrance(station);
+  camera.position.set(spawn.x, spawn.y + 2, spawn.z);
+  load(world, camera);
+  const road = () => world.connections.find(site => site.stationId === 0)!;
+  const site = road();
+  expect(site).toBeDefined();
+  expect(world.serviceMesh.pavement.visible).toBe(true);
+  for (const { a } of site.ground.access) {
+    surface.level = a.y + .015;
+    expect(surface.sample(a.x, a.z).height).toBeCloseTo(a.y + .015, 2);
+    expect(world.sampleGround(a.x, a.z).height).toBeLessThan(a.y + .02);
+  }
+  for (const p of [site.sample.position, spawn]) {
+    camera.position.set(p.x - world.origin.x, p.y + 2, p.z - world.origin.z);
+    load(world, camera);
+    expect(road().sample.distance).toBeCloseTo(site.sample.distance);
+    expect(road().ground.access).toEqual(site.ground.access);
+  }
+  world.dispose();
+});
+
 it('streams the original garage road at a distant station without an additional road', () => {
   const track = readRailGeometry({ structure: 'viaduct', roadOffset: 90, roadVariation: 70 });
   const world = new World(new Scene(), 'DISTANT-PLATFORM', DEFAULT_OPTIONS, {

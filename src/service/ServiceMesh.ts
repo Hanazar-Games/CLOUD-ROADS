@@ -41,7 +41,7 @@ export class ServiceMesh {
   readonly buildings = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ roughness: 0.78 }), 8000);
   readonly windows = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x395764, metalness: 0.3, roughness: 0.22, emissive: 0xffd6a1, emissiveIntensity: 0 }), 2000);
   readonly markings = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xece7ce, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 16000);
-  readonly lights = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xffebc7, emissive: 0xffd39a, emissiveIntensity: 1.6 }), 512);
+  readonly lights = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xffebc7, emissive: 0xffd39a, emissiveIntensity: 1.6 }), 768);
   readonly roofs = new InstancedMesh(roofGeometry(), new MeshStandardMaterial({ roughness: 0.7, metalness: 0.2 }), 64);
   readonly landscaping = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 1, flatShading: true }), 512);
   readonly treeTrunks = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ roughness: 1 }), 128);
@@ -89,6 +89,7 @@ export class ServiceMesh {
       const data: number[] = [], decks: number[] = [];
       const anchor = { x: this.anchorX, z: this.anchorZ };
       const vertex = (point: ServicePoint, height = 0): Point => [point.x - this.anchorX, point.y + height, point.z - this.anchorZ];
+      let streetLights = 256;
       for (const site of sites) {
         const underpass = new RoadIndex(site.ground.crossover?.kind === 'under' ? site.ground.crossover.access : []);
         for (const pad of site.ground.pads) {
@@ -99,6 +100,7 @@ export class ServiceMesh {
             for (let x = -Math.floor((pad.halfWidth - 12) / 32) * 32; x < pad.halfWidth; x += 32) this.column(pad, x, along, -2);
           }
         }
+        const junction = site.stationId === undefined ? undefined : site.ground.access.find(edge => edge.a.junction)?.a;
         const ribbons = accessQuads(site.ground.access), rims = accessQuads(site.ground.access, 0.3);
         for (const [index, { a, b }] of site.ground.access.entries()) {
           const length = Math.hypot(b.x - a.x, b.z - a.z), nx = (a.z - b.z) / length, nz = (b.x - a.x) / length;
@@ -110,19 +112,32 @@ export class ServiceMesh {
             && Math.abs((a.x - pad.x) * Math.sin(pad.heading) - (a.z - pad.z) * Math.cos(pad.heading)) < pad.halfLength);
           if (!insidePad) {
             appendRibbonSlab(decks, q, rims[index], anchor, 1.4);
-            if (site.ground.elevated && !underpass.nearest(a.x, a.z, 7) && index % 8 === 4
+            if (index % 8 === 4 && (site.ground.elevated || site.stationId !== undefined && a.y - this.terrain.sample(a.x, a.z) > 5)
+              && !underpass.nearest(a.x, a.z, 7)
               && !corridor?.crossesBelow({ ...site.sample, position: a, routeId: 'service-access', distance: index * 4 }, 12))
               this.column({ ...site.ground.pads[0], x: a.x, y: a.y, z: a.z, heading: 0, grade: 0 }, 0, 0, -1.45);
           }
+          if (a.junction) continue;
           if (!insidePad) for (const side of [-1, 1]) {
             if (a.merge && side !== a.side && Math.floor(Math.hypot(a.x - site.sample.position.x, a.z - site.sample.position.z) / 4) % 3 !== 0) continue;
             const wa = Math.max(0.05, aw - (a.merge && side === a.side ? 0.7 : 0.08)), wb = Math.max(0.05, bw - (a.merge && side === a.side ? 0.7 : 0.08));
             this.edge(this.markings, { x: a.x + nx * side * wa, y: a.y + ay * side * wa, z: a.z + nz * side * wa },
               { x: b.x + nx * side * wb, y: b.y + by * side * wb, z: b.z + nz * side * wb }, 0.14, 0.018, 0.04);
           }
-          if (site.accessWindows && index % 10 === 5) {
+          if (site.stationId !== undefined) {
+            if (index % 2 === 0) this.edge(this.markings, a, b, .13, .018, .046, 0, 0xf1bd4c);
+            if (index % 8 === 4 && streetLights > 0) {
+              const pole = { ...rims[index].rightA, heading: Math.atan2(nz, nx), grade: 0, side: 1, halfWidth: aw, halfLength: length / 2 };
+              this.box(this.buildings, pole, 0, 0, 3.4, .16, 6.8, .16, 0x526271);
+              this.box(this.buildings, pole, -1, 0, 6.78, 2.2, .14, .16, 0x657785);
+              this.box(this.lights, pole, -2, 0, 6.65, 1.1, .14, .42, 0xffffff);
+              this.lampPositions.push(padPoint(pole, -2, 0, 6.52));
+              streetLights--;
+            }
+          }
+          if (site.accessWindows && index % 10 === 5 && (!junction || Math.hypot(a.x - junction.x, a.z - junction.z) > 16)) {
             for (const direction of a.direction ? [a.direction] : [-1, 1]) {
-              const offset = a.direction ? 0 : direction * 3;
+              const offset = a.direction ? 0 : direction * (site.stationId !== undefined ? 2 : 3);
               const p = (along: number, lateral = 0) => ({ x: a.x + (b.x - a.x) / length * along * direction + nx * (offset + lateral),
                 y: a.y + (b.y - a.y) / length * along * direction + ay * (offset + lateral),
                 z: a.z + (b.z - a.z) / length * along * direction + nz * (offset + lateral) });

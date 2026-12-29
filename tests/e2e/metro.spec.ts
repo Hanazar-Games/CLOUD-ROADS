@@ -550,6 +550,18 @@ test('uses the street lift in both directions and steps back inside the 3F lobby
   await page.locator('#world').focus();
   await page.keyboard.down('KeyS');
   try { await expect(lift).toContainText('街面'); } finally { await page.keyboard.up('KeyS'); }
+  for (const [width, height] of [[844, 390], [640, 360], [320, 240], [390, 700]]) {
+    await page.setViewportSize({ width, height });
+    await expect(lift).toBeInViewport({ ratio: 1 });
+    const panel = (await page.locator('#metro-dock').boundingBox())!;
+    const hud = (await page.locator('#walk-hud').boundingBox())!;
+    expect(hud.x + hud.width <= panel.x || hud.y >= panel.y + panel.height).toBe(true);
+    await lift.click({ trial: true });
+  }
+  const heading = page.locator('#metro-dock > summary');
+  await heading.click();
+  await expect(page.locator('#metro-board')).toBeHidden();
+  await expect(page.locator('#world')).toBeFocused();
   await lift.click();
   await expect(hint).toContainText('前往街面');
   await expect.poll(async () => (await position())[1], { timeout: 16000 }).toBeLessThan(lobby - 12);
@@ -563,6 +575,8 @@ test('uses the street lift in both directions and steps back inside the 3F lobby
   try { await expect.poll(async () => (await position())[0]).toBeGreaterThan(entry); }
   finally { await page.keyboard.up('KeyW'); }
   await expect(hint).toContainText('3F 进出站大厅');
+  await heading.click();
+  await expect(page.locator('#metro-board')).toBeVisible();
 });
 
 test('walks from B2 to the B1 ticket hall under the airport', async ({ page }, info) => {

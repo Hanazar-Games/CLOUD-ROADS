@@ -2,7 +2,7 @@ import { element } from '../debug/DebugUI';
 import { translate, type Language } from '../i18n/Localization';
 import {
   DEFAULT_METRO_SETTINGS, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
-  DEFAULT_RAIL_GEOMETRY, FREIGHT_MODELS, FREIGHT_VEHICLE_MAX, RAIL_LIVERIES, readRailTraffic, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
+  railGradeFromRoad, DEFAULT_RAIL_GEOMETRY, FREIGHT_MODELS, FREIGHT_VEHICLE_MAX, RAIL_LIVERIES, readRailTraffic, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
   consistLength, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings, type RailAppearance,
 } from './MetroConfig';
 
@@ -33,6 +33,7 @@ export function saveMetroSettings(settings: MetroSettings): boolean {
 interface MetroEditorHost {
   settings(): MetroSettings;
   layoutLocked(): boolean;
+  roadGrade(): number | undefined;
   apply(settings: MetroSettings): string | undefined;
   close(): void;
 }
@@ -66,6 +67,7 @@ export class MetroEditor {
   private readonly curveDirection = element<HTMLSelectElement>('rail-curve-direction');
   private readonly altitudeMode = element<HTMLSelectElement>('rail-altitude-mode');
   private readonly direction = element<HTMLSelectElement>('rail-elevation-direction');
+  private readonly syncGrade = element<HTMLInputElement>('rail-syncRoadGrade');
   private readonly profile = element<HTMLSelectElement>('rail-profile-preset');
   private readonly cityStyle = element<HTMLSelectElement>('rail-city-style');
   private readonly mainOnly = element<HTMLInputElement>('rail-mainOnly');
@@ -156,7 +158,11 @@ export class MetroEditor {
         tuning: DEFAULT_METRO_SETTINGS.tuning, traffic: DEFAULT_METRO_SETTINGS.traffic,
         layout: host.layoutLocked() ? host.settings().layout : DEFAULT_METRO_SETTINGS.layout });
     }, options);
-    element('metro-editor-form').addEventListener('input', () => this.sync(), options);
+    element('metro-editor-form').addEventListener('input', event => {
+      if (event.target instanceof HTMLInputElement && /^rail-(grade|downhillGrade)(-slider)?$/.test(event.target.id))
+        this.syncGrade.checked = false;
+      this.sync();
+    }, options);
     element('metro-editor-form').addEventListener('invalid', event => {
       if (!(event.target instanceof HTMLElement)) return;
       const details = event.target.closest('details');
@@ -203,7 +209,7 @@ export class MetroEditor {
       return [key, input.disabled && !(value >= min && value <= max && (!Number.isFinite(max) || Math.abs(value * 10 - Math.round(value * 10)) < 1e-7))
         ? existingTrack[key] : value];
     })),
-      supply: this.supply.value, structure: this.structure.value, stationStyle: this.stationStyle.value, curveDirection: this.curveDirection.value,
+      syncRoadGrade: this.syncGrade.checked, supply: this.supply.value, structure: this.structure.value, stationStyle: this.stationStyle.value, curveDirection: this.curveDirection.value,
       altitudeMode: this.altitudeMode.value, elevationDirection: this.direction.value, cityStyle: this.cityStyle.value, mainOnly: this.mainOnly.checked, flyovers: this.flyovers.checked };
     const layout = this.host.layoutLocked() ? current.layout
       : readMetroLayout({ firstGap: firstGap.valueAsNumber, secondGap: this.spacing.value === 'fixed' ? firstGap.valueAsNumber : secondGap.valueAsNumber,
@@ -243,6 +249,7 @@ export class MetroEditor {
     this.altitudeMode.value = settings.layout.track?.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
     this.direction.value = settings.layout.track?.elevationDirection ?? DEFAULT_RAIL_GEOMETRY.elevationDirection;
     this.cityStyle.value = settings.layout.track?.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
+    this.syncGrade.checked = settings.layout.track?.syncRoadGrade ?? DEFAULT_RAIL_GEOMETRY.syncRoadGrade;
     this.mainOnly.checked = settings.layout.track?.mainOnly ?? DEFAULT_RAIL_GEOMETRY.mainOnly;
     this.flyovers.checked = settings.layout.track?.flyovers ?? DEFAULT_RAIL_GEOMETRY.flyovers;
     for (const key of Object.keys(this.fields) as (keyof typeof this.fields)[]) this.fields[key].value = String(values[key]);
@@ -272,6 +279,11 @@ export class MetroEditor {
   }
 
   private sync(): void {
+    const road = this.host.roadGrade(), relative = this.altitudeMode.value === 'relative' && road !== undefined;
+    this.syncGrade.disabled = this.host.layoutLocked() || !relative;
+    if (relative && this.syncGrade.checked) {
+      for (const key of ['grade', 'downhillGrade']) element<HTMLInputElement>('rail-' + key).value = String(railGradeFromRoad(road));
+    }
     for (const [slider, number] of this.sliders) {
       slider.disabled = number.disabled;
       if (number.validity.valid) slider.value = number.value;
@@ -309,6 +321,8 @@ export class MetroEditor {
     const mode = this.altitudeMode.value, range = mode === 'fixed' || mode === 'random';
     this.direction.disabled = this.host.layoutLocked() || !range;
     for (const [key, input] of this.trackFields) {
+      if (key === 'bridgeThreshold' || key === 'bridgeTransition') input.disabled = this.host.layoutLocked() || this.structure.value !== 'ground';
+      if (key === 'roadRelief') input.disabled = this.host.layoutLocked() || !relative;
       if (key === 'rise' || key === 'fall') input.disabled = this.host.layoutLocked() || mode !== 'relative';
       if (key === 'climbMin' || key === 'climbMax') input.disabled = this.host.layoutLocked() || mode !== 'cycles';
       if (key === 'altitudeMin' || key === 'altitudeMax') input.disabled = this.host.layoutLocked() || !range && mode !== 'absolute';

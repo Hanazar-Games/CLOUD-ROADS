@@ -2,7 +2,7 @@ import { RoadIndex, segmentOverlapsFootprint, type Footprint, type RoadEdge } fr
 import { accessQuads, ribbonHeight, type SurfaceQuad } from '../road/SurfaceRibbon';
 
 export interface ServicePoint { x: number; y: number; z: number }
-export interface ServiceAccessPoint extends ServicePoint { slopeX: number; slopeZ: number; halfWidth?: number; merge?: boolean; side?: number; direction?: number }
+export interface ServiceAccessPoint extends ServicePoint { slopeX: number; slopeZ: number; halfWidth?: number; cutRadius?: number; junction?: boolean; merge?: boolean; side?: number; direction?: number }
 export interface ServicePad extends ServicePoint { heading: number; grade: number; side: number; halfWidth: number; halfLength: number }
 export interface ServiceBarrier extends RoadEdge<ServicePoint> { height?: number }
 export interface ServiceCrossover { kind: 'over' | 'under'; access: RoadEdge<ServiceAccessPoint>[]; barriers: ServiceBarrier[]; supports: ServicePoint[]; deck: number; roof?: number }
@@ -47,10 +47,12 @@ export class ServiceTerrain {
   private readonly crossIndex;
   private readonly ribbons;
   private readonly accessReach;
+  private readonly cutRadius;
 
   constructor(readonly sites: readonly ServiceGround[]) {
     this.access = sites.flatMap(site => site.access);
     this.index = new RoadIndex(this.access);
+    this.cutRadius = this.access.reduce((radius, { a, b }) => Math.max(radius, a.cutRadius ?? 0, b.cutRadius ?? 0), 22);
     this.ribbons = accessQuads(this.access);
     this.pads = sites.flatMap(site => site.pads);
     this.crossAccess = sites.flatMap(site => site.crossover?.access ?? []);
@@ -94,14 +96,18 @@ export class ServiceTerrain {
       const elevated = this.elevatedPads.has(pad), target = pad.y + pad.grade * local.along - (elevated ? 1.7 : 0.14);
       ground += (Math.min(elevated ? ground : foundation + 5, target) - ground) * (1 - smooth(distance / 24)) * roadBlend;
     }
-    const nearest = this.index.nearest(x, z, 22);
+    const nearest = this.index.nearest(x, z, this.cutRadius);
     if (nearest) {
       const { a, b } = this.access[nearest.index], t = nearest.t;
       const elevated = this.elevatedAccess.has(this.access[nearest.index]);
       const target = a.y + (b.y - a.y) * t - (elevated ? 2 : 0.38)
         + (a.slopeX + (b.slopeX - a.slopeX) * t) * (x - a.x - (b.x - a.x) * t)
         + (a.slopeZ + (b.slopeZ - a.slopeZ) * t) * (z - a.z - (b.z - a.z) * t);
-      ground += (Math.min(elevated ? ground : foundation + 5, target) - ground) * (1 - smooth((Math.sqrt(nearest.distanceSquared) - 6) / 16)) * roadBlend;
+      const radius = (a.cutRadius ?? 22) * (1 - t) + (b.cutRadius ?? 22) * t;
+      // Keep station fill under the shoulder so it cannot rise into a buried concourse.
+      const blend = a.cutRadius !== undefined && ground < target ? 1.5
+        : Math.min(radius - 6, 16 + Math.max(0, ground - target) * .8);
+      ground += (Math.min(elevated || a.junction ? ground : foundation + 5, target) - ground) * (1 - smooth((Math.sqrt(nearest.distanceSquared) - 6) / blend)) * roadBlend;
     }
     for (const i of this.index.within(x - this.accessReach, z - this.accessReach, x + this.accessReach, z + this.accessReach)) {
       const height = ribbonHeight(this.ribbons[i], x, z);
@@ -181,8 +187,15 @@ export class ServiceTerrain {
   }
 
   forChunk(cx: number, cz: number): ServiceGround[] {
-    return this.sites.filter(site => site.excavation && Math.abs(site.excavation.x - (cx + 0.5) * 256) < 288 && Math.abs(site.excavation.z - (cz + 0.5) * 256) < 288
-      || site.pads.some(pad => Math.abs(pad.x - (cx + 0.5) * 256) < 350 && Math.abs(pad.z - (cz + 0.5) * 256) < 350)
-      || [...site.access, ...site.crossover?.access ?? []].some(edge => Math.abs(edge.a.x - (cx + 0.5) * 256) < 170 && Math.abs(edge.a.z - (cz + 0.5) * 256) < 170));
+    const x = (cx + .5) * 256, z = (cz + .5) * 256;
+    const near = (p: ServicePoint, reach: number) => Math.abs(p.x - x) < reach && Math.abs(p.z - z) < reach;
+    return this.sites.flatMap(site => {
+      if (site.access[0]?.a.cutRadius !== undefined) {
+        const access = site.access.filter(({ a, b }) => near(a, 148 + Math.max(40, a.cutRadius ?? 0, b.cutRadius ?? 0)));
+        return access.length ? [{ ...site, access, barriers: [] }] : [];
+      }
+      return site.excavation && near(site.excavation, 288) || site.pads.some(pad => near(pad, 350))
+        || site.access.some(({ a }) => near(a, 170)) || site.crossover?.access.some(({ a }) => near(a, 170)) ? [site] : [];
+    });
   }
 }

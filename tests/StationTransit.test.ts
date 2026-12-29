@@ -103,6 +103,32 @@ it('keeps only the underground street entrance and configured 3F side exits open
   world.dispose();
 });
 
+it.each(['underground', 'surface', 'viaduct'])('keeps all %s exit passages open along their length and closed at the glass sides', structure => {
+  const { plan, blocked, world, transit } = setup(structure);
+  for (const exit of plan.exits) {
+    for (const sign of [-1, 1]) {
+      expect(blocked(61 * exit.side, exit.z + sign * 2.64, plan.street)).toBe(true);
+      expect(blocked(61 * exit.side, exit.z + sign * 2.93, plan.street)).toBe(true);
+    }
+    expect(blocked(61 * exit.side, exit.z, plan.street)).toBe(false);
+    expect(transit.hint).toContain(exit.code);
+    expect(blocked(65 * exit.side, exit.z + 2.64, plan.street)).toBe(false);
+    for (const [i, f] of exit.flights.entries()) {
+      const middle = (f.top + f.bottom) / 2;
+      expect(blocked(49 * exit.side, f.z, middle)).toBe(false);
+      expect(blocked(49 * exit.side, exit.z + (i % 2 ? .1 : -.1), middle)).toBe(true);
+      expect(blocked((i % 2 ? 57.5 : 40.5) * exit.side, exit.z, f.top)).toBe(false);
+      if (i) expect(blocked((i % 2 ? 58.9 : 39.1) * exit.side, exit.z, f.top)).toBe(true);
+    }
+    if (exit.flights.length) {
+      expect(blocked(41.9 * exit.side, exit.z + 1.36)).toBe(true);
+      expect(blocked(56.1 * exit.side, exit.z + 1.36, plan.street)).toBe(true);
+      expect(blocked(56.1 * exit.side, exit.z - 1.36, plan.street)).toBe(false);
+    }
+  }
+  world.dispose();
+});
+
 it('protects the closed ends and sides of stairwells while keeping both landings walkable', () => {
   const { plan, blocked, world } = setup();
   for (const { from, to, z, halfWidth } of plan.transfers) {

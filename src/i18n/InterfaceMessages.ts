@@ -35,6 +35,8 @@ export const interfaceMessages = `水面	Water surface	水面	수면	Superficie 
 中央航站楼	Central terminal	中央ターミナル	중앙 터미널	Terminal central
 直达航站楼	To terminal	ターミナル直行	터미널 직행	Ir a la terminal
 航站楼方向	To terminal	ターミナル方面	터미널 방면	Hacia la terminal
+3F 大厅 ↔ 街面	3F Lobby ↔ Street	3F ロビー ↔ 地上	3F 로비 ↔ 지상	Vestíbulo 3F ↔ Calle
+3F 大厅 · 街面	3F Lobby · Street level	3F ロビー · 地上	3F 로비 · 지상	Vestíbulo 3F · Nivel de calle
 乘电梯到2F 安检 · 检票	Lift to 2F · Security and gates	2F 検査・改札階へ	2F 보안 검색대와 개찰구로 이동	Ascensor a 2F · Control y tornos
 乘电梯到1F 站台	Lift to 1F · Platform	1F ホームへ	1F 승강장으로 이동	Ascensor a 1F · Andén
 乘电梯到3F 大厅	Lift to 3F · Lobby	3F ロビーへ	3F 로비로 이동	Ascensor a 3F · Vestíbulo
@@ -403,6 +405,11 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 调速	Set cap	設定	설정	Ajustar
 驾驶时输入目的站号并点击直达。列车会越过中间站，到站停车。按 A 可取消直达。本趟限速填 0 可解除电子限速，留空调速可恢复原设置。	Enter a station number and select Direct to skip intermediate stops and halt at the destination. Press A to cancel. Set the trip cap to 0 for no electronic limit or apply a blank value to restore your settings.	駅番号を入力し直行を選ぶと、途中駅を通過して目的駅で停車します。A で解除。今回の上限は 0 で電子制限を解除し、空欄で設定すると元の設定に戻ります。	역 번호를 입력하고 직행을 누르면 중간 역을 지나 목적지에 정차합니다. A로 취소합니다. 이번 운행 제한을 0으로 설정하면 전자 제한을 해제하고 빈칸을 적용하면 원래 설정으로 돌아갑니다.	Introduce el número y pulsa Directo para omitir paradas intermedias y detenerte en destino. Pulsa A para cancelar. Usa 0 para quitar el límite electrónico o aplica un valor en blanco para restaurar los ajustes.
 站台弯曲强度	Platform curvature	ホームの曲がり具合	승강장 곡률	Curvatura del andén
+起伏比例 100% 跟随公路，0% 保持基准高度。手动修改上下坡会关闭坡度同步。混合线路的架桥落差越小，越容易跨谷架桥。	100% follows road elevation and 0% keeps the base level. Editing a grade disables synchronization. A lower drop threshold creates more bridges on mixed lines.	100%で道路の起伏に合わせ、0%で基準高度を保ちます。勾配の手動変更で同期を解除します。混合路線では最小落差を下げると橋が増えます。	100%는 도로 기복을 따르고 0%는 기준 높이를 유지합니다. 경사를 직접 조정하면 동기화가 꺼집니다. 혼합 노선에서는 최소 낙차가 작을수록 다리가 늘어납니다.	El 100% sigue la carretera y el 0% mantiene la altura base. Editar las pendientes desactiva la sincronización. Un umbral menor crea más puentes en líneas mixtas.
+坡度上限跟随公路	Match road grade limit	道路と勾配上限を同期	도로 최대 경사와 동기화	Sincronizar pendiente máxima con la carretera
+公路起伏跟随比例	Road elevation variation	道路の起伏への追従率	도로 기복 반영 비율	Intensidad del relieve de la carretera
+自动架桥起始落差	Minimum drop for automatic bridges	自動架橋の最小落差	자동 교량 최소 낙차	Desnivel mínimo para puentes automáticos
+桥头过渡基准长度	Base bridge approach length	橋の取付部の基準長	교량 진입부 기준 길이	Longitud base de transición al puente
 铁路间距变化幅度	Rail separation variation	線路の離隔の変動幅	철도 간격 변동 폭	Variación de la separación ferroviaria
 地面站和高架站可随轨道转弯。站台弯曲强度填 0 保持直线。公路在基础偏移之外逐渐远离或靠近铁路，额外偏移填 0 保持固定间距。	Surface and elevated platforms can follow track curves. Set curvature to 0 for straight platforms. The road moves away from and back toward the base offset. Set extra offset to 0 for constant spacing.	地上駅と高架駅は線路に沿って曲がります。ホームの曲がり具合を 0 にすると直線になります。道路は基本の間隔から離れたり戻ったりします。追加オフセットが 0 の場合は間隔が一定です。	지상역과 고가역은 선로를 따라 휘어집니다. 곡률이 0이면 승강장이 직선입니다. 도로는 기본 간격에서 멀어졌다가 가까워집니다. 추가 이격 거리가 0이면 간격이 일정합니다.	Los andenes de superficie y elevados siguen las curvas. Usa 0 para mantenerlos rectos. La carretera se aleja y vuelve a la separación base. Usa 0 en separación adicional para mantener la distancia fija.
 取消定位	Cancel search	検索を取り消す	검색 취소	Cancelar búsqueda

@@ -241,7 +241,7 @@ test('configuration protects the road corridor and leaves room for adjacent door
 });
 
 test('custom track geometry shapes the shared terrain and the depot route joins the main line', () => {
-  const track = { ...DEFAULT_RAIL_GEOMETRY, radius: 900, grade: 3.2, depth: 9, tunnelLength: 420, speed: 96, tunnelSpeed: 48, yardOffset: 82 };
+  const track = { ...DEFAULT_RAIL_GEOMETRY, radius: 900, syncRoadGrade: false, grade: 3.2, depth: 9, tunnelLength: 420, speed: 96, tunnelSpeed: 48, yardOffset: 82 };
   const layout = { firstGap: 1100, secondGap: 900, track };
   expect(readMetroLayout(layout)).toEqual(layout);
   expect(readMetroLayout({ ...layout, track: { ...track, tunnelLength: NaN } })).toBeUndefined();

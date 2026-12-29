@@ -53,9 +53,36 @@ export class StationTransit {
   constrain(body: { x: number; y: number; z: number }, previousX: number) {
     if (!this.station || !this.plan || this.ride) return false;
     const { x, z } = railLocal(body.x, body.z), dx = x - this.station.x;
-    if (Math.abs(dx) > 40) return false;
+    const distance = Math.abs(dx);
+    if (distance > 64) return false;
     const plan = this.plan, height = body.y - this.elevation - plan.rise(dx);
     const across = z - this.line.centerZ(x) + this.line.centerZ(this.station.x);
+    if (distance >= 39 && height >= plan.street - .4 && height <= plan.lobby + 3.5) {
+      const exit = plan.exits.find(e => dx * e.side > 0 && Math.abs(across - e.z) < 3.1);
+      if (exit) {
+        const offset = across - exit.z;
+        const wall = offset < 0 ? -2.72 : 2.72;
+        const divider = exit.flights.length && distance >= 42 && distance <= 56;
+        if (Math.abs(offset - wall) < .36 || divider && Math.abs(offset) < .36) {
+          const edge = Math.abs(offset) < .36 ? 0 : wall;
+          body.x += edge + (Math.sign(offset - edge + previousX - body.x) || -1) * .36 - offset;
+          return true;
+        }
+        if (exit.flights.length && Math.abs(offset) < 2.72) {
+          const upper = height >= plan.lobby - .35;
+          const atStreet = height <= plan.street + 2.5;
+          if (offset > -.36 && ((upper && Math.abs(distance - 42) < .36) || (atStreet && Math.abs(distance - 56) < .36))) {
+            body.z += dx - exit.side * (upper ? 41.64 : 56.36);
+            return true;
+          }
+          if ((!upper && distance < 39.36) || (height > plan.street + 2.5 && Math.abs(distance - 59) < .36)) {
+            body.z += dx - exit.side * (distance < 40 ? 39.36 : 58.64);
+            return true;
+          }
+        }
+      }
+      if (distance > 40) return false;
+    }
     for (const lift of plan.lifts) {
       if (height < lift.bottom - .4 || height > lift.top + 2.5) continue;
       const a = dx - lift.x, b = across - lift.z;
@@ -64,7 +91,7 @@ export class StationTransit {
       else body.x += (Math.sign(b) || lift.side) * 1.28 - b;
       return true;
     }
-    const { lobby, level, left, right } = plan, distance = Math.abs(dx);
+    const { lobby, level, left, right } = plan;
     const stairs = plan.transfers[dx < 0 ? 0 : 1];
     const start = Math.abs(stairs.from), end = Math.abs(stairs.to);
     if (distance > start - .36 && distance < end && height < lobby + 2.5) {
@@ -120,7 +147,7 @@ export class StationTransit {
     }
     const { x, z } = railLocal(person.x, person.z);
     const id = this.line.nearestStationId(x), dx = x - this.line.stationX(id);
-    if (Math.abs(dx) > 43 || Math.abs(z - this.line.centerZ(x)) > this.line.extraWidth + 32) {
+    if (Math.abs(dx) > 68 || Math.abs(z - this.line.centerZ(x)) > this.line.extraWidth + 32) {
       if (this.station) this.reset();
       return;
     }
@@ -163,7 +190,11 @@ export class StationTransit {
       this.previous = across;
     } else {
       this.previous = NaN;
-      if (Math.abs(height - plan.lobby) < .35 && across >= left - (plan.tunnel ? 4 : 0) && across < right) {
+      const exit = Math.abs(dx) >= 39 && plan.exits.find(e => dx * e.side > 0 && Math.abs(across - e.z) <= 2.72);
+      if (exit && height >= plan.street - .4 && height <= plan.lobby + 2.5) {
+        const guide = exit.flights.length ? '3F 大厅 ↔ 街面' : '3F 大厅 · 街面';
+        this.hint = exit.code + ' · ' + guide;
+      } else if (Math.abs(dx) < 39 && Math.abs(height - plan.lobby) < .35 && across >= left - (plan.tunnel ? 4 : 0) && across < right) {
         this.hint = '3F 进出站大厅 · 进站下至 2F 安检，出站沿绿色指引';
         this.screened = this.exiting = false;
       } else if (plan.streetLift && Math.abs(height - plan.street) < .35 && across < left) {

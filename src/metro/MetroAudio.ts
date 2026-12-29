@@ -60,7 +60,7 @@ export class MetroAudio {
 
   constructor(host: AudioSystem) {
     this.sound.enabled = host.enabled;
-    this.music = host.musicVolume > 0;
+    this.music = host.musicMixed;
     this.sound.masterVolume = host.masterVolume;
     this.levels = {
       engine: clamp(host.engineVolume), runway: clamp(host.tireVolume), mechanical: clamp(host.effectsVolume),

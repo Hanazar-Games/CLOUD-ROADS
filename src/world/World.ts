@@ -15,6 +15,7 @@ import { BridgeMesh } from '../bridge/BridgeMesh';
 import { BiomeSystem, type BiomeSample } from '../biome/BiomeSystem';
 import { surfaceGravity, DEFAULT_OPTIONS, type WorldOptions } from './WorldOptions';
 import { roadProfile } from '../road/RoadProfile';
+import { RoadIndex } from '../road/RoadIndex';
 import { roadFrame } from '../road/RoadFrame';
 import { TunnelDetector, openTunnelAccess, type TunnelSpan } from '../tunnel/TunnelDetector';
 import { TunnelMesh } from '../tunnel/TunnelMesh';
@@ -52,6 +53,7 @@ import { railLocal } from '../metro/RailFrame';
 import { MetroWorld } from '../metro/MetroWorld';
 import { DEFAULT_METRO_SETTINGS, type MetroSettings } from '../metro/MetroConfig';
 import { RailDistricts } from './RailDistricts';
+import { stationRoads } from './StationRoads';
 
 export interface GroundSample {
   height: number;
@@ -362,10 +364,19 @@ export class World {
     const grounds = [...this.renderServices.filter(site => site !== this.garageEntrance).map(site => site.ground), ...this.connections.map(site => site.ground)];
     this.renderServices.push(...garageAccess.filter(site => !this.renderServices.includes(site)));
     this.corridor = new RoadCorridor(corridors.flatMap(corridor => corridor.edges), this.options, grounds);
+    const approaches = stationRoads(this.height, this.renderSamples, this.renderTunnels, this.corridor, z);
+    this.connections = [...this.connections, ...approaches];
+    this.renderServices.push(...approaches);
+    for (const route of this.renderRoutes) {
+      route.services = [...route.services, ...approaches.filter(site => (site.sample.routeId ?? 'root') === route.id)];
+    }
+    const stationAccess = new RoadIndex(approaches.flatMap(road => road.ground.access));
     this.crossings = this.crossingPlanner.plan(this.renderRoutes.map(route => route.source.samples), this.corridor)
+      .filter(site => site.samples.every(({ position }) => !stationAccess.nearest(position.x, position.z, 14)))
       .sort((a, b) => Math.hypot(a.anchor.position.x - x, a.anchor.position.z - z) - Math.hypot(b.anchor.position.x - x, b.anchor.position.z - z))
       .filter((site, i, all) => all.slice(0, i).every(other => Math.hypot(site.anchor.position.x - other.anchor.position.x, site.anchor.position.z - other.anchor.position.z) > 2000)).slice(0, 3);
-    this.corridor = new RoadCorridor([...this.corridor.edges, ...this.crossings.flatMap(site => site.edges)], this.options, grounds,
+    this.corridor = new RoadCorridor([...this.corridor.edges, ...this.crossings.flatMap(site => site.edges)], this.options,
+      [...grounds, ...approaches.map(site => site.ground)],
       (point, radius) => this.metro.line.crossesBelow({ ...railLocal(point.x, point.z), y: point.y }, radius));
     this.metro.updateRoadClearance(this.corridor);
     for (const [id, mesh] of this.extraRoads) if (!this.renderRoutes.slice(1).some(route => route.id === id)) { mesh.dispose(); this.extraRoads.delete(id); }

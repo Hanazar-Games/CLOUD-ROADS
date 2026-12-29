@@ -1389,7 +1389,7 @@ export class MetroWorld {
     const trim = new MeshStandardMaterial({ color: [0x167e85, 0xa76b42, 0x416e9d][station.id % 3], roughness: .55, emissive: 0x103b3d, emissiveIntensity: .28 });
     const roofing = new MeshStandardMaterial({ color: 0x677d84, roughness: .6, metalness: .27 });
     const yellow = new MeshBasicMaterial({ color: 0xd7af42 });
-    const paving = new MeshStandardMaterial({ color: 0x7f8e90, roughness: .88 });
+    const paving = new MeshStandardMaterial({ color: 0x393e43, roughness: .88 });
     const streetLight = new MeshBasicMaterial({ color: 0xd9ecee });
     const glazing = new MeshStandardMaterial({ color: 0x40758a, metalness: .22, roughness: .26 });
     if (underground) railTunnelLighting(this.line, station.x - platformLength / 2, station.x + platformLength / 2)
@@ -1522,36 +1522,23 @@ export class MetroWorld {
     this.halls.set(root, stationHall(root, this.line, station, this.sign.bind(this)));
     const court = this.line.stationForecourt(station), entrance = access.startY - .3;
     this.walkway(staticParts, paving, x, court.startZ, court.endZ, court.startY, court.endY, 12, false);
-    const run = court.endZ - court.startZ;
     for (const side of [-1, 1]) {
-      this.box(staticParts, platform, x + side * 4.65, court.startY + .018, court.startZ + run / 2, 2.18, .026, run);
-      this.box(staticParts, yellow, x + side * 3.12, court.startY + .022, court.startZ + run / 2, .18, .026, run);
-      for (let i = 0; i < 3; i++) {
-        const post = x + side * (1.9 + 1.69 * i);
-        this.box(staticParts, canopy, post, court.startY + .47, court.startZ + .64, .2, .94, .2);
-        this.box(staticParts, streetLight, post, court.startY + .84, court.startZ + .64, .21, .1, .21);
-      }
+      const post = x + side * 4.65;
+      this.box(staticParts, canopy, post, court.startY + .47, court.startZ + .64, .2, .94, .2);
+      this.box(staticParts, streetLight, post, court.startY + .84, court.startZ + .64, .21, .1, .21);
     }
-    this.box(staticParts, platform, x, entrance + .33, station.roadEnd - 2, 13, .15, 4);
-    for (const side of [-1, 1]) {
-      this.walkway(staticParts, platform, side * 5.88, court.startZ, court.endZ, court.startY + .14, court.endY + .14, .24, false);
-    }
-    for (let roadZ = court.startZ + 3; roadZ < court.endZ - 5; roadZ += 6) {
-      const height = court.startY + (court.endY - court.startY) * (roadZ - court.startZ) / (court.endZ - court.startZ);
-      this.box(staticParts, platform, x, height + .013, roadZ, 7.04, .014, .16);
-      if (height - level > 3 && Math.round((roadZ - court.startZ - 3) / 6) % 3 === 0) {
-        for (const side of [-1, 1]) this.box(staticParts, platform, side * 4.6, (height + level) / 2 - .3, roadZ, .85, height - level + .1, 1.08);
-      }
-    }
-    for (const side of [-1, 1]) this.box(staticParts, canopy, x + side * 4.1, entrance + 1.86, station.roadEnd - 1.55, .22, 3, .22);
-    this.box(staticParts, trim, x, entrance + 3.5, station.roadEnd - 1.55, 8.6, .36, .9);
-    this.box(staticParts, canopy, x, entrance + 4.05, station.roadEnd - 1.9, 9.2, .19, 3.8);
+    for (let i = -5; i <= 5; i++)
+      this.box(staticParts, platform, x + i * .78, court.endY + .031, court.endZ - 5.35, .39, .02, 2.4);
+    const porch = station.roadEnd + 2;
+    for (const side of [-1, 1]) this.box(staticParts, canopy, x + side * 4.1, entrance + 1.86, porch, .22, 3, .22);
+    this.box(staticParts, trim, x, entrance + 3.5, porch, 8.6, .36, .9);
+    this.box(staticParts, canopy, x, entrance + 4.05, porch, 9.2, .19, 3.2);
     for (const side of [-1, 1])
-      this.box(staticParts, streetLight, x + side * 3.3, entrance + 3.92, station.roadEnd - 2.42, .12, .08, 2.32);
+      this.box(staticParts, streetLight, x + side * 3.3, entrance + 3.92, porch, .12, .08, 2.32);
     root.add(batchMeshes(staticParts));
     const stationSign = this.sign(station.name + (underground ? '站  3F 大厅' : '站  ↑ 3F 大厅'));
     if (stationSign) {
-      stationSign.position.set(x, entrance + 3.52, station.roadEnd - 2.012);
+      stationSign.position.set(x, entrance + 3.52, porch - .46);
       stationSign.rotation.y = Math.PI;
       root.add(stationSign);
     }

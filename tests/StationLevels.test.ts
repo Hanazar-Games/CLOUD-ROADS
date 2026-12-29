@@ -174,6 +174,10 @@ it('keeps the rendered terrain below both underground platforms while supporting
   }
   for (const exit of plan.exits) {
     for (const dx of [61, 63, 64]) expect(ground(exit.side * dx, exit.z)).toBeCloseTo(plan.street, 1);
+    for (const dz of [-1.9, 0, 1.9]) {
+      const street = plan.street + plan.rise(exit.side * 68);
+      expect(Math.abs(ground(exit.side * 68, exit.z + dz) - street)).toBeLessThan(.35);
+    }
   }
 });
 
@@ -189,6 +193,20 @@ it('supports exits on the airport turnout roof without raising the soil through 
   }
 });
 
+it.each([2, 3, 4])('provides exterior landings only at the configured %i doors', stationExits => {
+  const line = route({ structure: 'underground', stationExits });
+  const station = line.stationAt(1), plan = line.hallPlan(station);
+  for (const side of [-1, 1]) for (const z of [plan.left + 3.2, plan.right - 3.2]) {
+    const active = plan.exits.some(exit => exit.side === side && exit.z === z);
+    for (const d of [64.1, 66, 67.9]) {
+      const x = station.x + side * d;
+      const floor = line.concourseSurface(x, z + line.centerZ(x) - line.centerZ(station.x));
+      if (active) expect(floor).toBeCloseTo(plan.street + plan.rise(side * d) + .04);
+      else expect(floor).toBeUndefined();
+    }
+  }
+});
+
 it('keeps exit landings level where an 80 m viaduct descends toward the airport', () => {
   const line = route({ structure: 'viaduct', bridgeHeight: 80, grade: 4, downhillGrade: 5 });
   const station = line.stationAt(0), plan = line.hallPlan(station);
@@ -199,7 +217,7 @@ it('keeps exit landings level where an 80 m viaduct descends toward the airport'
   }
 });
 
-it('walks down the entire switchback without snapping up a floor and reaches the approach path', () => {
+it('walks the entire switchback from the lobby to the street and back without changing floors unexpectedly', () => {
   const line = route({ structure: 'viaduct', bridgeHeight: 12, stationCurve: 0 }), station = line.stationAt(0);
   const world = new MetroWorld(new Scene(), 200, line), plan = line.hallPlan(station), exit = plan.exits[1];
   const walker = new WalkingPhysics(), origin = railWorld(station.x + 40.5, exit.flights[0].z);
@@ -213,6 +231,7 @@ it('walks down the entire switchback without snapping up a floor and reaches the
     for (let i = 0; i < 360; i++) {
       const along = walker.z - target.z, right = target.x - walker.x;
       if (Math.hypot(along, right) < .07) break;
+      world.transit.update(walker, 1 / 60, () => {});
       walker.update(1 / 60, { forward: along * 2, lateral: right * 2, run: true, sprint: false, jump: false }, surface);
     }
     expect(Math.hypot(walker.x - target.x, walker.z - target.z)).toBeLessThan(.1);
@@ -226,6 +245,13 @@ it('walks down the entire switchback without snapping up a floor and reaches the
   expect(walker.y - 200).toBeCloseTo(plan.street);
   const path = railWorld(station.x + 30, plan.left - 2);
   expect(world.surface(path.x, path.z, walker.y + .4)).toBeCloseTo(walker.y, 1);
+  for (const f of [...exit.flights].reverse()) {
+    walk(f.to > f.from ? 57.5 : 40.5, f.z);
+    walk(f.from < f.to ? 40.5 : 57.5, f.z);
+    expect(walker.y - 200).toBeCloseTo(f.top);
+  }
+  walk(37, exit.flights[0].z);
+  expect(walker.y - 200).toBeCloseTo(plan.lobby);
   world.dispose();
 });
 
