@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Mesh, Raycaster, Scene, Vector3 } from 'three';
 import { Garage } from '../src/garage/Garage';
-import { GarageMesh } from '../src/garage/GarageMesh';
+import { GarageLights, GarageMesh } from '../src/garage/GarageMesh';
 import { ParkedVehicles } from '../src/service/ParkedVehicles';
 
 it('matches visible ramp and landing surfaces to physics, including their upward-facing normals', () => {
@@ -44,7 +44,7 @@ it('still renders and supports a garage vehicle after it is driven out and parke
   renderer.dispose(); expect(scene.children).toHaveLength(0);
 });
 
-it('budgets floor construction, retains a bounded cache and keeps a stable local light pool', () => {
+it('budgets floor construction, retains a bounded cache and keeps the fixture brightness configurable', () => {
   const garage = new Garage('loading', { x: 0, y: 100, z: 0 }), scene = new Scene(), model = new GarageMesh(scene, garage);
   const camera = { x: 0, y: 83.7, z: 0 }, origin = { x: 0, z: 0 };
   model.update(origin, camera); expect(model.loadedFloors).toBe(1);
@@ -60,9 +60,38 @@ it('budgets floor construction, retains a bounded cache and keeps a stable local
   expect(disposed).toBeGreaterThan(0); expect(model.loadedFloors).toBe(3);
   expect(model.cachedFloors).toBe(4);
   garage.light = 1.8; model.update(origin, camera);
-  expect(scene.children.find(o => o.type === 'HemisphereLight')).toMatchObject({ intensity: 3.06, visible: true });
-  expect(model.root.children.filter(o => o.type === 'PointLight' && o.visible)).toHaveLength(4);
+  const fixture = model.root.getObjectByName('garage-luminaires') as Mesh;
+  expect(fixture.material).toMatchObject({ color: { b: 1.8 } });
   model.dispose(); expect(scene.children).toHaveLength(0);
+});
+
+it('shares a fixed light pool across rotated garages, floating origins and removal', () => {
+  const scene = new Scene(), lights = new GarageLights(scene);
+  const primary = new GarageMesh(scene, new Garage('main', { x: 0, y: 80, z: 0 }));
+  const annex = new GarageMesh(scene, new Garage('remote', { x: 4500, y: -14, z: -1300 }, 3, 'annex', 1.3));
+  const lamps = scene.children.filter(o => o.type === 'PointLight');
+  const fill = scene.children.find(o => o.type === 'HemisphereLight');
+  expect(lamps).toHaveLength(4);
+  const origin = { x: 0, z: 0 };
+  lights.update(origin, primary.garage.point(0, -23, -4), primary);
+  expect(lamps[0]).toMatchObject({ intensity: 110, position: { x: 0, y: 79.08, z: -23 } });
+  expect(fill).toMatchObject({ intensity: 1.7 });
+  primary.dispose();
+  annex.garage.light = 1.8;
+  const viewer = annex.garage.point(20, 23, -10), point = annex.garage.point(20, 23, -12 + 5.2 - .12);
+  for (const offset of [origin, { x: 4096, z: -2048 }]) {
+    lights.update(offset, viewer, annex);
+    expect(lamps[0]).toMatchObject({ intensity: 198 });
+    expect(lamps[0].position.x).toBeCloseTo(point.x - offset.x);
+    expect(lamps[0].position.y).toBeCloseTo(point.y);
+    expect(lamps[0].position.z).toBeCloseTo(point.z - offset.z);
+    expect(fill).toMatchObject({ intensity: 3.06 });
+  }
+  annex.dispose();
+  lights.update(origin, viewer);
+  expect(scene.children.filter(o => o.type === 'PointLight')).toEqual(lamps);
+  for (const lamp of [...lamps, fill]) expect(lamp).toMatchObject({ intensity: 0, visible: true });
+  lights.dispose(); expect(scene.children).toHaveLength(0);
 });
 
 it('renders every floor of the parked fleet in all-floor mode and culls it again in floor mode', () => {

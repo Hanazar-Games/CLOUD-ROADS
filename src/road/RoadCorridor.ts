@@ -6,7 +6,7 @@ import type { BridgeSpan } from '../bridge/BridgeDetector';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 import { roadProfile } from './RoadProfile';
 import type { TunnelSpan } from '../tunnel/TunnelDetector';
-import { ServiceTerrain, type ServiceGround } from '../service/ServiceTerrain';
+import { ServiceTerrain, type ServiceAccessPoint, type ServiceGround } from '../service/ServiceTerrain';
 
 interface CorridorPoint { x: number; y: number; z: number; nx: number; ny: number; nz: number; ground: number; tunnel?: boolean; routeId?: string; distance?: number; halfWidth?: number }
 export type CorridorEdge = RoadEdge<CorridorPoint>;
@@ -16,6 +16,7 @@ export class RoadCorridor {
   private readonly index: RoadIndex;
   private readonly surfaceEdges: readonly CorridorEdge[];
   private readonly surfaceIndex: RoadIndex;
+  private shoreIndex?: RoadIndex;
   private readonly signatures = new Map<string, string>();
   readonly roadHalfWidth: number;
   private readonly bedHalfWidth: number;
@@ -30,7 +31,8 @@ export class RoadCorridor {
     this.roadHalfWidth = roadProfile(options).outerHalfWidth;
     this.bedHalfWidth = this.roadHalfWidth + 6.8;
     this.widestEdge = edges.reduce((width, { a, b }) => Math.max(width, a.halfWidth ?? 0, b.halfWidth ?? 0), this.roadHalfWidth);
-    this.services = new ServiceTerrain(services);
+    // Garage placement can replace site fields while chunks still use this snapshot.
+    this.services = new ServiceTerrain(services.map(site => ({ ...site })));
   }
 
   static fromSamples(samples: readonly RoadSample[], bridges: readonly BridgeSpan[] = [], options: Readonly<WorldOptions> = DEFAULT_OPTIONS,
@@ -59,8 +61,16 @@ export class RoadCorridor {
     const key = `${cx},${cz}`;
     let value = this.signatures.get(key);
     if (value === undefined) {
-      value = JSON.stringify([this.forChunk(cx, cz).map(edge => JSON.stringify(edge)).sort(),
-        this.services.forChunk(cx, cz).map(site => JSON.stringify(site)).sort()]);
+      // Keep input order for nearest-edge ties and shared corners for ribbon normals.
+      const points = new Map<ServiceAccessPoint, number>();
+      const id = (p: ServiceAccessPoint) => {
+        if (!points.has(p)) points.set(p, points.size);
+        return points.get(p)!;
+      };
+      const sites = this.services.forChunk(cx, cz).map(site => ({
+        ...site, access: site.access.map(({ a, b }) => [id(a), id(b)]),
+      }));
+      value = JSON.stringify([this.forChunk(cx, cz), sites, [...points.keys()]]);
       this.signatures.set(key, value);
       if (this.signatures.size > 2048) this.signatures.delete(this.signatures.keys().next().value!);
     }
@@ -84,7 +94,11 @@ export class RoadCorridor {
     return nearest ? Math.sqrt(nearest.distanceSquared) : Infinity;
   }
 
-  shoreDistance(x: number, z: number): number {
+  shoreDistance(x: number, z: number, belowBridge = false): number {
+    if (belowBridge) {
+      this.shoreIndex ??= new RoadIndex(this.edges.filter(({ a, b }) => a.ground || b.ground));
+      return Math.sqrt(this.shoreIndex.nearest(x, z, RADIUS)?.distanceSquared ?? Infinity);
+    }
     const surface = this.distance(x, z, RADIUS, true);
     if (this.surfaceIndex === this.index) return surface;
     // Only the bore needs clearance underground. Portals retain the full surface buffer.

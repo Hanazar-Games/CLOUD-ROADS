@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector3 } from 'three';
+import { type InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { World } from '../src/world/World';
@@ -6,7 +6,8 @@ import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
 import { DEFAULT_METRO_SETTINGS, readRailGeometry } from '../src/metro/MetroConfig';
-import { railPose } from '../src/metro/RailFrame';
+import { railPose, railWorld } from '../src/metro/RailFrame';
+import { CHUNK_SIZE, type ChunkRequest } from '../src/world/ChunkPlanner';
 
 vi.mock('../src/terrain/TerrainWorkers', () => ({
   TerrainWorkers: class {
@@ -23,6 +24,49 @@ const load = (world: World, camera: PerspectiveCamera, maxFrames = 1000) => {
   }
   throw new Error('World did not finish its terrain and preloading corridor');
 };
+
+it('uses the same seasonal materials for interchange decks, rails and road markings as service areas', () => {
+  const world = new World(new Scene(), 'CLOUD-OCEAN', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-OCEAN') });
+  const { interchangeMesh: ramps, serviceMesh: service } = world;
+  expect(ramps.slabs.material).toBe(ramps.decks.material);
+  for (const [mesh, source] of [[ramps.decks, service.structures], [ramps.rails, service.railings],
+    [ramps.markings, service.markings], [ramps.pavement, service.pavement]] as const) {
+    expect(mesh.material.customProgramCacheKey()).toBe(source.material.customProgramCacheKey());
+  }
+  world.dispose();
+});
+
+it('preserves both airport tunnel bores across distant terrain rings without increasing cruise detail', () => {
+  const track = readRailGeometry({ tracks: 1, radius: 600, curve: 60, curveBends: 6, bedWidth: 3.8, structure: 'underground',
+    mainOnly: true, grade: 1, downhillGrade: 6, syncRoadGrade: false, platformLength: 300, flyovers: true });
+  const world = new World(new Scene(), 'ALIGN-31714', { ...DEFAULT_OPTIONS, terrain: 'mixed', roadType: 'highway',
+    roadWidth: 12, routeStyle: 0, terrainRelief: 1.75, elevationMode: 'fixed', altitudeMin: 0, altitudeMax: 3600,
+    elevationDirection: 'up', mountainHeight: 'range', mountainMin: 300, mountainMax: 5500 },
+    { ...DEFAULT_METRO_SETTINGS, layout: { firstGap: 700, secondGap: 950, track } });
+  const { chunks, metro: { line } } = world;
+  const corridor = new RoadCorridor([]);
+  const tileKey = ({ x, z }: { x: number; z: number }) => `${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`;
+  const plan = ({ x, z }: { x: number; z: number }) => {
+    chunks.update(x, z, { x: 0, z: -1 }, corridor);
+    return Reflect.get(chunks, 'desired') as Map<string, ChunkRequest>;
+  };
+  try {
+    const start = plan({ x: 128, z: 128 });
+    expect([...start.values()].filter(tile => tile.cells === 64)).toHaveLength(25);
+    expect(plan(railPose(line.track(3440))).get('2,-2')?.cells).toBe(64);
+    const tiles = plan(railPose(line.track(3198)));
+    expect(tiles.get('1,-3')?.cells).toBe(64);
+    expect(tiles.get('-3,-3')?.cells).toBe(8);
+    const { inner, outer } = line.airportTunnelSection(3664);
+    expect(tiles.get(tileKey(railWorld(3664, (inner + outer) / 2)))?.cells).toBe(64);
+    const entrance = railPose(line.track(line.airport.platformEnd + 50, 'airport'));
+    const trench = plan(entrance);
+    const far = railPose(line.track(line.airport.platformEnd + 1250, 'airport'));
+    expect(trench.get(tileKey(far))?.cells).toBe(64);
+    chunks.setFlightStreaming(1500, 220);
+    expect([...plan(railPose(line.track(3198))).values()].every(tile => tile.cells === 8)).toBe(true);
+  } finally { world.dispose(); }
+});
 
 it('turns out of the airport toward the longitudinal garage road without laying a second road', () => {
   const scene = new Scene(), world = new World(scene, 'CLOUD-ROAD-001');
@@ -73,6 +117,68 @@ it('keeps the station approach rendered, drivable and clear of terrain after str
     load(world, camera);
     expect(road().sample.distance).toBeCloseTo(site.sample.distance);
     expect(road().ground.access).toEqual(site.ground.access);
+  }
+  world.dispose();
+});
+
+it('seats roadside trees during a stationary metro terrain upload without rebuilding the road', () => {
+  const seed = 'CLOUD-ISLES', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const world = new World(new Scene(), seed, options), camera = new PerspectiveCamera();
+  camera.position.set(224, 60, -2682);
+  load(world, camera);
+  const { trunks } = world.roadside, matrix = new Matrix4();
+  const base = (index: number) => {
+    trunks.getMatrixAt(index, matrix);
+    return new Vector3(0, -.5, 0).applyMatrix4(matrix).add(trunks.position);
+  };
+  const tree = Array.from({ length: trunks.count }, (_, i) => i).find(i => {
+    const p = base(i);
+    return Math.hypot(p.x + world.origin.x - 223.86, p.z + world.origin.z + 2682.24) < .1;
+  });
+  expect(tree).toBeDefined();
+  const initial = base(tree!).y;
+  let revision = world.chunks.surfaceRevision;
+  vi.spyOn(world.chunks, 'surfaceRevision', 'get').mockImplementation(() => revision);
+  vi.spyOn(world.chunks, 'update').mockImplementationOnce(() => { revision++; });
+  vi.spyOn(world.chunks, 'renderedHeight').mockImplementation((x, z) =>
+    Math.hypot(x - 223.86, z + 2682.24) < .1 ? initial - 1 : undefined);
+  const rebuild = vi.spyOn(world.roadside, 'update');
+  world.update(camera, true, undefined, undefined, true);
+  expect(base(tree!).y).toBeLessThan(initial - 1);
+  expect(rebuild).not.toHaveBeenCalled();
+  world.dispose();
+});
+
+it('seats railway piers in the upload frame and leaves unchanged terrain alone', () => {
+  const track = readRailGeometry({ structure: 'viaduct' });
+  const scene = new Scene(), world = new World(scene, 'PIER-UPLOAD', DEFAULT_OPTIONS, {
+    ...DEFAULT_METRO_SETTINGS, layout: { ...DEFAULT_METRO_SETTINGS.layout, track },
+  });
+  const camera = new PerspectiveCamera(), at = railPose(world.metro.line.track(8560));
+  const elevation = world.metro.elevation;
+  camera.position.set(at.x, elevation + at.y + 5, at.z);
+  load(world, camera);
+  const piers = scene.getObjectByName('rail-bridge-piers')!.children[0] as InstancedMesh;
+  const heights = () => {
+    const base = new Matrix4(), shaft = new Matrix4();
+    piers.getMatrixAt(0, base);
+    piers.getMatrixAt(2, shaft);
+    return { base: base.elements[13], top: shaft.elements[13] + shaft.elements[5] / 2 };
+  };
+  const top = heights().top;
+  let revision = world.chunks.surfaceRevision;
+  vi.spyOn(world.chunks, 'surfaceRevision', 'get').mockImplementation(() => revision);
+  const sample = vi.spyOn(world.chunks, 'renderedHeight');
+  const upload = vi.spyOn(world.chunks, 'update').mockImplementation(() => {});
+  for (const [mode, height] of [['normal', -150], ['stream', -200], ['flight', -250]] as const) {
+    upload.mockImplementationOnce(() => { revision++; sample.mockReturnValue(elevation + height); });
+    const update = () => world.update(camera, true, undefined, undefined, mode === 'stream', undefined, mode === 'flight');
+    update();
+    expect(heights().base).toBeCloseTo(height + .3, 3);
+    expect(heights().top).toBeCloseTo(top, 4);
+    sample.mockClear();
+    update();
+    expect(sample).not.toHaveBeenCalled();
   }
   world.dispose();
 });
@@ -148,6 +254,44 @@ it('measures cloud-view clearance above a river from the water surface', () => {
   world.dispose();
 });
 
+it('lets walkers and cars cross above the sea without letting them walk into deep water', () => {
+  const seed = 'CLOUD-OCEAN', world = new World(new Scene(), seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
+  const start = world.height.mainRoad.firstBridge!, { x, y } = start.position, field = world.height.water!;
+  const center = start.position.z - world.options.landmarkLength / 2;
+  expect(world.sampleGround(x, center).water).toBe(true);
+  for (const height of [y, y - 14.53]) {
+    const body = { x, y: height, z: center };
+    expect(world.constrainShore(body, x, center + 40, .42)).toBe(false);
+    expect(body.z).toBe(center);
+  }
+  let bank = center;
+  while (bank < start.position.z && field.distance(x, bank) < 1) bank++;
+  const walker = { x, y: field.level, z: bank - 10 };
+  expect(field.distance(walker.x, walker.z)).toBeLessThan(-1.8);
+  expect(world.constrainShore(walker, x, bank, .42)).toBe(true);
+  expect(walker.z).toBe(bank);
+  world.dispose();
+});
+
+it('keeps the offset single-track walkway open above the ocean after streaming a narrow road', () => {
+  const seed = 'CLOUD-OCEAN', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed), roadType: 'avenue' as const };
+  const world = new World(new Scene(), seed, options, { ...DEFAULT_METRO_SETTINGS,
+    layout: { ...DEFAULT_METRO_SETTINGS.layout, track: readRailGeometry({ tracks: 1 }) } });
+  const x = 135.5, start = world.height.mainRoad.firstBridge!.position;
+  let z = start.z - world.options.landmarkLength / 2;
+  while (z < start.z && world.height.water!.distance(x, z) < -5) z++;
+  const y = world.metro.surface(x, z)!;
+  const camera = new PerspectiveCamera();
+  camera.position.set(x, y + 2, z);
+  load(world, camera);
+  expect(world.sampleGround(x, z).water).toBe(true);
+  expect(y).toBeGreaterThan(world.height.water!.level + 3);
+  const walker = { x, y, z };
+  expect(new DrivingSurface(world).constrainWalker(walker, x, z + .25)).toBe(false);
+  expect(walker.z).toBe(z);
+  world.dispose();
+});
+
 it('measures flight clearance to the ocean surface and keeps the seabed separate', () => {
   const seed = 'CLOUD-OCEAN', world = new World(new Scene(), seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
   const site = world.airports.sites[0], water = world.height.water!;
@@ -197,6 +341,33 @@ it('starts above the original road and shares airport pavement with ground vehic
   const surface = new DrivingSurface(world);
   expect(surface.sample(x, z)).toEqual({ height: site.elevation + .45, grip: 1 });
   world.dispose();
+});
+
+it('keeps the light count stable when the primary garage is culled on the ocean route', () => {
+  const scene = new Scene(), world = new World(scene, 'CLOUD-OCEAN', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-OCEAN') });
+  const camera = new PerspectiveCamera();
+  world.resetCamera(camera);
+  load(world, camera);
+  const counts = () => {
+    const lights = { PointLight: 0, HemisphereLight: 0 };
+    scene.traverseVisible(o => { if (o.type === 'PointLight' || o.type === 'HemisphereLight') lights[o.type]++; });
+    return lights;
+  };
+  const expected = counts(), garage = world.garage.position;
+  expect(world.garageMesh.root.visible).toBe(true);
+  const fill = scene.getObjectByProperty('type', 'HemisphereLight');
+  camera.position.set(garage.x - world.origin.x, garage.y - 4, garage.z - world.origin.z);
+  world.update(camera, false);
+  expect(fill).toMatchObject({ intensity: 1.7 });
+  camera.position.x += 150;
+  world.update(camera, false, undefined, undefined, true);
+  expect(fill).toMatchObject({ intensity: 0 });
+  camera.position.set(garage.x - world.origin.x, garage.y + 1, garage.z - world.origin.z - 2000);
+  load(world, camera);
+  expect(world.garageMesh.root.visible).toBe(false);
+  expect(counts()).toEqual(expected);
+  world.dispose();
+  expect(scene.children).toHaveLength(0);
 });
 
 it.each(['alpine', 'forest', 'desert', 'mars'] as const)('gives the standalone garage a road entrance in %s terrain', terrain => {
@@ -334,6 +505,64 @@ it('reports the rendered ground biome through road coupling, bridges and origin 
   world.dispose();
 });
 
+it('shelters the lower highway through a stacked interchange after switching to the upper road', () => {
+  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-OCEAN'), rampRadius: 260 };
+  const world = new World(new Scene(), 'CLOUD-OCEAN', options), camera = new PerspectiveCamera();
+  while (!world.road.advanceToDistance(24000)) { /* Load the full junction. */ }
+  const center = world.road.segments.find(s => s.start.distance <= 20000 && s.end.distance >= 20000)!.atDistance(20000);
+  const { x, y, z } = center.position;
+  camera.position.set(x, y + 1.5, z);
+  load(world, camera);
+  const plan = world.network.junctions[0].interchange!;
+  expect(plan.center.position).toEqual(center.position);
+  const below = (mesh: typeof world.roadMesh) => {
+    const { geometry, position } = mesh.mesh;
+    const points = geometry.getAttribute('position'), mask = geometry.getAttribute('seasonExposure');
+    const states = new Set<string>();
+    const last = geometry.index!.getX(geometry.drawRange.count - 1);
+    for (let i = 0; i <= last; i++) {
+      const dx = points.getX(i) + position.x + world.origin.x - x, dz = points.getZ(i) + position.z + world.origin.z - z;
+      if (Math.abs(points.getY(i) - y) >= .1 || Math.hypot(dx, dz) >= 30) continue;
+      const across = Math.abs(dx * Math.sin(center.heading) - dz * Math.cos(center.heading));
+      const expected = Math.min(1, Math.max(0, .5 + (across - plan.upperHalfWidth) / 8));
+      expect(mask.getX(i)).toBeCloseTo(expected, 3);
+      states.add(expected === 0 ? 'dry' : expected === 1 ? 'exposed' : 'edge');
+    }
+    expect(states).toEqual(new Set(['dry', 'edge', 'exposed']));
+  };
+  below(world.roadMesh);
+  expect(world.weatherShelter).toBe(1);
+  expect(world.shelter).toBe(0);
+  expect(world.tunnelCover).toBe(0);
+  world.season.set('winter');
+  const wheels = new DrivingSurface(world);
+  wheels.level = y; wheels.wet = 1;
+  const entry = camera.position.clone();
+  camera.position.z += 35;
+  world.update(camera, false, undefined, undefined, true);
+  expect(world.weatherShelter).toBe(0);
+  camera.position.copy(entry);
+  world.update(camera, false, undefined, undefined, true);
+  expect(world.weatherShelter).toBe(1);
+  expect(wheels.inTunnel(x, z)).toBe(false);
+  expect(wheels.underOverpass(x, z)).toBe(true);
+  expect(world.traffic.covered!(center.position)).toBe(true);
+  expect(wheels.sample(x, z).grip).toBe(1);
+  const point = world.network.routes.find(r => r.id === world.network.junctions[0].exits[0])!.road.samples[50].position;
+  camera.position.set(point.x - world.origin.x, point.y + 1.5, point.z - world.origin.z);
+  load(world, camera);
+  expect(world.network.active.id).toBe(world.network.junctions[0].exits[0]);
+  below(world['extraRoads'].get('root')!);
+  expect(world.weatherShelter).toBe(0);
+  expect(world.shelter).toBe(0);
+  wheels.level = point.y;
+  expect(wheels.underOverpass(point.x, point.z)).toBe(false);
+  expect(world.traffic.covered!(point)).toBe(false);
+  expect(wheels.sample(point.x, point.z).grip).toBeLessThan(1);
+  expect(wheels.underOverpass(x, z)).toBe(false);
+  world.dispose();
+});
+
 it('recognizes tunnel shelter only inside the bore, including after rebasing', () => {
   const scene = new Scene(), world = new World(scene, 'CLOUD-ROAD-001'), camera = new PerspectiveCamera();
   load(world, camera);
@@ -345,6 +574,7 @@ it('recognizes tunnel shelter only inside the bore, including after rebasing', (
   world.update(camera);
   expect(world.shelter).toBe(1);
   expect(world.tunnelCover).toBe(1);
+  expect(world.weatherShelter).toBe(1);
   const before = world.shelter;
   world.origin.x = 5120; world.origin.z = -5120;
   camera.position.x -= world.origin.x; camera.position.z -= world.origin.z;

@@ -4,8 +4,24 @@ import { WebSocket } from 'ws';
 import { expect, it, vi } from 'vitest';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { DEFAULT_RAIL_GEOMETRY } from '../src/metro/MetroConfig';
-import { ROOM_CODE, type PlayerPose, type RoomMessage } from '../src/multiplayer/protocol';
+import { ROOM_CODE, readPlayerPose, type PlayerPose, type RoomMessage } from '../src/multiplayer/protocol';
 import { attachRoomRelay } from '../tools/multiplayer/relay';
+import { vehicleProfiles, type VehicleProfile } from '../src/vehicle/VehicleConfig';
+
+it('matches every playable vehicle to the correct number of trailer orientations', () => {
+  const attitude = { heading: .5, pitch: .1, roll: -.2 };
+  const pose = { kind: 'car', x: 8, y: 1, z: 42, ...attitude };
+  for (const [model, profile] of Object.entries<VehicleProfile>(vehicleProfiles)) {
+    const snapshot = { ...pose, model, trailers: profile.trailers?.map(() => attitude) };
+    expect(readPlayerPose(snapshot), model).toEqual(snapshot);
+  }
+  expect(readPlayerPose({ ...pose, model: 'roadTrain' })).toBeUndefined();
+  expect(readPlayerPose({ ...pose, model: 'semi20', trailers: [attitude, attitude] })).toBeUndefined();
+  expect(readPlayerPose({ ...pose, model: 'semi20', trailers: [{ ...attitude, roll: Infinity }] })).toBeUndefined();
+  expect(readPlayerPose({ ...pose, model: 'semi20', trailers: [null] })).toBeUndefined();
+  expect(readPlayerPose({ ...pose, model: 'constructor' })).toBeUndefined();
+  expect(readPlayerPose({ ...pose, kind: 'plane', model: 'j20', trailers: [attitude] })).toBeUndefined();
+});
 
 it('shares the host map and poses within one room and removes departing players', async () => {
   const server = createServer();
@@ -66,6 +82,10 @@ it('shares the host map and poses within one room and removes departing players'
       expect(host.players()?.[0].pose).toEqual(walking);
       expect(host.players()?.[1].pose).toEqual(pose);
     });
+    const train: PlayerPose = { ...walking, kind: 'car', model: 'roadTrain',
+      trailers: [.1, .2, .3].map(heading => ({ heading, pitch: -.02, roll: .04 })) };
+    friend.send({ type: 'pose', pose: train });
+    await vi.waitFor(() => expect(host.players()?.[1].pose).toEqual(train));
     friend.socket.close();
     await vi.waitFor(() => expect(host.players()).toHaveLength(1));
     host.socket.close();

@@ -58,6 +58,8 @@ export class RailTunnelLand {
       const district = line.inDistrict(station.x, line.centerZ(station.x) + line.extraWidth + 100);
       right = b + (district ? 30 : 49 + 139 * ridge);
     }
+    if (!branch && x >= line.airport.start && x < line.airport.tunnelStart)
+      right = Math.min(right, line.centerZ(x, 'airport') - 12);
     // Sink both shoulders into the actual cut, including the airport's diverging bores.
     const shoulder = (z: number) => {
       const ground = line.naturalY(x, z);

@@ -3,12 +3,14 @@ import { CHUNK_SIZE, type ChunkRequest, type TerrainCells } from '../world/Chunk
 import type { WaterMaterial } from './WaterMaterial';
 import type { TerrainData } from './TerrainGenerator';
 import { createTerrainLayout } from './TerrainTopology';
+import { TerrainSurface } from './TerrainSurface';
 
 export class TerrainChunk {
   readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
   x = 0;
   z = 0;
   private excavated = false;
+  private surface?: TerrainSurface;
   private water?: Mesh<BufferGeometry, WaterMaterial>;
 
   constructor(readonly cells: TerrainCells, material: MeshStandardMaterial, private readonly waterMaterial?: WaterMaterial) {
@@ -30,6 +32,7 @@ export class TerrainChunk {
     this.z = request.z;
     if (data.indices || this.excavated) {
       this.mesh.geometry.dispose();
+      this.surface = undefined;
       this.mesh.geometry = new BufferGeometry();
       for (const name of ['position', 'normal', 'color'])
         this.mesh.geometry.setAttribute(name, new BufferAttribute(new Float32Array(data.positions.length), 3).setUsage(DynamicDrawUsage));
@@ -61,6 +64,11 @@ export class TerrainChunk {
     } else if (this.water) this.water.visible = false;
     this.setOrigin(originX, originZ);
     this.mesh.visible = true;
+  }
+
+  heightAt(x: number, z: number): number {
+    this.surface ??= new TerrainSurface(this.cells, this.mesh.geometry.attributes.position.array as Float32Array);
+    return this.surface.sample(x - this.x * CHUNK_SIZE, z - this.z * CHUNK_SIZE).height;
   }
 
   get hasWater(): boolean { return this.water?.visible ?? false; }

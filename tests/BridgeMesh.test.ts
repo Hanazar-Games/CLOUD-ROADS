@@ -6,10 +6,12 @@ import { RoadGenerator } from '../src/road/RoadGenerator';
 import { RoadSegment } from '../src/road/RoadSegment';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { RoadSpine } from '../src/road/RoadSpine';
+import { RoadNetwork } from '../src/road/RoadNetwork';
 import { RoadMesh } from '../src/road/RoadMesh';
-import { roadFrame } from '../src/road/RoadFrame';
+import * as frames from '../src/road/RoadFrame';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { TerrainChunk } from '../src/terrain/TerrainChunk';
+import { TerrainSurface } from '../src/terrain/TerrainSurface';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../src/world/WorldOptions';
 import { roadProfile } from '../src/road/RoadProfile';
 
@@ -24,6 +26,119 @@ const fixture = () => {
 };
 
 describe('BridgeMesh', () => {
+  it('resurveys arch bays and railing tiers when a different terrain reuses the same mileage', () => {
+    const low = { sample: () => 20 }, high = { sample: () => 170 };
+    const start = new RoadGenerator('survey', low).start;
+    start.position = { x: 0, y: 200, z: 0 };
+    const segment = new RoadSegment(start, 0, 0, 144);
+    const samples = Array.from({ length: 73 }, (_, i) => segment.sample(i / 72));
+    const spans = new BridgeDetector(low).detect(samples), corridor = RoadCorridor.fromSamples(samples, spans);
+    const mesh = new BridgeMesh(new Scene()), color = new Color(), base = new Matrix4();
+    mesh.update(spans, corridor, low, 1, 0, 0, true);
+    expect(mesh.archBridges.bayCount).toBe(2);
+    expect(mesh.railings.count).toBe(792);
+    mesh.update(spans, corridor, high, 2, 0, 0, true);
+    mesh.piers.getMatrixAt(0, base);
+    mesh.railings.getColorAt(0, color);
+    expect(base.elements[13]).toBeCloseTo(167.5);
+    expect(mesh.archBridges.bayCount).toBe(0);
+    expect(mesh.railings.count).toBe(216);
+    expect(color.r).toBeLessThan(color.g);
+    mesh.dispose();
+  });
+
+  it('reuses unchanged bridge surveys but invalidates a moved or banked highway at the same mileage', () => {
+    const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const };
+    const h = new TerrainGenerator('survey', options).height;
+    const start = { ...h.mainRoad.start, position: { x: 0, y: 200, z: 0 } };
+    const segment = new RoadSegment(start, 0, 0);
+    const samples = Array.from({ length: 49 }, (_, i) => segment.sample(i / 48));
+    const spans = new BridgeDetector({ sample: () => 100 }, options).detect(samples);
+    const mesh = new BridgeMesh(new Scene(), options), color = new Color();
+    const survey = vi.spyOn(h, 'sample').mockImplementation(x => x > 100 ? 170 : 100.25);
+    const update = (version: number) => {
+      mesh.update(spans, RoadCorridor.fromSamples(samples, spans, options), h, version, 0, 0, true);
+      mesh.railings.getColorAt(0, color);
+    };
+    try {
+      update(1);
+      expect(color.r).toBeLessThan(color.g);
+      const first = survey.mock.calls.length;
+      survey.mockClear();
+      update(2);
+      expect(survey.mock.calls.length).toBeLessThan(first / 2);
+      for (const sample of samples) sample.bank = .1;
+      update(3);
+      expect.soft(color.r).toBeGreaterThan(color.g * 2);
+      for (const sample of samples) sample.position.x += 200;
+      update(4);
+      expect(mesh.railings.count).toBe(144);
+      expect(color.r).toBeLessThan(color.g);
+    } finally {
+      survey.mockRestore(); mesh.dispose();
+    }
+  });
+
+  it('shares each railing frame and surveys each ocean footing and clearance once per rebuild', () => {
+    const options = { ...DEFAULT_OPTIONS, terrain: 'ocean' as const, waterCoverage: 100 };
+    const h = new TerrainGenerator('CLOUD-OCEAN', options).height;
+    const start = { ...h.mainRoad.start, position: { x: 128, y: 180, z: -4000 }, heading: 0, grade: 0, distance: 0 };
+    const segment = new RoadSegment(start, 0, 0);
+    const samples = Array.from({ length: 49 }, (_, i) => ({ ...segment.sample(i / 48), bank: .07 }));
+    const spans = new BridgeDetector(h, options).detect(samples), corridor = RoadCorridor.fromSamples(samples, spans, options);
+    const mesh = new BridgeMesh(new Scene(), options);
+    const frame = vi.spyOn(frames, 'roadFrame'), survey = vi.spyOn(h, 'sample'), clear = vi.spyOn(corridor, 'crossesBelow');
+    try {
+      mesh.update(spans, corridor, h, 1, 0, 0, true);
+      expect(mesh.pierCount).toBe(2);
+      expect.soft(frame.mock.calls.filter(([s]) => s.distance === 1)).toHaveLength(1);
+      expect.soft(survey.mock.calls.length).toBeLessThanOrEqual(48 + 5 * mesh.pierCount);
+      expect.soft(clear).toHaveBeenCalledTimes(2);
+      expect.soft(mesh.railings.instanceColor?.updateRanges).toEqual([{ start: 0, count: mesh.railings.count * 3 }]);
+      const count = mesh.railings.count;
+      clear.mockImplementation(s => s.distance === 0);
+      survey.mockImplementation(() => 0);
+      for (const sample of samples) sample.opening = 1;
+      mesh.update(spans, corridor, h, 2, 0, 0, true);
+      expect(mesh.pierCount).toBe(1);
+      const footing = new Matrix4();
+      mesh.piers.getMatrixAt(0, footing);
+      expect(footing.elements[13]).toBeCloseTo(-2.5);
+      expect(mesh.railings.count).toBe(count / 2);
+      expect(mesh.railings.instanceColor?.updateRanges).toEqual([{ start: 0, count: mesh.railings.count * 3 }]);
+    } finally {
+      frame.mockRestore(); survey.mockRestore(); clear.mockRestore(); mesh.dispose();
+    }
+  });
+
+  it('embeds the back-road bridge footings in the ocean floor after the road shapes the shore', () => {
+    const options = { ...DEFAULT_OPTIONS, terrain: 'ocean' as const, waterCoverage: 100, waterLevel: -1, routeStyle: 0 as const,
+      elevationMode: 'fixed' as const, altitudeMin: 5000, altitudeMax: 5000,
+      mountainHeight: 'range' as const, mountainMin: 500, mountainMax: 500 };
+    const generator = new TerrainGenerator('CLOUD-ISLES', options), h = generator.height;
+    const network = new RoadNetwork(h.seed, h, options, new RoadSpine(h.mainRoad));
+    network.active = network.routes.find(route => route.id === 'back')!;
+    for (let i = 0; i < 200 && !network.update(128, 12128, undefined, 1300); i++) { /* stream */ }
+    const { road, bridges, tunnels, ready } = network.active;
+    expect(ready).toBe(true);
+    const corridor = RoadCorridor.fromSamples(road.samples, bridges, options, tunnels);
+    const tile = generator.generate(0, 47, 64, corridor.forChunk(0, 47), [], false);
+    const floor = new TerrainSurface(64, tile.positions);
+    const bridge = new BridgeMesh(new Scene(), options), matrix = new Matrix4();
+    bridge.update(bridges, corridor, h, road.version, 0, 0, true);
+    const gaps: number[] = [];
+    for (let i = 0; i < bridge.piers.count; i++) {
+      bridge.piers.getMatrixAt(i, matrix);
+      if (matrix.elements[5] !== 3) continue;
+      const center = new Vector3().setFromMatrixPosition(matrix).add(bridge.piers.position);
+      if (Math.floor(center.z / 256) !== 47) continue;
+      gaps.push(center.y - 1.5 - floor.sample(center.x, center.z - 47 * 256).height);
+    }
+    bridge.dispose();
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(Math.max(...gaps)).toBeLessThan(-3.9);
+  });
+
   it('keeps bearing anchor bolts coplanar through a curved vertical transition', () => {
     const terrain = { sample: () => 0 }, start = new RoadGenerator('transition', { sample: () => 140 }).start;
     const segment = new RoadSegment(start, start.heading + 0.6, 0.3, 576);
@@ -41,7 +156,14 @@ describe('BridgeMesh', () => {
       const offset = new Vector3().setFromMatrixPosition(matrix).sub(bearing.center).dot(bearing.normal);
       expect(offset).toBeCloseTo(-0.14, 4); checked++;
     }
-    expect(checked).toBeGreaterThan(50); mesh.dispose();
+    expect(checked).toBeGreaterThan(50);
+    expect(mesh.columns.count).toBeGreaterThan(1);
+    for (let i = 0; i < mesh.columns.count; i++) {
+      mesh.columns.getMatrixAt(i, matrix);
+      expect(matrix.elements[1]).toBeCloseTo(0, 6);
+      expect(matrix.elements[9]).toBeCloseTo(0, 6);
+    }
+    mesh.dispose();
   });
   it('seats bearings against the girder and cap on both sides of a banked bridge', () => {
     const terrain = { sample: () => 20 }, start = new RoadGenerator('bearing', { sample: () => 200 }).start;
@@ -50,7 +172,7 @@ describe('BridgeMesh', () => {
     const spans = new BridgeDetector(terrain).detect(samples), scene = new Scene(), mesh = new BridgeMesh(scene);
     mesh.update(spans, RoadCorridor.fromSamples(samples, spans), terrain, 1, 0, 0, true);
     scene.updateMatrixWorld(true);
-    const matrix = new Matrix4(), ray = new Raycaster(), normal = new Vector3().copy(roadFrame(samples[0]).normal);
+    const matrix = new Matrix4(), ray = new Raycaster(), normal = new Vector3().copy(frames.roadFrame(samples[0]).normal);
     let bearings = 0;
     for (let i = 0; i < mesh.details.count; i++) {
       mesh.details.getMatrixAt(i, matrix);
@@ -206,7 +328,7 @@ describe('BridgeMesh', () => {
     const chunks = new Map<string, TerrainChunk>(), material = new MeshStandardMaterial();
     const ray = new Raycaster();
     for (const span of spans) for (let i = 12; i < span.samples.length - 12; i += 24) {
-      const sample = span.samples[i], { right } = roadFrame(sample);
+      const sample = span.samples[i], { right } = frames.roadFrame(sample);
       if (sample.distance - span.start.distance < 40 || span.end.distance - sample.distance < 40) continue;
       const profile = roadProfile(options);
       for (const offset of profile.centers.flatMap(center => [center - profile.width / 2, center, center + profile.width / 2])) {

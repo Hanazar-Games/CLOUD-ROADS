@@ -27,6 +27,13 @@ it('translates shared flight mixer status and help for each supported language',
   }
 });
 
+it('directs passengers along the yellow line without suggesting a bridge at level exits', () => {
+  for (const language of ['en', 'ja', 'ko', 'es'] as const) {
+    const directions = '沿黄色引导线前往站前路';
+    expect(translate(directions, language)).toBe(translate('过街天桥 · ' + directions, language).split(' · ')[1]);
+  }
+});
+
 it('keeps language switching available when storage is blocked', () => {
   const preference = new LanguagePreference({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } });
   expect(preference.select('en')).toBe(true); expect(preference.language).toBe('en'); expect(preference.saved).toBe(false);

@@ -52,11 +52,17 @@ export class ChunkManager {
   readonly water = new WaterMaterial();
   readonly waterfront = new Waterfront();
 
-  constructor(private readonly scene: Scene, private readonly seed: string, private readonly backend: TerrainBackend) {
+  constructor(private readonly scene: Scene, private readonly seed: string, private readonly backend: TerrainBackend,
+    private readonly detailedChunks?: ReadonlySet<string>) {
     this.vegetation = new VegetationMesh(scene);
   }
 
   get viewRadius(): number { return this.radius; }
+
+  get surfaceRevision(): number { return this.completed; }
+
+  readonly renderedHeight = (x: number, z: number): number | undefined =>
+    this.active.get(`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`)?.heightAt(x, z);
 
   terrainHit(ray: Raycaster) {
     let best: { point: Intersection['point']; distance: number; cells: TerrainCells } | undefined;
@@ -120,24 +126,28 @@ export class ChunkManager {
 
   update(x: number, z: number, forward: { x: number; z: number }, corridor: RoadCorridor | null): void {
     if (this.disposed) return;
-    const center = `${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`;
+    const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+    const center = `${cx},${cz}`;
     const bearings = this.flightAhead ? 16 : 8;
     const direction = (Math.round(Math.atan2(forward.x, -forward.z) * bearings / (2 * Math.PI)) + bearings) % bearings;
     if (center !== this.center || direction !== this.direction || corridor !== this.plannedRoad) {
       this.center = center;
       this.direction = direction; this.plannedRoad = corridor;
       this.dispatchNeeded = true;
+      const plan = planChunks(x, z, forward, this.viewRadius, this.maxCells, this.fineRadius);
+      const detail = this.maxCells === 64 && this.detailedChunks;
+      const nearby = detail && plan.some(tile => Math.abs(tile.x - cx) <= 1 && Math.abs(tile.z - cz) <= 1 && detail.has(tile.key));
       const surfaces = new Map<string, { signature: string; detailed: boolean }>();
       const prepare = (request: ChunkRequest): TerrainRequest => {
         let surface = surfaces.get(request.key);
         if (!surface) {
           surface = { signature: corridor?.signature(request.x, request.z) ?? '',
-            detailed: this.maxCells === 64 && !!corridor?.needsDetail(request.x, request.z) };
+            detailed: this.maxCells === 64 && (nearby && detail.has(request.key) || !!corridor?.needsDetail(request.x, request.z)) };
           surfaces.set(request.key, surface);
         }
         return { ...request, vegetation: this.maxCells === 64, cells: surface.detailed ? 64 : request.cells, signature: surface.signature };
       };
-      this.plan = planChunks(x, z, forward, this.viewRadius, this.maxCells, this.fineRadius).map(prepare);
+      this.plan = plan.map(prepare);
       this.desired = new Map(this.plan.map((request) => [request.key, request]));
       const angle = direction * 2 * Math.PI / bearings;
       const next = new Map<string, TerrainRequest>();
@@ -156,7 +166,6 @@ export class ChunkManager {
       }
       this.ahead = next;
       if (this.flightAhead) {
-        const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
         const nearest: TerrainRequest[] = [], core: TerrainRequest[] = [], remaining: TerrainRequest[] = [];
         for (const request of this.plan) {
           const ring = Math.max(Math.abs(request.x - cx), Math.abs(request.z - cz));

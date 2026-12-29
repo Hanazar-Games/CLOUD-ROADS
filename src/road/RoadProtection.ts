@@ -13,6 +13,10 @@ interface ProtectionContext {
   services: readonly Access[];
 }
 
+export function crossesLampInterval(previous: RoadSample, sample: RoadSample): boolean {
+  return Math.floor(sample.distance / 40) !== Math.floor(previous.distance / 40);
+}
+
 export function hasBridgeScreen(seed: string, sample: RoadSample, options: Readonly<WorldOptions>): boolean {
   return options.roadType !== 'mountain' && sample.opening === undefined
     && hashSeed(`${seed}:screen:${sample.routeId ?? ''}:${Math.floor(sample.distance / 384)}`) % 3 === 0;

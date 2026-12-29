@@ -9,6 +9,7 @@ import { RoadFurniture } from '../src/road/RoadFurniture';
 import { RoadSigns } from '../src/road/RoadSigns';
 import { signLabels } from '../src/road/SignAtlas';
 import { TunnelDetector } from '../src/tunnel/TunnelDetector';
+import { tunnelSignalSamples } from '../src/tunnel/TunnelLayout';
 import { TunnelMesh } from '../src/tunnel/TunnelMesh';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { roadFrame } from '../src/road/RoadFrame';
@@ -112,6 +113,70 @@ it('bakes pools at every fixture through a grade and bend, independent of the ca
   road.update({ version: 3, samples, segments: [segment] }, 0, 0, true);
   expect(light.array.every(v => v === 0)).toBe(true);
   mesh.dispose(); road.dispose();
+});
+
+it('keeps fan pairs clear of lane signals at both portals and inside the bore', () => {
+  const { samples, terrain } = fixture(1000);
+  const span = { start: samples[20], end: samples[360], samples: samples.slice(20, 361) };
+  const mesh = new TunnelMesh(new Scene(), 'fan-layout'), matrix = new Matrix4();
+  mesh.update([span], RoadCorridor.fromSamples(samples), terrain, 1, 0, 0, true);
+  const signals = tunnelSignalSamples(span);
+  expect(mesh.fans.count).toBeGreaterThanOrEqual(12);
+  for (let i = 0; i < mesh.fans.count; i++) {
+    mesh.fans.getMatrixAt(i, matrix);
+    const distance = -matrix.elements[14] - mesh.fans.position.z;
+    expect(Math.min(...signals.map(s => Math.abs(s.distance - distance)))).toBeGreaterThan(3);
+  }
+  mesh.dispose();
+});
+
+it('aims fans along the sloped road and suspends them from the banked vault', () => {
+  const start = { ...fixture(200).samples[0], grade: .4 };
+  const segment = new RoadSegment(start, 1.8, .4, 240);
+  const samples = Array.from({ length: 121 }, (_, i) => segment.sample(i / 120));
+  const terrain = { sample: () => 800 }, spans = new TunnelDetector(terrain).detect(samples, []);
+  const mesh = new TunnelMesh(new Scene(), 'fan-grade'), matrix = new Matrix4();
+  mesh.update(spans, RoadCorridor.fromSamples(samples), terrain, 1, 0, 0, true);
+  expect(mesh.fans.count).toBeGreaterThan(0);
+  for (let i = 0; i < mesh.fans.count; i++) {
+    mesh.fans.getMatrixAt(i, matrix);
+    const center = new Vector3().setFromMatrixPosition(matrix).add(mesh.fans.position);
+    const axis = new Vector3().setFromMatrixColumn(matrix, 2).negate();
+    const top = new Vector3().setFromMatrixColumn(matrix, 1);
+    const aligned = samples.some(s => {
+      const { normal } = roadFrame(s);
+      return axis.distanceTo(new Vector3().copy(s.tangent)) < 1e-5 && top.distanceTo(new Vector3().copy(normal)) < 1e-5
+        && Math.abs(center.clone().sub(s.position).dot(axis)) < 1e-4;
+    });
+    expect(aligned).toBe(true);
+    for (const sign of [-1, 1]) {
+      const point = center.clone().addScaledVector(axis, sign * .7).addScaledVector(top, .46);
+      const roof = new Raycaster(point, top).intersectObject(mesh.lining)[0];
+      expect(roof).toBeDefined();
+      const bracket = new Raycaster(roof.point.clone().addScaledVector(top, .15), top.clone().negate(), 0, .16);
+      expect(bracket.intersectObject(mesh.equipment)).not.toHaveLength(0);
+    }
+  }
+  mesh.dispose();
+});
+
+it('joins curbs and conduits along the outer wall of a banked highway bend', () => {
+  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, roadWidth: 12 };
+  const segment = new RoadSegment(fixture(200).samples[0], 2.5, .15, 180);
+  const samples = Array.from({ length: 91 }, (_, i) => segment.sample(i / 90));
+  const terrain = { sample: () => 600 }, spans = new TunnelDetector(terrain, options).detect(samples, []);
+  const mesh = new TunnelMesh(new Scene(), 'curb-bend', options), profile = roadProfile(options);
+  mesh.update(spans, RoadCorridor.fromSamples(samples, [], options), terrain, 1, 0, 0, true);
+  const wall = -profile.outerHalfWidth - .75;
+  for (const s of samples.slice(25, 65)) {
+    const frame = roadFrame(s), normal = new Vector3().copy(frame.normal), right = new Vector3().copy(frame.right);
+    for (const [offset, height] of [[.35, .24], [.11, 3.52]]) {
+      const p = new Vector3().copy(s.position).addScaledVector(right, wall + offset).addScaledVector(normal, height + .15);
+      const ray = new Raycaster(p, normal.clone().negate(), 0, .2);
+      expect(ray.intersectObject(mesh.equipment).length, `wall strip at ${s.distance} / ${height}`).toBeGreaterThan(0);
+    }
+  }
+  mesh.dispose();
 });
 
 it('fades near vehicle lighting before a different pair of lamps takes over', () => {

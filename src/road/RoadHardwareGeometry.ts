@@ -44,6 +44,24 @@ export function barrierGeometry(): ExtrudeGeometry {
   return geometry.setAttribute('color', colors);
 }
 
+export function screenFrameGeometry() {
+  const pieces = [
+    new BoxGeometry(1, .18, 1).translate(0, -.41, 0),
+    new BoxGeometry(1.12, .028, 1).translate(0, -.316, 0),
+    new BoxGeometry(1.12, .034, 1).translate(0, .483, 0),
+    ...[-.176, -.15].map(y => new BoxGeometry(.38, .01, 1).translate(0, y, 0)),
+  ];
+  for (const [index, piece] of pieces.entries()) {
+    const colors = new Float32BufferAttribute(new Float32Array(piece.attributes.position.count * 3), 3);
+    const shade = index === 0 ? .62 : index < 3 ? .28 : 1;
+    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, shade * .84, shade, shade);
+    piece.setAttribute('color', colors);
+  }
+  const geometry = mergeGeometries(pieces)!;
+  for (const piece of pieces) piece.dispose();
+  return geometry;
+}
+
 export function guardrailPostGeometry() {
   const pieces = [
     new BoxGeometry(.34, 1, .86),

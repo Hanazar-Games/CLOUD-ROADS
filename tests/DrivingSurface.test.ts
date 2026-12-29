@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { RoadCorridor } from '../src/road/RoadCorridor';
 import { RoadSpine } from '../src/road/RoadSpine';
+import { RoadSegment } from '../src/road/RoadSegment';
 import { roadFrame } from '../src/road/RoadFrame';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
@@ -13,8 +15,8 @@ import { ParkedFleet } from '../src/service/ParkedFleet';
 import { vehicleProfiles, type VehicleKind } from '../src/vehicle/VehicleConfig';
 import { TrafficSystem } from '../src/traffic/TrafficSystem';
 
-function world(highway = false) {
-  const options = { ...DEFAULT_OPTIONS, roadType: highway ? 'highway' as const : 'mountain' as const };
+function world(highway = false, roadWidth = DEFAULT_OPTIONS.roadWidth, roadLanes = DEFAULT_OPTIONS.roadLanes) {
+  const options = { ...DEFAULT_OPTIONS, roadWidth, roadLanes, roadType: highway ? 'highway' as const : 'mountain' as const };
   const road = new RoadSpine('driving-surface', { sample: () => 100 }, options);
   while (!road.update(0)) { /* bounded generation */ }
   return { seed: 'driving-surface', road, options, bridges: [] as BridgeSpan[], services: [] as ServiceArea[], tunnels: [], groundHeight: () => -50 };
@@ -208,6 +210,22 @@ describe('DrivingSurface', () => {
     expect(surface.canBoard(car, surface.exit(car)!)).toBe(true);
     vi.restoreAllMocks();
   });
+  it.each(['sedan', 'semi20'] as const)('keeps the settled %s on pavement above the loose roadbed', kind => {
+    const scene = world(true), sample = scene.road.samples[100], { right } = roadFrame(sample);
+    const corridor = RoadCorridor.fromSamples(scene.road.samples, [], scene.options);
+    const surface = new DrivingSurface({ ...scene, groundHeight: (x, z) => corridor.height(x, z, 8000) });
+    const car = new VehiclePhysics(kind), point = sample.position;
+    surface.level = point.y;
+    car.reset(point.x + right.x * 7, point.z + right.z * 7, sample.heading, surface.sample);
+    surface.level = car.y - car.profile.radius - car.profile.rest;
+    surface.wet = 1;
+    const contact = surface.sample(car.x, car.z);
+    expect(contact.loose).toBeFalsy();
+    expect(contact.height).toBeCloseTo(point.y + right.y * 7, 2);
+    expect(contact.grip).toBeCloseTo(.62);
+    expect(surface.sample(point.x + right.x * 17, point.z + right.z * 17).loose).toBe(true);
+  });
+
   it('uses seasonal grip at each contact and exempts only the matching road tunnel', () => {
     const scene = { ...world(), season: new SeasonState('forest') }, sample = scene.road.samples[100], outside = scene.road.samples[300];
     const span = { start: scene.road.samples[90], end: scene.road.samples[110], samples: scene.road.samples.slice(90, 111) };
@@ -247,6 +265,47 @@ describe('DrivingSurface', () => {
     expect(surface.constrain(car, x, z)).toBe(true);
     expect(car.speed).toBeGreaterThan(16);
     expect(Math.hypot(car.x - x, car.z - z)).toBeGreaterThan(0.15);
+  });
+  it.each([
+    { roadWidth: 10, turn: 0, oneWay: false, kind: 'crane', fits: false },
+    { roadWidth: 10, turn: 0, oneWay: true, kind: 'crane', fits: true },
+    { roadWidth: 12, turn: 0, oneWay: false, kind: 'semi20', fits: true },
+    { roadWidth: 12, turn: -0.75, oneWay: false, kind: 'semi20', fits: false },
+  ] as const)('checks the entire $kind against opposing traffic on fallback (turn=$turn, oneWay=$oneWay)', ({ roadWidth, turn, oneWay, kind, fits }) => {
+    const scene = world(), options = { ...scene.options, roadType: 'avenue' as const, roadWidth, roadLanes: 4, oneWay };
+    const road = new RoadSpine(scene.seed, { sample: () => 100 }, options), fleet = new ParkedFleet(scene.seed);
+    const segment = new RoadSegment(road.generator.start, turn, 0, 50);
+    road.segments.push(segment);
+    const surface = new DrivingSurface({ ...scene, road, options, parkedVehicles: { fleet } });
+    const { x, z } = segment.sample(0.5).position, car = new VehiclePhysics('sedan');
+    const spot = surface.spawn(x, z, car.profile)!;
+    car.reset(spot.x, spot.z, spot.heading, surface.sample); fleet.park(car);
+    expect(!!surface.spawn(x, z, vehicleProfiles[kind])).toBe(fits);
+  });
+  it('also checks the first lane for oncoming clearance on a narrow two-way road', () => {
+    const scene = world(false, 5), surface = new DrivingSurface(scene);
+    const { x, z } = scene.road.samples[120].position;
+    expect(surface.spawn(x, z, vehicleProfiles.crane)).toBeUndefined();
+    expect(surface.spawn(x, z, vehicleProfiles.hatchback)).toBeDefined();
+  });
+  it('uses the next same-direction lane when parked cars block the outer lane for a full road train', () => {
+    const scene = world(true, 9, 3), fleet = new ParkedFleet(scene.seed);
+    const surface = new DrivingSurface({ ...scene, parkedVehicles: { fleet } }), rig = new VehiclePhysics('roadTrain');
+    const sample = scene.road.samples[410], { x, z } = sample.position, { right } = roadFrame(sample);
+    const spawn = () => surface.spawn(x, z, rig.profile)!;
+    const offset = (p: { x: number; z: number }) => (p.x - x) * right.x + (p.z - z) * right.z;
+    expect(offset(spawn())).toBeCloseTo(10.7, 1);
+    for (let i = 270; i <= 530; i += 16) {
+      const { position } = scene.road.samples[i], car = new VehiclePhysics('sedan');
+      const spot = surface.spawn(position.x, position.z, car.profile)!;
+      car.reset(spot.x, spot.z, spot.heading, surface.sample); fleet.park(car);
+    }
+    const spot = spawn();
+    expect(spot).toBeDefined();
+    expect(offset(spot)).toBeCloseTo(7.7, 1);
+    expect(spot.trailerHeadings).toHaveLength(3);
+    rig.reset(spot.x, spot.z, spot.heading, surface.sample, false, spot.trailerHeadings);
+    expect(surface.constrain(rig, rig.x, rig.z)).toBe(false);
   });
   it('spawns long rigs with room behind the tractor and detects trailer rear swing', () => {
     const scene = world(true), surface = new DrivingSurface(scene), car = new VehiclePhysics('semi20');

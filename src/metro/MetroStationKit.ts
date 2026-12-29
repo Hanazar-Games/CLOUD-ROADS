@@ -138,6 +138,7 @@ export class MetroStationKit {
       add(joints, x, .001, -.12, .012, .002, width - .30);
     }
     for (const z of [-width * .25, .25]) add(joints, 0, .002, z, length - .1, .002, .012);
+    let glass: MeshStandardMaterial | undefined;
     for (const x of offsets) {
       for (const side of [-1, 1]) {
         add(boarding, x + side * .65, .005, width / 2 - .91, .052, .008, .46);
@@ -152,10 +153,9 @@ export class MetroStationKit {
       if (underground) {
         for (const edge of [-2.8, 2.8]) add(steel, x + edge, 1.44, back + .014, .022, 2.9, .04);
       } else {
-        const glass = new MeshStandardMaterial({ color: 0x83aeb5, roughness: .23, metalness: .12,
+        glass ??= new MeshStandardMaterial({ color: 0x83aeb5, roughness: .23, metalness: .12,
           transparent: true, opacity: .23, depthWrite: false, side: DoubleSide });
-        const screen = new Mesh(new BoxGeometry(3.0, 1.65, .025), glass);
-        screen.position.set(x, 1.43, back); screen.name = 'metro-platform-windbreak'; root.add(screen);
+        add(glass, x, 1.43, back, 3.06, 1.65, .025);
         for (const edge of [-1.55, 1.55]) add(steel, x + edge, 1.19, back, .065, 2.36, .065);
         add(trim, x, 2.37, back, 3.16, .085, .08);
       }
@@ -171,6 +171,10 @@ export class MetroStationKit {
     }
     bumps.receiveShadow = true; bumps.computeBoundingSphere(); root.add(bumps);
     root.add(batchMeshes(fixtures));
+    for (const mesh of fixtures.children) if (mesh instanceof Mesh && mesh.material === glass) {
+      mesh.name = 'metro-platform-windbreak';
+      mesh.castShadow = mesh.receiveShadow = false;
+    }
     if (bend) bendPlatformMeshes(root, bend, rise);
     return root;
   }

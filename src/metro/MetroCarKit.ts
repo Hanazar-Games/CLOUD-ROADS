@@ -1,12 +1,17 @@
 import {
   BoxGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Group, InstancedMesh,
-  Float32BufferAttribute, MathUtils, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, PlaneGeometry, Shape, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry,
+  Float32BufferAttribute, MathUtils, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, PlaneGeometry, Shape, SRGBColorSpace, TorusGeometry, Vector2, Vector3, type BufferGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { batchMeshes } from '../aviation/model-utils.js';
+import { translate, type Language } from '../i18n/Localization';
 import { detailSurface } from '../render/SurfaceDetail';
+import type { MetroAutopilot } from './MetroAutopilot';
+import type { MetroStation } from './MetroLine';
+import type { MetroPhysics } from './MetroPhysics';
+import { RouteDisplay } from './RouteDisplay';
 import { cabPartitionDepth, DEFAULT_METRO_MODEL, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, type MetroModelId, type RailAppearance } from './MetroConfig';
 import { vintageWindshield } from './MetroWindshield';
 import { createMetroNose, hasMetroNose, vintageLamps, type MetroLamps } from './MetroNose';
@@ -93,6 +98,36 @@ function saloonSurface(material: MeshStandardMaterial, kind: 'concrete' | 'paint
     `);
   };
   detailSurface(material, kind);
+}
+
+function wheelsetGeometry(source: BufferGeometry): BufferGeometry {
+  const wheels = source.clone(), position = wheels.attributes.position;
+  // The kit's inner wheel faces sit on the rail centreline. Extend only the inside of each tread.
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    if (Math.abs(x) < .75) position.setX(i, Math.sign(x) * .675);
+  }
+  const parts: BufferGeometry[] = [];
+  function add(part: BufferGeometry, shade: number) {
+    part.deleteAttribute('uv');
+    part.setAttribute('color', new Float32BufferAttribute(new Float32Array(part.attributes.position.count * 3).fill(shade), 3));
+    parts.push(part);
+  }
+  add(wheels, .75);
+  add(new CylinderGeometry(.078, .078, 2.3, 12).rotateZ(Math.PI / 2), .58);
+  for (const side of [-1, 1]) {
+    const angle = -side * Math.PI / 2;
+    const ring = (profile: number[][]) => new LatheGeometry(profile.map(([x, r]) => new Vector2(r, x)), 28).rotateZ(angle);
+    add(ring([[.677, .38], [.647, .419], [.651, .443], [.666, .445], [.675, .42]]), 1.16);
+    add(ring([[.784, .375], [.803, .361], [.803, .276], [.784, .266]]), 1.48);
+    add(new CylinderGeometry(.142, .154, .086, 16).rotateZ(angle).translate(side * .826, 0, 0), .54);
+    for (let i = 0; i < 4; i++) {
+      const theta = i * Math.PI / 2;
+      add(new CylinderGeometry(.018, .018, .016, 6).rotateZ(angle)
+        .translate(side * .876, .109 * Math.sin(theta), .109 * Math.cos(theta)), 1.38);
+    }
+  }
+  return mergeGeometries(parts)!;
 }
 
 function seatShell() {
@@ -186,12 +221,54 @@ export function maglevSuspension(start: number, end: number, panel: MeshStandard
   return batchMeshes(root);
 }
 
+function routeLabel(stop: MetroStation, language: Language) {
+  if (stop.id === -1 && (language === 'en' || language === 'es')) return language === 'en' ? 'Airport' : 'Aeropuerto';
+  return translate(stop.name, language);
+}
+
+function createRouteSign(ctx: CanvasRenderingContext2D) {
+  const texture = new CanvasTexture(ctx.canvas);
+  texture.colorSpace = SRGBColorSpace;
+  const material = new MeshBasicMaterial({ map: texture, toneMapped: false });
+  const route = new RouteDisplay();
+  let direction = 0;
+  let language: Language;
+  const colors: string[] = [];
+  function update(train: MetroPhysics, driver?: MetroAutopilot) {
+    const previous = route.stops;
+    const { stops, active, bypass } = route.update(train, driver);
+    const currentLanguage = (document.documentElement?.lang || 'zh-CN') as Language;
+    let redraw = previous !== stops || direction !== train.direction || language !== currentLanguage;
+    language = currentLanguage;
+    direction = train.direction;
+    for (let i = 0; i < 3; i++) {
+      const color = bypass[i] ? '#82989e' : stops[i].id === active ? '#ffce74' : '#eff9f7';
+      if (colors[i] !== color) { colors[i] = color; redraw = true; }
+    }
+    if (!redraw) return;
+    ctx.fillStyle = '#12313a'; ctx.fillRect(0, 0, 512, 108);
+    ctx.fillStyle = '#67d2b9'; ctx.fillRect(84, 29, 344, 6);
+    for (const x of [170, 342]) {
+      ctx.beginPath(); ctx.moveTo(x - 6, 21); ctx.lineTo(x + 10, 32); ctx.lineTo(x - 6, 43); ctx.fill();
+    }
+    ctx.textAlign = 'center'; ctx.font = '600 28px system-ui, sans-serif';
+    for (let i = 0; i < 3; i++) {
+      const index = direction > 0 ? i : 2 - i, position = 84 + 172 * i;
+      ctx.fillStyle = colors[index];
+      ctx.beginPath(); ctx.arc(position, 32, stops[index].id === active ? 13 : 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillText(routeLabel(stops[index], language), position, 82, 154);
+    }
+    texture.needsUpdate = true;
+  }
+  return { material, update };
+}
+
 export class MetroCarKit {
   private seatGeometry?: BufferGeometry;
   private readonly materials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
   private readonly movingGeometry = new Map<string, BufferGeometry>();
   private headsign?: MeshBasicMaterial;
-  private routeSign?: MeshBasicMaterial;
+  private routeSign?: ReturnType<typeof createRouteSign>;
 
   private constructor(private readonly parts: ReadonlyMap<string, PartMesh>, private readonly model: MetroModelId) {}
 
@@ -227,11 +304,18 @@ export class MetroCarKit {
     this.routeSign = undefined;
   }
 
+  takeRouteSign() {
+    const update = this.routeSign?.update;
+    this.routeSign = undefined;
+    return update;
+  }
+
   private material(name: string): MeshStandardMaterial {
     const source = this.parts.get(name)!.material;
     let material = this.materials.get(source);
     if (!material) {
       material = source.clone();
+      if (name === 'wheelset') material.vertexColors = true;
       if (name === 'floor') saloonSurface(material, 'concrete');
       else if (source.metalness >= .15 && source.roughness >= .3 && !source.transparent)
         detailSurface(material, source.metalness >= .28 || this.model === 'steel' ? 'steel' : 'paint');
@@ -244,7 +328,10 @@ export class MetroCarKit {
     const source = this.parts.get(name)!.geometry;
     if (!moving) return source.clone();
     let geometry = this.movingGeometry.get(name);
-    if (!geometry) { geometry = source.clone(); this.movingGeometry.set(name, geometry); }
+    if (!geometry) {
+      geometry = name === 'wheelset' ? wheelsetGeometry(source) : source.clone();
+      this.movingGeometry.set(name, geometry);
+    }
     return geometry;
   }
 
@@ -710,19 +797,9 @@ export class MetroCarKit {
       canvas.width = 512; canvas.height = 108;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.fillStyle = '#12313a'; ctx.fillRect(0, 0, 512, 108);
-      ctx.fillStyle = '#67d2b9'; ctx.fillRect(55, 29, 402, 6);
-      ctx.textAlign = 'center'; ctx.font = '600 28px system-ui, sans-serif';
-      for (const [index, name] of ['山路口', '云海中央', '机场西'].entries()) {
-        const position = 74 + index * 182;
-        ctx.beginPath(); ctx.arc(position, 32, 9, 0, Math.PI * 2); ctx.fillStyle = '#a6f8e2'; ctx.fill();
-        ctx.fillStyle = '#eff9f7'; ctx.fillText(name, position, 79);
-      }
-      const texture = new CanvasTexture(canvas);
-      texture.colorSpace = SRGBColorSpace;
-      this.routeSign = new MeshBasicMaterial({ map: texture, toneMapped: false });
+      this.routeSign = createRouteSign(ctx);
     }
-    const sign = new Mesh(new PlaneGeometry(Math.min(1.04, width - .055), .19), this.routeSign);
+    const sign = new Mesh(new PlaneGeometry(Math.min(1.04, width - .055), .19), this.routeSign.material);
     sign.position.set(side * 1.368, y, z);
     sign.rotation.y = -side * Math.PI / 2;
     root.add(sign);

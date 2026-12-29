@@ -30,7 +30,7 @@ export class DebugUI {
   private readonly panel = element('debug');
   private readonly values = element('debug-values');
   private readonly fields = new Map<string, HTMLElement>();
-  private elapsed = 0;
+  private frozen = false;
   private frames = 0;
   private lastUpdate = performance.now();
   private readonly events = new AbortController();
@@ -87,15 +87,16 @@ export class DebugUI {
 
   dispose(): void { this.events.abort(); }
 
-  update(sample: () => Record<string, string | number>): void {
+  update(sample: () => Record<string, string | number>, frozen: boolean): void {
     this.frames++;
-    const now = performance.now();
-    this.elapsed = now - this.lastUpdate;
-    if (this.elapsed < 250) return;
-    this.fps = Math.round(this.frames * 1000 / this.elapsed);
-    this.frames = 0;
-    this.lastUpdate = now;
-    element('fps').textContent = String(this.fps);
+    const now = performance.now(), elapsed = now - this.lastUpdate;
+    if (elapsed >= 250) {
+      this.fps = Math.round(this.frames * 1000 / elapsed);
+      this.frames = 0;
+      this.lastUpdate = now;
+      element('fps').textContent = String(this.fps);
+    } else if (frozen === this.frozen) return;
+    this.frozen = frozen;
     this.metrics = { FPS: this.fps, ...sample() };
     if (this.visible) element('debug-location').textContent = this.locate();
     this.renderLogs();

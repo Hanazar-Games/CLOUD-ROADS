@@ -12,7 +12,9 @@ export class WaterField {
   readonly level: number;
   private readonly coverage: number;
   private readonly tide: number;
+  private readonly allowChannel: boolean;
   private readonly islandThreshold: number;
+  private readonly shoreReach: number;
   private readonly bends = new Map<number, number>();
   private readonly basins = new Map<string, { x: number; z: number }>();
 
@@ -23,7 +25,13 @@ export class WaterField {
     // Approximate the quantiles of the combined reef and beach noise at mean tide.
     const t = this.coverage / 50 - 1;
     this.islandThreshold = .267 * t / Math.sqrt(1 - .63 * t * t);
+    const base = terrain.airports[0].elevation;
+    this.shoreReach = kind === 'ocean' && options.mountainHeight === 'range'
+      ? Math.max(96, ...terrain.airports.map(site => 16 + Math.abs(site.elevation - base))) : 96;
     this.tide = (options.waterLevel + 4) * 2.5;
+    // Leave room for the lower rail girders, the sloping bank and the submerged channel.
+    this.allowChannel = kind === 'ocean' && options.mountainHeight === 'natural' && options.waterLevel <= -4
+      && options.landmarkClearance + options.waterLevel >= 36;
   }
 
   get inland(): boolean { return this.kind === 'river' || this.kind === 'lakes'; }
@@ -50,17 +58,42 @@ export class WaterField {
         d = Math.max(d, Math.min(hollow * 4, hollow + 12));
       }
     }
-    if (d >= 96) return d;
+    const channel = this.allowChannel && this.terrain.metroLine.sharedBridge;
+    let belowBridge = false;
+    if (channel) {
+      const along = Math.abs(RAIL_ORIGIN.z - z - (channel.start + channel.end) / 2);
+      const tower = (channel.end - channel.start) / 4;
+      const across = Math.abs(x - RAIL_ORIGIN.x - channel.z);
+      // A coarse tile can join a 32 m interior cell to a boundary vertex over 70 m away.
+      const shelf = Math.max(0, Math.min(1, (tower + 240 - along) / 160, (800 - across) / 160));
+      d -= Math.min(80, Math.max(0, d) * (80 / 96)) * shelf;
+      // Reserve open water in the middle and a dry footing at each tower.
+      const run = Math.min(tower - 42, Math.max(176, channel.depth + 96));
+      // In open ocean the outlet must reach past the rail embankment even at low tide.
+      const outlet = 460 - (this.coverage === 100 ? this.tide : 0);
+      if (along < tower && across < outlet + 40 + run) {
+        const bank = along - tower + run + this.noise.sample(x / 190, z / 230) * 10;
+        const end = across - outlet + this.noise.sample(x / 240, z / 156) * 40;
+        const bend = Math.max(0, 1 - Math.abs(bank - end) / 96);
+        const shore = Math.max(bank, end) + 24 * bend * bend;
+        // The first 80 m are shallow. Blend back to the original ground 16 m before the tower.
+        d = Math.min(d, shore < 0 ? shore : shore <= 80 ? shore / 5 : 16 + (shore - 80) * 80 / (run - 96));
+        belowBridge = true;
+      }
+    }
+    if (d >= this.shoreReach) return d;
     if (this.kind !== 'ocean') d = Math.max(d, 75 - this.railDistance(x, z));
     for (const site of this.terrain.airports) {
       const dx = Math.max(0, Math.abs(x - site.x - site.terrainOffsetX) - site.halfWidth);
       const dz = Math.max(0, Math.abs(z - site.z + 400) - site.halfLength);
+      // Extend the bank outside remote airfields, leaving their full footprints level.
+      if (this.shoreReach > 96 && site.id !== 'coast') d = Math.max(d, this.shoreReach - Math.hypot(dx, dz) * 1.25);
       if (dx < 400 && dz < 400) d = Math.max(d, 205 - Math.hypot(dx, dz) + this.noise.sample(x / 340, z / 340) * 68);
     }
     if (!corridor) return d;
     if (corridor.services.sites.length) d = Math.max(d, (20 - corridor.services.shoreClearance(x, z)) * 8);
     if (!corridor.edges.length) return d;
-    const distance = corridor.shoreDistance(x, z);
+    const distance = corridor.shoreDistance(x, z, belowBridge);
     if (distance >= 64) return d;
     const clearance = distance - corridor.roadHalfWidth;
     const bank = this.inland ? (44 - clearance) * 3 : (28 - clearance) * 6;
@@ -86,9 +119,17 @@ export class WaterField {
     if (rail.x > line.openStart - 400) {
       const main = line.centerZ(rail.x);
       edge = Math.max(line.openStart - rail.x, main - rail.z - 60, rail.z - line.outerTrackZ(rail.x, main) - 90);
+      // Extend the dry bank one terrain cell diagonal beyond each branch's graded apron.
+      const clearance = 96 - 75 + 4 * Math.SQRT2;
+      if (this.kind !== 'ocean' && !line.geometry.mainOnly && line.geometry.yardOffset + 17 + clearance > 90
+        && rail.x >= line.yardStart - 400 && rail.x <= line.turnout + 400) {
+        const yard = Math.max(line.yardStart - rail.x, rail.x - line.turnout, Math.abs(rail.z - line.centerZ(rail.x, 'yard')));
+        edge = Math.min(edge, yard - 17 - clearance);
+      }
       if (rail.x >= line.airport.start - 400 && rail.x <= line.airport.join + 400) {
+        const margin = this.kind === 'ocean' ? 0 : 12 + clearance;
         edge = Math.min(edge, Math.max(line.airport.start - rail.x, rail.x - line.airport.join,
-          line.centerZ(rail.x, 'airport') - rail.z, rail.z - line.centerZ(rail.x, 'airport', AIRPORT_PLATFORM_COUNT - 1)));
+          line.centerZ(rail.x, 'airport') - rail.z, rail.z - line.centerZ(rail.x, 'airport', AIRPORT_PLATFORM_COUNT - 1)) - margin);
       }
     }
     const link = line.link.nearby(rail.x, rail.z, 400);
@@ -203,16 +244,32 @@ export class WaterField {
     return east ? d : Math.max(d, z - 42 + Math.min(0, x + 1580));
   }
 
-  constrain(point: { x: number; z: number }, previousX: number, previousZ: number, corridor: RoadCorridor): boolean {
+  constrain(point: { x: number; y?: number; z: number }, previousX: number, previousZ: number, corridor: RoadCorridor): boolean {
     const distance = this.distance(point.x, point.z, corridor);
     if (distance >= -1.8 || distance >= this.distance(previousX, previousZ, corridor)) return false;
+    const bridge = this.allowChannel && this.terrain.metroLine.sharedBridge;
+    if (bridge && point.y !== undefined && point.y > this.level + 2) {
+      const rail = railLocal(point.x, point.z);
+      if (rail.x >= bridge.start && rail.x <= bridge.end) {
+        if (point.y >= this.terrain.mainRoad.firstBridge!.position.y - .5 && Math.abs(rail.z - bridge.z) <= corridor.roadHalfWidth + 1) return false;
+        const { point: track, center, width } = this.terrain.metroLine.bridgeSection(rail.x);
+        if (point.y >= this.terrain.airports[0].elevation + track.y - 1 && Math.abs(rail.z - track.z - center) <= width / 2) return false;
+      }
+    }
     point.x = previousX; point.z = previousZ;
     return true;
   }
 
   bed(distance: number, ground: number, natural = ground): number {
-    if (distance >= 96) return ground;
+    if (distance >= this.shoreReach) return ground;
     if (distance <= 0) return this.level + Math.max(-18, distance * .14);
+    if (this.shoreReach > 96 && distance > 16) {
+      // Keep local relief at the start airport. Only the excess needs a longer bank.
+      const t = (distance - 16) / (this.shoreReach - 16), base = this.terrain.airports[0].elevation;
+      const excess = ground - Math.max(base - 16, Math.min(base + 16, ground));
+      ground -= excess * (1 - t * t * (3 - 2 * t));
+      if (distance >= 96) return ground;
+    }
     const beach = this.level + distance * .105;
     if (distance <= 16) return beach;
     const t = (distance - 16) / 80;

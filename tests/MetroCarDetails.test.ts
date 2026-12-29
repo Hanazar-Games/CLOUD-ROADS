@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
-import { Box3, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from 'three';
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import { MetroCarKit } from '../src/metro/MetroCarKit';
 import { cabPartitionDepth, carDoors } from '../src/metro/MetroConfig';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
@@ -30,6 +30,35 @@ test.each([14, 24])('fits detailed passenger fittings into a %i m car and batche
   expect(root.getObjectsByProperty('name', 'metro-cab-partition')).toHaveLength(2);
   expect(root.getObjectByName('metro-door-lights')).toBeDefined();
   expect(root.getObjectByName('metro-saloon-lighting')).toBeDefined();
+  disposeAircraftObject(root);
+});
+
+test('wheel treads span both rail heads, with inboard flanges and an axle reaching both bearings', async () => {
+  const file = await readFile(new URL('../assets/metro/metro-car-kit.glb', import.meta.url));
+  const kit = await MetroCarKit.parse(Uint8Array.from(file).buffer);
+  const root = new Group(), { centers, width } = carDoors({ carLength: 20, cars: 1, doors: 3 });
+  const build = () => kit.buildCar(root, 20, centers, width, []).wheelsets;
+  const wheels = build(), wheel = wheels[0];
+  expect([...wheels, ...build()].every(mesh => mesh.geometry === wheel.geometry)).toBe(true);
+  root.updateMatrixWorld();
+  const ray = new Raycaster(new Vector3(0, -1, wheel.getWorldPosition(new Vector3()).z), new Vector3(0, 1, 0));
+  const bottom = (x: number) => {
+    ray.ray.origin.x = x;
+    return ray.intersectObject(wheel)[0]?.point.y;
+  };
+  for (const side of [-1, 1]) {
+    for (const offset of [-.035, 0, .035]) expect(bottom((.7175 + offset) * side)).toBeCloseTo(0, 3);
+    const flange = bottom(.66 * side);
+    expect(flange).toBeLessThan(-.015);
+    expect(flange).toBeGreaterThan(-.04);
+    for (const x of [0, .48, 1.12]) {
+      const axle = bottom(x * side);
+      expect(axle).toBeLessThan(.38);
+      expect(axle).toBeGreaterThan(.28);
+    }
+  }
+  kit.beginFormation();
+  expect(build()[0].geometry).not.toBe(wheel.geometry);
   disposeAircraftObject(root);
 });
 

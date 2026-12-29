@@ -19,9 +19,53 @@ it('reserves the full multi-level interchange and its merge lanes before placing
     expect(Math.abs(distance - Math.round(distance / JUNCTION_INTERVAL) * JUNCTION_INTERVAL)).toBeGreaterThanOrEqual(INTERCHANGE_EXTENT + 1400);
   }
 });
-import { padPoint } from '../src/service/ServiceTerrain';
+import { padPoint, ServiceTerrain } from '../src/service/ServiceTerrain';
 import { RoadSigns } from '../src/road/RoadSigns';
 import { BridgeDetector } from '../src/bridge/BridgeDetector';
+
+it('does not reassign station road edges to a garage relocated after planning', () => {
+  const edge = (x: number) => ({ a: { x, y: 20, z: 80, slopeX: 0, slopeZ: 0 }, b: { x, y: 20, z: 84, slopeX: 0, slopeZ: 0 } });
+  const garage = { pads: [], access: [], barriers: [], elevated: false };
+  const station = { ...garage, access: [edge(128)] };
+  const before = new RoadCorridor([], DEFAULT_OPTIONS, [garage, station]);
+  const key = before.signature(0, 0);
+  Object.assign(garage, { access: [edge(1024)], elevated: true });
+  const after = new RoadCorridor([], DEFAULT_OPTIONS, [garage, station]);
+  expect(before.signature(0, 0)).toBe(key);
+  expect(after.signature(0, 0)).toBe(key);
+  expect(after.signature(4, 0)).not.toBe(before.signature(4, 0));
+  const local = new ServiceTerrain(before.services.forChunk(0, 0));
+  expect(local.height(128, 82, 70, Infinity, 4)).toBeCloseTo(19.62);
+});
+
+it('preserves shared corner normals across the seam of a long bent access road', () => {
+  const point = (x: number, z: number, y: number) => ({ x, z, y, halfWidth: 8, slopeX: 0, slopeZ: 0 });
+  const a = point(120, 126, 30), b = point(312, 126, 54), c = point(312, 228, 54);
+  const road = (shared: boolean) => new RoadCorridor([], DEFAULT_OPTIONS, [
+    { pads: [], access: [{ a, b }], elevated: true, barriers: [] },
+    { pads: [], access: [{ a: shared ? b : { ...b }, b: c }], elevated: true, barriers: [] },
+  ]);
+  const full = road(true), split = road(false);
+  const atEdge = (terrain: ServiceTerrain) => terrain.height(256, 120, 80, Infinity, 4);
+  expect(atEdge(full.services)).not.toBe(atEdge(split.services));
+  for (const x of [0, 1]) {
+    const tile = structuredClone(full.services.forChunk(x, 0));
+    expect(atEdge(new ServiceTerrain(tile))).toBe(atEdge(full.services));
+    expect(full.signature(x, 0)).not.toBe(split.signature(x, 0));
+    expect(full.signature(x, 0)).toBe(road(true).signature(x, 0));
+  }
+});
+
+it('keeps the banks of rotated race facilities and garage pits at the edge of a terrain tile', () => {
+  const pad = { x: 480, z: 128, y: 80, halfWidth: 80, halfLength: 180, heading: Math.atan2(180, 80), grade: 0, side: 1 };
+  const excavation = { x: 417, z: 128, y: 80, halfWidth: 78, halfLength: 82, heading: Math.atan2(82, 78), bottom: 49 };
+  for (const shape of [{ pads: [pad] }, { pads: [], excavation }]) {
+    const full = new ServiceTerrain([{ ...shape, barriers: [], elevated: false, access: [] }]);
+    const local = new ServiceTerrain(full.forChunk(0, 0));
+    expect(full.shoreClearance(258, 128)).toBeLessThan(36);
+    expect(local.shoreClearance(258, 128)).toBe(full.shoreClearance(258, 128));
+  }
+});
 
 it('supports elevated service platforms without filling the natural valley or interrupting the main bridge', () => {
   const samples = route(), terrain = { sample: () => 20 };

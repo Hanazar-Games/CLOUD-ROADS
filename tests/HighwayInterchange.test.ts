@@ -13,6 +13,36 @@ import { RoadCorridor } from '../src/road/RoadCorridor';
 import { roadProfile } from '../src/road/RoadProfile';
 import { INTERCHANGE_EXTENT, junctionLead } from '../src/road/JunctionSchedule';
 import { accessQuads } from '../src/road/SurfaceRibbon';
+import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
+
+it('sends local ramps to each coastal terrain tile without changing the surface or copying collision rails', () => {
+  const options = { ...DEFAULT_OPTIONS, terrain: 'ocean' as const, roadType: 'highway' as const, waterCoverage: 100 };
+  const center = new RoadSegment(new RoadGenerator('tiles', { sample: () => 100 }, options).start, 0, 0).sample(0);
+  const { ground } = highwayInterchange('tiles', center, options);
+  const corridor = new RoadCorridor([], options, [ground]), generator = new TerrainGenerator('tiles', options);
+  const barriers = ground.barriers.length;
+  for (const { a } of [ground.access[0], ground.access[Math.floor(ground.access.length / 3)]]) {
+    const x = Math.floor(a.x / 256), z = Math.floor(a.z / 256);
+    const local = structuredClone(corridor.services.forChunk(x, z));
+    expect(local).toHaveLength(1);
+    expect(local[0].access.length).toBeGreaterThan(0);
+    expect(local[0].access.length).toBeLessThan(ground.access.length / 5);
+    expect(local[0].barriers).toHaveLength(0);
+    const reference = generator.generate(x, z, 16, [], [ground]);
+    expect(generator.generate(x, z, 16, [], local)).toEqual(reference);
+  }
+  expect(ground.barriers).toHaveLength(barriers);
+  expect(barriers).toBeGreaterThan(0);
+});
+
+it('retains a ramp crossing a tile even when neither endpoint is inside its bounds', () => {
+  const p = (x: number) => ({ x, y: 29, z: 128, slopeX: 0, slopeZ: 0 });
+  const access = [{ a: p(-100), b: p(380) }];
+  const corridor = new RoadCorridor([], DEFAULT_OPTIONS, [{ pads: [], access, elevated: true, barriers: [] }]);
+  const worker = new RoadCorridor([], DEFAULT_OPTIONS, corridor.services.forChunk(0, 0));
+  expect(worker.height(128, 128, 70)).toBe(27);
+  expect(worker.height(128, 128, 70)).toBe(corridor.height(128, 128, 70));
+});
 
 it('tapers each ramp endpoint entirely onto its receiving carriageway without exposed dead ends', () => {
   const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const };

@@ -1,6 +1,7 @@
 import { AudioEngine } from '../aviation/audio.js';
 import type { AudioSystem } from '../audio/AudioSystem';
 import { BRIDGE_MIN_LIFT, BRIDGE_SPAN } from './MetroLine';
+import { railLocal } from './RailFrame';
 import type { MetroPhysics } from './MetroPhysics';
 
 const passengerMusic = { music: { root: 53, bpm: 96, mode: 'major', voice: 'triangle', rhythm: true } };
@@ -53,6 +54,41 @@ export function readRailMix(): RailMix {
 export function storeRailMix(mix: RailMix): void {
   try { localStorage.setItem(storageKey, JSON.stringify(mix)); unsavedMix = undefined; }
   catch { unsavedMix = { ...mix }; }
+}
+
+export function railListener(observer: { x: number; y: number; z: number }, right: { x: number; z: number }, elevation: number, free: boolean): Listener {
+  return { ...railLocal(observer.x, observer.z), y: observer.y - elevation, rightX: -right.z, rightZ: right.x, free };
+}
+
+export function passingTrain(train: MetroPhysics, traffic: readonly MetroPhysics[], s: number, listener?: Listener, mix = 1) {
+  const observer = listener ?? train.line.track(s, train.route, train.lane);
+  const listenerSpeed = listener?.free ? 0 : train.speed;
+  let other: MetroPhysics | undefined, range = 210, passPan = 0, offset = 0;
+  for (const candidate of traffic) {
+    if (!listenerSpeed && !candidate.speed) continue;
+    if (candidate.x - candidate.length / 2 >= candidate.line.openStart &&
+      Math.abs(observer.x - candidate.x) > candidate.length / 2 + range + 1) continue;
+    const car = candidate.nearestCar(observer.x, observer.y, observer.z);
+    const spatial = listener ? direction(listener, car.point) : undefined;
+    const distance = spatial?.range ?? Math.hypot(car.point.x - observer.x, car.point.z - observer.z, car.point.y - observer.y);
+    if (distance >= range) continue;
+    range = distance;
+    other = candidate;
+    passPan = spatial?.pan ?? 0;
+    offset = candidate.carOffset(car.index) + car.offset;
+  }
+  if (!other) return { passing: 0, doppler: 1, passGap: 0, passPan: 0 };
+  const speed = Math.min(110, listenerSpeed + other.speed);
+  const closing = listener?.free ? Math.tanh(other.direction * offset / 34) * speed
+    : Math.tanh(train.direction * (other.x - s) / 34) * speed;
+  let passGap = 0;
+  if (range < 30) for (let i = 0; i < other.vehicleLengths.length - 1; i++) {
+    const gap = other.couplerOffset(i) - offset;
+    if (gap > 3) break;
+    if (gap >= -3) passGap = (1 - Math.abs(gap) / 3) ** 2 * (1 - range / 30);
+  }
+  return { passGap, passPan, passing: clamp(mix) * clamp(1 - range / 210) ** 2 * clamp(speed / 44) * (other.freight ? 1 : .84),
+    doppler: 343 / (343 - closing) };
 }
 
 export class MetroAudio {
@@ -147,35 +183,6 @@ export class MetroAudio {
     });
   }
 
-  private passingTrain(train: MetroPhysics, traffic: readonly MetroPhysics[], s: number, listener?: Listener) {
-    const observer = listener ?? train.line.track(s, train.route, train.lane);
-    let other: MetroPhysics | undefined, range = 210, passPan = 0, offset = 0;
-    for (const candidate of traffic) {
-      if (candidate.x - candidate.length / 2 >= candidate.line.openStart &&
-        Math.abs(observer.x - candidate.x) > candidate.length / 2 + range + 1) continue;
-      const car = candidate.nearestCar(observer.x, observer.y, observer.z);
-      const spatial = listener ? direction(listener, car.point) : undefined;
-      const distance = spatial?.range ?? Math.hypot(car.point.x - observer.x, car.point.z - observer.z, car.point.y - observer.y);
-      if (distance >= range) continue;
-      range = distance;
-      other = candidate;
-      passPan = spatial?.pan ?? 0;
-      offset = candidate.carOffset(car.index) + car.offset;
-    }
-    if (!other) return { passing: 0, doppler: 1, passGap: 0, passPan: 0 };
-    const speed = Math.min(110, (listener?.free ? 0 : train.speed) + other.speed);
-    const closing = listener?.free ? Math.tanh(other.direction * offset / 34) * speed
-      : Math.tanh(train.direction * (other.x - s) / 34) * speed;
-    let passGap = 0;
-    if (range < 30) for (let i = 0; i < other.vehicleLengths.length - 1; i++) {
-      const gap = other.couplerOffset(i) - offset;
-      if (gap > 3) break;
-      if (gap >= -3) passGap = (1 - Math.abs(gap) / 3) ** 2 * (1 - range / 30);
-    }
-    return { passGap, passPan, passing: clamp(1 - range / 210) ** 2 * clamp(speed / 44) * (other.freight ? 1 : .84),
-      doppler: 343 / (343 - closing) };
-  }
-
   update(train: MetroPhysics, running: boolean, inside: boolean, covered: boolean,
     traffic: readonly MetroPhysics[] = [], listener?: Listener): void {
     const { speed } = train;
@@ -218,7 +225,7 @@ export class MetroAudio {
       : covered && link && !train.line.link.atPlatform(railPosition) ? 4 * train.line.linkRadius / 343 : .087;
     const echo = this.levels.echo * reflection * (inside ? .55 : 1);
     this.sound.update({
-      rail: { ...this.passingTrain(train, traffic, railPosition, listener), rolling, bridge, pressure, maglev: train.maglev, old,
+      rail: { ...passingTrain(train, traffic, railPosition, listener), rolling, bridge, pressure, maglev: train.maglev, old,
         distanceGain, pitchShift, pan: inside ? 0 : pan, friction: this.levels.friction, position: railPosition,
         opening: train.doors,
         diesel: train.diesel, braking: Math.max(0, train.brake - train.regenerative), covered, echo, reflectionDelay,

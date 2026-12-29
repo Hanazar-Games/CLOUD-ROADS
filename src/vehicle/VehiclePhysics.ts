@@ -4,7 +4,7 @@ import { VehicleEquipment } from './VehicleEquipment';
 import type { CollisionEvent } from './VehicleContact';
 export interface VehicleInput { throttle: number; steer: number; handbrake: boolean }
 export interface SurfaceContact { height: number; grip: number; loose?: true }
-export type SurfaceSampler = (x: number, z: number) => SurfaceContact;
+export type SurfaceSampler = (x: number, z: number, ceiling?: number, level?: number) => SurfaceContact;
 export type MotionConstraint = (car: VehiclePhysics, previousX: number, previousZ: number, dt: number) => boolean;
 export interface WheelState { height: number; compression: number; grounded: boolean }
 export interface TrailerState { x: number; y: number; z: number; heading: number; pitch: number; roll: number; wheels: WheelState[] }
@@ -61,6 +61,7 @@ export class VehiclePhysics {
   readonly wheels: WheelState[];
   readonly trailers: TrailerState[];
   private vy = 0; private pitchVelocity = 0; private rollVelocity = 0; private accumulator = 0;
+  private readonly axleCenter: number;
   private readonly pitchInertia: number;
   private readonly rollInertia: number;
   readonly wheelbase: number;
@@ -76,6 +77,7 @@ export class VehiclePhysics {
     this.profile = vehicleProfiles[kind]; this.wheels = this.profile.wheels.map(wheel);
     this.paint = this.profile.paint;
     this.transmission = new Transmission(this.profile);
+    this.axleCenter = this.profile.wheels.reduce((sum, p) => sum + p.along, 0) / this.wheels.length;
     this.pitchInertia = this.profile.wheels.reduce((sum, p) => sum + p.along ** 2, 0) / this.wheels.length;
     this.rollInertia = Math.max(0.3, this.profile.wheels.reduce((sum, p) => sum + p.x ** 2, 0) / this.wheels.length);
     const front = this.profile.wheels.filter(p => p.steer), rear = this.profile.wheels.filter(p => !p.steer);
@@ -173,10 +175,15 @@ export class VehiclePhysics {
     this.parked = true; this.braking = this.jackknifed = this.regenerating = this.trailerBrake = false;
     if (!preservePowertrain) this.transmission.reset();
     if (!preserveTrip) this.trip = 0;
+    // Estimate the deck near the center before selecting a layer at distant axles.
+    const sin = Math.sin(heading), cos = Math.cos(heading);
+    const front = surface(x + sin, z - cos).height, rear = surface(x - sin, z + cos).height;
+    this.y = (front + rear) / 2 + this.profile.radius + this.profile.rest;
+    this.pitch = Math.atan(clamp((front - rear) / 2, -.4, .4));
     const contacts = this.contacts(surface), grade = this.slope(contacts, 'along'), bank = this.slope(contacts, 'x');
     this.pitch = Math.atan(grade); this.roll = this.profile.shape === 'motorcycle' ? 0 : Math.atan(bank * Math.cos(this.pitch));
     const settled = this.contacts(surface);
-    this.y = settled.reduce((sum, contact) => sum + contact.height, 0) / settled.length
+    this.y = settled.reduce((sum, contact) => sum + contact.height, 0) / settled.length - this.axleCenter * Math.sin(this.pitch)
       + this.profile.radius + this.profile.rest - this.gravity / suspensionTuning(this.suspension, this.profile).spring;
     this.syncWheels(settled);
     this.trailers.forEach((t, i) => { t.heading = trailerHeadings[i] ?? heading; t.pitch = this.pitch; t.roll = this.roll; });
@@ -254,13 +261,20 @@ export class VehiclePhysics {
     const sin = Math.sin(this.heading), cos = Math.cos(this.heading);
     return this.profile.wheels.map(p => {
       const offset = vehicleOffset(p.x, p.along, this.pitch, this.roll);
-      return surface(this.x + cos * offset.x - sin * offset.z, this.z + sin * offset.x + cos * offset.z);
+      return surface(this.x + cos * offset.x - sin * offset.z, this.z + sin * offset.x + cos * offset.z,
+        Infinity, this.y + offset.y - this.profile.radius - this.profile.rest);
     });
   }
 
   private slope(contacts: SurfaceContact[], axis: 'x' | 'along'): number {
-    const points = this.profile.wheels;
-    const slope = points.reduce((sum, p, i) => sum + p[axis] * contacts[i].height, 0) / Math.max(0.001, points.reduce((sum, p) => sum + p[axis] ** 2, 0));
+    const points = this.profile.wheels, center = axis === 'along' ? this.axleCenter : 0;
+    let rise = 0, spread = 0;
+    for (let i = 0; i < points.length; i++) {
+      const offset = points[i][axis] - center;
+      rise += offset * (contacts[i].height - contacts[0].height);
+      spread += offset * offset;
+    }
+    const slope = rise / Math.max(.001, spread);
     return axis === 'along' ? slope / Math.cos(this.pitch)
       : (slope + this.slope(contacts, 'along') * Math.sin(this.roll) * Math.sin(this.pitch)) / Math.cos(this.roll);
   }
@@ -382,8 +396,9 @@ export class VehiclePhysics {
     const next = this.contacts(surface);
     for (let i = 0; i < count; i++) {
       const p = config.wheels[i];
-      const extension = this.y + vehicleOffset(p.x, p.along, this.pitch, this.roll).y - next[i].height - config.radius;
-      const velocity = this.vy + this.pitchVelocity * p.along + this.rollVelocity * p.x;
+      const extension = this.y + vehicleOffset(p.x, p.along, this.pitch, this.roll).y - contacts[i].height - config.radius;
+      const groundSpeed = (next[i].height - contacts[i].height) / STEP;
+      const velocity = this.vy + this.pitchVelocity * p.along + this.rollVelocity * p.x - groundSpeed;
       const force = extension < config.rest ? clamp((config.rest - extension) * spring - velocity * damping, 0, 80) / count : 0;
       lift += force; pitchForce += force * p.along; rollForce += force * p.x;
     }
@@ -398,9 +413,17 @@ export class VehiclePhysics {
     this.pitch = clamp(this.pitch + this.pitchVelocity * STEP, -0.65, 0.65);
     const rollLimit = bike ? tuning.leanLimit * Math.PI / 180 : 0.7;
     this.roll = clamp(this.roll + this.rollVelocity * STEP, -rollLimit, rollLimit);
-    const floor = Math.max(...next.map((c, i) => c.height + config.radius + config.rest - config.travel
-      - vehicleOffset(config.wheels[i].x, config.wheels[i].along, this.pitch, this.roll).y));
-    if (this.y < floor) { this.y = floor; this.vy = Math.max(0, this.vy); }
+    let floor = -Infinity, support = 0;
+    for (let i = 0; i < count; i++) {
+      const p = config.wheels[i];
+      const limit = next[i].height + config.radius + config.rest - config.travel - vehicleOffset(p.x, p.along, this.pitch, this.roll).y;
+      if (limit > floor) { floor = limit; support = i; }
+    }
+    if (this.y < floor) {
+      this.y = floor;
+      const groundSpeed = (next[support].height - contacts[support].height) / STEP;
+      this.vy = Math.max(Math.min(0, groundSpeed), this.vy);
+    }
     this.syncWheels(next); this.updateTrailer(STEP, surface);
   }
 
@@ -479,9 +502,10 @@ export class VehiclePhysics {
       const sideSlope = (bank + Math.tan(target) * Math.sin(trailer.roll) * Math.sin(trailer.pitch)) / Math.cos(trailer.roll);
       trailer.roll += (clamp(Math.atan(sideSlope * Math.cos(target)), -0.5, 0.5) - trailer.roll) * blend;
       trailer.pitch += (target - trailer.pitch) * blend;
+      const settled = reset ? this.trailerContacts(surface, index) : contacts;
       config.wheels.forEach((p, i) => {
         const mount = trailer.y + vehicleOffset(p.x, p.along, trailer.pitch, trailer.roll).y, wheel = trailer.wheels[i];
-        const ground = contacts[i].height + this.profile.radius;
+        const ground = settled[i].height + this.profile.radius;
         wheel.height = Math.max(ground, mount - this.profile.rest);
         wheel.compression = clamp(this.profile.rest - mount + ground, 0, this.profile.travel);
         wheel.grounded = mount - ground < this.profile.rest + 0.03;
@@ -495,7 +519,8 @@ export class VehiclePhysics {
     return config.wheels.map(p => {
       const offset = vehicleOffset(p.x, p.along, trailer.pitch, trailer.roll);
       return surface(trailer.x + Math.cos(trailer.heading) * offset.x - Math.sin(trailer.heading) * offset.z,
-        trailer.z + Math.sin(trailer.heading) * offset.x + Math.cos(trailer.heading) * offset.z);
+        trailer.z + Math.sin(trailer.heading) * offset.x + Math.cos(trailer.heading) * offset.z,
+        Infinity, trailer.y + offset.y - this.profile.radius - this.profile.rest);
     });
   }
 }

@@ -65,8 +65,27 @@ test('the platform floor, edge, tactile strip, studs and seats follow the same b
   kit.dispose();
 });
 
+test('batches outdoor windbreaks along curved, sloping platforms without casting opaque shadows', async () => {
+  const kit = await loadKit(), bend = (x: number) => -x * x / 1800, rise = (x: number) => .025 * x;
+  const root = kit.build(260, 4.8, false, 4, bend, undefined, rise);
+  const screens = root.getObjectsByProperty('name', 'metro-platform-windbreak') as Mesh[];
+  expect(screens).toHaveLength(1);
+  const screen = screens[0], points = screen.geometry.attributes.position;
+  expect(screen.castShadow || screen.receiveShadow).toBe(false);
+  expect(screen.material).toMatchObject({ transparent: true, depthWrite: false, opacity: .23 });
+  expect(points.count).toBe((root.getObjectByName('metro-bench-seat') as InstancedMesh).count * 24);
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i);
+    expect(Math.abs(points.getZ(i) - bend(x) + 2.36)).toBeCloseTo(.0125, 4);
+    expect(Math.abs(points.getY(i) - rise(x) - 1.43)).toBeCloseTo(.825, 4);
+  }
+  disposeAircraftObject(root);
+  kit.dispose();
+});
+
 test('underground cladding, seating and flooring stay legible without changing outdoor materials', async () => {
   const kit = await loadKit(), tunnel = kit.build(102, 4.8, true, 0), open = kit.build(102, 4.8, false, 0);
+  expect(tunnel.getObjectByName('metro-platform-windbreak')).toBeUndefined();
   for (const name of ['wall-panel', 'bench-seat', 'platform-floor']) {
     const indoor = (tunnel.getObjectByName('metro-' + name) as Mesh).material as MeshStandardMaterial;
     expect(indoor.emissive.getHex()).not.toBe(0);

@@ -30,9 +30,7 @@ function clear(group: Group): void {
 export class GarageMesh {
   readonly root = new Group();
   private readonly levels: Group[] = [];
-  private readonly lighting = new HemisphereLight(0xdcecff, 0x929fa8, 1.7);
-  private readonly lamps = Array.from({ length: 4 }, () => new PointLight(0xdcefff, 110, 32, 1.4));
-  private readonly fixtures: { x: number; y: number; z: number }[] = [];
+  readonly fixtures: { x: number; y: number; z: number }[] = [];
   private readonly concrete = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, emissive: 0xb5c3ca, emissiveIntensity: 0.08 });
   private readonly ink = new MeshBasicMaterial({ vertexColors: true });
   private readonly glow = new MeshBasicMaterial({ color: 0xd6edff });
@@ -88,8 +86,7 @@ export class GarageMesh {
     }
     batch(this.root, structure, this.concrete, 'garage-concrete');
     this.fixtures.push({ x: 64, y: 6.1, z: -72 });
-    for (const lamp of this.lamps) { lamp.intensity = 0; this.root.add(lamp); }
-    scene.add(this.root, this.lighting); this.lighting.intensity = 0;
+    scene.add(this.root);
   }
 
   private build(floor: number, group: Group): void {
@@ -167,19 +164,41 @@ export class GarageMesh {
     if (next !== undefined) this.build(next, this.levels[next]);
     const capacity = this.root.visible ? this.garage.loading === 'all' ? this.levels.length : Math.max(3, this.cacheLimit) : 0;
     for (const i of priority.slice().reverse()) if (this.cachedFloors > capacity && !this.levels[i].visible && this.levels[i].children.length) clear(this.levels[i]);
-    this.lighting.intensity = this.root.visible && this.garage.shelter(x, camera.y, z) > 0 ? 1.7 * this.garage.light : 0;
     this.glow.color.setRGB(0.84 * this.garage.light, 0.93 * this.garage.light, this.garage.light);
-    const local = this.garage.local(x, z), y = camera.y - p.y;
-    const near = this.root.visible && floor !== undefined ? this.fixtures.filter(p => p.y - y > -1 && p.y - y < 6 && Math.hypot(p.x - local.x, p.z - local.z) < 32)
-      .sort((a, b) => Math.hypot(a.x - local.x, a.z - local.z) - Math.hypot(b.x - local.x, b.z - local.z)) : [];
-    for (const [i, lamp] of this.lamps.entries()) {
-      const point = near[i]; lamp.intensity = point ? 110 * this.garage.light : 0;
-      if (point) lamp.position.set(point.x, point.y - 0.12, point.z);
+  }
+
+  dispose(): void {
+    clear(this.root); this.root.removeFromParent();
+    this.concrete.dispose(); this.ink.dispose(); this.glow.dispose(); this.signs.dispose(); this.atlas.dispose();
+  }
+}
+
+// Keep the shader light count stable when garages stream in and out of view.
+export class GarageLights {
+  private readonly fill = new HemisphereLight(0xdcecff, 0x929fa8, 0);
+  private readonly lamps = Array.from({ length: 4 }, () => new PointLight(0xdcefff, 0, 32, 1.4));
+
+  constructor(scene: Object3D) {
+    scene.add(this.fill, ...this.lamps);
+  }
+
+  update(origin: { x: number; z: number }, viewer: { x: number; y: number; z: number }, mesh?: GarageMesh): void {
+    this.fill.intensity = 0;
+    for (const lamp of this.lamps) lamp.intensity = 0;
+    if (!mesh) return;
+    const { garage, fixtures } = mesh;
+    this.fill.intensity = 1.7 * garage.light * garage.shelter(viewer.x, viewer.y, viewer.z);
+    const local = garage.local(viewer.x, viewer.z), y = viewer.y - garage.position.y;
+    const near = fixtures.filter(p => p.y - y > -1 && p.y - y < 6 && Math.hypot(p.x - local.x, p.z - local.z) < 32)
+      .sort((a, b) => Math.hypot(a.x - local.x, a.z - local.z) - Math.hypot(b.x - local.x, b.z - local.z));
+    for (let i = 0; i < Math.min(near.length, this.lamps.length); i++) {
+      const point = near[i], lamp = this.lamps[i], p = garage.point(point.x, point.z, point.y - 0.12);
+      lamp.intensity = 110 * garage.light;
+      lamp.position.set(p.x - origin.x, p.y, p.z - origin.z);
     }
   }
 
   dispose(): void {
-    clear(this.root); this.root.removeFromParent(); this.lighting.removeFromParent();
-    this.concrete.dispose(); this.ink.dispose(); this.glow.dispose(); this.signs.dispose(); this.atlas.dispose();
+    for (const light of [this.fill, ...this.lamps]) { light.removeFromParent(); light.dispose(); }
   }
 }

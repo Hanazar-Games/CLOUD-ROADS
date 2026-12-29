@@ -274,6 +274,23 @@ it.each(['surface', 'underground', 'viaduct'])('seals the back, base and ends of
   world.dispose();
 });
 
+it('shows footbridge directions only on the elevated crossing and its access stairs', () => {
+  const { plan, transit, move, tick, world } = setup('surface');
+  const far = plan.exits[2], front = plan.exits[0], mid = (far.z + front.z) / 2;
+  expect(far.bridge).toBeGreaterThan(0);
+  const hint = (d: number, z: number, height: number) => {
+    move(far.side * d, z, plan.street + .04 + height);
+    tick();
+    return transit.hint;
+  };
+  const stair = (68 + far.crossing - 2) / 2;
+  expect(hint(stair, far.z, far.bridge / 2)).toContain('过街天桥');
+  expect(hint(stair, mid, far.bridge / 2)).not.toContain('过街天桥');
+  expect(hint(far.crossing, mid, far.bridge)).toContain('过街天桥');
+  expect(hint(far.crossing, mid, 0)).not.toContain('过街天桥');
+  world.dispose();
+});
+
 it.each(['surface', 'underground', 'viaduct'])('walks from each rear %s exit to the road-side pavement above or below the tracks', structure => {
   const { line, station, plan, person, move, tick, world } = setup(structure);
   const surface = {

@@ -4,6 +4,19 @@ import { vehicleProxy } from '../src/vehicle/VehicleProxy';
 import { vehicleProfiles, type VehicleKind } from '../src/vehicle/VehicleConfig';
 import { vehicleReflectors } from '../src/vehicle/VehicleSafety';
 
+it('preserves the road train receivers and drawbars at a distance', () => {
+  const parts = vehicleProxy('roadTrain'), material = new MeshBasicMaterial({ side: DoubleSide });
+  try {
+    const bodies = parts.map(geometry => new Mesh(geometry, material));
+    for (const [i, trailer] of vehicleProfiles.roadTrain.trailers.entries()) {
+      for (const [part, z] of [[i, -trailer.hitchAlong - 0.2], [i, -trailer.hitchAlong], [i + 1, 0], [i + 1, -trailer.front / 2]]) {
+        const ray = new Raycaster(new Vector3(0, 0.35, z), new Vector3(0, -1, 0), 0, 0.35);
+        expect(ray.intersectObject(bodies[part]).length).toBeGreaterThan(0);
+      }
+    }
+  } finally { parts.forEach(part => part.dispose()); material.dispose(); }
+});
+
 it('keeps expedition side reflectors attached when switching to the distant body', () => {
   const p = vehicleProfiles.expedition6, parts = vehicleProxy('expedition6'), material = new MeshBasicMaterial({ side: DoubleSide });
   const mesh = new Mesh(parts[0], material), retro = parts[0].getAttribute('retroMask');

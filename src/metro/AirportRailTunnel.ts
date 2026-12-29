@@ -1,12 +1,32 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
+import { CHUNK_SIZE } from '../world/ChunkPlanner';
+import { railFootprint } from './RailFrame';
 import { HALL_HALF } from './RailBore';
 import { railTunnelLighting } from './RailTunnelLighting';
 import { AIRPORT_PLATFORM_COUNT, TUNNEL_CEILING, TUNNEL_ROOF, type MetroLine } from './MetroLine';
 
 type Section = ReturnType<MetroLine['airportTunnelSection']>;
 
+// Coarse triangles can cut across the walls even a kilometre ahead of the cab.
+export function airportTunnelChunks(line: MetroLine): ReadonlySet<string> {
+  const keys = new Set<string>();
+  const { start, end } = line.underpass, apron = line.airport.trenchStart;
+  const include = (x: number, left: number, right: number) => {
+    const bounds = railFootprint(x - 4, x + 4, left - 8, right + 8);
+    for (let cx = Math.floor(bounds.minX / CHUNK_SIZE); cx <= Math.floor(bounds.maxX / CHUNK_SIZE); cx++)
+      for (let cz = Math.floor(bounds.minZ / CHUNK_SIZE); cz <= Math.floor(bounds.maxZ / CHUNK_SIZE); cz++)
+        keys.add(`${cx},${cz}`);
+  };
+  for (let x = Math.min(start, apron); x < end + 4; x += 8) {
+    const { north, south, inner, outer } = line.airportTunnelSection(x);
+    if (x + 4 >= start) include(x, north, south);
+    if (x + 4 >= apron) include(x, inner, outer);
+  }
+  return keys;
+}
+
 export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): Group | undefined {
-  const apron = line.airport.platformEnd + 22;
+  const apron = line.airport.trenchStart;
   const start = Math.max(minX, Math.min(apron, line.underpass.start)), end = Math.min(maxX, line.underpass.end);
   if (end <= start) return;
   const root = new Group();
@@ -16,12 +36,20 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
   const floor = .38 - line.airportDepth - .62, ceiling = TUNNEL_CEILING;
   const cuts = [start, end, apron, line.underpass.start, line.airport.tunnelStart];
   const ramps = [];
+  const passages = [];
   const halls: number[] = [];
-  for (const station of line.stationsIn(start - HALL_HALF, end + HALL_HALF)) {
+  const reach = 68.05; // Leave the raised slab's end face outside the landing.
+  for (const station of line.stationsIn(start - reach, end + reach)) {
     if (!line.inTunnel(station.x)) continue;
     halls.push(station.x);
     cuts.push(station.x - HALL_HALF, station.x + HALL_HALF);
-    for (const opening of line.hallPlan(station).holes) {
+    const plan = line.hallPlan(station);
+    for (const exit of plan.exits.slice(2)) {
+      const door = station.x + exit.side * HALL_HALF, landing = station.x + exit.side * reach;
+      cuts.push(landing);
+      passages.push({ start: Math.min(door, landing), end: Math.max(door, landing), dz: exit.z - line.centerZ(station.x) });
+    }
+    for (const opening of plan.holes) {
       const from = station.x + opening.start, to = station.x + opening.end;
       cuts.push(from, to);
       ramps.push({ start: from, end: to, dz: opening.z - line.centerZ(station.x), half: opening.halfWidth });
@@ -40,6 +68,29 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
   };
   for (let i = 1; i < xs.length; i++) {
     const x = xs[i - 1], to = xs[i], a = sections[i - 1], b = sections[i];
+    const passage = passages.find(p => x >= p.start && to <= p.end);
+    // Cut at the deck threshold and at each wall crossing the edge of a passage.
+    const region = (at: number, s: Section) => {
+      const deck = s.deck > s.south ? 1 : 0;
+      if (!passage) return deck;
+      const z = line.centerZ(at) + passage.dz;
+      const side = (wall: number) => wall < z - 3 ? -1 : wall > z + 3 ? 1 : 0;
+      return deck + 2 * (side(s.inner) + 3 * side(s.outer));
+    };
+    const from = region(x, a);
+    if (to - x > .001 && from !== region(to, b)) {
+      let lo = x, hi = to;
+      while (hi - lo > .0005) {
+        const mid = (lo + hi) / 2;
+        if (region(mid, line.airportTunnelSection(mid)) === from) lo = mid;
+        else hi = mid;
+      }
+      const split = [lo, hi].filter(at => at > x && at < to);
+      xs.splice(i, 0, ...split);
+      sections.splice(i, 0, ...split.map(at => line.airportTunnelSection(at)));
+      i--;
+      continue;
+    }
     if (x >= apron && x < line.airport.tunnelStart) {
       const y = line.railY(x, 'airport') - .62, y2 = line.railY(to, 'airport') - .62;
       panel(concrete, x, to, y - .3, y, a.inner, a.outer, b.inner, b.outer, y2 - .3, y2);
@@ -55,10 +106,19 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
     const split = !branch || a.inner > a.south && b.inner > b.south;
     const right = branch && !split ? 'outer' : 'south';
     const hall = halls.find(at => x >= at - HALL_HALF && to <= at + HALL_HALF);
+    const edge = hall === undefined ? a.south - .2
+      : line.hallPlan(line.nearestStation(hall)).right + line.centerZ(x) - line.centerZ(hall);
+    const edge2 = hall === undefined ? b.south - .2 : edge + line.centerZ(to) - line.centerZ(x);
     const slab = (l: number, r: number, l2: number, r2: number) => {
+      if (passage) {
+        const z = line.centerZ(x) + passage.dz, z2 = line.centerZ(to) + passage.dz;
+        const lo = Math.max(l, Math.min(r, z - 3)), hi = Math.max(l, Math.min(r, z + 3));
+        const lo2 = Math.max(l2, Math.min(r2, z2 - 3)), hi2 = Math.max(l2, Math.min(r2, z2 + 3));
+        panel(concrete, x, to, ceiling, TUNNEL_ROOF, l, lo, l2, lo2);
+        panel(concrete, x, to, ceiling, .3, lo, hi, lo2, hi2);
+        return panel(concrete, x, to, ceiling, TUNNEL_ROOF, hi, r, hi2, r2);
+      }
       if (hall === undefined) return panel(concrete, x, to, ceiling, TUNNEL_ROOF, l, r, l2, r2);
-      const plan = line.hallPlan(line.nearestStation(hall));
-      const edge = plan.right + line.centerZ(x) - line.centerZ(hall), edge2 = edge + line.centerZ(to) - line.centerZ(x);
       panel(concrete, x, to, ceiling, line.hallY(hall), l, Math.min(r, edge), l2, Math.min(r2, edge2));
       panel(concrete, x, to, ceiling, TUNNEL_ROOF, Math.max(l, edge), r, Math.max(l2, edge2), r2);
     };
@@ -71,8 +131,19 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
     }
     slab(left, a[right], left2, b[right]);
     // Carry street-level exits across gaps between the diverging tunnel roofs.
-    if (hall === undefined && (a.deck > a.south || b.deck > b.south))
-      panel(concrete, x, to, ceiling + .26, .3, a.south - .2, a.deck, b.south - .2, b.deck);
+    if (a.deck > a.south || b.deck > b.south) {
+      // Only the deck tapers over the final 16 m. Keep the tunnel walls on their coarser grid.
+      const station = line.stationX(line.nearestStationId(x));
+      const steps = Math.max(Math.abs(x - station), Math.abs(to - station)) > 70 ? Math.ceil((to - x) * 8) : 1;
+      let at = x, left = edge, right = Math.max(edge, a.deck);
+      for (let j = 1; j <= steps; j++) {
+        const next = j === steps ? to : x + (to - x) * j / steps;
+        const section = j === steps ? b : line.airportTunnelSection(next);
+        const l = j === steps ? edge2 : section.south - .2, r = Math.max(l, section.deck);
+        panel(concrete, at, next, ceiling + .26, .3, left, right, l, r);
+        at = next; left = l; right = r;
+      }
+    }
     panel(concrete, x, to, floor - .3, floor, a.north, a[right], b.north, b[right]);
     if (branch && split) {
       slab(a.inner, a.outer, b.inner, b.outer);

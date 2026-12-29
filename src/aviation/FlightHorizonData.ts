@@ -18,11 +18,11 @@ export function buildFlightHorizon(height: HeightFunction, terrain: TerrainKind,
       const along = radius * (step * 2 / sides - 1);
       const dx = Math.fround(side === 0 ? along : side === 1 ? radius : side === 2 ? -along : -radius);
       const dz = Math.fround(side === 0 ? -radius : side === 1 ? along : side === 2 ? radius : -along);
-      const ground = height.sample(x + dx, z + dz);
+      const ground = water?.kind === 'ocean' ? undefined : height.sample(x + dx, z + dz);
       const shore = water?.distance(x + dx, z + dz, undefined, ground) ?? Infinity;
       if (sea && shore < 0) sea[positionOffset / 3] = 1;
       positions[positionOffset++] = dx;
-      positions[positionOffset++] = (water ? water.bed(Math.max(0, shore), ground) : ground) - 3;
+      positions[positionOffset++] = height.surface(x + dx, z + dz, undefined, Math.max(0, shore), Infinity, ground) - 3;
       positions[positionOffset++] = dz;
     }
     if (ring === 0) continue;

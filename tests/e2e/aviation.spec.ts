@@ -352,6 +352,10 @@ test('touch flight fits a phone and keeps the exit and throttle reachable', asyn
     await expect(page.locator('.av-stick-pad')).toBeVisible();
     const header = await page.locator('.av-header').boundingBox(), instruments = await page.locator('.av-instruments').boundingBox();
     expect(instruments!.y).toBeGreaterThan(header!.y + header!.height);
+    const notice = page.locator('.av-notice.visible');
+    await expect(notice).toBeVisible();
+    const navigation = await page.locator('.av-navigation').boundingBox();
+    expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(navigation!.y + navigation!.height);
     await page.locator('[data-throttle="1"]').tap();
     await expect(page.locator('[data-value="throttle"]')).toHaveText('100%');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);

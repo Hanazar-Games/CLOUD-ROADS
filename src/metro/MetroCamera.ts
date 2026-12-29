@@ -1,16 +1,48 @@
 import { Spherical, Vector3, type PerspectiveCamera } from 'three';
+import type { MetroLine } from './MetroLine';
+import type { MetroPhysics } from './MetroPhysics';
 
-export function sideView(halfLength: number, direction: number, tunnel: boolean, pastPlatform = Infinity) {
-  const t = Math.max(0, Math.min(1, pastPlatform / 120));
-  const blend = t * t * (3 - 2 * t);
-  const along = Math.min(halfLength * .55, 23);
-  const distance = tunnel ? 9.3 : 22 + Math.min(17, halfLength * .23);
+export function exteriorBlend(line: MetroLine, x: number, length: number, airport: boolean) {
+  let gap: number;
+  if (airport && x < line.airport.tunnelStart) {
+    gap = Math.min(x - line.airport.platformEnd - 30, line.airport.tunnelStart - x);
+  } else {
+    if (x <= line.openStart || line.inTunnel(x)) return 0;
+    gap = line.portalDistance(x);
+    const station = line.platformStationAt(x, length, 160);
+    if (station) gap = Math.min(gap, Math.abs(x - station.x) - Math.max(72, line.platformLength(station, length) / 2));
+  }
+  const t = Math.max(0, Math.min(1, gap / 120));
+  return t * t * (3 - 2 * t);
+}
+
+export function sideView(halfLength: number, direction: number, blend: number) {
+  const along = Math.max(halfLength * .55, halfLength - 23);
   return {
     eye: direction * ((halfLength + 4.5) * (1 - blend) + along * blend),
     focus: direction * ((halfLength - 2) * (1 - blend) + along * blend),
-    lateral: 4.6 + (distance - 4.6) * blend,
-    height: 2.45 + 6.55 * blend,
+    lateral: 2.2 + (19.8 + Math.min(17, halfLength * .23)) * blend,
+    height: 2.65 + 6.35 * blend,
   };
+}
+
+export function exteriorView(train: MetroPhysics, view: 'side' | 'follow' | 'front' | 'top') {
+  const { direction, line } = train, half = train.length / 2;
+  const front = view === 'front', inward = train.mainLane > 0 ? -1 : 1;
+  const end = direction * (front ? half + 14 : view === 'follow' ? -half - 13 : half);
+  const anchor = train.trackAtOffset(end);
+  const blend = exteriorBlend(line, anchor.s, train.length, train.route === 'airport');
+  if (view === 'side') {
+    const side = sideView(half, direction, blend);
+    return { eye: train.trackAtOffset(side.eye), focus: train.trackAtOffset(side.focus), lateral: inward * side.lateral, height: side.height };
+  }
+  if (view === 'top') {
+    const aim = direction * Math.max(0, half - 32 * blend);
+    return { eye: train.trackAtOffset(aim - direction * 1.65), focus: train.trackAtOffset(aim),
+      lateral: inward * (.84 - .69 * blend), height: 5.1 + 17.9 * blend };
+  }
+  const focus = train.trackAtOffset(end - Math.sign(end) * Math.min(Math.abs(end), 18));
+  return { eye: anchor, focus, lateral: inward * (1.8 + (front ? 2.5 : 4.6) * blend), height: 3.95 + 2.15 * blend };
 }
 
 export class MetroCameraControls {

@@ -33,6 +33,7 @@ export interface TrafficEntry {
 export class TrafficSystem {
   signals?: TrafficSignals;
   wet = 0;
+  covered?: (position: Position) => boolean;
   surfaceGrip: (height: number, sheltered: boolean) => number = () => 1;
   private readonly motion = new Map<VehiclePhysics, { speed: number; acceleration: number }>();
   readonly tuning = Object.fromEntries(Object.entries(trafficTuning).map(([key, [value]]) => [key, value])) as TrafficTuning;
@@ -251,8 +252,8 @@ export class TrafficSystem {
   }
 
   private grip(entry: TrafficEntry, route: NetworkRoute): number {
-    const sheltered = route.tunnels.some(span => entry.distance > span.start.distance && entry.distance < span.end.distance);
-    return Math.max(0.15, Math.min(1.5, (1 - Math.max(0, Math.min(1, this.wet)) * 0.38)
+    const sheltered = this.covered?.(entry.car) || route.tunnels.some(span => entry.distance > span.start.distance && entry.distance < span.end.distance);
+    return Math.max(0.15, Math.min(1.5, (sheltered ? 1 : 1 - Math.max(0, Math.min(1, this.wet)) * 0.38)
       * this.surfaceGrip(entry.car.y, sheltered) * entry.car.gripScale));
   }
 

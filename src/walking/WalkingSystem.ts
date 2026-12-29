@@ -91,8 +91,9 @@ export class WalkingSystem {
     }
   }
 
-  update(dt: number, frozen: boolean): void {
-    if (!this.active || !this.surface) return;
+  update(dt: number, frozen: boolean): boolean {
+    if (!this.active || !this.surface) return false;
+    let railTraffic = false;
     const world = this.getWorld(), person = this.person, look = this.input.consumeLook();
     this.surface.parkedVehicle = this.getParkedVehicle();
     const focused = document.activeElement === this.canvas && document.hasFocus();
@@ -112,7 +113,8 @@ export class WalkingSystem {
       transit.update(person, dt, this.sound);
       if (this.railWalk && metro.npcTraffic && metro.train.station) {
         const { x, z } = railLocal(person.x, person.z);
-        if (Math.abs(x - metro.train.x) < 450 && Math.abs(z - metro.line.centerZ(x)) < 110) metro.stepTraffic(dt);
+        railTraffic = Math.abs(x - metro.train.x) < 450 && Math.abs(z - metro.line.centerZ(x)) < 110;
+        if (railTraffic) metro.stepTraffic(dt);
       }
       this.jumpRequested = false;
       if (person.grounded) this.stride = (this.stride + person.speed * dt * 8) % (Math.PI * 2);
@@ -150,6 +152,7 @@ export class WalkingSystem {
       if (this.speedLabel.textContent !== speed) this.speedLabel.textContent = speed;
       if (this.statusLabel.textContent !== status) this.statusLabel.textContent = status;
     }
+    return railTraffic;
   }
 
   sync(): void {

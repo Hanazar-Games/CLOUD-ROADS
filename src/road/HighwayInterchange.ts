@@ -12,7 +12,32 @@ export interface InterchangeRamp {
   entryEnd: number; exitStart: number;
 }
 export interface HighwayInterchange {
-  id: string; center: RoadSample; upperHeight: number; stub: number; ramps: InterchangeRamp[]; ground: ServiceGround;
+  id: string; center: RoadSample; upperHeight: number; upperHalfWidth: number; stub: number; ramps: InterchangeRamp[]; ground: ServiceGround;
+}
+
+function deckEdgeDistance(plans: readonly HighwayInterchange[], x: number, y: number, z: number, margin: number): number {
+  let nearest = Infinity;
+  for (const plan of plans) {
+    if (y >= plan.upperHeight - 2) continue;
+    const { position, heading } = plan.center, sin = Math.sin(heading), cos = Math.cos(heading);
+    const dx = x - position.x, dz = z - position.z;
+    const distance = Math.abs(dx * sin - dz * cos) - plan.upperHalfWidth;
+    if (distance > margin) continue;
+    const along = dx * cos + dz * sin;
+    if (along < -(plan.stub || INTERCHANGE_EXTENT) || along > INTERCHANGE_EXTENT) continue;
+    if (distance <= -margin) return distance;
+    nearest = Math.min(nearest, distance);
+  }
+  return nearest;
+}
+
+export function underInterchange(plans: readonly HighwayInterchange[], x: number, y: number, z: number): boolean {
+  return deckEdgeDistance(plans, x, y, z, 0) <= 0;
+}
+
+export function interchangeExposure(plans: readonly HighwayInterchange[], x: number, y: number, z: number): number {
+  const fade = 8;
+  return Math.max(0, Math.min(1, .5 + deckEdgeDistance(plans, x, y, z, fade / 2) / fade));
 }
 
 export function highwayInterchange(id: string, center: RoadSample, options: Readonly<WorldOptions>): HighwayInterchange {
@@ -110,5 +135,5 @@ export function highwayInterchange(id: string, center: RoadSample, options: Read
   }
   ground.barriers = exposedBarriers(rails, [...rims, ...main]);
   if (three) ground.barriers.push({ a: main[1].leftA, b: main[1].rightA });
-  return { id, center, upperHeight, stub, ramps, ground };
+  return { id, center, upperHeight, upperHalfWidth: profile.outerHalfWidth + .3, stub, ramps, ground };
 }

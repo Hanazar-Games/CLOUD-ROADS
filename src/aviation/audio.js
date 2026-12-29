@@ -225,8 +225,12 @@ export class AudioEngine {
   mixMusic() {
     if (!this.music) return;
     const now = this.context.currentTime;
-    for (const [layer, end] of this.alerts) if (end <= now) this.alerts.delete(layer);
-    this.target(this.music.gain, this.volumes.music * (this.alerts.size ? .4 : 1), .05);
+    let duck = false;
+    for (const [layer, end] of this.alerts) {
+      if (end <= now) this.alerts.delete(layer);
+      else if (layer !== 'railHorn' || this.targets.get(this.railSpatial?.attenuate.gain)?.value !== 0) duck = true;
+    }
+    this.target(this.music.gain, this.volumes.music * (duck ? .4 : 1), .05);
   }
 
   setBackground(background) {
@@ -475,7 +479,6 @@ export class AudioEngine {
       this.beat = 0;
     }
     if (!this.engine || this.context.state !== 'running' || this.background) return;
-    this.mixMusic();
     const now = this.context.currentTime;
     const speed = bounded(game.speed, 1200);
     const rail = game.rail;
@@ -490,6 +493,7 @@ export class AudioEngine {
     this.target(this.filter.frequency, profile ? profile.filter + power * 900 : 180 + intensity * 700, .1);
     const audible = game.status === 'running' && this.enabled && this.volumes.sfx > 0;
     if (rail) this.updateRailLayers(rail, speed, audible, now, enginePitch);
+    this.mixMusic();
     const level = profile ? power * profile.gain * this.layers.engine : .035 + intensity * .08;
     const fade = audible ? .1 : .01;
     this.target(this.engineGain.gain, audible ? level : 0, fade);

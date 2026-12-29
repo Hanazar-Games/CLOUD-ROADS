@@ -92,6 +92,43 @@ test('a muted horn layer cannot duck the background score', async () => {
   audio.dispose();
 });
 
+test('a distant train horn leaves music and nearby traffic alone, even after another warning ends', async () => {
+  const audio = new AudioEngine(() => new Context(), undefined, { railHorn: 1 });
+  await audio.unlock();
+  const frame = { ...running, maxSpeed: 56, rail: { distanceGain: 0, passing: .7 } };
+  audio.update(frame);
+  audio.tone(310, .8, 0, 'triangle', 'sfx', .17, 'horn', 'railHorn');
+  assert.equal(audio.music.gain.value, audio.volumes.music);
+  assert.ok(audio.railLayers.pass.gain.gain.value > 0);
+  audio.event('stall');
+  assert.equal(audio.music.gain.value, audio.volumes.music * .4);
+  audio.context.currentTime = .5;
+  audio.update(frame);
+  assert.equal(audio.music.gain.value, audio.volumes.music);
+  audio.dispose();
+});
+
+test('music follows the current horn range without extending or restarting the horn', async () => {
+  const audio = new AudioEngine(() => new Context(), undefined, { railHorn: 1 });
+  await audio.unlock();
+  const listen = distanceGain => audio.update({ ...running, maxSpeed: 56, rail: { distanceGain } });
+  listen(1);
+  audio.tone(310, .8, 0, 'triangle', 'sfx', .17, 'horn', 'railHorn');
+  assert.equal(audio.music.gain.value, audio.volumes.music * .4);
+  audio.context.currentTime = .2;
+  listen(0);
+  assert.equal(audio.music.gain.value, audio.volumes.music);
+  audio.setVolume('music', .7);
+  assert.equal(audio.music.gain.value, .7);
+  audio.context.currentTime = .4;
+  listen(.5);
+  assert.equal(audio.music.gain.value, .7 * .4);
+  audio.context.currentTime = 1;
+  listen(1);
+  assert.equal(audio.music.gain.value, .7);
+  audio.dispose();
+});
+
 test('rapid theme changes keep fading sources bounded and dispose every connection', async () => {
   const audio = await setup();
   for (let i = 0; i < 100; i++) {

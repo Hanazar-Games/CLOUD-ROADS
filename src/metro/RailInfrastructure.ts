@@ -2,14 +2,16 @@ import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Insta
 import { batchMeshes } from '../aviation/model-utils.js';
 import type { RoadCorridor } from '../road/RoadCorridor';
 import type { Footprint } from '../road/RoadIndex';
-import { railFootprint } from './RailFrame';
+import { railFootprint, railWorld } from './RailFrame';
 import type { RailRoute } from './MetroConfig';
 import { BRIDGE_DECK_Y, BRIDGE_MIN_LIFT, BRIDGE_SPAN, type MetroLine } from './MetroLine';
 
-const refreshSupports = new WeakMap<Object3D, (corridor?: RoadCorridor, elevation?: number) => void>();
+type GroundHeight = (x: number, z: number) => number | undefined;
+type Footing = { base: Matrix4; plinth: Matrix4; shaft: Matrix4 };
+const refreshSupports = new WeakMap<Object3D, (corridor?: RoadCorridor, elevation?: number, terrain?: GroundHeight) => void>();
 
-export function updateRailBridgeClearance(bridge: Object3D, corridor: RoadCorridor, elevation: number): void {
-  refreshSupports.get(bridge)?.(corridor, elevation);
+export function updateRailBridgeClearance(bridge: Object3D, corridor: RoadCorridor | undefined, elevation: number, terrain?: GroundHeight): void {
+  refreshSupports.get(bridge)?.(corridor, elevation, terrain);
 }
 
 export function createRailBridge(line: MetroLine, route: RailRoute, lane: number, start: number, end: number): Group | undefined {
@@ -21,7 +23,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
   if (!automatic && !crossings.length && line.geometry.structure !== 'viaduct') return;
   const clearance = (x: number) => line.bridgeClearance(x, route, lane);
   const root = new Group(), deck = new Group(), piers = new Group(), bearings = new Group();
-  const supports: { area: Footprint; low: number; high: number; parts: Map<Material, Matrix4[]> }[] = [];
+  const supports: { area: Footprint; low: number; high: number; feet: Footing[]; extension: number; parts: Map<Material, Matrix4[]> }[] = [];
   root.name = 'rail-bridge';
   const concrete = new MeshStandardMaterial({ color: 0x818b8c, roughness: .86 });
   const steel = new MeshStandardMaterial({ color: 0x3c525c, metalness: .48, roughness: .48 });
@@ -32,10 +34,11 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
   const section = (x: number) => line.bridgeSection(x, route, lane);
   type Section = ReturnType<typeof section>;
   const put = (group: Group, material: Material, { point, center }: Section, across: number, y: number, w: number, h: number, length: number) => {
-    across += center;
     const mesh = new Mesh(box, material);
-    mesh.position.set(point.x - start + across * Math.cos(point.heading), point.y + y, point.z + across * Math.sin(point.heading));
-    mesh.rotation.set(group === deck ? point.pitch : 0, -point.heading, 0, 'YXZ'); mesh.scale.set(w, h, length); group.add(mesh);
+    mesh.position.set(point.x - start, point.y + y, point.z + center + across);
+    const pitch = group === deck ? Math.atan(Math.tan(point.pitch) / Math.sin(point.heading)) : 0;
+    mesh.rotation.set(pitch, -Math.PI / 2, 0, 'YXZ'); mesh.scale.set(w, h, length); group.add(mesh);
+    return mesh.matrix;
   };
   // Shared end sections close the outside of curves and taper the deck through turnouts.
   const span = (a: Section, b: Section, material: Material, side: number, inset: number, y: number, h: number, w = 0, bevel = 0) => {
@@ -46,7 +49,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
       const { point, center, width } = pos.getZ(i) > 0 ? a : b;
       const half = width / 2 - inset - (pos.getY(i) < 0 ? bevel : 0);
       const offset = center + (side ? side * half + w * pos.getX(i) : 2 * half * pos.getX(i));
-      batch.points.push(point.x - start + offset * Math.cos(point.heading), point.y + y + h * pos.getY(i), point.z + offset * Math.sin(point.heading));
+      batch.points.push(point.x - start, point.y + y + h * pos.getY(i), point.z + offset);
     }
     for (const index of box.index!.array) batch.indices.push(first + index);
   };
@@ -65,7 +68,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
       if (route === 'depot' || route === 'main' && side > 0 && line.depotAt(x)) {
         const clear = [a, b].every(({ point, center, width }) => {
           const across = center + side * (width / 2 - .19);
-          return line.mastClearsTracks(point.x + across * Math.cos(point.heading), point.z + across * Math.sin(point.heading));
+          return line.mastClearsTracks(point.x, point.z + across);
         });
         if (!clear) continue;
       }
@@ -78,18 +81,21 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
     const lift = clearance(x);
     if (lift < 4.2 || shared && x > shared.start && x < shared.end) continue;
     if (crossings.some(crossing => Math.abs(crossing.x - x) < 16)) continue;
-    const at = section(x), { width, point, center } = at;
+    const at = section(x), { width } = at;
     const paired = width >= 13 || lift > 48 && width >= 9;
     const shaftWidth = paired ? Math.min(width * .32, 1.9 + lift * .035) : Math.min(6.2, 2.65 + lift * .06);
     const shaftDepth = Math.min(7.5, 2.45 + Math.max(0, lift - 20) * .05);
-    if (route === 'main' && line.crossesStationPassage(x, shaftDepth / 2 + 1.1 + width * Math.abs(Math.cos(point.heading)))) continue;
+    if (route === 'main' && line.crossesStationPassage(x, shaftDepth / 2 + 1.1)) continue;
     const support = new Group();
+    const reach = shaftDepth / 2 + 1.1;
+    const ground = (s: number) => line.railY(s, route, lane) - clearance(s);
+    const depth = at.point.y - Math.min(at.point.y - lift, ground(x - reach), ground(x + reach)) + .65;
+    const feet: Footing[] = [];
     for (const offset of paired ? [-width * .24, width * .24] : [0]) {
-      const foot = x + (center + offset) * Math.cos(point.heading);
-      const depth = Math.max(3, clearance(foot) + point.y - line.railY(foot, route, lane) + .65);
-      put(support, concrete, at, offset, -depth - .48, shaftWidth + 2.5, 1.6, shaftDepth + 2.2);
-      put(support, concrete, at, offset, -depth + .29, shaftWidth + .95, .8, shaftDepth + 1);
-      put(support, concrete, at, offset, -(depth + 2.45) / 2, shaftWidth, depth - 2.45, shaftDepth);
+      const base = put(support, concrete, at, offset, -depth - .48, shaftWidth + 2.5, 1.6, shaftDepth + 2.2);
+      const plinth = put(support, concrete, at, offset, -depth + .29, shaftWidth + .95, .8, shaftDepth + 1);
+      const shaft = put(support, concrete, at, offset, -(depth + 2.45) / 2, shaftWidth, depth - 2.45, shaftDepth);
+      feet.push({ base, plinth, shaft });
       put(support, concrete, at, offset, -3.02, shaftWidth + 1.25, .65, shaftDepth + .35);
     }
     if (paired && lift >= 28) {
@@ -107,7 +113,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
       parts.get(node.material)!.push(node.matrix);
     }
     supports.push({ area: railFootprint(bounds.min.x + start, bounds.max.x + start, bounds.min.z, bounds.max.z),
-      low: bounds.min.y, high: bounds.max.y, parts });
+      low: bounds.min.y, high: bounds.max.y, feet, extension: 0, parts });
   }
   for (const [material, { points, indices }] of sections) {
     const geometry = new BufferGeometry();
@@ -133,10 +139,34 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
     });
     root.add(piers, bearings);
     let last = '';
-    const refresh = (corridor?: RoadCorridor, elevation = 0) => {
-      const visible = supports.map(({ area, low, high }) => !corridor?.overlapsFootprint(area, 1.5, elevation + low - 1, elevation + high + 3.5));
+    const refresh = (corridor?: RoadCorridor, elevation = 0, terrain?: GroundHeight) => {
+      let moved = false;
+      const visible = supports.map(support => {
+        const { area, low, high, feet } = support;
+        let floor = Infinity;
+        // The distant mesh can cut below the analytic slope. Only extend the buried end of each shaft.
+        if (terrain) for (const { base } of feet) {
+          const m = base.elements, { x, z } = railWorld(start + m[12], m[14]);
+          floor = Math.min(floor, terrain(x, z) ?? Infinity);
+          for (const dx of [-.5, .5]) for (const dz of [-.5, .5])
+            floor = Math.min(floor, terrain(x + dx * m[2], z + dz * m[8]) ?? Infinity);
+        }
+        const extension = Math.max(0, elevation + low + .5 - floor);
+        if (extension !== support.extension) {
+          const delta = extension - support.extension;
+          for (const { base, plinth, shaft } of feet) {
+            base.elements[13] -= delta;
+            plinth.elements[13] -= delta;
+            shaft.elements[13] -= delta / 2;
+            shaft.elements[5] += delta;
+          }
+          support.extension = extension;
+          moved = true;
+        }
+        return !corridor?.overlapsFootprint(area, 1.5, elevation + low - extension - 1, elevation + high + 3.5);
+      });
       const signature = visible.map(Number).join('');
-      if (signature === last) return;
+      if (!moved && signature === last) return;
       last = signature;
       for (const mesh of meshes) {
         mesh.count = 0;

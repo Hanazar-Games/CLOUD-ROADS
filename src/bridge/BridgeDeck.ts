@@ -22,6 +22,10 @@ export class BridgeDeck extends Mesh<BufferGeometry, MeshStandardMaterial> {
     const width = this.profile.halfWidth * 2 + 0.8;
     const section = [[-width / 2, -0.04], [width / 2, -0.04], [width / 2, -0.55],
       [width * 0.32, -this.depth], [-width * 0.32, -this.depth], [-width / 2, -0.55]];
+    const sides = section.map((a, i) => {
+      const b = section[(i + 1) % section.length], dx = b[0] - a[0], dy = b[1] - a[1];
+      return { ends: [a, b], dx, dy, length: Math.hypot(dx, dy) };
+    });
     const vertices = spans.reduce((sum, span) => sum + span.samples.length * 12 + 12, 0) * this.profile.centers.length;
     const indices = spans.reduce((sum, span) => sum + (span.samples.length - 1) * 36 + 24, 0) * this.profile.centers.length;
     const vertexCapacity = this.geometry.getAttribute('position').count, indexCapacity = this.geometry.getIndex()!.count;
@@ -41,12 +45,12 @@ export class BridgeDeck extends Mesh<BufferGeometry, MeshStandardMaterial> {
       const base = vertex;
       for (const sample of span.samples) {
         const { right: r, normal: n } = roadFrame(sample), p = sample.position;
-        for (let side = 0; side < 6; side++) {
-          const a = section[side], b = section[(side + 1) % 6], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
-          for (const [offset, height] of [a, b]) {
+        for (const { ends, dx, dy, length } of sides) {
+          const nx = (-r.x * dy + n.x * dx) / length, ny = (-r.y * dy + n.y * dx) / length, nz = (-r.z * dy + n.z * dx) / length;
+          for (const [offset, height] of ends) {
             positions.setXYZ(vertex, p.x - anchorX + r.x * (center + offset) + n.x * height,
               p.y + r.y * (center + offset) + n.y * height, p.z - anchorZ + r.z * (center + offset) + n.z * height);
-            normals.setXYZ(vertex++, (-r.x * dy + n.x * dx) / length, (-r.y * dy + n.y * dx) / length, (-r.z * dy + n.z * dx) / length);
+            normals.setXYZ(vertex++, nx, ny, nz);
           }
         }
       }

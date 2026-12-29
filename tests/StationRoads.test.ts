@@ -29,8 +29,23 @@ function setup(id: number, straight = false, seed = 'CLOUD-ROAD-001', preset = W
   const connections = stationRoads(height, samples, tunnels, corridor, target.z);
   const surface = new DrivingSurface({ seed, options, network, road, bridges: [], tunnels, services: [], connections,
     groundHeight: () => -1000 });
-  return { height, samples, target, elevation, line, station, court, corridor, connections, surface, tunnels, options, routes };
+  return { height, samples, target, elevation, line, station, court, corridor, connections, surface, tunnels, options, routes, network };
 }
+
+it('rejects obstructed ocean approaches early while retaining the complete selected roads', () => {
+  const { height, samples, tunnels, corridor: base, target, options, network, connections } = setup(13, false, 'CLOUD-OCEAN');
+  const grounds = network.junctions.flatMap(j => j.interchange ? [j.interchange.ground] : j.protection ? [j.protection] : []);
+  const corridor = new RoadCorridor(base.edges, options, [...base.services.sites, ...grounds]);
+  let probes = 0;
+  const distance = corridor.distance.bind(corridor);
+  corridor.distance = (...args) => { probes++; return distance(...args); };
+  const roads = stationRoads(height, samples, tunnels, corridor, target.z);
+  expect(connections.map(site => site.stationId)).toEqual([12, 13, 14]);
+  expect(roads).toEqual([connections[1]]);
+  expect(roads[0].ground.access.every(({ a }) => a.cutRadius !== undefined)).toBe(true);
+  expect(roads[0].ground.access.filter(({ b }) => b.cutRadius === undefined)).toHaveLength(1);
+  expect(probes).toBeLessThan(8000);
+});
 
 it.each([[0, false], [1, false], [2, false], [4, false], [14, false], [8, true]] as const)(
   'joins the actual road shoulder to both station approaches at station %i (straight %s)', (id, straight) => {

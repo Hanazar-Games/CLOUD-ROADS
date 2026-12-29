@@ -119,6 +119,9 @@ test('keeps the release close button reachable while reading the oldest announce
   await (await control(page, page.getByRole('button', { includeHidden: true, name: '关闭公告' }))).click();
   await expect(page.locator('#release-notes')).toBeHidden();
   await expect(page.locator('#release-open')).toBeFocused();
+  await page.locator('#release-open').click();
+  await expect(page.locator('#release-current h3')).toBeInViewport();
+  await expect(page.locator('#release-notes details')).not.toHaveAttribute('open', '');
 });
 
 test('closes overlapping debug telemetry with a visible control in a narrow window', async ({ page }) => {

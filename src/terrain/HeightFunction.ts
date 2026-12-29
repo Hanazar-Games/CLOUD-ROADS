@@ -32,6 +32,8 @@ export class HeightFunction {
   readonly regionSize: number;
   private readonly regions?: TerrainRegions;
   private readonly valleyWidth: number;
+  private readonly oceanOffset: number = 0;
+  private readonly islandGround?: (x: number, z: number, shore?: number) => number;
 
   constructor(readonly seed: string, readonly terrain: TerrainKind = 'alpine', roadType: WorldOptions['roadType'] = 'mountain', private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metroLayout?: MetroLayout) {
     this.noise = new Noise(hashSeed(seed)); this.ranges = new MountainRanges(seed, (roadType === 'highway' ? 64000 : 32000) / options.mountainDensity);
@@ -46,13 +48,20 @@ export class HeightFunction {
     this.valleyWidth = supportsRoadValley(terrain) ? options.valleyWidth : 0;
     const ascending = options.elevationDirection === 'random' ? hashSeed(`${seed}:altitude-start`) % 2 === 0 : options.elevationDirection === 'up';
     const start = absoluteElevation(options) ? (ascending ? options.altitudeMin : options.altitudeMax) - 1 : this.naturalSample(128, 128);
+    if (terrain === 'ocean' && options.mountainHeight === 'natural' && absoluteElevation(options))
+      this.oceanOffset = start - this.naturalSample(128, 128);
     this.airports = createAirportPlacements(seed, natural, z => this.ranges.sample(z).x, start);
     const water = terrain === 'ocean' ? 'ocean' : options.water;
     this.mainRoad = new RoadGenerator(seed, this.roadTerrain, options);
     const bridge = this.mainRoad.firstBridge;
     if (bridge) this.opening = { ...bridge.position, length: options.landmarkLength };
-    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options, hashSeed(`${seed}:rail`) ^ (metroLayout?.spacingSeed ?? 1), this.mainRoad, seed, this.roadTerrain.sample);
     if (water !== 'off' && !isExtraterrestrial(terrain)) this.water = new WaterField(this, water, options);
+    if (this.water?.kind === 'ocean' && options.mountainHeight === 'range') {
+      const field = this.water;
+      this.islandGround = (x, z, shore = field.distance(x, z)) => field.bed(shore, this.roadTerrain.sample(x, z));
+    }
+    this.metroLine = new MetroLine(metroLayout, this.airports[0].elevation, options, hashSeed(`${seed}:rail`) ^ (metroLayout?.spacingSeed ?? 1),
+      this.mainRoad, seed, this.islandGround ?? this.roadTerrain.sample);
   }
 
   route(z: number) {
@@ -68,13 +77,23 @@ export class HeightFunction {
   railDeckWidth(x: number, z: number) {
     const bridge = this.metroLine.sharedBridge;
     const at = railLocal(x, z);
-    return bridge && at.x >= bridge.start && at.x <= bridge.end && Math.abs(bridge.z - at.z) < .1
-      ? this.metroLine.bridgeSection(at.x).width : 0;
+    if (!bridge || at.x < bridge.start || at.x > bridge.end || Math.abs(bridge.z - at.z) >= .1) return 0;
+    const { point, center, width } = this.metroLine.bridgeSection(at.x);
+    // The towers straddle the road center, even when a single track has an offset walkway.
+    return width + 2 * Math.abs(point.z + center - bridge.z);
   }
 
   sample(x: number, z: number): number {
+    return this.transportHeight(x, z);
+  }
+
+  private transportHeight(x: number, z: number, shore?: number): number {
+    if (this.islandGround && this.water) {
+      shore ??= this.water.distance(x, z);
+      if (shore <= 16) return this.water.bed(shore, 0);
+    }
+    let ground = this.islandGround?.(x, z, shore) ?? this.roadTerrain.sample(x, z);
     const rail = railLocal(x, z);
-    let ground = this.roadTerrain.sample(x, z);
     const bridge = this.opening;
     if (bridge) {
       const outside = Math.max(z - bridge.z, bridge.z - bridge.length - z);
@@ -106,19 +125,25 @@ export class HeightFunction {
     return this.metroLine.terrainHeight(rail.x, rail.z, this.airports[0].elevation, ground);
   }
 
-  surface(x: number, z: number, corridor: RoadCorridor, shore?: number, ceiling = Infinity, natural?: number): number {
+  surface(x: number, z: number, corridor: RoadCorridor | undefined, shore?: number, ceiling = Infinity, natural?: number): number {
     if (this.water && this.water.kind !== 'ocean') natural ??= this.sample(x, z);
     shore ??= this.water?.distance(x, z, corridor, natural);
     if (this.water && shore !== undefined && shore <= 16) return this.water.bed(shore, 0);
-    natural ??= this.sample(x, z);
-    let ground = corridor.height(x, z, natural, true);
-    if (ground > ceiling) ground = corridor.height(x, z, natural);
-    return this.water && shore !== undefined ? this.water.bed(shore, ground, natural) : ground;
+    if (this.islandGround) {
+      natural = this.transportHeight(x, z, shore);
+      shore = undefined;
+    } else natural ??= this.sample(x, z);
+    const ground = corridor?.height(x, z, natural, true) ?? natural;
+    const surface = this.water && shore !== undefined ? this.water.bed(shore, ground, natural) : ground;
+    if (!corridor || surface <= ceiling) return surface;
+    // The shoreline shapes the visible hillside, never the buried roadbed.
+    const bed = corridor.height(x, z, natural);
+    return bed < ground && bed <= ceiling ? bed : surface;
   }
 
   naturalSample(x: number, z: number): number {
     const density = this.options.mountainDensity, sx = 128 + (x - 128) * density, sz = 128 + (z - 128) * density;
-    if (this.terrain === 'ocean') return this.remapHeight(64 + this.noise.fractal(sx / 1250, sz / 1250, 3) * 15
+    if (this.terrain === 'ocean') return this.oceanOffset + this.remapHeight(64 + this.noise.fractal(sx / 1250, sz / 1250, 3) * 15
       + this.noise.sample(sx / 160, sz / 160) * 2.4);
     if (this.terrain === 'moon' || this.terrain === 'mars')
       return this.remapHeight(planetHeight(this.noise, sx, sz, this.terrain === 'mars'));

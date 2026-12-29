@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { RoadSpine } from '../src/road/RoadSpine';
-import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
+import { HeightFunction } from '../src/terrain/HeightFunction';
+import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { RoadNetwork } from '../src/road/RoadNetwork';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
 import { roadProfile } from '../src/road/RoadProfile';
@@ -93,6 +94,97 @@ it('separates interchange crossings vertically and samples the selected deck', (
   expect(surface.ceiling(x, z, junction.sample.position.y)).toBeLessThan(point.position.y);
   surface.level = point.position.y;
   expect(surface.sample(x, z).height).toBeCloseTo(point.position.y, 1);
+});
+
+it('stays on the through lane across all three Harbor exits and retains the deck when returning from a ramp', () => {
+  const seed = 'CLOUD-HARBOR', settings = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const height = new HeightFunction(seed, settings.terrain, settings.roadType, settings);
+  const road = new RoadSpine(height.mainRoad), network = new RoadNetwork(seed, height, settings, road);
+  visit(network);
+  const junction = network.junctions[0], lane = roadProfile(settings).lanes.at(-1)!.offset;
+  expect(junction.ramps).toHaveLength(3);
+  const ramps = junction.ramps.map(({ sample, id }) => ({
+    entry: sample.distance, branch: network.routes.find(r => r.id === id)!,
+  }));
+  const follow = (spine: RoadSpine, distance: number) => {
+    const p = spine.segments.find(s => s.start.distance <= distance && s.end.distance >= distance)!.atDistance(distance);
+    const x = p.position.x + lane * Math.cos(p.heading), z = p.position.z + lane * Math.sin(p.heading);
+    network.update(x, z, p.position.y + 1, 4000);
+    return Math.abs(spine.nearest(x, z)!.distance - distance);
+  };
+  for (const { entry } of ramps) {
+    for (let d = 0; d <= 200; d += 4) {
+      expect(follow(road, entry + d)).toBeLessThan(.1);
+      expect(network.active.id).toBe('root');
+    }
+  }
+  const { entry, branch } = ramps.at(-1)!;
+  for (let i = 0; i < 30; i++) follow(branch.road, 180);
+  expect(network.active.id).toBe(branch.id);
+  for (let d = 180; d >= 0; d -= 4) follow(branch.road, d);
+  for (let d = 4; d <= 180; d += 4) {
+    expect(follow(road, entry - d)).toBeLessThan(.1);
+    expect(network.active.id).toBe('root');
+  }
+});
+
+it('restores a trimmed interchange approach when turning around just beyond the preload radius', () => {
+  const settings = { ...options, routeStyle: 0 as const };
+  const root = new RoadSpine('turnaround', flat, settings), network = new RoadNetwork('turnaround', flat, settings, root);
+  visit(network);
+  for (const id of network.junctions[0].exits) {
+    const { road, definition } = network.routes.find(r => r.id === id)!;
+    const origin = road.generator.start.position.z;
+    for (let i = 0; i < 200 && !road.update(origin - 4001); i++) { /* Clear the ramp. */ }
+    expect(road.segments[0].start.distance).toBeGreaterThan(0);
+    for (let i = 0; i < 200 && !road.update(origin); i++) { /* Return to the ramp. */ }
+    expect(road.segments[0]).toBe(definition.prefix[0]);
+    expect(road.segments[definition.prefix.length].start.distance).toBe(road.generator.start.distance);
+  }
+});
+
+it.each([
+  ['mountain', 'parent'], ['highway', 'parent'], ['highway', 'opposite'], ['highway', 'branch'], ['mountain', 'branch'],
+] as const)('restores a cached %s ramp when returning via the %s road', (roadType, via) => {
+  const settings = { ...options, roadType, routeStyle: 0 as const, maxGrade: .06 };
+  const root = new RoadSpine('full-interchange', flat, settings), network = new RoadNetwork('full-interchange', flat, settings, root);
+  visit(network);
+  const junction = network.junctions[0], id = junction.exits[0];
+  const branch = network.routes.find(r => r.id === id)!.road.fork();
+  const opposite = network.routes.find(r => r.id === junction.exits[1]);
+  while (!branch.advanceToDistance(12500)) { /* Locate a distant point on the child road. */ }
+  const go = (p: { x: number; y: number; z: number }) => {
+    for (let i = 0; i < 80; i++) network.update(p.x, p.z, p.y + 1, 4000);
+  };
+  const at = (d: number) => branch.segments.find(s => s.start.distance <= d && s.end.distance >= d)!.atDistance(d).position;
+  if (via === 'branch') {
+    while (!root.advanceToDistance(33000)) { /* Travel past the junction. */ }
+    go(root.segments.find(s => s.end.distance >= 32000)!.atDistance(32000).position);
+    go(at(900));
+    expect(network.active.id).toBe(id);
+    expect(network.junctions.find(j => j.id === junction.id)).toBeDefined();
+    go(root.segments.find(s => s.end.distance >= 19960)!.atDistance(19960).position);
+    expect(network.active.id).toBe('root');
+    return;
+  }
+  go(at(900)); go(at(12000));
+  expect(network.active.id).toBe(id);
+  expect(network.active.road.segments[0].start.distance).toBeGreaterThan(4000);
+  go(via === 'opposite' ? opposite!.road.segments.find(s => s.end.distance >= 900)!.atDistance(900).position : junction.sample.position);
+  expect(network.active.id).toBe(via === 'opposite' ? opposite!.id : 'root');
+  expect(network.routes.find(r => r.id === id)!.road.segments[0].start.distance).toBe(0);
+  go(at(900));
+  expect(network.active.id).toBe(id);
+});
+
+it('restores the opposite half of the airport road after jumping across the origin', () => {
+  const settings = { ...options, routeStyle: 0 as const, landmarkBridges: false };
+  const root = new RoadSpine('airport-return', flat, settings), network = new RoadNetwork('airport-return', flat, settings, root);
+  for (const z of [128, -11872, 1028, 128, -772]) {
+    for (let i = 0; i < 80; i++) network.update(128, z, 102, 4000);
+    expect(network.nearest(128, z, 102)!.error).toBeLessThan(.01);
+  }
+  expect(network.active.id).toBe('root');
 });
 
 it('returns through the start and bounds cached branches across repeated choices', () => {

@@ -1,6 +1,6 @@
 import { railLocal, railPose } from '../src/metro/RailFrame';
 import { expect, test, vi } from 'vitest';
-import { Box3, Matrix4, Mesh, Scene, Vector3, type InstancedMesh } from 'three';
+import { Box3, Matrix4, Mesh, Raycaster, Scene, Vector3, type InstancedMesh } from 'three';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { MetroLine } from '../src/metro/MetroLine';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, RAIL_CARGO_TYPES, readRailFreight, readRailGeometry } from '../src/metro/MetroConfig';
@@ -22,6 +22,27 @@ test.each(RAIL_CARGO_TYPES)('%s has a distinct reinforced body at both levels of
     expect(vertices(variant)).not.toBe(vertices(base));
     disposeAircraftObject(variant);
     disposeAircraftObject(base);
+  }
+});
+
+test.each([10, 18])('%d m tank ladders clear the vessel and lead to an exposed hatch', length => {
+  for (const reinforced of [false, true]) {
+    const wagon = createWagonModel('tank', length, 35, true, false, reinforced);
+    wagon.updateMatrixWorld(true);
+    const roof = (x: number) => new Raycaster(new Vector3(x, 4, .15), new Vector3(0, -1, 0)).intersectObject(wagon)[0].point.y;
+    for (const side of [-1, 1]) {
+      for (const y of [1.975, 2.26, 2.545]) {
+        const rung = new Raycaster(new Vector3(side * 2, y, 0), new Vector3(-side, 0, 0)).intersectObject(wagon)[0].point;
+        expect(Math.hypot(rung.x, rung.y - 2.21)).toBeGreaterThan(1.22);
+      }
+      const entry = new Raycaster(new Vector3(side * 2, 3.77, 0), new Vector3(-side, 0, 0), 0, 1.55);
+      expect(entry.intersectObject(wagon)).toHaveLength(0);
+      const deck = roof(side * .56);
+      expect(deck).toBeGreaterThan(3.4);
+      expect(roof(0) - deck).toBeGreaterThan(.1);
+    }
+    expect(wagon.children.filter(child => child instanceof Mesh)).toHaveLength(3);
+    disposeAircraftObject(wagon);
   }
 });
 

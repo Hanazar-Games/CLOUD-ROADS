@@ -4,17 +4,19 @@ import {
 } from 'three';
 import { AIRCRAFT } from '../aviation/aircraft-flight.js';
 import { disposeAircraftObject, loadAircraftModel, updateAircraftGearModel } from '../aviation/aircraft-models.js';
-import { vehicleProfiles, type VehicleKind } from '../vehicle/VehicleConfig';
+import { vehicleProfiles, type VehicleKind, type VehicleProfile } from '../vehicle/VehicleConfig';
 import { vehicleProxy } from '../vehicle/VehicleProxy';
 import type { PlayerPose, RoomPlayer } from './protocol';
 
 const colors = [0x69e5da, 0xf4cb77, 0x93b9ff, 0xf39ea7, 0xb3d788, 0xc1abf8, 0xf5a67f, 0x83d6f7];
 const attitude = new Euler(0, 0, 0, 'YXZ');
 const targetRotation = new Quaternion();
+const relativeRotation = new Quaternion();
 const targetPosition = new Vector3();
 
 interface Peer {
   root: Group;
+  trailers: Mesh[];
   label: Sprite;
   labelHeight: number;
   setGear?: (position: number) => void;
@@ -53,6 +55,7 @@ export class RemotePlayers {
       const distance = Math.hypot(pose.x - origin.x - camera.x, pose.y - camera.y, pose.z - origin.z - camera.z);
       const drawDistance = pose.kind === 'plane' ? 18000 : 2500;
       let peer = this.peers.get(id);
+      const created = !peer;
       if (!peer && distance <= drawDistance) {
         peer = this.create(pose, number);
         this.peers.set(id, peer);
@@ -60,12 +63,14 @@ export class RemotePlayers {
       if (!peer) continue;
       targetPosition.set(pose.x, pose.y, pose.z);
       targetRotation.setFromEuler(attitude.set(pose.pitch, -pose.heading, pose.kind === 'plane' ? -pose.roll : pose.roll));
-      if (peer.position.distanceToSquared(targetPosition) > 130 ** 2) {
-        peer.position.copy(targetPosition);
-        peer.root.quaternion.copy(targetRotation);
-      } else {
-        peer.position.lerp(targetPosition, blend);
-        peer.root.quaternion.slerp(targetRotation, blend);
+      const alpha = created || peer.position.distanceToSquared(targetPosition) > 130 ** 2 ? 1 : blend;
+      peer.position.lerp(targetPosition, alpha);
+      peer.root.quaternion.slerp(targetRotation, alpha);
+      for (let i = 0; i < peer.trailers.length; i++) {
+        const trailer = pose.trailers![i];
+        relativeRotation.copy(targetRotation).invert();
+        targetRotation.setFromEuler(attitude.set(trailer.pitch, -trailer.heading, trailer.roll));
+        peer.trailers[i].quaternion.slerp(relativeRotation.multiply(targetRotation), alpha);
       }
       peer.setGear?.(pose.gear ?? 0);
       peer.root.position.set(peer.position.x - origin.x, peer.position.y, peer.position.z - origin.z);
@@ -84,7 +89,7 @@ export class RemotePlayers {
     const controller = new AbortController();
     const material = new MeshStandardMaterial({ color, roughness: .78 });
     let labelHeight = 2.2, releaseModel = () => {};
-    const primitives: Mesh[] = [];
+    const primitives: Mesh[] = [], trailers: Mesh[] = [];
     const add = (geometry: BoxGeometry | CapsuleGeometry, x: number, y: number, z: number) => {
       const mesh = new Mesh(geometry, material);
       mesh.position.set(x, y, z);
@@ -93,15 +98,21 @@ export class RemotePlayers {
     };
 
     if (pose.kind === 'car' && Object.hasOwn(vehicleProfiles, pose.model)) {
-      const kind = pose.model as VehicleKind, profile = vehicleProfiles[kind];
-      const [chassis, ...trailers] = vehicleProxy(kind);
-      trailers.forEach(geometry => geometry.dispose());
-      const colors = chassis.getAttribute('color'), paint = chassis.getAttribute('paintMask'), tint = new Color(profile.paint);
-      for (let i = 0; i < colors.count; i++) if (paint.getX(i)) colors.setXYZ(i, tint.r, tint.g, tint.b);
+      const kind = pose.model as VehicleKind, profile: VehicleProfile = vehicleProfiles[kind];
+      const tint = new Color(profile.paint);
       material.color.set(0xffffff);
       material.vertexColors = true;
-      body.add(new Mesh(chassis, material));
-      releaseModel = () => chassis.dispose();
+      for (const [i, geometry] of vehicleProxy(kind).entries()) {
+        const colors = geometry.getAttribute('color'), paint = geometry.getAttribute('paintMask');
+        for (let j = 0; j < colors.count; j++) if (paint.getX(j)) colors.setXYZ(j, tint.r, tint.g, tint.b);
+        const mesh = new Mesh(geometry, material);
+        if (i) {
+          mesh.position.z = -profile.trailers![i - 1].hitchAlong;
+          trailers.push(mesh);
+        }
+        (primitives.at(-1) ?? body).add(mesh);
+        primitives.push(mesh);
+      }
       labelHeight = profile.height + .35;
     } else if (pose.kind === 'plane') {
       labelHeight = 5;
@@ -142,9 +153,8 @@ export class RemotePlayers {
     container.add(root, label);
     this.root.add(container);
     const position = new Vector3(pose.x, pose.y, pose.z);
-    root.quaternion.setFromEuler(attitude.set(pose.pitch, -pose.heading, pose.kind === 'plane' ? -pose.roll : pose.roll));
     const peer: Peer = {
-      root, label, labelHeight, position, pose,
+      root, trailers, label, labelHeight, position, pose,
       release() {
         controller.abort();
         releaseModel();

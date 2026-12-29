@@ -1,6 +1,7 @@
 import { Group, InstancedMesh, Scene } from 'three';
 import { expect, it, vi } from 'vitest';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
+import { TerrainSurface } from '../src/terrain/TerrainSurface';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { DEFAULT_OPTIONS, WORLD_TRIPS, validWorldOptions } from '../src/world/WorldOptions';
 import { Waterfront } from '../src/world/Waterfront';
@@ -68,6 +69,27 @@ it('keeps the harbor foundations around all terrain vertices under the footprint
     if (Math.abs(p[i] - b.x) > b.width / 2 + 2.5 || Math.abs(p[i + 2] - 6 * 256 - b.z) > b.length / 2 + 2.5) continue;
     expect(p[i + 1]).toBeLessThanOrEqual(b.grade);
     expect(p[i + 1]).toBeGreaterThanOrEqual(b.base);
+  }
+});
+
+it('keeps riverfront plinths above stitched terrain edges without changing plots at a distance', () => {
+  const seed = 'CLOUD-RIVER', g = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed),
+    shoreCityDensity: 100, mountainDensity: 2, terrainRelief: 1.75, waterCoverage: 90 });
+  const coarse = g.generate(-2, -10, 16), fine = g.generate(-2, -10, 64);
+  expect(coarse.buildings).toEqual(fine.buildings);
+  expect(coarse.buildings?.some(b => Math.abs(b.x + 434.72) < .01 && b.style === 'tower')).toBe(true);
+  for (const [cells, tile] of [[16, coarse], [64, fine]] as const) {
+    const surface = new TerrainSurface(cells, tile.positions);
+    for (const b of tile.buildings!) {
+      const halfX = b.width / 2 + 2.5, halfZ = b.length / 2 + 2.5;
+      const heights: number[] = [];
+      for (const side of [-1, 1]) for (let i = -32; i <= 32; i++) {
+        heights.push(surface.sample(b.x + 512 + side * halfX, b.z + 2560 + i / 32 * halfZ).height,
+          surface.sample(b.x + 512 + i / 32 * halfX, b.z + 2560 + side * halfZ).height);
+      }
+      expect(Math.max(...heights)).toBeLessThanOrEqual(b.grade);
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(b.base);
+    }
   }
 });
 

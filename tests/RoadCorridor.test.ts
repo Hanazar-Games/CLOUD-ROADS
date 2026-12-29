@@ -12,6 +12,18 @@ import { roadProfile } from '../src/road/RoadProfile';
 import { BridgeDetector } from '../src/bridge/BridgeDetector';
 
 describe('RoadCorridor', () => {
+  it('invalidates an equal-distance terrain tie when road order changes', () => {
+    const edge = (y: number) => {
+      const a = { x: 128, y, z: 0, nx: 0, ny: 1, nz: 0, ground: 1 };
+      return { a, b: { ...a, z: 256 } };
+    };
+    const roads = [edge(40), edge(52)];
+    const first = new RoadCorridor(roads), second = new RoadCorridor([...roads].reverse());
+    expect(first.height(128, 128, 75)).not.toBe(second.height(128, 128, 75));
+    expect(first.signature(0, 0)).not.toBe(second.signature(0, 0));
+    expect(first.signature(0, 0)).toBe(new RoadCorridor(structuredClone(roads)).signature(0, 0));
+  });
+
   it('limits road fill to five metres and preserves mountains beyond local earthworks', () => {
     const corridor = new RoadCorridor([{
       a: { x: 0, y: 200, z: 300, nx: 0, ny: 1, nz: 0, ground: 1 },

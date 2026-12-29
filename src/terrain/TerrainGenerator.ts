@@ -104,7 +104,7 @@ export class TerrainGenerator {
         water?.copyWithin(gridOffset, offset, offset + 3);
       }
     }
-    const buildings = field && land && cells !== 8 ? waterfrontPlots(this.height, corridor, cx, cz, this.options.shoreCityDensity) : undefined;
+    const buildings = field && land && cells !== 8 ? waterfrontPlots(this.height, corridor, cx, cz, this.options.shoreCityDensity, positions) : undefined;
     const railway = this.height.metroLine;
     const waterMesh = wet && land && water && plantsEnabled ? new TerrainSurface(cells, water) : undefined;
     const plants = plantsEnabled && land ? generateVegetation(this.seed, cx, cz, cells, positions, corridor, this.biomes, this.options.vegetationDensity, railway, bank ? field : undefined) : new Float32Array(0);

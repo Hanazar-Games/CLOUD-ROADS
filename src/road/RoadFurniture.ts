@@ -11,7 +11,7 @@ import { MAX_ROAD_SEGMENTS } from './RoadSpine';
 import { ROAD_SAMPLES } from './RoadSegment';
 import type { ServiceArea } from '../service/ServicePlanner';
 import { BARRIER_RANGE, barrierMatrix, guardrailGeometry, guardrailPostGeometry, roadDistanceSquared, type RoadFocus } from './RoadHardwareGeometry';
-import { hasRoadBarrier } from './RoadProtection';
+import { crossesLampInterval, hasRoadBarrier } from './RoadProtection';
 import { LampGlow } from './LampGlow';
 import { reflectiveMaterial } from '../render/ReflectiveMaterial';
 
@@ -72,7 +72,7 @@ export class RoadFurniture {
         }
         const rangeSquared = roadDistanceSquared(sample, focus);
         const barrier = rangeSquared <= BARRIER_RANGE ** 2, detail = rangeSquared <= 1000 ** 2;
-        const lamp = Math.floor(distance / 40) !== Math.floor(previous.distance / 40);
+        const lamp = crossesLampInterval(previous, sample);
         if (!barrier && !lamp) continue;
         if (tunnels.some(span => span.start.routeId === sample.routeId && (highway
           ? previous.distance >= span.start.distance && distance <= span.end.distance

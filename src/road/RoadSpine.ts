@@ -16,6 +16,7 @@ export class RoadSpine {
   private index = new RoadIndex([]);
   private readonly checkpoints = new Map<number, RoadControlPoint>();
   private resume: RoadControlPoint;
+  private readonly backfill: RoadSegment[] = [];
   openStart = false;
   readonly openings: { start: number; end: number; side: number; interchange?: string }[] = [];
 
@@ -46,14 +47,29 @@ export class RoadSpine {
     return best;
   }
 
-  private append(end: RoadControlPoint): void {
+  private generate(end: RoadControlPoint): RoadSegment {
     const segment = this.generator.next({ ...end, elevated: undefined }), key = Math.floor(segment.end.distance / 2048);
-    this.segments.push(segment); this.generated++; this.version++;
+    this.generated++;
     if (Math.floor(end.distance / 2048) !== key && !this.checkpoints.has(key)) {
-      if (this.checkpoints.size >= 64) this.checkpoints.delete(this.checkpoints.keys().next().value!);
       this.checkpoints.set(key, segment.end);
+      if (this.checkpoints.size > 64) {
+        // Thin out closely spaced checkpoints instead of losing the entire return route.
+        const keys = [...this.checkpoints.keys()].sort((a, b) => a - b);
+        let drop = 1;
+        for (let i = 2; i < keys.length - 1; i++)
+          if (keys[i + 1] - keys[i - 1] < keys[drop + 1] - keys[drop - 1]) drop = i;
+        this.checkpoints.delete(keys[drop]);
+      }
     }
-    if (this.segments.length > MAX_ROAD_SEGMENTS) this.segments.shift();
+    return segment;
+  }
+
+  private append(end: RoadControlPoint): void {
+    this.segments.push(this.generate(end)); this.version++;
+    if (this.segments.length > MAX_ROAD_SEGMENTS) {
+      this.segments.shift();
+      this.backfill.length = 0;
+    }
   }
 
   get samples(): readonly RoadSample[] {
@@ -75,31 +91,65 @@ export class RoadSpine {
   }
 
   update(z: number, budget = 4, halo = ROAD_HALO): boolean {
-    z = Math.min(z, this.generator.start.position.z);
+    const origin = this.generator.start, pending = this.backfill;
+    z = Math.min(z, origin.position.z);
     const first = this.segments[0]?.start, last = this.segments.at(-1)?.end;
     const q = (point: RoadControlPoint) => this.coordinate(point.position.x, point.position.z);
-    const missingBehind = first && first.distance > 0 && q(first) < Math.min(this.generator.start.position.z, z + halo) - 0.001;
-    if (!last || missingBehind || q(last) > z + halo) {
+    const needsApproach = (point: RoadControlPoint) => point.distance > origin.distance && q(point) < Math.min(origin.position.z, z + halo) - .001;
+    const missingBehind = first && needsApproach(first);
+    const deadline = performance.now() + 2;
+    if (missingBehind && q(first) >= z) {
+      // Keep the drivable window indexed while replaying the missing approach.
+      while (this.segments.length > 1 && q(this.segments.at(-1)!.start) <= z - halo) {
+        this.segments.pop();
+        this.version++;
+      }
+      let end = pending.at(-1)?.end ?? this.checkpoint(p => p.distance < first.distance && q(p) >= z + halo);
+      while (end.distance < first.distance && budget > 0) {
+        const segment = this.generate(end);
+        pending.push(segment);
+        budget--;
+        end = segment.end;
+        if (pending.length + this.segments.length > MAX_ROAD_SEGMENTS) pending.shift();
+        if (performance.now() >= deadline) break;
+      }
+      if (end.distance < first.distance) return false;
+      while (pending.length && q(pending.at(-1)!.end) <= z + halo) this.segments.unshift(pending.pop()!);
+      this.segments.length = Math.min(this.segments.length, MAX_ROAD_SEGMENTS);
+      this.version++;
+    } else if (!last || missingBehind || q(last) > z + halo) {
       const resume = this.checkpoint(point => q(point) >= z + halo);
       if (!last || missingBehind || resume.distance > last.distance) {
         this.segments.length = 0;
         this.resume = resume;
-        if (resume === this.generator.start) this.segments.push(...this.prefix);
+        pending.length = 0;
         this.version++;
       }
     }
-    const deadline = performance.now() + 2;
+    if (pending.length && pending.at(-1)!.end.distance !== this.segments[0]?.start.distance) pending.length = 0;
     for (let i = 0; i < budget; i++) {
       const end = this.segments.at(-1)?.end ?? this.resume;
       if (q(end) <= z - halo) break;
       if (i > 0 && performance.now() >= deadline) break;
       this.append(end);
     }
-    while (this.segments.length > 1 && q(this.segments[0].end) > z + halo) {
+    while (this.segments.length > 1 && z + halo < origin.position.z) {
+      const segment = this.segments[0];
+      if (segment.start.distance >= origin.distance) {
+        if (q(segment.end) <= z + halo) break;
+        pending.push(segment);
+      }
       this.segments.shift();
       this.version++;
     }
-    return (this.segments.at(-1) ? q(this.segments.at(-1)!.end) : Infinity) <= z - halo;
+    if (this.prefix.length && z + halo >= origin.position.z && this.segments[0]?.start.distance === origin.distance) {
+      this.segments.unshift(...this.prefix);
+      this.segments.length = Math.min(this.segments.length, MAX_ROAD_SEGMENTS);
+      this.version++;
+    }
+    const keep = Math.min(64, MAX_ROAD_SEGMENTS - this.segments.length);
+    if (pending.length > keep) pending.splice(0, pending.length - keep);
+    return !!this.segments.length && !needsApproach(this.segments[0].start) && q(this.segments.at(-1)!.end) <= z - halo;
   }
 
   nearest(x: number, z: number): RoadSample | undefined {

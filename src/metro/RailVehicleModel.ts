@@ -443,17 +443,29 @@ function tanker(root: Group, length: number, detail: boolean, paint: MeshStandar
     box(root, frame, 0, 1.24, z, 1.85, .50, .61);
     tube(root, frame, [0, 2.21, z - .072], [0, 2.21, z + .072], 1.139, detail ? 24 : 14);
   }
-  tube(root, steel, [0, 3.27, 0], [0, 3.48, 0], .39, 16);
+  tube(root, steel, [0, 3.25, 0], [0, detail ? 3.57 : 3.48, 0], .33, 16);
   if (!detail) return;
-  box(root, frame, .07, 3.46, 0, 1.02, .07, 1.45);
+  box(root, frame, 0, 3.46, 0, 1.92, .07, 1.48);
+  tube(root, paint, [0, 3.57, 0], [0, 3.63, 0], .39, 16);
+  tube(root, frame, [-.13, 3.59, -.37], [.13, 3.59, -.37], .045);
+  tube(root, frame, [-.1, 3.71, 0], [.1, 3.71, 0], .018);
   for (const side of [-1, 1]) {
-    for (const z of [-.28, .28]) tube(root, steel, [side * 1.14, 1.006, z], [side * .62, 3.52, z], .026);
+    tube(root, frame, [side * .1, 3.63, 0], [side * .1, 3.71, 0], .018);
+    box(root, frame, 0, 3.36, side * .62, .5, .15, .12);
+    tube(root, frame, [-.9, 3.77, side * .7], [.9, 3.77, side * .7], .026);
+    for (const z of [-.7, .7]) {
+      tube(root, frame, [side * .9, 3.48, z], [side * .9, 3.77, z], .027);
+      tube(root, frame, [side * .9, 3.77, z], [side * .9, 3.77, z / 2], .026);
+    }
+    const foot = side * 1.25, landing = side * .93, bendY = 2.69, topY = 3.47;
+    for (const z of [-.28, .28]) {
+      tube(root, steel, [foot, .99, z], [foot, bendY, z], .026);
+      tube(root, steel, [foot, bendY, z], [landing, topY, z], .026);
+    }
     for (let y = 1.12; y < 3.46; y += .285) {
-      const x = side * (1.14 - (y - 1.006) * .52 / 2.514);
+      const x = foot + (landing - foot) * Math.max(0, y - bendY) / (topY - bendY);
       tube(root, steel, [x, y, -.29], [x, y, .29], .021);
     }
-    tube(root, frame, [side * .57, 3.77, -.73], [side * .57, 3.77, .73], .026);
-    for (const z of [-.73, .73]) tube(root, frame, [side * .57, 3.48, z], [side * .57, 3.77, z], .027);
   }
 }
 

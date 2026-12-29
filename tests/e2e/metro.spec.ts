@@ -440,14 +440,20 @@ test('changes both station gaps and the train formation, then restores them on r
   expect(errors).toEqual([]);
 });
 
-test('the train remains drivable when the local GLB cannot be loaded', async ({ page }) => {
+test('the train and passenger cabin remain usable when the local GLB cannot be loaded', async ({ page }, info) => {
   await page.route('**/metro-car-kit*.glb', route => route.abort());
   await page.goto('/?seed=CLOUD-METRO-FALLBACK');
   await page.locator('#metro-toggle').click();
   await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'basic');
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
-  await expect(hud.locator('[data-metro-action="passengers"]')).toBeDisabled();
+  await hud.locator('[data-metro-action="passengers"]').click({ timeout: 5000 });
+  await expect(hud).toHaveAttribute('data-rail-view', 'passengers');
+  await expect.poll(() => hud.evaluate(node => node.style.getPropertyValue('--metro-transfer'))).toBe('0');
+  await page.screenshot({ path: info.outputPath('metro-fallback-passengers.png') });
+  await hud.locator('[data-metro-action="passengers"]').click();
+  await expect(hud).toHaveAttribute('data-rail-view', 'follow');
+  await page.locator('#world').focus();
   await page.keyboard.press('KeyW');
   await expect(hud.locator('[data-metro-value="notch"]')).toHaveText('牵引 1');
   await expect.poll(async () => Number(await hud.locator('[data-metro-value="speed"]').textContent())).toBeGreaterThan(0);
@@ -634,6 +640,8 @@ test('loads the sourced station kit and orbits and zooms around the train', asyn
   await page.keyboard.press('KeyZ');
   const hud = page.locator('#metro-hud'), look = hud.locator('.metro-look');
   await expect(look).toBeVisible();
+  await expect(hud.locator('[data-metro-action="pause"]')).toContainText('继续');
+  await expect.poll(() => hud.evaluate(node => node.style.getPropertyValue('--metro-transfer'))).toBe('0');
   await expect(hud.locator('[data-metro-value="look-help"]')).toContainText('360° 环绕');
   const before = await page.screenshot({ path: info.outputPath('station-and-passenger-train.png') });
   await page.mouse.move(640, 330); await page.mouse.down();
@@ -679,4 +687,51 @@ test('reboards at the airport with doors open and waits for the interlock before
   await page.locator('#metro-trip-speed').fill('0.25');
   await page.locator('#metro-trip-speed').press('Enter');
   await expect(hud.locator('[data-metro-value="permitted"]')).toHaveText('0.25');
+});
+
+test('continues a station jump after leaving rail settings', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await page.locator('#metro-toggle').click();
+  await expect(page.locator('#walk-hud')).toBeVisible({ timeout: 20000 });
+  await page.locator('#rail-station-number').fill('3');
+  await page.evaluate(() => {
+    document.getElementById('rail-jump-submit')!.click();
+    document.getElementById('metro-config')!.click();
+  });
+  await page.locator('#metro-cars').fill('9');
+  await expect(page.locator('#rail-jump-submit')).toHaveText('取消定位');
+  await expect(page.locator('#rail-departure')).toHaveValue('airport');
+  await expect(page.locator('#metro-cars')).toHaveValue('9');
+  await page.locator('#metro-editor-close').click();
+  await expect(page.locator('#metro-departure')).toHaveValue('2');
+  await expect(page.locator('#metro-board')).toBeEnabled({ timeout: 20000 });
+});
+
+for (const action of ['close', 'home']) test(`keeps new rail edits open during loading and respects ${action}`, async ({ page }) => {
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await expect(page.locator('[data-metric="Road ready"]')).toHaveText('yes', { timeout: 20000 });
+  await page.evaluate(() => {
+    document.getElementById('metro-toggle')!.click();
+    document.getElementById('metro-config')!.click();
+    const cars = document.querySelector<HTMLInputElement>('#metro-cars')!;
+    cars.value = '9';
+    cars.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page.locator('#metro-board')).toBeEnabled({ timeout: 20000 });
+  const nextUpdate = () => page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await nextUpdate();
+  await expect(page.locator('#metro-editor')).toBeVisible();
+  await expect(page.locator('#metro-cars')).toHaveValue('9');
+  if (action === 'home') {
+    await page.locator('[data-settings-target="explore"]').click();
+    await page.locator('#home').click();
+    await expect(page.locator('#drive-toggle')).toBeEnabled({ timeout: 20000 });
+    await nextUpdate();
+    await expect(page.locator('#walk-hud')).toBeHidden();
+    await expect(page.locator('#metro-dock')).toBeHidden();
+  } else {
+    await page.locator('#metro-editor-close').click();
+    await expect(page.locator('#walk-hud')).toBeVisible();
+  }
+  await expect(page.locator('#world')).toBeFocused();
 });

@@ -33,21 +33,26 @@ function frontage(line: MetroLine, station: MetroStation, elevation: number) {
   });
 }
 
-function approach(sample: RoadSample, side: number, halfWidth: number, end: ServicePoint) {
+function approach(sample: RoadSample, side: number, halfWidth: number, end: ServicePoint,
+  blocked: (point: ServiceAccessPoint, joining: boolean) => boolean) {
   const { right, normal } = roadFrame(sample), offset = side * (halfWidth - .65);
   const start = { x: sample.position.x + right.x * offset, y: sample.position.y + right.y * offset,
     z: sample.position.z + right.z * offset };
   const length = distance(start, end), handle = Math.min(130, length * .35);
-  const count = Math.ceil(length / 6), points: ServiceAccessPoint[] = [], lengths = [0];
+  const count = Math.ceil(length / 6), points: ServiceAccessPoint[] = [];
   const slopeX = -normal.x / normal.y, slopeZ = -normal.z / normal.y;
-  for (let i = 0; i <= count; i++) {
+  // Probe across the whole approach first, then fill every gap before computing grades.
+  const stride = 16;
+  for (let phase = 0; phase < stride; phase++) for (let i = phase; i <= count; i += stride) {
     const t = i / count, u = 1 - t, blend = smooth(t);
     const x = start.x + (end.x - start.x) * blend + 3 * t * u * handle * (u * right.x * side - t);
     const z = start.z + (end.z - start.z) * blend + 3 * t * u * u * handle * right.z * side;
     const point = { x, z, y: 0, slopeX: 0, slopeZ: 0, halfWidth: WIDTH };
-    if (i) lengths.push(lengths[i - 1] + distance(points[i - 1], point));
-    points.push(point);
+    if (i < count && blocked(point, distance(point, sample.position) <= halfWidth + 7)) return;
+    points[i] = point;
   }
+  const lengths = [0];
+  for (let i = 1; i <= count; i++) lengths.push(lengths[i - 1] + distance(points[i - 1], points[i]));
   const total = lengths[count];
   for (const [i, p] of points.entries()) {
     const blend = ramp(lengths[i] / total);
@@ -133,8 +138,8 @@ export function stationRoads(height: HeightFunction, samples: readonly RoadSampl
       return [{ sample, side: Math.sign(lateral), score: length + rise * 3 + .35 * Math.abs(dz) }];
     }).sort((a, b) => a.score - b.score);
     for (const { sample, side } of candidates) {
-      const access = approach(sample, side, halfWidth, end);
-      if (!access || access.some(({ a }) => blocked(a, distance(a, sample.position) <= halfWidth + 7))) continue;
+      const access = approach(sample, side, halfWidth, end, blocked);
+      if (!access) continue;
       add(station, sample, access, side);
       break;
     }

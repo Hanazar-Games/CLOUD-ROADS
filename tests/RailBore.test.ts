@@ -94,6 +94,28 @@ it('rebuilds the lining and terrain when a longer consist extends a streamed pla
   world.dispose();
 });
 
+it('keeps the mountain above a four-track station off the open airport approach', () => {
+  const track = readRailGeometry({ structure: 'ground', tracks: 4, separation: 10, depth: 10, radius: 100.1,
+    altitudeMode: 'fixed', grade: 1, downhillGrade: 1, syncRoadGrade: false, platformLength: 480, mainOnly: false });
+  const height = new HeightFunction('CLOUD-ROAD-001', 'alpine', 'mountain', undefined,
+    { firstGap: 700, secondGap: 700, spacing: 'fixed', track });
+  const line = height.metroLine, land = new RailTunnelLand(line), center = line.stationX(3), half = line.geometry.tunnelLength / 2;
+  const mesh = land.mesh(center - half, center + half)!;
+  mesh.updateMatrixWorld();
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  for (let x = center + 100; x < center + half; x += 2) {
+    const rail = line.track(x, 'airport');
+    expect(line.boreCeiling(x, rail.z)).toBeUndefined();
+    for (const offset of [-3, 0, 3]) {
+      ray.ray.origin.set(x, 180, rail.z + offset);
+      expect(ray.intersectObject(mesh, false)).toHaveLength(0);
+      expect(land.surface(x, rail.z + offset)).toBeUndefined();
+    }
+  }
+  expect(land.surface(center + 156, line.centerZ(center + 156))).toBeGreaterThan(1);
+  mesh.geometry.dispose(); mesh.material.dispose();
+});
+
 it('ends the soil against the portal walls instead of leaving a floating ledge above the cut', () => {
   const height = new HeightFunction('CLOUD-ROAD-001'), line = height.metroLine;
   const land = new RailTunnelLand(line), half = line.geometry.tunnelLength / 2;

@@ -21,6 +21,17 @@ start.position = { x: 0, y: 200, z: 0 }; start.heading = start.grade = 0;
 const segment = new RoadSegment(start, 0, 0, 20000);
 const samples = Array.from({ length: 10001 }, (_, i) => segment.sample(i / 10000));
 
+it('sends crossover surfaces through the tile without including remote spans and collision barriers', () => {
+  const p = (z: number) => ({ x: 128, y: 40, z, slopeX: 0, slopeZ: 0 });
+  const access = [{ a: p(-110), b: p(380) }, { a: p(380), b: p(400) }];
+  const corridor = new ServiceTerrain([{ access: [], pads: [], barriers: [], elevated: false,
+    crossover: { kind: 'under', access, supports: [p(340)], barriers: access, deck: 40 } }]);
+  const local = corridor.forChunk(0, 0);
+  expect(local[0]?.crossover?.access).toEqual([access[0]]);
+  expect(local[0].crossover?.barriers).toHaveLength(0);
+  expect(new ServiceTerrain(local).height(128, 128, 70, 100, 4)).toBeCloseTo(39.3);
+});
+
 it('restores adjacent access foundations after cutting a return ramp without burying the lower road', () => {
   const edge = (x: number, y: number) => ({ a: { x, y, z: 0, slopeX: 0, slopeZ: 0 }, b: { x, y, z: 40, slopeX: 0, slopeZ: 0 } });
   const terrain = new ServiceTerrain([{ pads: [], access: [edge(13, 20)], elevated: false, barriers: [],

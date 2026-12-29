@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3, type Object3D } from 'three';
+import { BoxGeometry, CylinderGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3, type Object3D } from 'three';
 import type { RoadSample } from '../road/RoadSegment';
 import type { BridgeSpan } from './BridgeDetector';
 import type { RoadTerrain } from '../road/RoadGenerator';
@@ -71,19 +71,24 @@ export class CableBridgeMesh {
   rebuild(spans: readonly CableSpan[], anchorX: number, anchorZ: number): void {
     this.anchorX = anchorX; this.anchorZ = anchorZ; this.towers.count = this.stays.count = 0; this.spanCount = spans.length;
     for (const span of spans) for (const [index, tower] of span.towers.entries()) {
-      const width = this.profile.outerHalfWidth * 2 + 0.8, reach = (span.end - span.start) / 4, height = reach * 0.42;
+      const roadEdge = this.profile.outerHalfWidth, width = roadEdge * 2 + 0.8, reach = (span.end - span.start) / 4, height = reach * 0.42;
       const cos = Math.cos(tower.heading), sin = Math.sin(tower.heading);
       const point = (sample: RoadSample, offset: number, y: number) => new Vector3(sample.position.x + cos * offset, sample.position.y + y, sample.position.z + sin * offset);
       const column = cablePylonWidth(span.depths[index], reach), lateral = Math.max(width, span.railWidth) / 2 + column / 2 + 0.3;
+      const pylonLength = column * 1.15, shoeLength = .84;
+      // Measure the pylon and shoe along the grade, then leave half a bay clear at each end.
+      const reserved = (pylonLength + shoeLength) * .5 * Math.hypot(1, tower.grade);
+      const pitch = Math.min(reach / 12.5, (reach - reserved) / 12);
       if (span.railWidth) {
         const base = -span.depths[index] - 3;
         for (const side of [-1, 1]) {
           const foot = side * lateral;
-          this.beam(this.towers, point(tower, foot, base), point(tower, foot, -bridgeDeckDepth(this.options)), column, column * 1.15, tower.heading);
+          this.beam(this.towers, point(tower, foot, base), point(tower, foot, -bridgeDeckDepth(this.options)), column, pylonLength, tower.heading);
           this.beam(this.towers, point(tower, foot, base - 1), point(tower, foot, base + 4), column + 4, column + 4, tower.heading);
         }
-        for (const y of [-17, -bridgeDeckDepth(this.options) - .65])
-          this.beam(this.towers, point(tower, -lateral, y), point(tower, lateral, y), 1.8, column, tower.heading);
+        // Transverse beams use the last dimension for height. Seat each just inside its deck.
+        for (const y of [-16.9, -bridgeDeckDepth(this.options) - .65])
+          this.beam(this.towers, point(tower, -lateral, y), point(tower, lateral, y), column, 1.8, tower.heading);
         const bays = Math.ceil(reach * 2 / 22);
         const edge = span.railWidth / 2 + .22;
         for (let i = 0; i < bays; i++) {
@@ -99,10 +104,12 @@ export class CableBridgeMesh {
         }
       }
       for (const side of [-1, 1]) {
-        this.beam(this.towers, point(tower, side * lateral, -bridgeDeckDepth(this.options) - 0.51), point(tower, side * lateral, height), column, column * 1.15, tower.heading);
+        this.beam(this.towers, point(tower, side * lateral, -bridgeDeckDepth(this.options) - 0.51), point(tower, side * lateral, height), column, pylonLength, tower.heading);
         for (const direction of [-1, 1]) for (let i = 1; i <= 12; i++) {
-          const along = reach * i / 12, attach = span.at(tower.distance + direction * along);
-          this.beam(this.stays, point(tower, side * lateral, height * (0.55 + i / 12 * 0.38)), point(attach, side * (width / 2 - 0.1), 0.35), 0.24, 0.24, tower.heading);
+          const attach = span.at(tower.distance + direction * (reach - (12.5 - i) * pitch));
+          // Seat the bracket between the railing and drain, with the cable outside the sign boards.
+          this.beam(this.towers, point(attach, side * (roadEdge + .2), -.235), point(attach, side * (roadEdge + 3.22), .42), .24, shoeLength, tower.heading);
+          this.beam(this.stays, point(tower, side * lateral, height * (0.55 + i / 12 * 0.38)), point(attach, side * (roadEdge + 3), .37), .24, .24, tower.heading);
         }
       }
       for (const y of [12, height - 1.4]) this.beam(this.towers, point(tower, -lateral, y), point(tower, lateral, y), column, 2.8, tower.heading);
@@ -114,7 +121,12 @@ export class CableBridgeMesh {
   }
 
   private beam(mesh: InstancedMesh, a: Vector3, b: Vector3, width: number, depth: number, heading: number): void {
-    if (mesh.count >= mesh.instanceMatrix.count) throw new Error('Cable bridge capacity exceeded');
+    if (mesh.count >= mesh.instanceMatrix.count) {
+      const matrices = new Float32Array(mesh.instanceMatrix.array.length * 2);
+      matrices.set(mesh.instanceMatrix.array);
+      mesh.dispose();
+      mesh.instanceMatrix = new InstancedBufferAttribute(matrices, 16).setUsage(DynamicDrawUsage);
+    }
     const direction = b.clone().sub(a), length = direction.length(); direction.normalize();
     const x = new Vector3(Math.cos(heading), 0, Math.sin(heading));
     if (Math.abs(x.dot(direction)) > 0.98) x.set(-Math.sin(heading), 0, Math.cos(heading));

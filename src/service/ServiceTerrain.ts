@@ -1,4 +1,5 @@
 import { RoadIndex, segmentOverlapsFootprint, type Footprint, type RoadEdge } from '../road/RoadIndex';
+import { CHUNK_SIZE } from '../world/ChunkPlanner';
 import { accessQuads, ribbonHeight, type SurfaceQuad } from '../road/SurfaceRibbon';
 
 export interface ServicePoint { x: number; y: number; z: number }
@@ -48,11 +49,16 @@ export class ServiceTerrain {
   private readonly ribbons;
   private readonly accessReach;
   private readonly cutRadius;
+  private readonly tileMargin;
 
   constructor(readonly sites: readonly ServiceGround[]) {
     this.access = sites.flatMap(site => site.access);
     this.index = new RoadIndex(this.access);
     this.cutRadius = this.access.reduce((radius, { a, b }) => Math.max(radius, a.cutRadius ?? 0, b.cutRadius ?? 0), 22);
+    // A ribbon reaching this tile needs all edges incident at its far endpoint.
+    this.tileMargin = this.access.reduce((reach, { a, b }) => Math.max(reach,
+      Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) + 2 * Math.max(a.halfWidth ?? 3.5, b.halfWidth ?? 3.5)),
+    Math.max(40, this.cutRadius)) + 2;
     this.ribbons = accessQuads(this.access);
     this.pads = sites.flatMap(site => site.pads);
     this.crossAccess = sites.flatMap(site => site.crossover?.access ?? []);
@@ -187,15 +193,25 @@ export class ServiceTerrain {
   }
 
   forChunk(cx: number, cz: number): ServiceGround[] {
-    const x = (cx + .5) * 256, z = (cz + .5) * 256;
-    const near = (p: ServicePoint, reach: number) => Math.abs(p.x - x) < reach && Math.abs(p.z - z) < reach;
+    if (!this.sites.length) return [];
+    const x = (cx + .5) * CHUNK_SIZE, z = (cz + .5) * CHUNK_SIZE;
+    // Include shore clearance, cut slopes and the 2 m normal samples outside the tile.
+    const reach = CHUNK_SIZE / 2 + this.tileMargin;
+    const indices = this.index.within(x - reach, z - reach, x + reach, z + reach);
+    const half = CHUNK_SIZE / 2, area = { minX: x - half, minZ: z - half, maxX: x + half, maxZ: z + half };
+    const near = (p: Pick<ServicePad, 'x' | 'z' | 'halfWidth' | 'halfLength'>, inset = 0) =>
+      Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) <= half + Math.hypot(p.halfWidth, p.halfLength) + 42 + inset;
+    let end = 0, cursor = 0;
     return this.sites.flatMap(site => {
-      if (site.access[0]?.a.cutRadius !== undefined) {
-        const access = site.access.filter(({ a, b }) => near(a, 148 + Math.max(40, a.cutRadius ?? 0, b.cutRadius ?? 0)));
-        return access.length ? [{ ...site, access, barriers: [] }] : [];
-      }
-      return site.excavation && near(site.excavation, 288) || site.pads.some(pad => near(pad, 350))
-        || site.access.some(({ a }) => near(a, 170)) || site.crossover?.access.some(({ a }) => near(a, 170)) ? [site] : [];
+      // The road index returns edges in source order. Keep shared endpoints for ribbon normals.
+      end += site.access.length;
+      const access: ServiceGround['access'] = [];
+      while (cursor < indices.length && indices[cursor] < end) access.push(this.access[indices[cursor++]]);
+      const cross = site.crossover?.access.filter(edge => segmentOverlapsFootprint(edge, area, 42));
+      if (!access.length && !cross?.length && !(site.excavation && near(site.excavation, 12)) && !site.pads.some(pad => near(pad))) return [];
+      if (access.length === site.access.length && !site.barriers.length && !site.crossover) return [site];
+      const crossover = site.crossover && cross?.length ? { ...site.crossover, access: cross, barriers: [], supports: [] } : undefined;
+      return [{ ...site, access, barriers: [], crossover }];
     });
   }
 }

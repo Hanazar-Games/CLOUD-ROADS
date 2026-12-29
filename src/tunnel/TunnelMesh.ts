@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, RingGeometry, Vector2, type Object3D } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, RingGeometry, Vector2, Vector3, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BiomeSystem } from '../biome/BiomeSystem';
 import type { RoadCorridor } from '../road/RoadCorridor';
@@ -58,6 +58,9 @@ export class TunnelMesh {
   private anchorX = 0;
   private anchorZ = 0;
   private readonly matrix = new Matrix4();
+  private readonly across = new Vector3();
+  private readonly up = new Vector3();
+  private readonly back = new Vector3();
   private readonly color = new Color();
 
   constructor(scene: Object3D, seed: string, options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
@@ -154,12 +157,9 @@ export class TunnelMesh {
           const sample = rows[i], phase = phaseAt(sample.distance);
           if (i > 0) {
             const previous = rows[i - 1];
-            const middle = { ...sample, position: { x: (sample.position.x + previous.position.x) / 2,
-              y: (sample.position.y + previous.position.y) / 2, z: (sample.position.z + previous.position.z) / 2 } };
-            const length = sample.distance - previous.distance + 0.05;
             for (const center of this.profile.centers) for (const side of [-1, 1]) {
-              this.box(middle, center + side * (half - 0.35), 0.12, 0.7, 0.24, length, 0x92958d);
-              this.box(middle, center + side * (half - 0.11), 3.45, 0.14, 0.14, length, 0x39474f);
+              this.strip(previous, sample, center + side * (half - 0.35), 0.12, 0.7, 0.24, 0x92958d);
+              this.strip(previous, sample, center + side * (half - 0.11), 3.45, 0.14, 0.14, 0x39474f);
               const a = center + side * (half - 0.6), b = center + side * (half - 0.46);
               quad(ribs, this.point(previous, a, 0.245), this.point(previous, b, 0.245), this.point(sample, a, 0.245), this.point(sample, b, 0.245));
             }
@@ -209,16 +209,22 @@ export class TunnelMesh {
               this.box(sample, center + half - 0.22, 1.4, 0.35, 1.3, 0.65, 0xac3935);
               this.cabinetDetails.addRoad(sample, center + half - 0.4, 1.4, -1);
               this.box(sample, center - half + 0.17, 2.2, 0.22, 0.4, 1.2, 0x46b78b);
-              for (const offset of [-1.65, 1.65]) {
-                const position = this.point(sample, center + offset, 6.45);
-                this.matrix.makeRotationY(-sample.heading).setPosition(...position);
-                this.fans.setMatrixAt(this.fans.count++, this.matrix);
-                for (const along of [-0.7, 0.7]) {
-                  const bracket = { ...sample, position: { x: sample.position.x + sample.tangent.x * along,
-                    y: sample.position.y + sample.tangent.y * along, z: sample.position.z + sample.tangent.z * along } };
-                  this.box(bracket, center + offset, 7.05, 0.12, 0.75, 0.12, 0x6d7b7a);
-                }
-              }
+            }
+          }
+        }
+        // A separate phase keeps fans between lamp rows and away from the 192 m signals.
+        const entrance = span.entrance ?? (span.openStart ? -Infinity : span.start.distance);
+        const exit = span.exit ?? (span.openEnd ? Infinity : span.end.distance);
+        const roof = 4.2 + 3.4 * Math.sqrt(1 - (1.65 / half) ** 2) + .06;
+        for (let i = 1; i < span.samples.length; i++) {
+          const sample = span.samples[i], d = sample.distance;
+          if (d - entrance < 10 || exit - d < 10 || Math.floor((d - 44) / 96) === Math.floor((span.samples[i - 1].distance - 44) / 96)) continue;
+          for (const center of this.profile.centers) for (const offset of [-1.65, 1.65]) {
+            this.orient(sample, center + offset, 6.45);
+            this.instance(this.fans);
+            for (const along of [-.7, .7]) {
+              this.orient(sample, center + offset, (roof + 6.85) / 2, .12, roof - 6.85, .12, along);
+              this.instance(this.equipment, 0x6d7b7a);
             }
           }
         }
@@ -312,17 +318,40 @@ export class TunnelMesh {
     }
   }
 
-  private box(sample: RoadSample, offset: number, height: number, width: number, tall: number, length: number, color: number, mesh = this.equipment): void {
-    if (mesh.count >= mesh.instanceMatrix.count) throw new Error('Tunnel equipment capacity exceeded');
-    const { right: r, normal: n } = roadFrame(sample), p = this.point(sample, offset, height), t = sample.tangent;
-    this.matrix.set(r.x * width, n.x * tall, -t.x * length, p[0], r.y * width, n.y * tall, -t.y * length, p[1],
-      r.z * width, n.z * tall, -t.z * length, p[2], 0, 0, 0, 1);
-    mesh.setMatrixAt(mesh.count, this.matrix);
-    mesh.setColorAt(mesh.count++, this.color.setHex(color));
+  private strip(start: RoadSample, end: RoadSample, offset: number, height: number, width: number, tall: number, color: number): void {
+    const first = roadFrame(start), last = roadFrame(end);
+    const a = this.point(start, offset, height, 0, first), b = this.point(end, offset, height, 0, last);
+    const back = this.back.set(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const length = back.length();
+    if (!length) return;
+    this.up.addVectors(first.normal, last.normal);
+    this.across.crossVectors(this.up, back).normalize().multiplyScalar(width);
+    this.up.crossVectors(back, this.across).normalize().multiplyScalar(tall);
+    this.matrix.makeBasis(this.across, this.up, back.multiplyScalar(1 + .12 / length))
+      .setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    this.instance(this.equipment, color);
   }
 
-  private point(sample: RoadSample, offset: number, height: number, along = 0): Point {
-    const { right, normal } = roadFrame(sample), p = sample.position;
+  private orient(sample: RoadSample, offset: number, height: number, width = 1, tall = 1, length = 1, along = 0): void {
+    const frame = roadFrame(sample), { right: r, normal: n } = frame, p = this.point(sample, offset, height, along, frame), t = sample.tangent;
+    this.matrix.set(r.x * width, n.x * tall, -t.x * length, p[0], r.y * width, n.y * tall, -t.y * length, p[1],
+      r.z * width, n.z * tall, -t.z * length, p[2], 0, 0, 0, 1);
+  }
+
+  private box(sample: RoadSample, offset: number, height: number, width: number, tall: number, length: number, color: number, mesh = this.equipment): void {
+    this.orient(sample, offset, height, width, tall, length);
+    this.instance(mesh, color);
+  }
+
+  private instance(mesh: InstancedMesh, color?: number): void {
+    if (mesh.count >= mesh.instanceMatrix.count) throw new Error('Tunnel equipment capacity exceeded');
+    mesh.setMatrixAt(mesh.count, this.matrix);
+    if (color !== undefined) mesh.setColorAt(mesh.count, this.color.setHex(color));
+    mesh.count++;
+  }
+
+  private point(sample: RoadSample, offset: number, height: number, along = 0, frame = roadFrame(sample)): Point {
+    const { right, normal } = frame, p = sample.position;
     return [p.x - this.anchorX + right.x * offset + normal.x * height + sample.tangent.x * along,
       p.y + right.y * offset + normal.y * height + sample.tangent.y * along,
       p.z - this.anchorZ + right.z * offset + normal.z * height + sample.tangent.z * along];

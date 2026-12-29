@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ignite } from './settings';
+import { closeSettings, control, ignite } from './settings';
 import type { RoomMessage } from '../../src/multiplayer/protocol';
 
 test('two browsers join the same world and exchange driving and flight positions', async ({ browser, page }, info) => {
@@ -17,7 +17,7 @@ test('two browsers join the same world and exchange driving and flight positions
     const guest = await guestContext.newPage();
     guest.on('pageerror', error => errors.push(error.message));
     const carPositions: number[][] = [];
-    let aircraft: string | undefined;
+    let trailerCount = 0, aircraft: string | undefined;
     guest.on('websocket', connection => {
       if (!new URL(connection.url()).pathname.endsWith('/multiplayer')) return;
       connection.on('framereceived', ({ payload }) => {
@@ -25,6 +25,7 @@ test('two browsers join the same world and exchange driving and flight positions
         if (message.type !== 'players') return;
         const pose = message.players.find(player => player.number === 1)?.pose;
         if (pose?.kind === 'car') carPositions.push([pose.x, pose.z]);
+        if (pose?.model === 'roadTrain') trailerCount = pose.trailers?.length ?? 0;
         if (pose?.kind === 'plane') aircraft = pose.model;
       });
     });
@@ -39,8 +40,11 @@ test('two browsers join the same world and exchange driving and flight positions
 
     await page.bringToFront();
     await page.getByRole('button', { name: '关闭联机面板' }).click();
+    await (await control(page, page.locator('#vehicle-kind'))).selectOption('roadTrain');
+    await closeSettings(page);
     await page.locator('#drive-toggle').click();
     await ignite(page);
+    await expect.poll(() => trailerCount).toBe(3);
     await expect.poll(() => carPositions.length).toBeGreaterThan(0);
     const [startX, startZ] = carPositions.at(-1)!;
     await page.keyboard.down('KeyW');

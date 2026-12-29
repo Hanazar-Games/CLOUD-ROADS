@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Uint8BufferAttribute, Vector2, type Object3D } from 'three';
 import { RoadIndex } from '../road/RoadIndex';
 import type { ServiceArea } from './ServicePlanner';
-import { crossoverShelter, padPoint, type ServicePad, type ServicePoint, type ServiceCrossover } from './ServiceTerrain';
+import { crossoverShelter, padPoint, type ServiceAccessPoint, type ServicePad, type ServicePoint, type ServiceCrossover } from './ServiceTerrain';
 import type { WorldOptions } from '../world/WorldOptions';
 import type { RoadTerrain } from '../road/RoadGenerator';
 import { createConcreteMaterial } from '../bridge/ConcreteMaterial';
@@ -22,6 +22,41 @@ import { chargerDetailGeometry, picnicDetailGeometry } from '../render/Infrastru
 type Point = [number, number, number];
 type PavementQuad = (a: Point, b: Point, c: Point, d: Point, exposureA?: number, exposureB?: number) => void;
 const quad = (data: number[], a: Point, b: Point, c: Point, d: Point) => data.push(...a, ...b, ...c, ...b, ...d, ...c);
+
+function meshInputs(site: ServiceArea) {
+  const { sample, ground, stationId } = site;
+  const { pads, access, barriers, crossover: cross } = ground;
+  // Planners replace service and garage arrays. Station roads recreate even unchanged ribbons.
+  const station = stationId !== undefined && !pads.length && !cross;
+  const parts = [site.id, stationId, site.facility, site.mergeEnd, !!site.accessWindows,
+    sample.position.x, sample.position.z, sample.heading, sample.routeId, ground.elevated,
+    station ? undefined : pads, station ? undefined : access, station ? undefined : barriers,
+    cross?.kind, cross?.deck, cross?.roof, cross?.access, cross?.supports, cross?.barriers,
+    ...(site.garages?.map(garage => garage.ground.access) ?? [])];
+  return { parts, station: station ? { access, barriers } : undefined };
+}
+
+type MeshInputs = ReturnType<typeof meshInputs>;
+const samePoint = (a: ServicePoint, b: ServicePoint) => a.x === b.x && a.y === b.y && a.z === b.z;
+
+function sameInputs(next: MeshInputs, previous: MeshInputs) {
+  if (next.parts.length !== previous.parts.length || next.parts.some((v, i) => v !== previous.parts[i])) return false;
+  const a = next.station, b = previous.station;
+  if (!a || !b) return a === b;
+  if (a.access.length !== b.access.length || a.barriers.length !== b.barriers.length) return false;
+  // accessQuads joins normals by endpoint identity, even at non-consecutive edges.
+  const paired = new Map<ServiceAccessPoint, ServiceAccessPoint>(), used = new Set<ServiceAccessPoint>();
+  const matches = (p: ServiceAccessPoint, q: ServiceAccessPoint) => {
+    const known = paired.get(p);
+    if (known) return known === q;
+    if (used.has(q)) return false;
+    paired.set(p, q); used.add(q);
+    return samePoint(p, q) && p.halfWidth === q.halfWidth && p.slopeX === q.slopeX && p.slopeZ === q.slopeZ
+      && p.merge === q.merge && p.side === q.side && p.direction === q.direction && p.junction === q.junction;
+  };
+  return a.access.every((e, i) => matches(e.a, b.access[i].a) && matches(e.b, b.access[i].b))
+    && a.barriers.every((e, i) => samePoint(e.a, b.barriers[i].a) && samePoint(e.b, b.barriers[i].b));
+}
 
 function roofGeometry(): BufferGeometry {
   const geometry = new BufferGeometry(), data: number[] = [];
@@ -54,6 +89,8 @@ export class ServiceMesh {
   private readonly matrix = new Matrix4();
   private readonly color = new Color();
   private version = -1;
+  private inputs?: MeshInputs[];
+  private readonly clearance: { sample: ServiceArea['sample']; blocked: boolean }[] = [];
   private anchorX = 0;
   private anchorZ = 0;
 
@@ -74,9 +111,19 @@ export class ServiceMesh {
     for (const mesh of this.batches) mesh.count = 0;
   }
 
+  private needsRebuild(sites: readonly ServiceArea[], version: number, corridor?: RoadCorridor) {
+    if (this.version === version) return false;
+    this.version = version;
+    const next = sites.map(meshInputs), previous = this.inputs;
+    if (previous && next.length === previous.length && next.every((site, i) => sameInputs(site, previous[i]))
+      && this.clearance.every(({ sample, blocked }) => !!corridor?.crossesBelow(sample, 12) === blocked)) return false;
+    this.inputs = next;
+    this.clearance.length = 0;
+    return true;
+  }
+
   update(sites: readonly ServiceArea[], version: number, originX: number, originZ: number, vegetation = true, corridor?: RoadCorridor): void {
-    if (this.version !== version) {
-      this.version = version;
+    if (this.needsRebuild(sites, version, corridor)) {
       this.anchorX = sites[0]?.sample.position.x ?? 0;
       this.anchorZ = sites[0]?.sample.position.z ?? 0;
       this.chargerDetails.clear(this.anchorX, this.anchorZ); this.picnicDetails.clear(this.anchorX, this.anchorZ);
@@ -123,9 +170,12 @@ export class ServiceMesh {
           if (!insidePad) {
             appendRibbonSlab(decks, q, rims[index], anchor, 1.4);
             if (index % 8 === 4 && (site.ground.elevated || site.stationId !== undefined && a.y - this.terrain.sample(a.x, a.z) > 5)
-              && !underpass.nearest(a.x, a.z, 7)
-              && !corridor?.crossesBelow({ ...site.sample, position: a, routeId: 'service-access', distance: index * 4 }, 12))
-              this.column({ ...site.ground.pads[0], x: a.x, y: a.y, z: a.z, heading: 0, grade: 0 }, 0, 0, -1.45);
+              && !underpass.nearest(a.x, a.z, 7)) {
+              const sample = { ...site.sample, position: a, routeId: 'service-access', distance: index * 4 };
+              const blocked = !!corridor?.crossesBelow(sample, 12);
+              this.clearance.push({ sample, blocked });
+              if (!blocked) this.column({ ...site.ground.pads[0], x: a.x, y: a.y, z: a.z, heading: 0, grade: 0 }, 0, 0, -1.45);
+            }
           }
           if (a.junction) continue;
           if (!insidePad) for (const side of [-1, 1]) {
@@ -602,6 +652,8 @@ export class ServiceMesh {
   }
 
   dispose(): void {
+    this.inputs = undefined;
+    this.clearance.length = 0;
     this.chargerDetails.dispose(); this.picnicDetails.dispose();
     this.decks.removeFromParent(); this.decks.geometry.dispose();
     for (const mesh of [this.pavement, ...this.batches]) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }

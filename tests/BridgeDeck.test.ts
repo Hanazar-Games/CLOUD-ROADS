@@ -1,11 +1,31 @@
-import { MeshStandardMaterial, Raycaster, Vector3 } from 'three';
+import { MeshStandardMaterial, Raycaster, Scene, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
+import { BridgeAbutments } from '../src/bridge/BridgeAbutments';
 import { BridgeDeck } from '../src/bridge/BridgeDeck';
+import { RoadCorridor } from '../src/road/RoadCorridor';
 import { RoadGenerator } from '../src/road/RoadGenerator';
 import { RoadSegment } from '../src/road/RoadSegment';
 import { roadFrame } from '../src/road/RoadFrame';
 import { bridgeDeckDepth } from '../src/bridge/BridgeProfile';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
+
+it('samples each wing wall edge once and clips both panels sharing an obstructed section', () => {
+  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const };
+  const segment = new RoadSegment(new RoadGenerator('wings', { sample: () => 200 }).start, -.4, .08, 140);
+  const start = { ...segment.sample(0), bank: .12 }, end = segment.sample(1);
+  const span = { start, end, samples: [start, end], depth: 100, openStart: false, openEnd: false };
+  const terrain = { sample: vi.fn(() => 180) }, corridor = new RoadCorridor([], options);
+  const height = vi.spyOn(corridor, 'height');
+  const distance = vi.spyOn(corridor, 'distance').mockImplementation((_x, z) => Math.abs(z - start.position.z - 6) < .01 ? 0 : Infinity);
+  const material = new MeshStandardMaterial(), walls = new BridgeAbutments(new Scene(), material, options);
+  walls.rebuild([span], terrain, corridor, 1024, -512);
+  walls.update(256, -768, true);
+  expect(walls.mesh.position.toArray()).toEqual([768, 0, 256]);
+  expect(walls.mesh.geometry.drawRange.count).toBe(4 * (5 + 7) * 36);
+  const edges = 2 * 2 * 2 * 8 * 2;
+  for (const query of [terrain.sample, height, distance]) expect(query).toHaveBeenCalledTimes(edges);
+  walls.dispose(); material.dispose();
+});
 
 it('scales box girders to each carriageway while keeping a substantial slab', () => {
   const depths = [6, 8, 10].map(roadWidth => bridgeDeckDepth({ ...DEFAULT_OPTIONS, roadWidth }));

@@ -14,6 +14,7 @@ export interface SoundState {
   supercar: boolean; braking: boolean; operations: number; service: number;
   ignition: 'off' | 'starting' | 'running'; nearbyEngines: readonly EngineSound[]; tireSlip: number;
   nearbyImpact?: number; surf?: number;
+  railPass?: { passing: number; passGap: number; passPan: number; doppler: number };
   rollingSpeed?: number; groundedWheelFraction?: number; looseWheelFraction?: number;
 }
 export const detailedAudioChannels = [
@@ -36,6 +37,7 @@ export const audioChannels = [
 export type MusicStyle = 'ambient' | 'night' | 'motion';
 
 export class AudioSystem {
+  private static readonly masterGain = .7;
   enabled = true;
   masterVolume = 0.85;
   sfxVolume = 0.8;
@@ -108,6 +110,7 @@ export class AudioSystem {
   private playerHorn?: HornVoice;
   private readonly npcHorns: { id?: string; voice: HornVoice }[] = [];
   private readonly nearbyEngines: { id?: string; voice: EngineVoice }[] = [];
+  private railPass?: { node: BiquadFilterNode; level: GainNode; pan: StereoPannerNode };
   private shiftGain?: GainNode;
   private natureGain?: GainNode;
   private surfGain?: GainNode;
@@ -302,10 +305,10 @@ export class AudioSystem {
       this.silence([this.engineGain, this.wiperGain, this.clickGain, this.stepGain, this.shiftGain, this.cabinGain,
         this.pneumaticGain, this.airBrakeGain, this.reverseGain, this.turboGain, this.serviceGain, this.tireGain, this.tunnelGain,
         this.windGain, this.rainGain, this.natureGain, this.surfGain, this.sprayGain, this.gravelGain, this.brakeGain,
-        this.skidGain, this.impactGain, this.scrapeGain], now);
+        this.skidGain, this.impactGain, this.scrapeGain, this.railPass?.level], now);
     }
     this.effectsActive = effects;
-    for (const [parameter, value] of [[this.sfx!.gain, sfx], [this.music!.gain, music], [this.master!.gain, audible ? this.masterVolume * 0.7 : 0]] as const) {
+    for (const [parameter, value] of [[this.sfx!.gain, sfx], [this.music!.gain, music], [this.master!.gain, audible ? this.masterVolume * AudioSystem.masterGain : 0]] as const) {
       if (this.targets.get(parameter) === value) continue;
       this.targets.set(parameter, value);
       if ((context.state !== 'running' && parameter !== this.master!.gain) || value === 0) { parameter.cancelScheduledValues(now); parameter.setValueAtTime(value, now); }
@@ -355,9 +358,9 @@ export class AudioSystem {
     let random = 7381;
     for (let i = 0; i < data.length; i++) { random = (Math.imul(random, 1664525) + 1013904223) | 0; data[i] = random / 2147483648; }
     const noiseSource = context.createBufferSource(); noiseSource.buffer = noise; noiseSource.loop = true; noiseSource.start(); this.sources.push(noiseSource);
-    const noiseChannel = (frequency: number, type: BiquadFilterType) => {
+    const noiseChannel = (frequency: number, type: BiquadFilterType, target: AudioNode = this.sfx!) => {
       const node = context.createBiquadFilter(); node.type = type; node.frequency.value = frequency; node.Q.value = 0.5;
-      const level = gain(this.sfx!); noiseSource.connect(node); node.connect(level); return { node, level };
+      const level = gain(target); noiseSource.connect(node); node.connect(level); return { node, level };
     };
     this.windGain = noiseChannel(350, 'lowpass').level; this.rainGain = noiseChannel(1800, 'highpass').level;
     this.wiperGain = noiseChannel(950, 'bandpass').level; this.stepGain = noiseChannel(180, 'lowpass').level;
@@ -395,6 +398,9 @@ export class AudioSystem {
     this.subEngineGain = gain(filter); this.subEngine = oscillator('sine', this.subEngineGain);
     this.skidGain = noiseChannel(1250, 'bandpass').level; this.skidTone = oscillator('triangle', this.skidGain);
     for (let i = 0; i < 6; i++) this.nearbyEngines.push({ voice: new EngineVoice(context, this.sfx, noiseSource) });
+    const pan = context.createStereoPanner(); pan.connect(this.sfx);
+    this.railPass = { ...noiseChannel(615, 'bandpass', pan), pan };
+    this.railPass.node.Q.value = 2.8;
     this.impactGain = noiseChannel(160, 'lowpass').level; this.scrapeGain = noiseChannel(1150, 'bandpass').level;
     this.sprayGain = noiseChannel(2450, 'highpass').level;
     this.gravelGain = noiseChannel(1200, 'bandpass').level;
@@ -522,6 +528,12 @@ export class AudioSystem {
       slot.voice.update(horn.kind, 0.65 * this.npcHornVolume * horn.volume * state.atmosphere
         * (0.2 + cabin * 0.8) / Math.sqrt(Math.max(1, horns.length)), horn.pan);
     }
+    const rail = this.railPass!, pass = state.railPass, gap = pass?.passGap ?? 0;
+    // Match the rail AudioEngine's .22 master gain on the walking bus.
+    const passing = (pass?.passing ?? 0) * state.atmosphere * cabin * this.ambienceDuck * (.22 / AudioSystem.masterGain);
+    set(rail.node.frequency, (615 + gap * 185) * (pass?.doppler ?? 1), .032);
+    set(rail.pan.pan, pass?.passPan ?? 0, .055);
+    set(rail.level.gain, passing * (.43 + gap * .22), passing ? .045 : .018);
     const engines = [...state.nearbyEngines].sort((a, b) => b.volume - a.volume).slice(0, 6), engineIds = new Set(engines.map(s => s.id));
     const mix = Math.sqrt(Math.max(1, engines.reduce((sum, sound) => sum + sound.volume, 0)));
     for (const slot of this.nearbyEngines) if (!slot.id || !engineIds.has(slot.id)) { slot.id = undefined; slot.voice.update(undefined); }
@@ -630,6 +642,8 @@ export class AudioSystem {
     this.audible = this.effectsActive = false; this.previewUntil = 0; this.previewRequested = false;
     this.playerHorn?.dispose(); this.npcHorns.forEach(slot => slot.voice.dispose()); this.npcHorns.length = 0;
     this.nearbyEngines.forEach(slot => slot.voice.dispose()); this.nearbyEngines.length = 0;
+    if (this.railPass) for (const node of Object.values(this.railPass)) node.disconnect();
+    this.railPass = undefined;
     this.playerHorn = undefined;
     this.stopStationTones();
     for (const source of this.sources) { source.stop(); source.disconnect(); }

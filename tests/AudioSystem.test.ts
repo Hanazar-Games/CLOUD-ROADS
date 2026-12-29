@@ -653,6 +653,48 @@ it('mutes propulsion when off and keeps cabin equipment powered', async () => {
   audio.dispose();
 });
 
+it('spatializes passing trains on foot using the shared noise source and effects bus', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const noise = vi.spyOn(context, 'createBufferSource');
+  const audio = new AudioSystem(); audio.musicVolume = .3; audio.unlock(); await Promise.resolve();
+  const { railPass: voice, sfx, master } = audio as unknown as {
+    railPass: { node: BiquadFilterNode; level: GainNode; pan: StereoPannerNode }; sfx: GainNode; master: GainNode;
+  };
+  const output = () => voice.level.gain.value * sfx.gain.value * master.gain.value;
+  const railOutput = (level: number) => level * audio.sfxVolume * audio.masterVolume * .22;
+  const railPass = { passing: .6, passPan: -.7, doppler: 1.15, passGap: 0 };
+  audio.update(.1, { ...idle, railPass });
+  expect(noise).toHaveBeenCalledOnce();
+  expect(noise.mock.results[0].value.connect).toHaveBeenCalledWith(voice.node);
+  expect(voice.node.type).toBe('bandpass');
+  expect(voice.node.Q.value).toBe(2.8);
+  expect(voice.level.connect).toHaveBeenCalledWith(voice.pan);
+  expect(voice.pan.connect).toHaveBeenCalledWith(sfx);
+  expect(voice.pan.pan.value).toBe(-.7);
+  expect(voice.node.frequency.value).toBeCloseTo(615 * 1.15);
+  expect(master.gain.value).toBeCloseTo(audio.masterVolume * .7);
+  expect(output()).toBeCloseTo(railOutput(.6 * .43), 6);
+  audio.masterVolume = .5; audio.sfxVolume = .4;
+  audio.update(.1, { ...idle, railPass: { ...railPass, passGap: 1, passPan: .8, doppler: .84 } });
+  expect(voice.pan.pan.value).toBe(.8);
+  expect(voice.node.frequency.value).toBeCloseTo(800 * .84);
+  expect(output()).toBeCloseTo(railOutput(.6 * .65), 6);
+  for (const quiet of [idle, { ...idle, railPass, atmosphere: 0 }]) {
+    audio.update(.1, quiet);
+    expect(voice.level.gain.value).toBe(0);
+    audio.update(.1, { ...idle, railPass });
+  }
+  audio.sfxVolume = 0; audio.update(.1, { ...idle, railPass });
+  expect(voice.level.gain.value).toBe(0);
+  expect(audio.musicPlaying).toBe(true);
+  audio.sfxVolume = 1; audio.update(.1, { ...idle, railPass });
+  expect(voice.level.gain.value).toBeGreaterThan(0);
+  audio.setActive(false);
+  expect(voice.level.gain.value).toBe(0);
+  audio.dispose();
+  for (const node of Object.values(voice)) expect(node.disconnect).toHaveBeenCalledOnce();
+});
+
 it('voices nearby engines outside a vehicle with stable bounded spatial slots and independent volume', async () => {
   const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
   const audio = new AudioSystem(); audio.unlock(); await Promise.resolve();

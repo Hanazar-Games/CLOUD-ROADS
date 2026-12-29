@@ -78,20 +78,20 @@ export class StationTransit {
         if (solid(near.side * 67.25, near.z + 1.5, .13, .13)) return true;
         if (far) for (const edge of [-2.46, 2.46]) if (solid(far.side * 67.5, far.z + edge, .2, .2)) return true;
       }
-      if (!far?.bridge || distance < 68 || distance > far.crossing + 2.4) return false;
+      if (!far || far.crossing <= 70 || distance < 68 || distance > far.crossing + 2.4) return false;
       const mid = (near.z + far.z) / 2;
       const crossing = far.side * far.crossing, span = far.z - near.z;
       const t = Math.min(1, (distance - 68) / (far.crossing - 70));
       for (const z of [near.z, far.z]) {
-        if (height < plan.street + far.bridge && solid(crossing, z, 1.6, 1.8)) return true;
+        if (far.bridge && height < plan.street + far.bridge && solid(crossing, z, 1.6, 1.8)) return true;
         if (Math.abs(height - plan.street - t * far.bridge) > 1.7) continue;
         for (const sign of [-1, 1]) {
           const end = sign * (z - mid) > 0 ? far.crossing + 2 : far.crossing - 2;
-          if (solid(far.side * (68 + end) / 2, z + sign * 1.77, end - 68, .09)) return true;
+          if (solid(far.side * (68 + end) / 2, z + sign * 1.8, end - 68, .15)) return true;
         }
       }
       return Math.abs(height - plan.street - far.bridge) < 1.7 &&
-        (solid(crossing + far.side * 1.95, mid, .1, span + 3.6) || solid(crossing - far.side * 1.95, mid, .1, span - 3.6));
+        (solid(crossing + far.side * 2, mid, .2, span + 3.6) || solid(crossing - far.side * 2, mid, .2, span - 3.6));
     }
     if (Math.abs(height - plan.street) < 1.2) {
       if (distance > 3 && solid(Math.sign(dx) * 4.1, plan.path, .22, .22)) return true;
@@ -208,8 +208,8 @@ export class StationTransit {
       return;
     }
     const { x, z } = railLocal(person.x, person.z);
-    const id = this.line.nearestStationId(x), dx = x - this.line.stationX(id);
-    if (Math.abs(dx) > (this.paid ? 325 : 98) || Math.abs(z - this.line.centerZ(x)) > this.line.extraWidth + 32) {
+    const id = this.line.nearestStationId(x), center = this.line.stationX(id), dx = x - center;
+    if (Math.abs(dx) > (this.paid ? 325 : 98) || Math.abs(z - this.line.centerZ(x)) > this.line.stationTrackSpan(center) + 32) {
       if (this.station) this.reset();
       return;
     }
@@ -262,11 +262,13 @@ export class StationTransit {
     } else {
       this.previous = NaN;
       const exit = Math.abs(dx) >= 39 && Math.abs(dx) <= 68 && plan.exits.find(e => dx * e.side > 0 && Math.abs(across - e.z) <= 2.72);
+      const far = plan.exits[dx < 0 ? 2 : 3];
       if (exit && height >= plan.exitLow - .4 && height <= plan.exitHigh + 2.5) {
         const guide = exit.flights.length ? '3F 大厅 ↔ 街面' : '3F 大厅 · 街面';
         this.hint = exit.code + ' · ' + guide;
-      } else if (Math.abs(dx) > 68 && Math.abs(dx) < (plan.exits[dx < 0 ? 2 : 3]?.crossing ?? 0) + 2 && height >= plan.street - .1) {
-        this.hint = '过街天桥 · 沿黄色引导线前往站前路';
+      } else if (far && Math.abs(dx) > 68 && Math.abs(dx) <= far.crossing + 2 &&
+        Math.abs(height - (this.line.concourseSurface(x, z) ?? Infinity)) < .4) {
+        this.hint = far.bridge ? '过街天桥 · 沿黄色引导线前往站前路' : '沿黄色引导线前往站前路';
       } else if (Math.abs(dx) < 39 && Math.abs(height - plan.lobby) < .35 && across >= left - (plan.tunnel ? 4 : 0) && across < right) {
         this.hint = '3F 进出站大厅 · 请从安检门通过';
         this.screened = false;

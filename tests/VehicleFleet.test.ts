@@ -7,6 +7,27 @@ import { VehicleSystems } from '../src/vehicle/VehicleSystems';
 
 const flat: SurfaceSampler = () => ({ height: 0, grip: 1 });
 
+it('keeps the road train receivers attached to the drawbars on a banked turn', () => {
+  const car = new VehiclePhysics('roadTrain'), scene = new Scene(), mesh = new VehicleMesh(scene, car.profile);
+  const origin = { x: 30000, z: -40000 };
+  car.reset(origin.x, origin.z, 0.15, (x, z) => ({ height: 100 + (x - origin.x) * 0.05 - (z - origin.z) * 0.12, grip: 1 }), false, [0.1, -0.1, -0.2]);
+  mesh.sync(car, origin, new VehicleSystems()); scene.updateMatrixWorld(true);
+  try {
+    for (const [i, trailer] of vehicleProfiles.roadTrain.trailers.entries()) {
+      const parent = mesh.compartment(i), child = mesh.compartment(i + 1), pivot = -trailer.hitchAlong;
+      const joint = parent.localToWorld(new Vector3(0, 0, pivot));
+      expect(joint.distanceTo(child.getWorldPosition(new Vector3()))).toBeLessThan(0.001);
+      for (const [body, start, end] of [[parent, pivot - 0.4, pivot], [child, 0, -trailer.front]] as const) {
+        const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
+        for (let j = 0; j <= 8; j++) {
+          const from = body.localToWorld(new Vector3(0, 0.35, start + (end - start) * j / 8));
+          expect(new Raycaster(from, down, 0, 0.55).intersectObject(body).length).toBeGreaterThan(0);
+        }
+      }
+    }
+  } finally { mesh.dispose(); }
+});
+
 it('keeps the raised roadster stop lamp visible from behind and glosses the paint in rain', () => {
   const car = new VehiclePhysics('roadster'), scene = new Scene(), systems = new VehicleSystems();
   const mesh = new VehicleMesh(scene, car.profile);

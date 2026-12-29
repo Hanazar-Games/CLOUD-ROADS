@@ -26,6 +26,29 @@ class DeferredTerrain implements TerrainBackend {
 }
 
 describe('ChunkManager lifecycle', () => {
+  it('samples only uploaded terrain in world coordinates and keeps its revision stable between uploads', async () => {
+    const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
+    const forward = { x: 0, z: -1 }, before = manager.surfaceRevision;
+    manager.update(128, -384, forward, emptyCorridor);
+    const job = backend.jobs.find(job => job.request.key === '0,-2')!;
+    const data = new TerrainGenerator('test').generate(0, -2, job.request.cells);
+    const p = data.positions;
+    for (let i = 0; i < p.length; i += 3) p[i + 1] = p[i] + 2 * p[i + 2] + 7;
+    job.resolve(data);
+    await Promise.resolve(); await Promise.resolve();
+    expect(manager.renderedHeight(125, -381)).toBeUndefined();
+    expect(manager.surfaceRevision).toBe(before);
+    manager.pump();
+    const uploaded = manager.surfaceRevision;
+    expect(uploaded).toBeGreaterThan(before);
+    manager.setOrigin(1024, -512);
+    expect(manager.renderedHeight(125, -381)).toBeCloseTo(125 + 2 * 131 + 7);
+    expect(manager.renderedHeight(125, -125)).toBeUndefined();
+    manager.update(128, -384, forward, emptyCorridor);
+    expect(manager.surfaceRevision).toBe(uploaded);
+    manager.dispose();
+  });
+
   it('reports the nearest terrain grid immediately after rebasing before rendering', async () => {
     const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
     manager.update(128, -384, { x: 0, z: -1 }, emptyCorridor);

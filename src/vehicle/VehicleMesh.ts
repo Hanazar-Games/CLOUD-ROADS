@@ -405,8 +405,20 @@ export class VehicleMesh {
       this.root.add(root); root.add(body);
       const center = trailer.length / 2 - trailer.front;
       if (trailer.front < 0) {
-        block(0.18, 0.18, -trailer.front + 0.25, 0, 0, -trailer.front / 2, metal, body);
+        const reach = -trailer.front;
+        block(0.18, 0.16, reach + 0.1, 0, 0, reach / 2, metal, body);
+        for (const side of [-1, 1]) {
+          const brace = block(0.1, 0.13, Math.hypot(reach, 0.72), side * 0.36, 0, reach / 2 + 0.08, trim, body);
+          brace.rotation.y = side * Math.atan2(0.72, reach);
+        }
         block(0.38, 0.18, 0.32, 0, 0, 0, trim, body);
+      }
+      const next = profile.trailers?.[index + 1], rear = trailer.length - trailer.front;
+      if (next && -next.hitchAlong > rear) {
+        const pivot = -next.hitchAlong;
+        block(0.32, 0.29, pivot - rear, 0, 0, (pivot + rear) / 2 - 0.18, trim, body);
+        for (const side of [-1, 1]) panel(0.34, 0.06, 0.4, 0, side * 0.13, pivot - 0.065, metal, body);
+        panel(0.09, 0.38, 0.09, 0, 0, pivot, trim, body);
       }
       const top = profile.height - this.rideHeight;
       block(profile.width - 0.06, 0.24, trailer.length, 0, 0, center, trim, body);
@@ -423,7 +435,7 @@ export class VehicleMesh {
         block(0.34, 0.14, 0.06, side * 0.84, -0.12, trailer.length - trailer.front + 0.02, this.tail, body);
         block(0.18, 0.1, 0.065, side * 1.1, -0.12, trailer.length - trailer.front + 0.035, this.signals[side < 0 ? 0 : 1], body);
       }
-      const back = trailer.length - trailer.front + 0.025;
+      const back = rear + 0.025;
       block(profile.width - 0.1, 0.1, 0.1, 0, -0.48, back, metal, body);
       for (const side of [-1, 1]) {
         block(0.1, 0.42, 0.1, side * 0.76, -0.25, back - 0.12, trim, body);

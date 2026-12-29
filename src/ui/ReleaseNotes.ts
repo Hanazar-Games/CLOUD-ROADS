@@ -3,7 +3,25 @@ import { element } from '../debug/DebugUI';
 
 const releases = [
   {
-    version, title: '列车制动、声音控制与画质修复',
+    version, title: '海岛地形、轨道衔接与联机车队',
+    notes: [
+      '海岛随起点海拔起伏。自定义山体高度后，飞行远景与近处海岸衔接更自然，远端机场保留指定标高。无尽海洋中，净空足够的公铁两用斜拉桥在两塔之间留出水道。跨海桥墩深入海床，滨水楼房的地基贴合岸坡。',
+      '斜拉索通过独立锚座固定在护栏外侧。桥上隔音屏换成带金属边框的透明上窗，随弯道倾斜。标牌和测速门架固定在护栏处。匝道预告牌与出口牌统一使用中英双语，放大 200 米、500 米距离数字。里程、限速和弯道提示分层排列，山口海拔可显示负数。沿海电塔、电杆和行道树贴合岸坡。',
+      '修复「棕榈海城」20 公里处分岔口直行时误入支路、路面消失的问题。驶离匝道后折返或增加视距时，保留车下的道路。修复弯道接缝和车库换址后的地面错位。公路隧道风机避开信号牌。',
+      '修正三节公路列车在高海拔路面的车身倾角。客车、吊车和多节挂车按各车轮的高度识别桥面，连续陡坡上加速和制动时保持抓地。沿海隧道里的车辆和上方岸边的行人各自贴合所在层的地面。',
+      '高速互通的下层主路、匝道和标线按上层桥面遮挡雨雪。桥下不再触发隧道效果。湿滑提示、轮胎水声和抓地力跟随车辆进出桥下的时机变化。互通分区加载，桥梁、站前路和站厅减少重复计算。车库共用灯光，铁路侧线复用正线的着色器，减少沿途卡顿。',
+      '铁路跨谷时，坡面按两站间的可用距离过渡。切换远近视角后，桥墩基础会贴合当前地形。钢轨和枕木随弯道倾斜，排水槽沿桥面铺设，近看可见扣件和绝缘子。',
+      '地下多轨线路的车场引线先降坡再并线，部分线路的首站随之后移。库房、铺装和上车点随轨道坡度调整。高模地铁补齐车轴、轮缘和制动盘，车轮踏面覆盖轨头。罐车爬梯移到罐体外，顶部增加检修平台、舱盖和扶手。低模客室补齐座椅底座、分隔靠背和门边扶手。',
+      '车厢线路图和驾驶界面按所在股道显示停靠站，直达、跳站和反向行驶时也能看清下一站。车内视角跟随坡度和弯道倾角。刚上车就暂停不再黑屏，高模加载失败仍可进入客室。外部镜头靠站时自动收近，机场支线的镜头不再被拉进正线隧道。',
+      '车站和机场导向牌随界面语言更新，长站名和楼层指引自动换行。修正站前路和安检通道的箭头，清除穿过弯道车站出口踏板的山坡。机场隧道上方的 C、D 口通廊保留地面引导线，顶板边缘与可行走区域对齐。地下出口的地基随埋深加厚。电梯标牌列出可达楼层，站台挡风玻璃沿弯道拼接，跨轨通道补齐铺装、引导线和护栏。',
+      '车站避开机场接驳路和隧道口，保留设定的站间距。机场支线绕开站口和车场引线，湖岸和隧道边坡为露天轨道留出空间。车辆段进线与站台冲突且无法错开时，外侧股道直通本站。靠近机场线路时，沿隧道和露天路堑提前加载精细地形，减少前方山坡挡住轨道的情况。机场隧道和站间坡道平顺衔接，长编组靠站时踏板与站台的高差减小。',
+      '下车后仍能听到对向列车经过，声音随列车的位置、距离和速度变化。自由视角远离列车后，听不见的鸣笛不再压低背景音乐。',
+      '联机时可以看到其他玩家的完整半挂车和三节公路列车，每节挂车分别跟随转弯和坡度。同向车道空间不足时可直接换车，取消选择后保留步行和暂停状态。',
+      '暂停和恢复行驶时，调试面板立即更新坐标。车站加载完成时，已打开的编组设置会保留。选择「返回起点」后，旧的定位任务不会再把你带回车站。手机飞行提示移到底部，避免遮住导航和姿态读数。重新打开公告时回到本版开头，历史公告按需加载。',
+    ],
+  },
+  {
+    version: '5.9.1', title: '列车制动、声音控制与画质修复',
     notes: [
       '陡下坡紧急制动可以把列车刹停，停稳后才能解除。调整列车混音时仍可按 P 暂停、按空格紧急制动。货车误按开门键也会保留自动驾驶目的站。',
       '关门时切换视角仍能听到警示音。车门和制动泄气声可分别调节。浏览器无法保存时，本次旅程仍保留铁路混音。',
@@ -1188,10 +1206,9 @@ export class ReleaseNotes {
     const button = element<HTMLButtonElement>('release-open');
     const dialog = element<HTMLDialogElement>('release-notes');
     button.textContent = `v${version} · 公告`;
-    element('release-current').replaceChildren();
-    element('release-history').replaceChildren();
-    for (const [index, release] of releases.entries()) {
-      const section = element(index === 0 ? 'release-current' : 'release-history');
+    const history = element('release-history');
+    const details = dialog.querySelector('details')!;
+    const articleFor = (release: typeof releases[number]) => {
       const heading = document.createElement('h3');
       heading.textContent = `v${release.version} · ${release.title}`;
       const list = document.createElement('ul');
@@ -1202,11 +1219,15 @@ export class ReleaseNotes {
       }
       const article = document.createElement('article');
       article.append(heading, list);
-      section.append(article);
-    }
+      return article;
+    };
+    element('release-current').replaceChildren(articleFor(releases[0]));
     button.addEventListener('click', () => {
       if (document.pointerLockElement) document.exitPointerLock();
+      if (!history.childElementCount) history.append(...releases.slice(1).map(articleFor));
+      details.open = false;
       dialog.showModal();
+      dialog.scrollTop = 0;
     }, { signal: this.events.signal });
   }
 

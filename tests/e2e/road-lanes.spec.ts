@@ -9,6 +9,31 @@ const apply = async (page: Page) => {
   await expect(metric(page, 'Road ready')).toHaveText('yes', { timeout: 30000 });
 };
 
+test('opens the vehicle picker when the chosen vehicle cannot safely fit in its lane', async ({ page }) => {
+  await page.goto('/?seed=LANE-WIDTH');
+  await (await control(page, page.locator('#vehicle-kind'))).selectOption('crane');
+  await (await control(page, page.locator('#road-width'))).fill('5');
+  await page.locator('#route-style').selectOption('0');
+  await apply(page);
+  await page.locator('#walk-toggle').click();
+  await expect(metric(page, 'Travel mode')).toHaveText('walking');
+  await page.keyboard.press('Slash');
+  await expect(page.locator('#pause')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#drive-toggle').click();
+  await expect(page.locator('#vehicle-kind')).toBeFocused();
+  await expect(page.locator('#vehicle-summary')).toContainText('附近道路容不下');
+  await closeSettings(page);
+  await expect(metric(page, 'Travel mode')).toHaveText('walking');
+  await expect(page.locator('#pause')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#drive-toggle').click();
+  await page.locator('#vehicle-kind').selectOption('hatchback');
+  await closeSettings(page);
+  await page.locator('#drive-toggle').click();
+  await expect(page.locator('#drive-hud')).toBeVisible();
+  await expect(page.locator('#pause')).toHaveAttribute('aria-pressed', 'false');
+  await expect(metric(page, 'Travel mode')).toHaveText('driving');
+});
+
 test('drives custom avenues and highways with safe width validation and live traffic rendering', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));

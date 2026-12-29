@@ -102,6 +102,7 @@ ${parameterHelpMessages}
 四向互通匝道数	Ramps per four-way interchange	四方向のランプ数	4방향 분기점 램프 수	Ramales por enlace de cuatro vías
 环道半径 · m	Loop radius · m	ループ半径 · m	루프 반경 · m	Radio del lazo · m
 条匝道	ramps	本のランプ	개 램프	ramales
+雨雪遮挡	Weather shelter	雨雪を遮断	비와 눈 차단	Resguardo de lluvia y nieve
 每 {n} km 寻找互通 · 隧道内顺延	Interchanges every {n} km · tunnels skipped	{n} km ごとに接続 · トンネルは除外	{n} km마다 분기점 · 터널 제외	Enlaces cada {n} km · se omiten los túneles
 双向高速的三向互通固定 4 条匝道。四向互通先建 4 条右转匝道，选 6 条增加主线左转，选 8 条可全向通行。匝道坡度不超过 6%，立交高度可超出海拔范围。	Three-way junctions have 4 ramps. Four-way junctions start with 4 right turns. Choose 6 for mainline left turns or 8 for all turns. Ramp grades stay below 6%. Decks may exceed the elevation range.	三方向はランプ4本。四方向は右折4本、6本で本線左折、8本で全方向に接続。勾配は6%以下で、高度範囲を超える場合があります。	3방향은 램프 4개입니다. 4방향은 우회전 4개에 6개면 본선 좌회전, 8개면 모든 회전이 가능합니다. 경사는 6% 이하이며 고도 범위를 넘을 수 있습니다.	Tres vías usan 4 ramales. En cuatro vías, 4 permiten giros a la derecha, 6 añaden giros a la izquierda desde la vía principal y 8 permiten todos los giros. Pendiente máxima del 6%. Los tableros pueden exceder la altitud.
 高速按设定间隔寻找互通，隧道等不合适的路段会跳过。山路和单向高速使用分支匝道。点击「下一匝道」定位，再次点击可俯瞰双向高速互通。	Highways use the chosen spacing and skip unsuitable sites such as tunnels. Mountain and one-way roads use branches. Select Next ramp to locate it and again for an overhead view on two-way highways.	高速では設定間隔でトンネルなどを避けて接続します。山道と一方通行は支道を使用。「次のランプ」で移動し、双方向高速では再度押すと俯瞰できます。	설정한 간격을 따르며 터널은 건너뜁니다. 산길과 일방통행은 분기를 사용합니다. 다음 램프를 눌러 이동하고 양방향 고속도로에서는 다시 눌러 내려다보세요.	Las autopistas usan el intervalo elegido y omiten túneles y lugares inadecuados. Las vías de montaña y de sentido único usan desvíos. Pulsa Siguiente ramal para localizarlo y de nuevo para verlo desde arriba en autopistas de doble sentido.
@@ -650,6 +651,7 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 双扇平移	Sliding pair	両開き引き戸	양쪽 미닫이	Doble corredera
 中心间距	Door spacing	扉の中心間隔	출입문 중심 간격	Distancia entre centros
 过街天桥 · 沿黄色引导线前往站前路	Footbridge · Follow the yellow line to Station Road	歩道橋 · 黄色の線に沿って駅前通りへ	육교 · 노란 선을 따라 역 앞 도로로 이동하세요	Pasarela · Sigue la línea amarilla hasta la calle de la estación
+沿黄色引导线前往站前路	Follow the yellow line to Station Road	黄色の線に沿って駅前通りへ	노란 선을 따라 역 앞 도로로 이동하세요	Sigue la línea amarilla hasta la calle de la estación
 轮轨摩擦音量	Wheel–rail friction	車輪とレールの摩擦音	차륜 마찰음	Fricción rueda-carril
 调整钢轮滚动的摩擦声和过弯时的轮缘啸叫，保留接缝敲击声。	Adjust wheel friction and curve squeal independently of rail joint impacts.	継ぎ目の音を保ったまま、車輪の摩擦音とカーブのきしみ音を調整します。	이음매 충격음과 별도로 바퀴 마찰음과 커브 소리를 조절합니다.	Ajusta el roce y el chirrido en curvas sin afectar a los golpes en las juntas.
 行车回声	Rail echo	走行時の反響	주행 반향	Eco ferroviario

@@ -29,8 +29,15 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   const glass = new MeshStandardMaterial({ color: 0x90c1ce, transparent: true, opacity: .32, depthWrite: false, roughness: .2 });
   const light = new MeshBasicMaterial({ color: terminal ? 0xffeccb : 0xddfaff });
   const mint = new MeshBasicMaterial({ color: 0x36efbe }), yellow = new MeshBasicMaterial({ color: 0xf5bc41 });
+  let shapes: Map<string, BoxGeometry> | undefined = new Map();
   const box = (material: Material, x: number, y: number, z: number, w: number, h: number, d: number, name?: string) => {
-    const mesh = new Mesh(new BoxGeometry(w, h, d, bend ? Math.ceil(w / 4) : 1), material);
+    const key = name ? undefined : `${w}/${h}/${d}`;
+    let geometry = key && shapes?.get(key);
+    if (!geometry) {
+      geometry = new BoxGeometry(w, h, d, bend ? Math.ceil(w / 4) : 1);
+      if (key) shapes?.set(key, geometry);
+    }
+    const mesh = new Mesh(geometry, material);
     mesh.position.set(x, y, z);
     if (name) {
       mesh.name = name;
@@ -266,8 +273,11 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     box(trim, x, high + 3, z, 2.16, .19, 2.14);
     const cab = moving(x, top, z);
     cab.name = 'station-cab-' + index;
-    const part = (material: Material, dx: number, y: number, dz: number, w: number, h: number, d: number) =>
-      cab.add(box(material, dx, y, side * dz, w, h, d));
+    const part = (material: Material, dx: number, y: number, dz: number, w: number, h: number, d: number) => {
+      const mesh = new Mesh(new BoxGeometry(w, h, d), material);
+      mesh.position.set(dx, y, side * dz);
+      cab.add(mesh);
+    };
     part(frame, 0, -.065, 0, 1.92, .15, 1.86);
     part(stone, 0, .018, 0, 1.85, .022, 1.8);
     part(silver, 0, 2.36, 0, 1.92, .13, 1.88);
@@ -288,7 +298,9 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       const side = liftDoorSide(lift, y);
       const door = moving(x, y, z + side);
       door.name = 'station-lift-doors';
-      const target = liftDestination(lift, y === bottom ? top : bottom);
+      const stops = [y === bottom ? top : bottom];
+      if (!through) stops.push(y === lift.middle ? top : lift.middle);
+      const target = stops.map(to => (to < y ? '↓  ' : '↑  ') + liftDestination(lift, to)).join('  ·  ');
       for (const d of [-1, 1]) {
         box(silver, x + d * .88, y + 1.15, z + side, .27, 2.32, .15);
         const leaf = new Mesh(new BoxGeometry(.36, 2.24, .046), brushed);
@@ -312,7 +324,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
         });
       }
       box(frame, x, y + 2.54, z + side, 2.08, .51, .2);
-      label((y === high ? '↓  ' : '↑  ') + target, x, y + 2.54, z + side * 1.11, 2, side > 0 ? 0 : Math.PI);
+      label(target, x, y + 2.54, z + side * 1.11, 2, side > 0 ? 0 : Math.PI);
       box(light, x, y + 2.26, z + side * 1.08, 1.46, .035, .06);
       box(dark, x + .87, y + 1.1, z + side * 1.09, .18, .38, .065);
       box(mint, x + .87, y + 1.1, z + side * 1.13, .11, .11, .025);
@@ -413,7 +425,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     const x = side * 5.29;
     box(glass, side * 30, (lobby + eaves) / 2, (right + securityZ) / 2, .12, eaves - lobby, right - securityZ);
     box(trim, side * 30, lobby + 1.3, (right + securityZ) / 2, .16, .15, right - securityZ);
-    label(side < 0 ? '安检  →  进站' : '进站  ←  安检', side * 30.1, lobby + 2.48, (right + securityZ) / 2, 3.4, side * Math.PI / 2);
+    label(side > 0 ? '安检  →  进站' : '进站  ←  安检', side * 30.1, lobby + 2.48, (right + securityZ) / 2, 3.4, side * Math.PI / 2);
     box(silver, x, lobby + .48, securityZ, 1.38, .92, 4.1, 'rail-security');
     box(frame, x, lobby + 1.53, securityZ, 1.83, 1.15, 1.95);
     box(dark, x, lobby + 1.41, securityZ, 1.23, .86, 2.02);
@@ -484,39 +496,58 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     box(yellow, side * 65, street + .049, edge, 2.2, .018, .21);
     box(frame, side * 67.25, street + 1.36, front.z + 1.5, .13, 2.72, .13);
     box(trim, side * 67.25, street + 2.45, front.z, .14, .68, 3.26);
-    label((side > 0 ? '→' : '←') + '  站前路  Road', side * 67.15, street + 2.45, front.z, 3.1, -side * Math.PI / 2, '#10644e');
+    label((side < 0 ? '→' : '←') + '  站前路  Road', side * 67.15, street + 2.45, front.z, 3.1, -side * Math.PI / 2, '#10644e');
     if (far) {
       const { crossing, bridge } = far, mid = (front.z + far.z) / 2, width = far.z - front.z;
       const y = street + .04 + bridge, dx = crossing * side;
-      if (bridge) {
+      if (crossing > 70) {
+        const run = crossing - 70, center = side * (68 + run / 2);
         for (const z of [front.z, far.z]) {
-          flight(side * 68, dx - side * 2, street + .04, y, z, 3.6, false, 'bridge');
-          box(stone, dx, street + bridge / 2, z, 1.6, bridge, 1.8);
-          box(trim, dx, y - .57, z, 3.78, .45, 2.8);
+          if (bridge) {
+            flight(side * 68, dx - side * 2, street + .04, y, z, 3.6, false, 'bridge');
+            box(stone, dx, street + bridge / 2, z, 1.6, bridge, 1.8);
+            box(trim, dx, y - .57, z, 3.78, .45, 2.8);
+          } else {
+            box(stone, center, y - .36, z, run, .72, 3.6);
+            for (const edge of [-1.77, 1.77]) {
+              box(glass, center, y + .6, z + edge, run, 1.2, .072);
+              box(frame, center, y + 1.21, z + edge, run, .09, .11);
+            }
+            const start = z === front.z ? 66.1 : 67.6;
+            box(yellow, side * (crossing + start) / 2, y + .009, z, crossing - start, .018, .21);
+          }
         }
-        box(stone, dx, y - .16, mid, 4, .32, width + 3.6);
+        if (!bridge && edge < front.z) box(yellow, side * 66, y + .009, (edge + front.z) / 2, .21, .018, front.z - edge);
+        const depth = bridge ? .32 : .72;
+        box(stone, dx, y - depth / 2, mid, 4, depth, width + 3.6);
         for (const edge of [-1, 1]) {
-          const run = edge === side ? width + 3.6 : width - 3.6;
-          box(glass, dx + edge * 1.95, y + .6, mid, .072, 1.2, run);
-          box(frame, dx + edge * 1.95, y + 1.21, mid, .11, .09, run);
-          box(light, dx + edge * 1.96, y + .16, mid, .08, .045, run);
+          const span = edge === side ? width + 3.6 : width - 3.6;
+          box(glass, dx + edge * 1.95, y + .6, mid, .072, 1.2, span);
+          box(frame, dx + edge * 1.95, y + 1.21, mid, .11, .09, span);
+          box(light, dx + edge * 1.96, y + .16, mid, .08, .045, span);
           box(frame, dx, y + .59, mid + edge * (width / 2 + 1.78), 4, 1.18, .08);
         }
       } else {
         const start = front.z + 2.7, end = far.z - 2.7;
         box(stone, dx, y - .36, mid, 4, .72, end - start);
       }
-      box(yellow, dx, y + .034, mid, .21, .018, width);
+      box(yellow, dx, y + (bridge ? .034 : .009), mid, .21, .018, width);
     }
     for (let dx = 10; dx < 68; dx += 13) {
       box(frame, dx * side, street + .53, plan.path - 1.45, .2, 1, .2);
       box(light, dx * side, street + .91, plan.path - 1.45, .22, .16, .22);
     }
   }
+  const footing = plan.tunnel ? line.tunnelDepth * .14 : 0;
   for (const { side, z, code, flights } of plan.exits) {
     if (z > center) {
-      box(stone, side * 66, street - .32, z, 4, .72, 5.4);
-      box(yellow, side * 65.8, street + .049, z, 3.6, .018, .22);
+      box(stone, side * 66, street - .32 - footing / 2, z, 4, .72 + footing, 5.4);
+      if (flights.length) {
+        box(yellow, side * 65, street + .049, z - 1.35, 2, .018, .22);
+        box(yellow, side * 66, street + .049, z - .675, .21, .018, 1.57);
+      }
+      const start = flights.length ? 66.105 : 64;
+      box(yellow, side * (start + 67.6) / 2, street + .049, z, 67.6 - start, .018, .22);
       for (const edge of [-2.46, 2.46]) {
         box(frame, side * 67.5, street + .53, z + edge, .2, 1, .2);
         box(light, side * 67.5, street + .91, z + edge, .22, .16, .22);
@@ -567,7 +598,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       box(frame, side * dx, plan.exitLow + (height + 3.1) / 2, z + dz, .29, height + 3.9, .29);
       box(stone, side * dx, plan.exitLow - .35, z + dz, .72, .94, .72);
     }
-    box(stone, side * 60, street - .17, z, 8.04, .36, 5.65);
+    box(stone, side * 60, street - .17 - footing / 2, z, 8.04, .36 + footing, 5.65);
     box(yellow, side * 60.2, street + .025, z - (flights.length ? 1.35 : 0), 7.99, .018, .22);
     box(trim, side * 61.5, street + 3.69, z, 4.8, .26, 5.98, 'rail-exit');
     for (const dz of [-2.72, 2.72]) {
@@ -612,7 +643,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   const overhead = plan.transfers[0].z - 1.4;
   box(frame, 0, lobby + 3.24, overhead, 5.4, 1.86, .22);
   for (const x of [-2.2, 2.2]) box(silver, x, (lobby + 4.1 + eaves) / 2, overhead, .08, eaves - lobby - 4.1, .08);
-  label('←  扶梯  ·  扶梯  →', 0, lobby + 3.6, overhead - .12, 5, Math.PI);
+  label('←  扶梯  →', 0, lobby + 3.6, overhead - .12, 5, Math.PI);
   label('↓  2F 候车 · 1F 站台', 0, lobby + 2.74, overhead - .12, 3.5, Math.PI, '#13565a');
   label('出口  ↑  街面  Exit', 0, lobby + 3.24, overhead + .12, 5, 0, '#10644e');
   box(yellow, 0, lobby + .035, left + 3.3, .17, .024, 6.6);
@@ -698,9 +729,17 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     box(frame, x, eaves - .31, center, .21, .32, span);
     box(light, x, eaves - .49, center, .13, .05, span - 1);
   }
+  shapes = undefined;
   batchMeshes(structure);
   if (vault) for (const part of structure.children) if (part instanceof Mesh && part.material === vault) part.name = 'rail-vault';
-  if (bend) bendPlatformMeshes(structure, bend);
+  if (bend) {
+    const offsets = new Map<number, number>();
+    bendPlatformMeshes(structure, x => {
+      let offset = offsets.get(x);
+      if (offset === undefined) { offset = bend(x); offsets.set(x, offset); }
+      return offset;
+    });
+  }
   for (const mesh of structure.children) if (mesh instanceof Mesh && mesh.material === tile) mesh.name = 'rail-lobby';
   hall.add(structure);
   parent.add(hall);

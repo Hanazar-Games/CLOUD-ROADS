@@ -1,4 +1,5 @@
 import { railLocal } from '../metro/RailFrame';
+import { underInterchange } from '../road/HighwayInterchange';
 import { roadFrame } from '../road/RoadFrame';
 import { RoadIndex } from '../road/RoadIndex';
 import { roadProfile } from '../road/RoadProfile';
@@ -14,7 +15,7 @@ import { accessQuads, ribbonHeight } from '../road/SurfaceRibbon';
 import { RoadDeckSurface } from '../road/RoadDeckSurface';
 import { collideVehicles } from './VehicleContact';
 
-type DrivingWorld = Pick<World, 'seed' | 'road' | 'options' | 'bridges' | 'services' | 'tunnels' | 'groundHeight'> & Partial<Pick<World, 'network' | 'season' | 'garage' | 'garages' | 'connections' | 'metro' | 'constrainShore'>>
+type DrivingWorld = Pick<World, 'seed' | 'road' | 'options' | 'bridges' | 'services' | 'tunnels' | 'groundHeight'> & Partial<Pick<World, 'network' | 'season' | 'garage' | 'garages' | 'connections' | 'interchanges' | 'metro' | 'constrainShore'>>
   & { parkedVehicles?: Pick<World['parkedVehicles'], 'fleet'>; traffic?: World['traffic']; airports?: World['airports'] };
 
 export class DrivingSurface {
@@ -46,8 +47,8 @@ export class DrivingSurface {
     this.barrierIndex = new RoadIndex(this.barriers);
   }
 
-  readonly sample = (x: number, z: number, ceiling = Infinity): SurfaceContact => {
-    const ground = this.ground(x, z, ceiling);
+  readonly sample = (x: number, z: number, ceiling = Infinity, level = this.level): SurfaceContact => {
+    const ground = this.ground(x, z, ceiling, Number.isFinite(ceiling) ? ceiling : level);
     if (!this.walking || !Number.isFinite(ceiling)) return ground;
     const supports = [this.parkedVehicle && vehicleSupport(this.parkedVehicle, x, z, ceiling),
       this.world.parkedVehicles?.fleet.support(x, z, ceiling), this.world.traffic?.support(x, z, ceiling)];
@@ -55,12 +56,13 @@ export class DrivingSurface {
     return ground;
   };
 
-  private ground(x: number, z: number, ceiling = Infinity): SurfaceContact {
-    const reference = Number.isFinite(ceiling) ? ceiling : this.level;
+  private ground(x: number, z: number, ceiling: number, reference?: number): SurfaceContact {
     const surfaces: SurfaceContact[] = [];
     const add = (height: number, sheltered = false) => {
-      if (height <= ceiling && (this.level === undefined || Number.isFinite(ceiling) || height < this.level + 9))
-        surfaces.push({ height, grip: (1 - this.wet * 0.38) * (this.world.season?.grip(height, sheltered) ?? 1) });
+      if (height <= ceiling && (reference === undefined || height < reference + 9)) {
+        const covered = sheltered || this.world.interchanges && underInterchange(this.world.interchanges, x, height, z);
+        surfaces.push({ height, grip: covered ? 1 : (1 - this.wet * 0.38) * (this.world.season?.grip(height) ?? 1) });
+      }
     };
     const access = this.world.airports?.underpass(x, z);
     const airport = this.world.airports?.surface(x, z, ceiling);
@@ -113,9 +115,12 @@ export class DrivingSurface {
     }
     const height = this.world.groundHeight(x, z, reference === undefined ? ceiling : Math.min(ceiling, reference + 9));
     const terrain: SurfaceContact = { height, grip: (0.58 - this.wet * 0.24) * (this.world.season?.grip(height) ?? 1), loose: true };
-    if (reference !== undefined && height <= ceiling && height < reference + 9) surfaces.push(terrain);
-    if (surfaces.length) return reference === undefined ? surfaces[0] : surfaces.reduce((best, s) => Math.abs(s.height - reference) < Math.abs(best.height - reference) ? s : best);
-    return terrain;
+    if (!surfaces.length) return terrain;
+    if (reference === undefined) return surfaces[0];
+    const deck = surfaces.reduce((best, s) => Math.abs(s.height - reference) < Math.abs(best.height - reference) ? s : best);
+    // Suspension sag can put the chassis reference closer to the buried roadbed than to the asphalt.
+    if (height <= deck.height && deck.height - height < .3) return deck;
+    return height <= ceiling && height < reference + 9 && Math.abs(height - reference) < Math.abs(deck.height - reference) ? terrain : deck;
   }
 
   spawn(x: number, z: number, vehicle: VehicleProfile = vehicleProfiles.roadster): { x: number; z: number; heading: number; trailerHeadings: number[] } | undefined {
@@ -126,22 +131,23 @@ export class DrivingSurface {
     if (end < start) return undefined;
     const distance = Math.max(start, Math.min(end, nearest.distance));
     const direction = this.world.options.oneWay && this.world.network?.active.id === 'back' ? -1 : 1;
-    const offset = this.profile.lanes.filter(lane => lane.direction === 1).at(-1)!.offset * direction;
-    const point = (d: number) => {
+    const lanes = this.profile.lanes.filter(lane => lane.direction === 1).reverse();
+    const clearance = vehicle.width / 2 + 0.18;
+    const point = (d: number, offset: number) => {
       const sample = road.segments.find(segment => segment.start.distance <= d && segment.end.distance >= d)!.atDistance(d);
       const { right } = roadFrame(sample);
       return { x: sample.position.x + right.x * offset, z: sample.position.z + right.z * offset, heading: sample.heading + (direction < 0 ? Math.PI : 0) };
     };
-    for (let attempt = 0; attempt < 81; attempt++) {
+    for (const lane of lanes) for (let attempt = 0; attempt < 81; attempt++) {
       const d = distance + Math.ceil(attempt / 2) * 6 * (attempt % 2 ? 1 : -1);
       if (d < start || d > end) continue;
-      const spawn = point(d), trailerHeadings: number[] = [];
+      const offset = lane.offset * direction, spawn = point(d, offset), trailerHeadings: number[] = [];
       const bodies = [{ ...spawn, front: vehicle.chassisLength / 2, rear: -vehicle.chassisLength / 2 }];
       let parent = spawn, hitchDistance = d;
       for (const trailer of vehicle.trailers ?? []) {
         hitchDistance += direction * trailer.hitchAlong;
         const hitch = { x: parent.x + Math.sin(parent.heading) * trailer.hitchAlong, z: parent.z - Math.cos(parent.heading) * trailer.hitchAlong };
-        const rear = point(hitchDistance - direction * trailer.wheelbase);
+        const rear = point(hitchDistance - direction * trailer.wheelbase, offset);
         const heading = Math.atan2(hitch.x - rear.x, rear.z - hitch.z);
         trailerHeadings.push(heading); parent = { ...hitch, heading };
         bodies.push({ ...parent, front: trailer.front, rear: trailer.front - trailer.length });
@@ -154,7 +160,8 @@ export class DrivingSurface {
           const sample = road.nearest(x, z);
           if (!sample) return false;
           const lateral = (x - sample.position.x) * Math.cos(sample.heading) + (z - sample.position.z) * Math.sin(sample.heading);
-          if (!this.profile.centers.some(center => Math.abs(lateral - center) + vehicle.width / 2 + 0.18 < this.profile.halfWidth)) return false;
+          if (!this.world.options.oneWay && lateral < clearance) return false;
+          if (!this.profile.centers.some(center => Math.abs(lateral - center) + clearance < this.profile.halfWidth)) return false;
           const point = { x, y: sample.position.y, z };
           if (this.constrainService(point, x, z, vehicle.width / 2 + 0.15, point.y, vehicle.height)) return false;
         }
@@ -163,6 +170,10 @@ export class DrivingSurface {
       if (fits) { this.level = road.nearest(spawn.x, spawn.z)!.position.y; return { ...spawn, trailerHeadings }; }
     }
     return undefined;
+  }
+
+  underOverpass(x: number, z: number): boolean {
+    return this.level !== undefined && !!this.world.interchanges && underInterchange(this.world.interchanges, x, this.level, z);
   }
 
   inTunnel(x: number, z: number, margin = 0): boolean {

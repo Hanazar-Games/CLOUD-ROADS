@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector4, type Object3D } from 'three';
 import { BARRIER_RANGE, barrierGeometry, barrierMatrix, roadDistanceSquared, type RoadFocus } from './RoadHardwareGeometry';
+import { interchangeExposure, type HighwayInterchange } from './HighwayInterchange';
 import { createRoadMaterial } from './RoadMaterial';
 import { MAX_ROAD_SEGMENTS, type RoadSpine } from './RoadSpine';
 import { roadFrame } from './RoadFrame';
@@ -56,7 +57,7 @@ export class RoadMesh {
     seasonMaterial(this.barriers.material, season, 'structure');
   }
 
-  update(spine: Pick<RoadSpine, 'version' | 'segments' | 'samples'>, originX: number, originZ: number, nearRoute: boolean, services: readonly ServiceArea[] = [], tunnels: readonly TunnelSpan[] = [], focus?: RoadFocus): void {
+  update(spine: Pick<RoadSpine, 'version' | 'segments' | 'samples'>, originX: number, originZ: number, nearRoute: boolean, services: readonly ServiceArea[] = [], tunnels: readonly TunnelSpan[] = [], focus?: RoadFocus, interchanges: readonly HighwayInterchange[] = []): void {
     if (this.version !== spine.version && spine.segments.length) {
       this.version = spine.version;
       const first = spine.segments[0].start;
@@ -98,10 +99,11 @@ export class RoadMesh {
         const junction = stations.find(w => sample.distance >= w.start && sample.distance <= w.end);
         for (const [strip, center] of centers.entries()) for (let side = 0; side < 2; side++) {
           const index = i * stride + strip * 2 + side, offset = center + (side === 0 ? -halfWidth : halfWidth);
-          positions.setXYZ(index, sample.position.x - this.anchorX + right.x * offset, sample.position.y + right.y * offset, sample.position.z - this.anchorZ + right.z * offset);
+          const x = sample.position.x + right.x * offset, y = sample.position.y + right.y * offset, z = sample.position.z + right.z * offset;
+          positions.setXYZ(index, x - this.anchorX, y, z - this.anchorZ);
           normals.setXYZ(index, normal.x, normal.y, normal.z);
           uv.setXY(index, offset, sample.distance - cycleStart);
-          exposure.setX(index, 1 - cover);
+          exposure.setX(index, interchanges.length ? Math.min(1 - cover, interchangeExposure(interchanges, x, y, z)) : 1 - cover);
           tunnelLight.setX(index, pool);
           roadAccess.setXY(index, Number(junction?.side === -1 || centers.length === 2 && (sample.opening === -1 || sample.opening === 0)),
             Number(junction?.side === 1 || centers.length === 2 && (sample.opening === 1 || sample.opening === 0)));

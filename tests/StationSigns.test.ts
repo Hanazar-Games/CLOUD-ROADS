@@ -1,0 +1,174 @@
+import { Group, Mesh, Scene, Vector3 } from 'three';
+import { afterEach, expect, test, vi } from 'vitest';
+import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
+import { translate } from '../src/i18n/Localization';
+import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, FREIGHT_MODELS, METRO_MODELS, DEFAULT_RAIL_GEOMETRY } from '../src/metro/MetroConfig';
+import { MetroLine } from '../src/metro/MetroLine';
+import { MetroWorld } from '../src/metro/MetroWorld';
+import { railPose } from '../src/metro/RailFrame';
+import { stationHall } from '../src/metro/StationHall';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function canvas() {
+  const labels: string[] = [], rows: { text: string; y: number; font: string }[] = [];
+  const noop = () => {};
+  const context = {
+    fillRect: noop, save: vi.fn(), restore: noop, translate: noop, beginPath: noop, roundRect: noop, arc: noop, fill: noop,
+    moveTo: noop, lineTo: noop, font: '', measureText: (text: string) => ({ width: text.length * 12 }),
+    fillText(text: string, _x: number, y: number) { labels.push(text); rows.push({ text, y, font: this.font }); },
+  };
+  return { labels, rows, getContext: () => context };
+}
+
+test('language changes refresh loaded boards once without repainting icons, clocks or detached signs', () => {
+  const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const update = () => world.update({ x: 0, z: 0 }, railPose(line.track(line.stationX(0))));
+  update();
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  const root = scene.getObjectByName('cloud-metro-line')!;
+  const board = world['sign']('出口  A  Exit')!, clock = world['sign']('')!, limit = world['sign']('120', .8, .76)!;
+  root.add(board, board.clone(), clock, limit);
+  const map = board.material.map!, { labels } = map.image as unknown as ReturnType<typeof canvas>;
+  const initial = map.version, time = clock.material.map!.version, speed = limit.material.map!.version;
+  const icon = (map.image as unknown as ReturnType<typeof canvas>).getContext().save;
+  expect(labels).toEqual(['出口  A  Exit']);
+  const traverse = vi.spyOn(root, 'traverse');
+  document.documentElement.lang = 'en';
+  update();
+  expect(labels.at(-1)).toBe('Exit A');
+  expect(map.version).toBe(initial + 1);
+  expect(board.material.map).toBe(map);
+  traverse.mockClear();
+  update();
+  expect(traverse).not.toHaveBeenCalled();
+  expect(map.version).toBe(initial + 1);
+  for (const [language, name] of [['es', 'Salida A'], ['ja', '出口 A'], ['ko', '출구 A'], ['zh-CN', '出口  A  Exit']]) {
+    document.documentElement.lang = language;
+    update();
+    expect(labels.at(-1)).toBe(name);
+  }
+  expect(icon).toHaveBeenCalledOnce();
+  expect(clock.material.map!.version).toBe(time);
+  expect(limit.material.map!.version).toBe(speed);
+  const detached = world['sign']('安检  →  进站')!;
+  root.add(detached);
+  disposeAircraftObject(detached);
+  const version = detached.material.map!.version;
+  document.documentElement.lang = 'en';
+  update();
+  expect(detached.material.map!.version).toBe(version);
+  world.dispose();
+});
+
+test('long directional signs split at the two destinations and restore full text size on translation', () => {
+  const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const update = () => world.update({ x: 0, z: 0 }, railPose(line.track(line.stationX(0))));
+  update();
+  const makeCanvas = () => {
+    const element = canvas();
+    element.getContext().measureText = text => ({ width: text.length * 23 });
+    return element;
+  };
+  vi.stubGlobal('document', { createElement: makeCanvas, documentElement: { lang: 'es' } });
+  document.documentElement.lang = 'en';
+  const platform = world['sign']('↓  1F/B2  4 号站台入口')!;
+  expect((platform.material.map!.image as unknown as ReturnType<typeof canvas>).labels)
+    .toEqual(['↓ 1F/B2', 'Platform 4 entrance']);
+  disposeAircraftObject(platform);
+  document.documentElement.lang = 'es';
+  const sign = world['sign']('安检  ·  检票口  ↑')!;
+  scene.getObjectByName('cloud-metro-line')!.add(sign);
+  const { rows } = sign.material.map!.image as unknown as ReturnType<typeof canvas>;
+  expect(rows.map(r => r.text)).toEqual(['Control de seguridad', 'Tornos ↑']);
+  expect(rows[1].y - rows[0].y).toBeGreaterThanOrEqual(30);
+  document.documentElement.lang = 'zh-CN';
+  update();
+  expect(rows.at(-1)).toMatchObject({ text: '安检  ·  检票口  ↑', y: 38, font: 'bold 42px sans-serif' });
+  world.dispose();
+});
+
+test('airport and station wayfinding retain route codes, destinations, floor numbers and arrows', () => {
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'en' } });
+  const world = new MetroWorld(new Scene(), 0, new MetroLine());
+  const names = [...AIRPORT_METRO_MODELS.map(model => METRO_MODELS[model].name), ...AIRPORT_FREIGHT_MODELS.map(model => FREIGHT_MODELS[model].name)];
+  function read(text: string) {
+    const sign = world['sign'](text)!;
+    const { labels } = sign.material.map!.image as unknown as ReturnType<typeof canvas>;
+    disposeAircraftObject(sign);
+    return labels.filter(label => label !== '↑↓').join(' ');
+  }
+  expect(read('中央航站楼   T1')).toBe('Central terminal T1');
+  expect(read('↑ 航站楼 · 值机大厅')).toBe('↑ Terminal · Check-in hall');
+  expect(read('↓  1F/B2  4 号站台入口')).toBe('↓ 1F/B2 Platform 4 entrance');
+  expect(read('←  A  出口  Exit  C  →')).toBe('← A Exit C →');
+  expect(read('售票处  Tickets')).toBe('Tickets');
+  expect(read('站台  1 / 4  Platforms')).toBe('Platforms 1 / 4');
+  expect(read('A  云海1234站 · 3F 大厅')).toBe('A Yunhai 1234 Station · 3F Lobby');
+  for (const language of ['en', 'ja', 'ko', 'es'] as const) {
+    document.documentElement.lang = language;
+    expect(read('云海国际机场铁路总站')).toBe(translate('云海国际机场铁路总站', language));
+    expect(read('云海1234 · 4')).toBe(translate('云海1234', language) + ' · 4');
+    expect(read('01  ' + names[0])).toBe('01 ' + translate(names[0], language));
+    if (language === 'ja') continue;
+    for (const [i, name] of names.entries()) {
+      const code = String(i + 1).padStart(2, '0');
+      const board = read(code + '  ' + name);
+      expect(board.startsWith(code + ' ')).toBe(true);
+      expect(board).not.toMatch(/[\u3400-\u9fff]/);
+    }
+  }
+  world.dispose();
+});
+
+test('a station rebuilt while out of range uses the current language on return', () => {
+  const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const near = railPose(line.track(line.stationX(0))), origin = { x: 0, z: 0 };
+  world.update(origin, near);
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'en' } });
+  world.update(origin, { ...near, y: near.y + 4000 });
+  world['invalidateStations']();
+  const sign = scene.getObjectByName('metro-platform-sign') as NonNullable<ReturnType<MetroWorld['sign']>>;
+  const { labels } = sign.material.map!.image as unknown as ReturnType<typeof canvas>;
+  expect(labels.at(-1)).toMatch(/^Yunhai /);
+  document.documentElement.lang = 'zh-CN';
+  world.update(origin, near);
+  expect(labels.at(-1)).toMatch(/^云海/);
+  world.dispose();
+});
+
+test.each([2, 4])('road and security arrows point to the passages on both sides of a %i-exit hall', stationExits => {
+  const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, stationExits } });
+  const station = line.stationAt(0), plan = line.hallPlan(station), bend = line.platformBend(station);
+  const root = new Group(), boards = new Map<Mesh, string>();
+  stationHall(root, line, station, text => {
+    if (!/站前路|安检.*进站|进站.*安检/.test(text)) return;
+    const board = new Mesh();
+    boards.set(board, text);
+    return board;
+  }, 250);
+  expect(boards.size).toBe(4);
+  for (const [board, text] of boards) {
+    const { x, z } = board.position;
+    const target = text.includes('站前路') ? plan.path : plan.securityZ - 1;
+    const arrow = new Vector3(text.includes('→') ? 1 : -1, 0, 0).applyQuaternion(board.quaternion);
+    expect.soft(arrow.z * (target + (bend?.(x) ?? 0) - z), text).toBeGreaterThan(0);
+  }
+  disposeAircraftObject(root);
+});
+
+test.each(['terminal', 'metro'] as const)('all generated %s hall labels translate without Chinese fragments or repeated English', style => {
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'en' } });
+  const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, stationStyle: style } });
+  const world = new MetroWorld(new Scene(), 0, line), root = new Group();
+  const boards: string[] = [];
+  stationHall(root, line, line.stationAt(1), (text, width, height, background) => {
+    const board = world['sign'](text, width, height, background)!;
+    if (text) boards.push((board.material.map!.image as unknown as ReturnType<typeof canvas>).labels.at(-1)!);
+    return board;
+  }, 250);
+  expect(boards.length).toBeGreaterThan(30);
+  expect(boards.filter(name => /[\u3400-\u9fff]|\b(Exit|Tickets|Gates|Platform|Women|Men)\s+\1\b/.test(name))).toEqual([]);
+  disposeAircraftObject(root);
+  world.dispose();
+});

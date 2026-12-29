@@ -47,6 +47,7 @@ export function vehicleProxy(kind: VehicleKind): BufferGeometry[] {
     box(p.width * 0.9, cabHeight, cab, 0, ground + 0.55 + cabHeight / 2, nose + cab / 2, true);
     box(p.width * 0.78, 0.7, 0.025, 0, ground + cabHeight, nose - 0.014);
     box(p.width * 0.7, 0.26, p.chassisLength, 0, -0.18, 0);
+    if (p.trailers?.length) box(1.6, 0.22, 1.25, 0, 0.01, -p.trailers[0].hitchAlong);
     if (p.shape === 'crane') {
       box(p.width, 0.25, cargoLength, 0, ground + 1.05, (cabBack + end) / 2, true);
       box(p.width * 0.7, 0.7, 1.6, 0, ground + 1.5, end - 1, true);
@@ -100,6 +101,9 @@ export function vehicleProxy(kind: VehicleKind): BufferGeometry[] {
   for (const [i, trailer] of (p.trailers ?? []).entries()) {
     const center = trailer.length / 2 - trailer.front, start = -trailer.front, rear = trailer.length - trailer.front;
     box(p.width, 0.22, trailer.length, 0, 0.18, center, true);
+    if (start > 0) box(0.32, 0.2, start + 0.2, 0, 0.01, start / 2);
+    const next = p.trailers?.[i + 1];
+    if (next && -next.hitchAlong > rear) box(0.38, 0.26, -next.hitchAlong - rear + 0.2, 0, 0, (rear - next.hitchAlong) / 2);
     if (trailer.body === 'box') box(p.width, p.height + ground - 0.3, trailer.length, 0, (p.height + ground + 0.3) / 2, center, true);
     if (trailer.body === 'stake') {
       const top = p.height + ground - 0.07;

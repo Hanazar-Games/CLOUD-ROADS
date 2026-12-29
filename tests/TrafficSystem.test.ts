@@ -16,9 +16,10 @@ function setup(patch: Partial<WorldOptions> = {}) {
 }
 
 it('limits emergency braking by wet and seasonal road grip instead of clipping travel to the headway', () => {
-  const simulate = (grip: number) => {
+  const simulate = (grip: number, covered = false, wet = 1) => {
     const { traffic, network, anchor, options } = setup(); traffic.density = 1;
-    traffic.surfaceGrip = () => grip; traffic.wet = 1; traffic.configure({ laneChanges: 0, braking: 7 });
+    traffic.covered = () => covered;
+    traffic.surfaceGrip = () => grip; traffic.wet = wet; traffic.configure({ laneChanges: 0, braking: 7 });
     const lane = roadProfile(options).lanes.at(-1)!, car = new VehiclePhysics('sedan');
     car.reset(128 + lane.offset, -22, 0, () => ({ height: 1, grip: 1 })); car.speed = 25;
     traffic.entries.push({ id: 'wet', car, routeId: 'root', distance: 150, direction: 1, cruise: 30, lane: lane.index, offset: lane.offset, signal: 0, cooldown: 100 });
@@ -27,6 +28,9 @@ it('limits emergency braking by wet and seasonal road grip instead of clipping t
     return car.speed;
   };
   expect(simulate(0.4)).toBeGreaterThan(simulate(1) + 0.25);
+  const dry = simulate(1, false, 0);
+  expect(simulate(1, true)).toBeCloseTo(dry);
+  expect(dry).toBeLessThan(simulate(1));
 });
 
 it('transfers an unavoidable rear-end impact to the leading NPC and preserves feedback between frames', () => {

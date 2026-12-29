@@ -1,0 +1,137 @@
+import { Scene } from 'three';
+import { expect, it, vi } from 'vitest';
+import { Garage } from '../src/garage/Garage';
+import { RAIL_ORIGIN } from '../src/metro/RailFrame';
+import { RoadCorridor } from '../src/road/RoadCorridor';
+import { RoadGenerator } from '../src/road/RoadGenerator';
+import { RoadSegment } from '../src/road/RoadSegment';
+import { RoadSpine } from '../src/road/RoadSpine';
+import { ServiceMesh } from '../src/service/ServiceMesh';
+import type { ServiceArea } from '../src/service/ServicePlanner';
+import { HeightFunction } from '../src/terrain/HeightFunction';
+import { stationRoads } from '../src/world/StationRoads';
+import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
+
+const terrain = { sample: () => 10 };
+const sample = new RoadSegment(new RoadGenerator('mesh', terrain).start, 0, 0).sample(0);
+const station = (): ServiceArea => {
+  const points = Array.from({ length: 16 }, (_, i) => ({
+    x: 300 + Math.min(i, 8) * 6, z: 80 + Math.max(i - 8, 0) * 6, y: 30, slopeX: 0, slopeZ: 0, halfWidth: 4,
+  }));
+  const access = points.slice(1).map((b, i) => ({ a: points[i], b }));
+  const barriers = [{ a: { x: 300, y: 30, z: 84 }, b: { x: 320, y: 30, z: 84 } }];
+  return { id: -7, stationId: 2, sample: structuredClone(sample), start: 0, end: 12, accessWindows: [],
+    ground: { access, barriers, pads: [], elevated: false } };
+};
+
+it('retains the pavement when the ocean route streams the next 96 m without changing its station approaches', () => {
+  const seed = 'CLOUD-OCEAN', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const height = new HeightFunction(seed, options.terrain, options.roadType, options);
+  const road = new RoadSpine(height.mainRoad), mesh = new ServiceMesh(new Scene(), options, height);
+  const z = RAIL_ORIGIN.z - height.metroLine.stationAt(2).x;
+  const update = (at: number, version: number) => {
+    while (!road.update(at, 32)) { /* stream */ }
+    const corridor = RoadCorridor.fromSamples(road.samples, [], options);
+    const sites = stationRoads(height, road.samples, [], corridor, at);
+    expect(sites.length).toBeGreaterThan(0);
+    const active = new RoadCorridor(corridor.edges, options, sites.map(s => s.ground));
+    mesh.update(sites, version, 0, 0, true, active);
+  };
+  update(z, 1);
+  const pavement = mesh.pavement.geometry;
+  update(z - 96, 2);
+  expect(mesh.pavement.geometry.uuid).toBe(pavement.uuid);
+  mesh.dispose();
+});
+
+it('reuses regenerated station roads without uploading geometry, clearing details or skipping origin and visibility updates', () => {
+  const mesh = new ServiceMesh(new Scene(), DEFAULT_OPTIONS, terrain);
+  const area = station();
+  delete area.stationId;
+  area.ground.pads = [{ x: 900, y: 30, z: 100, heading: 0, grade: 0, side: 1, halfWidth: 82, halfLength: 112 }];
+  mesh.update([area, station()], 1, 0, 0);
+  const pavement = mesh.pavement.geometry, decks = mesh.decks.geometry, uploads = mesh.markings.instanceMatrix.version;
+  const details = vi.spyOn(mesh.chargerDetails, 'clear');
+  for (let version = 2; version <= 5; version++) mesh.update([area, station()], version, 5120, -5120, false);
+  expect(mesh.pavement.geometry).toBe(pavement);
+  expect(mesh.decks.geometry).toBe(decks);
+  expect(mesh.markings.instanceMatrix.version).toBe(uploads);
+  expect(details).not.toHaveBeenCalled();
+  expect(mesh.pavement.position.x).toBe(sample.position.x - 5120);
+  expect(mesh.lights.position.z).toBe(sample.position.z + 5120);
+  expect(mesh.landscaping.visible).toBe(false);
+  mesh.update([], 6, 0, 0);
+  expect(mesh.pavement.visible).toBe(false);
+  expect(mesh.lampPositions).toHaveLength(0);
+  mesh.dispose();
+});
+
+it('rechecks blocked and open service columns only when the corridor version changes', () => {
+  const mesh = new ServiceMesh(new Scene(), DEFAULT_OPTIONS, terrain);
+  let blocked = true;
+  const below = vi.fn((p: { x: number }) => blocked && p.x === 324);
+  const corridor = new RoadCorridor([], DEFAULT_OPTIONS, [], below);
+  const update = (version: number) => mesh.update([station()], version, 0, 0, true, corridor);
+  update(1);
+  expect(mesh.structures.count).toBe(2);
+  const pavement = mesh.pavement.geometry;
+  below.mockClear();
+  update(2);
+  expect(mesh.pavement.geometry).toBe(pavement);
+  expect(below).toHaveBeenCalledTimes(2);
+  blocked = false;
+  update(2);
+  expect(below).toHaveBeenCalledTimes(2);
+  expect(mesh.structures.count).toBe(2);
+  update(3);
+  expect(mesh.structures.count).toBe(4);
+  blocked = true;
+  update(4);
+  expect(mesh.structures.count).toBe(2);
+  mesh.dispose();
+});
+
+it('invalidates station ribbons for changed joints, widths, slopes, junctions, signs and barriers', () => {
+  const mesh = new ServiceMesh(new Scene(), DEFAULT_OPTIONS, terrain);
+  let version = 1;
+  for (const change of [
+    (s: ServiceArea) => { const e = s.ground.access[8]; e.a = { ...e.a }; },
+    (s: ServiceArea) => { s.ground.access[8].a.halfWidth = 6; },
+    (s: ServiceArea) => { s.ground.access[8].a.slopeZ = .1; },
+    (s: ServiceArea) => { s.ground.access[4].a.junction = true; },
+    (s: ServiceArea) => { s.ground.access[5].a.direction = 1; },
+    (s: ServiceArea) => { s.ground.barriers[0].b.y++; },
+  ]) {
+    mesh.update([station()], version++, 0, 0);
+    const changed = station(), previous = mesh.pavement.geometry;
+    change(changed);
+    mesh.update([changed], version++, 0, 0);
+    expect(mesh.pavement.geometry).not.toBe(previous);
+  }
+  mesh.dispose();
+});
+
+it('detects replacement arrays even when garage and service ground objects are reused', () => {
+  const mesh = new ServiceMesh(new Scene(), DEFAULT_OPTIONS, terrain), area = station();
+  delete area.stationId;
+  const garage = new Garage('mesh', { x: 400, y: 10, z: 300 });
+  area.garages = [garage];
+  area.ground.pads = [{ x: 900, y: 30, z: 100, heading: 0, grade: 0, side: 1, halfWidth: 82, halfLength: 112 }];
+  let version = 1;
+  mesh.update([area], version++, 0, 0);
+  for (const change of [
+    () => { area.ground.access = []; },
+    () => { area.ground.barriers = []; },
+    () => { garage.ground.access = station().ground.access; },
+    () => { area.ground.pads = [{ ...area.ground.pads[0], x: 1200 }]; },
+    () => { area.facility = 'mall'; },
+    () => { area.ground.crossover = { kind: 'under', access: station().ground.access, barriers: [], supports: [], deck: 30, roof: 35 }; },
+    () => { area.ground.crossover!.roof = 39; },
+  ]) {
+    const previous = mesh.pavement.geometry;
+    change();
+    mesh.update([area], version++, 0, 0);
+    expect(mesh.pavement.geometry).not.toBe(previous);
+  }
+  mesh.dispose();
+});

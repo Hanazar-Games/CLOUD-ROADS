@@ -86,12 +86,44 @@ describe('RoadGenerator', () => {
     expect(spine.segments.slice(0, 5).map((segment) => segment.end)).toEqual(original);
   });
 
+  it('reuses the recently trimmed road when returning from a branch with a shorter preload radius', () => {
+    const spine = new RoadSpine('return', { sample: () => 100 }, { ...DEFAULT_OPTIONS, routeStyle: 0 });
+    while (!spine.update(-20_000)) { /* Load the full route. */ }
+    const before = [...spine.segments], generated = spine.generated;
+    expect(spine.update(-20_000, 2, 1600)).toBe(true);
+    expect(spine.segments.length).toBeLessThan(before.length);
+    expect(spine.update(-20_000, 2)).toBe(true);
+    expect(spine.generated).toBe(generated);
+    expect(spine.segments).toEqual(before);
+  });
+
+  it('keeps a bounded reverse window and nearby checkpoints after a 250 km drive', () => {
+    const spine = new RoadSpine('long-return', { sample: () => 100 }, { ...DEFAULT_OPTIONS, routeStyle: 0, landmarkBridges: false });
+    const load = (z: number) => {
+      for (let i = 0; i < 1000; i++) {
+        const ready = spine.update(z, 4, 6208);
+        if (ready) return;
+      }
+      throw new Error('incomplete road');
+    };
+    for (let z = -250000; z <= -130000; z += 4000) load(z);
+    const before = spine.generated;
+    for (let i = 1; i <= 3; i++) load(-130000 + i * 96);
+    expect(spine.generated - before).toBeLessThan(80);
+    expect(spine.checkpointCount).toBeLessThanOrEqual(64);
+    expect(spine.segments.length).toBeLessThanOrEqual(MAX_ROAD_SEGMENTS);
+  });
+
   it('restores the full terrain halo when moving backward before leaving the retained road', () => {
     const spine = new RoadSpine('CLOUD-ROAD-001');
     while (!spine.update(-12_000, 8)) { /* Move forward. */ }
     const z = -10_000;
     expect(spine.segments[0].start.position.z).toBeGreaterThan(z);
-    while (!spine.update(z, 8)) { /* Rebuild the missing northern halo. */ }
+    const point = spine.nearest(128, z)!.position;
+    for (let i = 0; i < 200 && !spine.update(z, 2); i++) {
+      const current = spine.nearest(point.x, point.z)!.position;
+      expect(Math.hypot(current.x - point.x, current.z - point.z)).toBeLessThan(.1);
+    }
     expect(spine.segments[0].start.position.z).toBeGreaterThanOrEqual(z + ROAD_HALO);
     expect(spine.segments.at(-1)!.end.position.z).toBeLessThanOrEqual(z - ROAD_HALO);
   });

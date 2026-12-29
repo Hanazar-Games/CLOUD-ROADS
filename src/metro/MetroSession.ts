@@ -5,8 +5,10 @@ import { cabPartitionDepth, METRO_MODELS, freightModel, type RailControls, type 
 import { railLocal, railPose, RAIL_ROTATION } from './RailFrame';
 import { railReadout } from './MetroCabDisplay';
 import { MetroAutopilot } from './MetroAutopilot';
-import { MetroCameraControls, sideView } from './MetroCamera';
-import { MetroAudio, railAudioChannels, type RailAudioChannel } from './MetroAudio';
+import { RouteDisplay } from './RouteDisplay';
+import { exteriorView, MetroCameraControls } from './MetroCamera';
+import { placeRailVehicle } from './TrainPose';
+import { MetroAudio, railAudioChannels, railListener, type RailAudioChannel } from './MetroAudio';
 import type { AudioSystem } from '../audio/AudioSystem';
 import type { MetroWorld } from './MetroWorld';
 
@@ -39,6 +41,7 @@ export class MetroSession {
   private readonly values: Record<string, HTMLElement>;
   private readonly buttons: Record<string, HTMLButtonElement>;
   private readonly route: HTMLProgressElement;
+  private readonly routeDisplay = new RouteDisplay();
   private readonly stops: NodeListOf<HTMLElement>;
   private readonly look: HTMLElement;
   private readonly autopilot: MetroAutopilot;
@@ -482,18 +485,15 @@ export class MetroSession {
   }
 
   private sync(): void {
-    const { train, line } = this.subway, next = this.autopilot.nextStop, station = train.station;
-    const skip = this.autopilot.skippedStation;
+    const { train, line } = this.subway;
+    const { next, station, skip, inAirport, atTerminal, onLink, stops, bypass, active } = this.routeDisplay.update(train, this.autopilot);
     const simple = train.controls === 'simple';
     const inYard = train.route === 'yard' && train.x < line.turnout;
-    const inAirport = train.route === 'airport' && train.x < train.mainEntryX;
-    const atTerminal = inAirport && (train.airportPlatform || !next);
     const times = this.subway.departureInfo(atTerminal ? train.airportStop : station ?? next, this.autopilot);
     setText(this.values.departure, times.departure);
     setText(this.values.following, times.next);
     setText(this.values.standing, times.standing);
     const inbound = train.route === 'airport' && train.direction < 0;
-    const onLink = train.route === 'main' && !train.lane && (train.x < line.stationX(0) || train.direction < 0 && train.x < line.stationX(0) + 5);
     const direction = onLink ? train.direction > 0 ? '沿线方向' : '航站楼方向' : train.direction > 0 ? inAirport || train.x >= line.airport.firstJoin ? '沿线方向' : '机场方向'
       : inYard ? '车辆段方向' : inbound || train.x >= line.airport.join ? '机场方向' : '山路方向';
     const { speed, limit, permitted } = railReadout(train);
@@ -613,20 +613,15 @@ export class MetroSession {
     setAttribute(this.root, 'data-rail-npcs', String(count));
     this.values.opposing.hidden = !npc;
     if (npc) setText(this.values.opposing, `对向列车 ×${count} · ${npc.freight ? freightModel(npc.freight).name : METRO_MODELS[npc.model].name} · ${Math.round(Math.abs(npc.x - train.x))} m · ${this.subway.opposingStyle} · ${Math.round(npc.speed * 3.6)} km/h`);
-    const first = Math.max(0, line.nearestStationId(train.x) - 1);
-    const onward = inAirport || inbound && next?.id === -1 ? line.nextStation(line.airportJoin(train.lane) + train.length / 2, 1, train.mainLane)! : undefined;
-    const stops = onward ? [train.airportStop, onward, line.stationAt(onward.id + 1)]
-      : onLink ? [line.terminal, line.stationAt(0), line.stationAt(1)] : [line.stationAt(first), line.stationAt(first + 1), line.stationAt(first + 2)];
-    const from = onward || onLink ? stops[0].x - 80 : first === 0 ? train.routeStart : line.stationX(first) - 126, to = stops[2].x + 175;
+    const from = stops[0].id === 0 ? train.routeStart : stops[0].x - (stops[0].id < 0 ? 80 : 126), to = stops[2].x + 175;
     if (this.route.max !== to - from) this.route.max = to - from;
     this.route.value = Math.max(0, Math.min(to - from, train.x - from));
     this.stops.forEach((node, i) => {
       const stop = stops[i];
       setText(node, stop.name);
-      node.classList.toggle('metro-stop-skipped', stop.id === skip?.id || !!destination && !!next && stop.id >= 0
-        && (stop.x - train.x) * train.direction > 4 && (next.x - stop.x) * train.direction > 0);
+      node.classList.toggle('metro-stop-skipped', bypass[i]);
       setStyle(node, '--stop-position', `${100 * (stop.x - from) / (to - from)}%`);
-      if (stop.id === (atTerminal ? -1 : (station ?? next)?.id)) setAttribute(node, 'aria-current', 'step');
+      if (stop.id === active) setAttribute(node, 'aria-current', 'step');
       else if (node.hasAttribute('aria-current')) node.removeAttribute('aria-current');
     });
   }
@@ -645,54 +640,52 @@ export class MetroSession {
       this.subway.stepTraffic(dt);
       const response = 1 - Math.exp(-dt * 4.8);
       this.pitchLoad += (Math.max(-3, Math.min(3, train.acceleration)) - this.pitchLoad) * response;
+    }
+    if (this.leaving ? !this.paused : this.transfer > 0) {
       this.transfer = Math.max(0, Math.min(1, this.transfer + (this.leaving ? 1 : -1) * dt / .64));
       setStyle(this.root, '--metro-transfer', String(this.transfer ** 2 * (3 - 2 * this.transfer)));
     }
     this.hudTime += dt;
     if (this.messageTime > 0 && (this.messageTime -= dt) <= 0) this.message = '';
     if (this.hudTime >= .08) { this.hudTime = 0; this.sync(); }
-    const center = line.track(train.x, train.route, train.lane), halfLength = train.length / 2;
-    const cab = this.view === 'cab', inside = cab || this.view === 'passengers', free = this.view === 'free';
+    const center = line.track(train.x, train.route, train.lane);
+    const view = this.view, cab = view === 'cab', inside = cab || view === 'passengers', free = view === 'free';
     const cabFit = this.subway.cabProfile;
-    const side = this.view === 'side' ? sideView(halfLength, train.direction, line.roofSurface(center.x, center.z) !== undefined,
-      train.route === 'airport' ? train.x + train.direction * halfLength - line.airport.platformEnd : Infinity) : undefined;
-    const offset = this.view === 'follow' ? -train.direction * (halfLength + 13)
-        : this.view === 'front' ? train.direction * (halfLength + 14) : this.view === 'top' ? -train.direction * 1.4 : side?.eye ?? 0;
+    const exterior = inside || free ? undefined : exteriorView(train, view);
     const passengerCar = Math.floor((train.consist.cars - 1) / 2);
     const aisle = Math.min(train.consist.carLength * .27, train.consist.carLength / 2 - cabPartitionDepth(train.model) - .75);
     const eye = cab ? train.carTrack(train.drivingCabIndex, train.direction * (train.drivingCabLength / 2 - cabFit.eyeDepth))
       : inside ? train.carTrack(passengerCar, -train.direction * aisle)
-        : train.trackAtOffset(offset);
+        : exterior?.eye ?? center;
     const { x, z } = railLocal(this.origin.x, this.origin.z);
-    const near = inside || free || this.view === 'top' ? .14 : .5;
+    const near = inside || free || view === 'top' ? .14 : .5;
     if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     if (free) this.moveFreeCamera(dt);
     else {
-      const link = eye.s < line.openStart;
-      const roof = link ? eye.y + 6 : line.roofSurface(eye.x, eye.z, train.length);
-      const canopy = train.route === 'airport' ? Math.max(0, Math.min(1, (line.airport.platformEnd + 120 - eye.x) / 90)) : 0;
-      const lateral = link && !inside ? 2.78 : cab ? -.22 * train.direction : inside ? .43 : side ? side.lateral
-        : this.view === 'top' ? .15 : (this.view === 'front' ? 4.3 : 6.4) * (1 - canopy) - 3.45 * canopy;
-      const height = cab ? cabFit.eyeHeight : inside ? 2.40 : this.view === 'top' ? 23 : side?.height ?? 6.1 - 2 * canopy;
-      const bank = inside ? eye.bank : 0;
-      const across = lateral * Math.cos(bank) - height * Math.sin(bank);
-      const cameraY = Math.min(eye.y + height * Math.cos(bank) + lateral * Math.sin(bank) - .19 * this.transfer ** 2, (roof ?? Infinity) - 1.43);
-      this.camera.position.set(eye.x - x + (inside || link ? Math.cos(eye.heading) * across : 0), elevation + cameraY,
-        eye.z - z + (inside || link ? Math.sin(eye.heading) * across : lateral));
+      const dip = .19 * this.transfer ** 2;
       if (inside) {
-        const load = train.speed ** 2 * line.curvature(eye.s, train.route, train.lane) + 9.81 * Math.sin(bank);
+        placeRailVehicle(this.camera, train, eye);
+        this.camera.position.x -= x;
+        this.camera.position.y += elevation;
+        this.camera.position.z -= z;
+        this.camera.translateX(cab ? -.22 * train.direction : .43);
+        this.camera.translateY((cab ? cabFit.eyeHeight : 2.40) - dip);
+        const load = train.speed ** 2 * line.curvature(eye.s, train.route, train.lane) + 9.81 * Math.sin(eye.bank);
         if (!this.paused) this.rollLoad += (Math.max(-2, Math.min(2, load)) - this.rollLoad) * (1 - Math.exp(-dt * 3.6));
-        this.camera.rotation.set(eye.pitch * train.direction - (cab ? .17 : .06) + this.viewControls.pitch - this.pitchLoad * .014,
-          -eye.heading + (train.direction < 0 ? Math.PI : 0) + this.viewControls.yaw, train.direction * (bank - this.rollLoad * .009), 'YXZ');
-      } else {
-        const focus = side ? train.trackAtOffset(side.focus)
-          : this.view === 'follow' || this.view === 'front' ? line.track(eye.s - offset * .43, train.route, train.lane) : center;
+        this.camera.rotateY((train.direction < 0 ? Math.PI : 0) + this.viewControls.yaw);
+        this.camera.rotateX(this.viewControls.pitch - (cab ? .17 : .06) - this.pitchLoad * .014);
+        this.camera.rotateZ(-train.direction * this.rollLoad * .009);
+      } else if (exterior) {
+        const link = !train.lane && eye.s < line.openStart;
+        const lateral = exterior.lateral;
+        const cameraY = eye.y + exterior.height - dip;
+        this.camera.position.set(eye.x - x + (link ? Math.cos(eye.heading) * lateral : 0), elevation + cameraY,
+          eye.z - z + (link ? Math.sin(eye.heading) * lateral : lateral));
+        const { focus } = exterior;
         this.target.set(focus.x - x, elevation + focus.y + 1.55, focus.z - z);
         this.viewControls.orbit(this.camera, this.target);
         const cameraX = this.camera.position.x + x;
-        if (train.route === 'airport' && cameraX >= line.airport.platformStart - 12 && cameraX <= line.airport.platformEnd + 26) {
-          this.camera.position.y = Math.min(this.camera.position.y, elevation + 4.65);
-        }
+        const approach = train.route === 'airport' && cameraX < line.airport.tunnelStart;
         if (link) {
           const p = line.link.track(line.link.mileage(cameraX, this.camera.position.z + z));
           const across = (cameraX - p.x) * Math.cos(p.heading) + (this.camera.position.z + z - p.z) * Math.sin(p.heading);
@@ -700,9 +693,10 @@ export class MetroSession {
           const correction = Math.max(-sideLimit, Math.min(sideLimit, across)) - across;
           this.camera.position.x += correction * Math.cos(p.heading);
           this.camera.position.z += correction * Math.sin(p.heading);
-          this.camera.position.y = elevation + p.y + Math.max(1.55, Math.min(4.06, this.camera.position.y - elevation - p.y));
+          const headroom = line.link.headroom(p.s, across + correction, line.linkRadius) ?? 5.7;
+          this.camera.position.y = elevation + p.y + Math.max(1.55, Math.min(headroom - .5, this.camera.position.y - elevation - p.y));
         }
-        if (!link && cameraX >= line.underpass.start && cameraX <= line.underpass.end) {
+        if (!link && !approach && cameraX >= line.underpass.start && cameraX <= line.underpass.end) {
           const { north, south, inner, outer } = line.airportTunnelSection(cameraX);
           const trackZ = line.centerZ(cameraX, train.route, train.lane);
           const split = inner > south && cameraX >= line.airport.tunnelStart;
@@ -711,11 +705,11 @@ export class MetroSession {
           if (trackZ >= left && trackZ <= right)
             this.camera.position.z = Math.max(left + 1.15 - z, Math.min(right - 1.15 - z, this.camera.position.z));
         }
-        const bore = link ? undefined : line.railBore(cameraX, train.length);
+        const bore = link || approach ? undefined : line.railBore(cameraX, train.length);
         if (bore) this.camera.position.z = Math.max(bore.north + .95 - z, Math.min(bore.south - .95 - z, this.camera.position.z));
-        const ceiling = link ? undefined : line.boreCeiling(cameraX, this.camera.position.z + z, train.length);
+        const ceiling = link || approach ? undefined : line.boreCeiling(cameraX, this.camera.position.z + z, train.length);
         if (!link) this.camera.position.y = Math.max(elevation + line.railY(cameraX, train.route, train.lane) + .85,
-          Math.min(this.camera.position.y, ceiling === undefined ? Infinity : elevation + ceiling - .7));
+          Math.min(this.camera.position.y, ceiling === undefined ? Infinity : elevation + ceiling - (view === 'top' ? .2 : .7)));
         this.camera.lookAt(this.target);
       }
       this.camera.position.applyAxisAngle(upAxis, RAIL_ROTATION);
@@ -724,9 +718,8 @@ export class MetroSession {
     const observer = { x: this.camera.position.x + this.origin.x, y: this.camera.position.y, z: this.camera.position.z + this.origin.z };
     const sheltered = this.subway.sheltered(observer.x, observer.y, observer.z);
     const right = this.freeDelta.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    this.sound.update(train, !this.paused, inside, sheltered, this.subway.opposingTrains, {
-      ...railLocal(observer.x, observer.z), y: observer.y - elevation, rightX: -right.z, rightZ: right.x, free,
-    });
+    this.sound.update(train, !this.paused, inside, sheltered, this.subway.opposingTrains,
+      railListener(observer, right, elevation, free));
     return { ...railPose({ ...center, y: elevation + center.y, heading: center.heading + (train.direction < 0 ? Math.PI : 0) }),
       viewer: free ? this.freePosition : undefined,
       observer, sheltered, cab, interiorCar: cab ? train.drivingCabIndex : inside ? passengerCar : undefined };

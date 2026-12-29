@@ -40,6 +40,7 @@ export class DrivingSystem {
   readonly cameraRig;
   active = false;
   parked = false;
+  sheltered = false;
   private fleetId: string | undefined;
   private mesh;
   private readonly events = new AbortController();
@@ -55,7 +56,8 @@ export class DrivingSystem {
   get displayStatus(): string { return `${this.car.kind} / ${this.mesh.displayStatus}`; }
 
   constructor(private readonly scene: Scene, private readonly camera: PerspectiveCamera, private readonly input: InputManager, private readonly getWorld: () => World,
-    private readonly getWalker: () => { x: number; y: number; z: number } | undefined = () => undefined) {
+    private readonly getWalker: () => { x: number; y: number; z: number } | undefined,
+    private readonly showVehicleSettings: () => void) {
     this.mesh = new VehicleMesh(scene);
     this.cameraRig = new DrivingCamera(camera);
     const options = { signal: this.events.signal };
@@ -249,7 +251,7 @@ export class DrivingSystem {
     element('view-reset').addEventListener('click', () => { this.cameraRig.reset(); element('world').focus(); }, options);
   }
 
-  start(resume = false): boolean {
+  start(resume = false, beforeEntry?: () => void): boolean {
     const world = this.getWorld();
     if (!world.roadReady || world.searching || !this.input.enabled) return false;
     if (resume && (!this.parked || this.car.equipment.locked)) return false;
@@ -264,6 +266,7 @@ export class DrivingSystem {
       this.operations = new VehicleOperations(this.car.profile, this.car.equipment);
       this.fleetId = undefined;
     }
+    beforeEntry?.();
     this.surface.level = this.car.y - this.car.profile.radius - this.car.profile.rest;
     this.parked = false; this.exitBlockedTime = 0; this.hudTime = 0.1;
     this.cameraRig.reset(); this.input.clear(); this.active = true;
@@ -661,6 +664,13 @@ export class DrivingSystem {
     }
   }
 
+  private updateSystems(dt: number, night: number, rain: number): void {
+    const { x, z, steering, motionSpeed } = this.car;
+    const enclosed = !!this.surface?.inTunnel(x, z);
+    this.sheltered = enclosed || !!this.surface?.underOverpass(x, z);
+    this.systems.update(dt, enclosed ? 1 : night, rain, Number(this.sheltered), steering, motionSpeed);
+  }
+
   sync(night: number, rain: number, dt = 0, fog = false): void {
     const seat = this.cabin.selected, adjustment = this.cabin.adjustment;
     const drinkSeat = this.mesh.drinkSeat ??= { ...seat };
@@ -689,8 +699,7 @@ export class DrivingSystem {
       const world = this.getWorld();
       this.mesh.root.visible = Math.hypot(this.car.x - world.origin.x - this.camera.position.x, this.car.z - world.origin.z - this.camera.position.z) < 250;
       if (this.mesh.root.visible) {
-        const sheltered = this.surface?.inTunnel(this.car.x, this.car.z, 0) ? 1 : 0;
-        this.systems.update(dt, Math.max(night, sheltered), rain, sheltered, this.car.steering, this.car.motionSpeed);
+        this.updateSystems(dt, night, rain);
         this.operations.update(dt);
         this.systems.doorOpen = this.operations.doors;
         if (this.car.kind === 'crane') this.crane.update(dt, { slew: 0, lift: 0, extend: 0, hoist: 0 }, false, 0);
@@ -699,8 +708,7 @@ export class DrivingSystem {
     }
     if (this.active) {
       this.systems.doorOpen = this.operations.doors;
-      const sheltered = this.surface?.inTunnel(this.car.x, this.car.z, 0) ? 1 : 0;
-      this.systems.update(this.systemsDt, Math.max(night, sheltered), rain, sheltered, this.car.steering, this.car.motionSpeed);
+      this.updateSystems(this.systemsDt, night, rain);
       element<HTMLSelectElement>('vehicle-signals').value = this.systems.signal;
       element('turn-left').classList.toggle('lit', this.systems.leftSignal);
       element('turn-right').classList.toggle('lit', this.systems.rightSignal);
@@ -922,7 +930,7 @@ export class DrivingSystem {
   }
 
   private explainSpace(): void {
-    element<HTMLDialogElement>('explorer').showModal();
+    this.showVehicleSettings();
     element('vehicle-summary').textContent = '附近道路容不下这辆车，请选择较小载具或更宽的道路。';
     element('vehicle-kind').closest<HTMLDetailsElement>('details')!.open = true;
     this.input.clear(); element('vehicle-kind').focus();

@@ -26,7 +26,9 @@ test('shows the new announcement and preserves the previous release in history',
   const history = changelog.split('## 历史公告')[1].split('\n### ')[1];
   const previous = notes(history), previousVersion = history.split(' — ')[0];
   const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
-  await page.goto('/?seed=RELEASE-064'); await page.locator('#release-open').click();
+  await page.goto('/?seed=RELEASE-064');
+  await expect(page.locator('#release-history article')).toHaveCount(0);
+  await page.locator('#release-open').click();
   await expect(page.locator('#release-current h3')).toHaveText(`v${version} · ${changelog.match(/^## 当前版本：[^—]+— (.+)$/m)![1]}`);
   await expect(page.locator('#release-current li')).toHaveText(current);
   await expect(page.locator('#release-history article').first().locator('h3')).toContainText(`v${previousVersion}`);

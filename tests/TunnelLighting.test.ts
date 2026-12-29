@@ -1,9 +1,12 @@
-import { Color, MeshStandardMaterial, PerspectiveCamera, ShaderLib } from 'three';
+import { Color, DataTexture, Mesh, MeshStandardMaterial, PerspectiveCamera, RGBAFormat, Scene, ShaderLib, type Object3D } from 'three';
 import { expect, it, vi } from 'vitest';
 import { TunnelLightStrip } from '../src/tunnel/TunnelLightStrip';
 import { portalLamps, railTunnelLighting, stationLamps } from '../src/metro/RailTunnelLighting';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
+import { MetroWorld } from '../src/metro/MetroWorld';
+import { railPose } from '../src/metro/RailFrame';
+import { disposeSurfaceDetail, setSurfaceDetail } from '../src/render/SurfaceDetail';
 import { CloudSystem } from '../src/atmosphere/CloudSystem';
 import { SunSystem } from '../src/atmosphere/SunSystem';
 import { weatherProfiles } from '../src/atmosphere/WeatherSystem';
@@ -39,6 +42,60 @@ it('keeps indoor lamps independent of daylight and outdoor spill continuous acro
   expect(sample(b, 105, 2)).toBe(255);
   expect(sample(a, 100, 2)).toBeGreaterThan(0);
   expect(sample(a, 100, 2)).toBe(sample(b, 100, 2));
+});
+
+it.each([
+  ['rail-siding-branch', 842, 4, 41],
+  ['rail-depot-track', 870, 1, 36],
+] as const)('%s reuses main-line programs with one unlit texture per section', (name, gap, tracks, id) => {
+  const track = readRailGeometry({ structure: 'surface', radius: 100.1, tracks, sidingInterval: 1, depotInterval: 5,
+    yardOffset: 24, tunnelLength: 620, tunnelLightSpacing: 6 });
+  const line = new MetroLine({ firstGap: gap, secondGap: gap, spacing: 'fixed', track });
+  const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const shader = (group: Object3D, part: string) => {
+    const material = (group.getObjectByName(part) as Mesh).material as MeshStandardMaterial;
+    const program = { ...ShaderLib.standard, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
+    material.onBeforeCompile(program, null!);
+    return { key: material.customProgramCacheKey(), ...program };
+  };
+  try {
+    setSurfaceDetail(0);
+    world.update({ x: 0, z: 0 }, railPose(line.track(line.openStart + (id + .5) * 768)));
+    const section = scene.getObjectByName('metro-section-' + id)!;
+    const main = section.getObjectByName('metro-tracks')!, branches = section.children.filter(node => node.name === name);
+    expect(branches.length).toBeGreaterThan(0);
+    const strips = new Set<DataTexture>();
+    for (const part of ['rail-ballast-formation', 'rail-track-sleepers', 'rail-detailed-profile', 'rail-distant-profile']) {
+      const base = shader(main, part);
+      for (const branch of branches) {
+        const side = shader(branch, part);
+        expect(side.key).toBe(base.key);
+        expect(side.vertexShader).toBe(base.vertexShader);
+        expect(side.fragmentShader).toBe(base.fragmentShader);
+        expect(side.uniforms.tunnelStrip.value).not.toBe(base.uniforms.tunnelStrip.value);
+        strips.add(side.uniforms.tunnelStrip.value);
+      }
+    }
+    expect(strips.size).toBe(1);
+    const [strip] = strips, release = vi.spyOn(strip, 'dispose');
+    expect(strip.format).toBe(RGBAFormat);
+    expect(strip.image.width).toBe(5);
+    const { uniforms } = shader(branches[0], 'rail-track-sleepers');
+    for (const night of [0, 1]) {
+      setSurfaceDetail(night);
+      world.updateWeather(0, 0, night, 1000, false);
+      expect(uniforms.surfaceDetail.value).toBe(night);
+      expect(uniforms.waysideTint.value.r).toBe(.74 * night);
+      expect(strip.image.data!.every(value => value === 0)).toBe(true);
+    }
+    expect(release).not.toHaveBeenCalled();
+    world.update({ x: 0, z: 0 }, railPose(line.track(line.stationX(0))));
+    expect(section.parent).toBeNull();
+    expect(release).toHaveBeenCalledOnce();
+  } finally {
+    world.dispose();
+    disposeSurfaceDetail();
+  }
 });
 
 it.each([6, 13, 24])('keeps %i metre rail lights aligned across airport sections and out of the open air', spacing => {

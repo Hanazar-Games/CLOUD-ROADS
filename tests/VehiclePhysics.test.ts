@@ -10,6 +10,20 @@ function run(car: VehiclePhysics, seconds: number, input = idle, surface = flat,
 function create(surface = flat) { const car = new VehiclePhysics(); car.reset(0, 0, 0, surface); car.ignition = 'running'; return car; }
 
 describe('VehiclePhysics', () => {
+  it.each([0, .1, -.4])('settles the road train on grade %s independently of absolute elevation', grade => {
+    const place = (height: number) => {
+      const car = new VehiclePhysics('roadTrain');
+      car.reset(0, 0, 0, (x, z) => ({ height: height - z * grade + x * .05, grip: 1 }));
+      return car;
+    };
+    const low = place(0), high = place(5000);
+    expect(high.pitch).toBeCloseTo(Math.atan(grade), 8);
+    expect(high.roll).toBeCloseTo(low.roll, 8);
+    expect(high.y - low.y).toBeCloseTo(5000, 8);
+    expect(high.groundedWheelFraction).toBe(1);
+    high.trailers.forEach((trailer, i) => expect(trailer.pitch).toBeCloseTo(low.trailers[i].pitch, 8));
+  });
+
   it('adds grounded combustion engine braking after lift-off without braking airborne wheels', () => {
     const on = create(), off = create(); off.ignition = 'off';
     for (const car of [on, off]) { car.parked = false; car.speed = 15; car.transmission.mode = 'manual'; car.transmission.gear = 3; }
@@ -149,6 +163,35 @@ describe('VehiclePhysics', () => {
     expect(car.y).toBeCloseTo(height, 3);
     expect(car.pitch).toBeCloseTo(0, 3);
     expect(car.roll).toBeCloseTo(0, 3);
+  });
+
+  it.each(['sedan', 'roadTrain'] as const)('keeps %s wheel contact while coasting down a uniform 40% grade', kind => {
+    const slope: SurfaceSampler = (_, z) => ({ height: 3000 + .4 * z, grip: 1 });
+    const car = new VehiclePhysics(kind);
+    car.reset(0, 0, 0, slope); car.parked = false;
+    let contact = 1;
+    for (let frame = 0; frame < 480; frame++) {
+      car.update(1 / 60, idle, slope);
+      contact = Math.min(contact, car.groundedWheelFraction);
+    }
+    expect(car.speed).toBeGreaterThan(20);
+    expect(contact).toBe(1);
+  });
+
+  it.each([-.2, .2, -.4, .4])('retains traction under acceleration and braking on a constant %s grade', grade => {
+    const road: SurfaceSampler = (_, z) => ({ height: 500 - z * grade, grip: 1 });
+    const car = new VehiclePhysics('supercar');
+    car.reset(0, 0, 0, road); car.ignition = 'running';
+    const brake = { ...idle, throttle: -1 };
+    let minGrip = 1, peak = 0;
+    for (let frame = 0; frame < 18 * 120; frame++) {
+      if (frame === 15 * 120) peak = car.speed;
+      car.update(1 / 120, frame < 15 * 120 ? forward : brake, road);
+      minGrip = Math.min(minGrip, car.groundedWheelFraction);
+    }
+    expect(minGrip).toBe(1);
+    expect(peak).toBeGreaterThan(10);
+    expect(car.speed).toBeLessThan(peak - 5);
   });
 
   it('responds to suspension tuning and holds safely after reset on a slope', () => {

@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { AudioSystem } from '../src/audio/AudioSystem';
 import { AudioEngine } from '../src/aviation/audio.js';
-import { MetroAudio, readRailMix, storeRailMix } from '../src/metro/MetroAudio';
+import { MetroAudio, passingTrain, railListener, readRailMix, storeRailMix } from '../src/metro/MetroAudio';
 import { HeightFunction } from '../src/terrain/HeightFunction';
+import { railWorld } from '../src/metro/RailFrame';
 import { MetroLine } from '../src/metro/MetroLine';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
@@ -61,6 +62,27 @@ it('hears the nearest carriage in free view and pans other traffic independently
   expect(sample(1.4).friction).toBe(0);
   expect(sample(1.4).rolling).toBeGreaterThan(0);
   audio.dispose(); host.dispose();
+});
+
+it('keeps the active pass audible on the platform after leaving a train, with rail mix and camera pan', () => {
+  const train = new MetroPhysics(), other = new MetroPhysics(train.line);
+  const station = train.line.stationAt(8), rail = train.line.track(station.x), elevation = 750;
+  const listener = { ...railWorld(rail.x, rail.z - 5), y: elevation + rail.y + 2.64 };
+  train.resetAt(station.x);
+  other.lane = 1; other.direction = -1;
+  other.resetAt(station.x + 5); other.speed = 25;
+  const parked = new MetroPhysics(train.line);
+  parked.resetAt(station.x);
+  const pass = (right: number, mix = 1) => passingTrain(train, [parked, other], train.x,
+    railListener(listener, { x: right, z: 0 }, elevation, true), mix);
+  const initial = pass(1);
+  expect(initial.passing).toBeGreaterThan(.25);
+  expect(initial.passPan).toBeGreaterThan(.5);
+  expect(pass(-1).passPan).toBeCloseTo(-initial.passPan);
+  expect(pass(1, .2).passing).toBeCloseTo(initial.passing * .2);
+  expect(pass(1, 0).passing).toBe(0);
+  other.resetAt(station.x + 550); other.speed = 25;
+  expect(pass(1).passing).toBe(0);
 });
 
 it('follows an opposing cab through a pass, and separates wheel noise from maglev', () => {

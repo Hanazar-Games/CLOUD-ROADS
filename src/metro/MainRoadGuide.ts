@@ -2,7 +2,7 @@ import type { RoadGenerator } from '../road/RoadGenerator';
 import type { RoadControlPoint } from '../road/RoadSegment';
 import { roadProfile } from '../road/RoadProfile';
 import type { WorldOptions } from '../world/WorldOptions';
-import type { RailGeometry } from './MetroConfig';
+import { METRO_GAP_MIN, RAIL_GEOMETRY_RANGES, type RailGeometry } from './MetroConfig';
 import { createRng } from '../world/WorldSeed';
 import { RAIL_ORIGIN } from './RailFrame';
 
@@ -12,11 +12,29 @@ const SLOPE = .36;
 const CACHE_SIZE = 8192;
 const HEIGHT_WINDOW = LOOKAHEAD / CELL - 4;
 
-// Average the linear grade over 20 m to join level landings without a pitch step.
-const ramp = (d: number) => d <= -10 ? 0 : d >= 10 ? d : (d + 10) ** 2 / 40;
+// Ease changes of pitch over several bogie spans, including the ends of long trains.
+const easeRun = (track: RailGeometry) => Math.min(36, (METRO_GAP_MIN - track.platformLength) / 4);
+const PLATFORM_HALF = RAIL_GEOMETRY_RANGES.platformLength[1] / 2;
+const ramp = (d: number, run: number) => d <= -run ? 0 : d >= run ? d : (d + run) ** 2 / (4 * run);
 
-interface RoadCell {
-  east: number; roadY: number; variation: number; goal: number; from: number; to: number; up: number; down: number; y?: number;
+interface GradeCell {
+  from: number; to: number; up: number; down: number; y?: number;
+}
+
+interface RoadCell extends GradeCell {
+  east: number; roadY: number; variation: number; goal: number;
+}
+
+function profileHeight(cells: ReadonlyMap<number, GradeCell>, i: number, x: number, ease: number) {
+  let y = cells.get(i - 1)?.y ?? 0;
+  for (let j = Math.max(1, i); j <= i + 2; j++) {
+    const cell = cells.get(j)!;
+    if (x >= cell.to + ease) { y = cell.y!; continue; }
+    if (x <= cell.from - ease) break;
+    if (cell.to > cell.from) y += (cell.y! - (cells.get(j - 1)?.y ?? 0)) *
+      (ramp(x - cell.from, ease) - ramp(x - cell.to, ease)) / (cell.to - cell.from);
+  }
+  return y;
 }
 
 function spline(t: number, a: number, b: number, c: number, d: number): number {
@@ -26,12 +44,22 @@ function spline(t: number, a: number, b: number, c: number, d: number): number {
 
 interface RollingProfile { start: number; split: number; end: number; peak: number }
 
-function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number, roll?: RollingProfile, margin = CELL) {
+// Reserve the flat part of either station, then spend the remaining slope on the guide.
+function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number, station: (x: number) => number, roll?: RollingProfile): GradeCell {
+  const ease = easeRun(track), half = Math.max(52, track.platformLength / 2) + ease;
+  const start = x - CELL, a = station(start), b = station(x);
+  const from = a <= x ? Math.min(x, Math.max(start, a + half)) : start;
+  const to = b >= start ? Math.max(from, Math.min(x, b - half)) : x;
+  if (from === to) return { from, to, up: 0, down: 0 };
+  const approach = Math.min(Math.abs(a - start), Math.abs(b - x)) < PLATFORM_HALF + ease;
+  const limit = approach ? 5 : Infinity;
   let up = -Infinity, down = -Infinity;
-  const startX = x - CELL - margin, endX = x + margin;
-  const step = margin === CELL ? 16 : 4;
-  for (let s = startX; s <= endX; s += step) {
-    const slope = (lift(s + 1) - lift(s - 1)) / 2;
+  const startX = from - ease - 2, endX = to + ease + 2;
+  const step = track.platformLength && (track.structure === 'ground' || track.structure === 'underground') ? 1 : 2;
+  let previous = lift(startX);
+  for (let s = startX + step; s <= endX; s += step) {
+    const y = lift(s), slope = (y - previous) / step;
+    previous = y;
     up = Math.max(up, slope);
     down = Math.max(down, -slope);
   }
@@ -51,13 +79,16 @@ function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number
       down = Math.max(down, -slope);
     }
   }
-  return { up: CELL * Math.max(0, track.grade / 100 - up - .0003),
-    down: CELL * Math.max(0, track.downhillGrade / 100 - down - .0003) };
+  // Ignore tiny counter-slopes near the level join of two ramps.
+  if (up < 0 && up > -.0025) up = 0;
+  if (down < 0 && down > -.0025) down = 0;
+  return { from, to, up: (to - from) * Math.max(0, Math.min(limit, track.grade) / 100 - up - .0003),
+    down: (to - from) * Math.max(0, Math.min(limit, track.downhillGrade) / 100 - down - .0003) };
 }
 
 // Plan the independent profile in the same 64 m cells as the road guide.
 export class RailElevation {
-  private readonly knots = new Map<number, number>();
+  private readonly knots = new Map<number, GradeCell>();
   private last = 0;
   private cycle = -1;
   private goal = 0;
@@ -96,13 +127,10 @@ export class RailElevation {
     }
     while (this.last < i + 2) {
       const n = ++this.last, at = this.start + n * CELL;
-      let y = this.knots.get(n - 1) ?? 0;
-      if (n > 2 && Math.abs(at - this.station(at)) > 2 * CELL + 70) {
-        if (y === this.goal && this.knots.get(n - 3) === y) this.goal = this.target(++this.cycle);
-        const { up, down } = gradeBudget(at, this.track, this.lift);
-        y = Math.max(y - down, Math.min(y + up, this.goal));
-      }
-      this.knots.set(n, y);
+      const y = this.knots.get(n - 1)?.y ?? 0;
+      const cell = n > 2 ? gradeBudget(at, this.track, this.lift, this.station) : { from: at, to: at, up: 0, down: 0 };
+      if (cell.to > cell.from && y === this.goal && this.knots.get(n - 3)?.y === y) this.goal = this.target(++this.cycle);
+      this.knots.set(n, { ...cell, y: Math.max(y - cell.down, Math.min(y + cell.up, this.goal)) });
       if (this.knots.size > CACHE_SIZE) this.knots.delete(n - CACHE_SIZE);
       if (deadline !== Infinity && performance.now() >= deadline) return false;
     }
@@ -112,8 +140,7 @@ export class RailElevation {
   height(x: number) {
     if (x <= this.start) return 0;
     this.prepare(x);
-    const u = (x - this.start) / CELL, i = Math.floor(u);
-    return spline(u - i, this.knots.get(i - 1) ?? 0, this.knots.get(i) ?? 0, this.knots.get(i + 1)!, this.knots.get(i + 2)!);
+    return profileHeight(this.knots, Math.floor((x - this.start) / CELL), x, easeRun(this.track));
   }
 }
 
@@ -149,15 +176,9 @@ export class MainRoadGuide {
     this.radius = 1 / (1 / radius - 2 * SLOPE / this.step);
   }
 
-  // Spend only the part of each cell outside the station on climbing.
   private gradeBudget(x: number) {
-    const stop = this.station(x), half = 62;
-    const from = Math.max(x - CELL, Math.min(x, stop <= x ? stop + half : x - CELL));
-    const to = Math.max(from, Math.min(x, stop > x ? stop - half : x));
-    if (!this.followHeight || x <= this.heightStart + CELL + 12 || from === to) return { from, to, up: 0, down: 0 };
-    const { up, down } = gradeBudget(x, this.track, this.lift, this.rolling(x, 2 * CELL), 12);
-    const ratio = (to - from) / CELL;
-    return { from, to, up: up * ratio, down: down * ratio };
+    if (!this.followHeight || x <= this.heightStart + CELL + easeRun(this.track)) return { from: x, to: x, up: 0, down: 0 };
+    return gradeBudget(x, this.track, this.lift, this.station, this.rolling(x, 2 * CELL));
   }
 
   // Project the upcoming climbs and descents back to this knot. Give
@@ -271,16 +292,8 @@ export class MainRoadGuide {
 
   height(x: number): number {
     if (!this.followHeight || x <= this.heightStart) return 0;
-    const u = x / CELL, i = Math.floor(u);
+    const i = Math.floor(x / CELL);
     if (this.cells.get(i + 2)?.y === undefined || !this.cells.has(i - 1)) this.prepare(x);
-    let y = this.cells.get(i - 1)!.y!;
-    for (let j = i; j <= i + 2; j++) {
-      const cell = this.cells.get(j)!;
-      if (x >= cell.to + 10) { y = cell.y!; continue; }
-      if (x <= cell.from - 10) break;
-      if (cell.to > cell.from) y += (cell.y! - this.cells.get(j - 1)!.y!) *
-        (ramp(x - cell.from) - ramp(x - cell.to)) / (cell.to - cell.from);
-    }
-    return y;
+    return profileHeight(this.cells, i, x, easeRun(this.track));
   }
 }

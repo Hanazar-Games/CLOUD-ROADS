@@ -54,28 +54,33 @@ export class RoadNetwork {
 
   update(x: number, z: number, y: number | undefined, halo: number): boolean {
     const nearest = this.nearest(x, z, y), current = this.active.road.nearest(x, z);
-    if (nearest && nearest.route !== this.active && nearest.error < this.options.roadWidth * 2 + 8
+    const lateral = current ? Math.hypot(current.position.x - x, current.position.z - z) : Infinity;
+    const vertical = !current || y === undefined || !Number.isFinite(y) ? 0 : Math.abs(current.position.y + 1 - y);
+    const throughLane = nearest?.route.definition.parent?.id === this.active.id && nearest.sample.opening === -1
+      && lateral <= this.options.roadWidth / 2 && vertical < 2;
+    if (nearest && nearest.route !== this.active && !throughLane && nearest.error < this.options.roadWidth * 2 + 8
       && nearest.sample.distance > (nearest.route.id === 'back' ? 3 : 60)
-      && (!current || Math.hypot(current.position.x - x, current.position.z - z) + (y === undefined ? 0 : Math.abs(current.position.y + 1 - y) * 1.5) > nearest.error + 0.7)) {
+      && lateral + vertical * 1.5 > nearest.error + 0.7) {
       this.active = nearest.route; this.version++;
     }
-    const parent = this.active.definition.parent;
-    if (parent && Math.hypot(x - this.active.road.generator.start.position.x, z - this.active.road.generator.start.position.z) < halo) this.add(parent);
+    const parent = this.active.definition.parent, origin = this.active.road.generator.start.position;
+    const parentRoute = parent && Math.hypot(x - origin.x, z - origin.z) < halo ? this.add(parent) : undefined;
     let ready = true;
     for (const route of this.cache.values()) {
       const active = route === this.active;
-      if (!active && !this.nearby(route.road, x, z, halo)) continue;
       const preview = route.definition.parent && !active && route.id !== parent?.id;
-      route.ready = preview ? route.road.advanceToDistance(route.road.generator.start.distance + 800)
-        : route.road.update(route.road.coordinate(x, z), active ? 4 : 2, active ? halo : Math.min(1600, halo));
+      const entry = route.definition.prefix[0]?.start.position ?? route.road.generator.start.position;
+      const nearEntry = Math.hypot(x - entry.x, z - entry.z) < halo;
+      if (!active && route !== parentRoute && !nearEntry && !this.nearby(route.road, x, z, halo)) continue;
+      if (preview) {
+        const start = route.road.generator.start;
+        route.ready = nearEntry ? route.road.update(start.position.z, 2, 800) : route.road.advanceToDistance(start.distance + 800);
+      } else route.ready = route.road.update(route.road.coordinate(x, z), active ? 4 : 2, active ? halo : Math.min(1600, halo));
       if (active || route.id === 'back' && this.active.id === 'root' && current && current.distance < 400) ready &&= route.ready;
       if (route.version !== route.road.version) this.refresh(route);
     }
     if (this.active.ready) this.planJunctions(x, z);
-    const parentRoute = parent && this.cache.get(parent.id);
-    if ((this.active.definition.opposite || this.options.roadType === 'highway' && !this.options.oneWay) && parentRoute?.ready
-      && Math.hypot(x - this.active.road.generator.start.position.x, z - this.active.road.generator.start.position.z) < halo)
-      this.planJunctions(x, z, parentRoute);
+    if (parentRoute?.ready) this.planJunctions(x, z, parentRoute);
     const candidates = this.routes.sort((a, b) => {
       const distance = (route: NetworkRoute) => { const p = route.road.nearest(x, z)?.position; return p ? Math.hypot(p.x - x, p.z - z) : Infinity; };
       return distance(b) - distance(a);

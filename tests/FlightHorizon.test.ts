@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Scene } from 'three';
 import { FlightHorizon } from '../src/aviation/FlightHorizon';
 import type { World } from '../src/world/World';
+import { railWorld } from '../src/metro/RailFrame';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { buildFlightHorizon } from '../src/aviation/FlightHorizonData';
@@ -22,6 +23,19 @@ it('reports worker network errors even when the browser supplies no error messag
   expect(horizon.error).toBeTruthy();
   expect(FailedWorker.instance.terminate).toHaveBeenCalledOnce();
   horizon.dispose();
+});
+
+it('preserves the descending island rail cut where distant scenery meets the near terrain', () => {
+  const options = { ...DEFAULT_OPTIONS, terrain: 'ocean' as const, elevationMode: 'fixed' as const,
+    altitudeMin: 500, altitudeMax: 5000, elevationDirection: 'down' as const,
+    mountainHeight: 'range' as const, mountainMin: 500, mountainMax: 500 };
+  const height = new HeightFunction('CLOUD-ISLES', 'ocean', 'mountain', options);
+  const mile = 27500, line = height.metroLine;
+  const { x, z } = railWorld(mile, line.centerZ(mile));
+  const data = buildFlightHorizon(height, 'ocean', x, z + 256, 256, 512);
+  const index = data.positions.findIndex((v, i) => i % 3 === 0 && v === 0 && data.positions[i + 2] === -256);
+  expect(index).toBeGreaterThanOrEqual(0);
+  expect(data.positions[index + 1] + 3).toBeCloseTo(height.airports[0].elevation + line.railY(mile) - .65, 2);
 });
 
 it('keeps the full 160 km skyline below 5000 vertices', () => {

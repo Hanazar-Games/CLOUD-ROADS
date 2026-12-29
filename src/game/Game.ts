@@ -46,7 +46,7 @@ import { crossroadsEnabled, junctionInterval } from '../road/JunctionSchedule';
 import { sourceText } from '../i18n/DomLocalizer';
 import { Multiplayer } from '../multiplayer/Multiplayer';
 import { sameRoomWorld, wrapAngle, type PlayerPose } from '../multiplayer/protocol';
-import { railMixDefaults, readRailMix, storeRailMix } from '../metro/MetroAudio';
+import { passingTrain, railListener, railMixDefaults, readRailMix, storeRailMix } from '../metro/MetroAudio';
 import { MetroSession } from '../metro/MetroSession';
 import type { MetroStation } from '../metro/MetroLine';
 import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, readMetroModel, sameMetroLayout,
@@ -105,6 +105,7 @@ export class Game {
   private aviation?: { update(dt: number): void; dispose(): void };
   private aviationLoading = false;
   private metro?: MetroSession;
+  private railRunwayVolume?: number;
   private readonly metroSceneryAnchor = { x: -Infinity, z: -Infinity };
   private readonly metroEditor: MetroEditor;
   private metroPreference = loadMetroSettings();
@@ -125,7 +126,8 @@ export class Game {
     this.weather.setSeason(this.world.season);
     this.sky.sun.setTerrain(this.world.options.terrain);
     element<HTMLInputElement>('seed').value = this.initialSeed;
-    this.driving = new DrivingSystem(this.scene, this.camera, this.input, () => this.world, () => this.walking?.active ? this.walking.person : undefined);
+    this.driving = new DrivingSystem(this.scene, this.camera, this.input, () => this.world,
+      () => this.walking?.active ? this.walking.person : undefined, () => this.settings.show('driving'));
     this.walking = new WalkingSystem(this.camera, this.input, () => this.world, () => this.driving.parked ? this.driving.car : undefined,
       event => this.audio.stationEffect(event));
     this.multiplayer = new Multiplayer(this.scene, {
@@ -429,7 +431,7 @@ export class Game {
     element('drive-toggle').addEventListener('click', () => {
       if (this.driving.active) this.stopDriving();
       else if (this.walking.active && (this.driving.canBoard(this.walking.person, true) || this.driving.nearbyVehicle(this.walking.person))) this.interactVehicle();
-      else { this.stopWalking(); this.driving.start(); }
+      else if (!this.driving.start(false, () => this.stopWalking())) return;
       this.setPaused(false); this.canvas.focus();
     }, { signal: this.events.signal });
     element('walk-toggle').addEventListener('click', () => {
@@ -850,6 +852,7 @@ export class Game {
 
   private stopTravel(): void {
     this.railTarget = undefined;
+    this.resumeGround = undefined;
     this.stopMetro(false); this.cabinDialogs.close(); this.stopDriving(); this.stopWalking();
   }
 
@@ -983,7 +986,6 @@ export class Game {
     if (this.world.metro.transit.riding || this.railTarget || !this.railDepartureReady() || !this.nearRailDeparture()) return;
     this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
     element<HTMLDialogElement>('roadbook-dialog').close();
-    this.resumeGround = undefined;
     this.input.clear(); this.input.enabled = false; this.audio.setActive(false);
     if (document.pointerLockElement) document.exitPointerLock();
     element('app').inert = true;
@@ -1015,6 +1017,7 @@ export class Game {
 
   private syncRailMix(): void {
     const mix = { ...railMixDefaults, ...readRailMix() };
+    this.railRunwayVolume = mix.runway;
     for (const channel of Object.keys(railMixDefaults) as (keyof typeof railMixDefaults)[]) {
       const value = Math.round(mix[channel] * 100);
       element<HTMLInputElement>('rail-' + channel).value = String(value);
@@ -1109,7 +1112,7 @@ export class Game {
     this.world.signals.tick(elapsed);
     this.updateTraffic(elapsed, anchor);
     this.interior.update(this.world.metro.carInterior(pose.interiorCar, pose.cab), this.camera.position);
-    this.weather.update(elapsed, this.camera, shelter, this.world.origin);
+    this.weather.update(elapsed, this.camera, this.world.underOverpass ? 1 : shelter, this.world.origin);
     this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, shelter, this.world.season, true);
     this.updateEnvironment(elapsed, shelter);
     this.world.metro.clock = this.sky.sun.clock;
@@ -1117,6 +1120,7 @@ export class Game {
     this.world.modelLoads.pump();
     this.multiplayer.update(dt, this.world.origin, this.camera.position, null);
     this.renderScene(shelter);
+    if (this.debug.visible) this.updateDebug(!session.running);
   }
 
   private updateTraffic(dt: number, anchor: { x: number; y: number; z: number }): void {
@@ -1185,7 +1189,7 @@ export class Game {
           render: (dt, running, distance, overview, cloudSteps, highAltitude) => {
             this.clouds.material.uniforms.cloudSteps.value = cloudSteps;
             this.interior.update(undefined, this.camera.position);
-            this.weather.update(running ? dt : 0, this.camera, this.world.shelter, this.world.origin);
+            this.weather.update(running ? dt : 0, this.camera, this.world.weatherShelter, this.world.origin);
             this.sky.update(this.camera, this.world.origin, this.weather.profile.sunlight, this.world.shelter, this.world.season);
             this.updateEnvironment(running ? dt : 0, this.world.shelter, distance, highAltitude, overview);
             if (overview) {
@@ -1197,6 +1201,7 @@ export class Game {
             }
             if (!highAltitude) this.world.modelLoads.pump();
             this.renderScene(this.world.shelter, highAltitude || overview);
+            if (this.debug.visible) this.updateDebug(!running);
           }, onExit: restore });
       } catch (error) { restore(); throw error; }
     } catch (error) {
@@ -1399,10 +1404,9 @@ export class Game {
     if (this.aviation || this.metro) {
       if (this.aviation) this.aviation.update(dt);
       else this.renderMetro(dt, this.metro!);
-      if (this.debug.visible) this.updateDebug();
       return;
     }
-    if (this.railTarget && this.input.enabled && !this.world.searching) {
+    if (this.railTarget && this.input.enabled && !this.settings.open && !this.world.searching) {
       if (!this.nearRailDeparture()) this.railTarget = undefined;
       else if (this.railTarget.prepare(performance.now() + 4)) {
         const target = this.railTarget.station;
@@ -1446,7 +1450,7 @@ export class Game {
     }
     this.airportDock.update(this.camera.position.x + this.world.origin.x, this.camera.position.y, this.camera.position.z + this.world.origin.z,
       this.world.roadReady && !this.world.searching && this.input.enabled && !this.aviationLoading, this.driving.active);
-    if (this.resumeGround && !this.world.searching && (this.world.roadReady || nearDeparture && this.railDepartureReady())) {
+    if (this.resumeGround && !this.settings.open && !this.world.searching && (this.world.roadReady || nearDeparture && this.railDepartureReady())) {
       const resume = this.resumeGround; this.resumeGround = undefined; resume();
     }
     if (this.world.chunks.error && element('error').hidden) this.setError(`地形生成失败，请重试当前世界。${this.world.chunks.error}`);
@@ -1459,8 +1463,9 @@ export class Game {
       if (car !== this.driving.car || sequence.operations !== this.driving.operations
         || (walking ? !this.walking.active || !this.driving.parked : !this.driving.active)) this.cancelAccess();
     }
+    let railTraffic = false;
     if (this.driving.active) this.driving.update(dt, frozen, this.weather.wetness);
-    else if (this.walking.active) this.walking.update(dt, frozen || !!this.access && !this.access.sequence.closing);
+    else if (this.walking.active) railTraffic = this.walking.update(dt, frozen || !!this.access && !this.access.sequence.closing);
     else this.flight.update(dt, frozen);
     this.world.update(this.camera, !frozen, this.driving.active ? this.driving.car.heading + (this.driving.car.speed < -0.1 ? Math.PI : 0)
       : this.walking.active ? this.walking.person.heading : undefined, this.driving.active ? this.driving.car : this.walking.active ? this.walking.person : undefined);
@@ -1471,7 +1476,7 @@ export class Game {
       this.input.clear();
       this.flight.update(0, false);
     }
-    this.weather.update(frozen ? 0 : dt, this.camera, this.world.shelter, this.world.origin);
+    this.weather.update(frozen ? 0 : dt, this.camera, this.world.weatherShelter, this.world.origin);
     this.world.metro.clock = this.sky.sun.clock;
     this.world.metro.updateWeather(frozen ? 0 : dt, this.weather.liquidRain, this.sky.sun.night, this.weather.profile.far, false);
     this.audio.setActive(!silent && !document.hidden && this.windowFocused && document.hasFocus());
@@ -1513,7 +1518,12 @@ export class Game {
     const listener = { x: this.camera.position.x + this.world.origin.x, y: this.camera.position.y, z: this.camera.position.z + this.world.origin.z };
     this.world.collisionEffects.update(moving ? dt : 0, [this.driving.car, ...this.world.traffic.entries.map(entry => entry.car)],
       listener, this.world.origin, this.driving.car.gravity);
-    const trafficAudio = moving && this.audio.enabled && this.audio.sfxVolume > 0 && this.audio.masterVolume > 0;
+    const effects = this.audio.enabled && this.audio.sfxVolume > 0 && this.audio.masterVolume > 0;
+    const trafficAudio = moving && effects;
+    const metro = this.world.metro, railVolume = this.railRunwayVolume ?? this.audio.tireVolume;
+    const railPass = railTraffic && this.walking.active && effects && railVolume && metro.trafficCount
+      ? passingTrain(metro.train, metro.opposingTrains, metro.train.x, railListener(listener, right, metro.elevation, true), railVolume)
+      : undefined;
     const shore = this.world.height.water && this.audio.enabled && this.audio.natureVolume > 0 && this.audio.sfxVolume > 0
       ? this.world.shoreAmbience(listener.x, listener.y, listener.z) : undefined;
     const trafficHorns = trafficAudio && this.audio.npcHornVolume > 0 ? this.world.traffic.horns(listener, right) : [];
@@ -1529,11 +1539,11 @@ export class Game {
       nearbyImpact: moving ? this.world.collisionEffects.soundImpact : 0,
       surf: shore?.surf,
       mass: this.driving.car.profile.mass, motorcycle: this.driving.car.profile.shape === 'motorcycle',
-      rain: this.weather.liquidRain, shelter: this.world.shelter, cockpit: this.driving.active && this.driving.cameraRig.view === 'cockpit',
+      rain: this.weather.liquidRain * (this.world.underOverpass ? .35 : 1), shelter: this.world.shelter, cockpit: this.driving.active && this.driving.cameraRig.view === 'cockpit',
       signal: this.driving.active && (this.driving.systems.leftSignal || this.driving.systems.rightSignal), wiper: this.driving.active ? this.driving.systems.sweep : 0,
       rpm: this.driving.car.engineRpm, shifts: this.driving.car.transmission.shifts, ignition: this.driving.car.ignition,
-      nearbyEngines,
-      exposure: this.driving.cabinExposure, wet: this.weather.wetness, night: this.sky.sun.night,
+      nearbyEngines, railPass,
+      exposure: this.driving.cabinExposure, wet: this.driving.active && this.driving.sheltered ? 0 : this.weather.wetness, night: this.sky.sun.night,
       nature: !shore?.offshore && !['moon', 'mars', 'desert', 'dunes', 'badlands', 'volcanic'].includes(this.world.options.terrain) && this.world.season.kind !== 'winter',
       horn: this.driving.active && moving && this.input.down('KeyV'), vehicle: this.driving.car.kind, trafficHorns,
       fan: this.driving.systems.hasWindows ? this.driving.systems.fan : 0,
@@ -1555,6 +1565,9 @@ export class Game {
       const pose: PlayerPose | null = !roadReady || searching ? null : car ? {
         kind: 'car', model: car.kind, x: car.x, y: car.y, z: car.z,
         heading: wrapAngle(car.heading), pitch: wrapAngle(car.pitch), roll: wrapAngle(car.roll),
+        trailers: car.trailers.length ? car.trailers.map(t => ({
+          heading: wrapAngle(t.heading), pitch: wrapAngle(t.pitch), roll: wrapAngle(t.roll),
+        })) : undefined,
       } : {
         kind: 'foot', model: '',
         x: person?.x ?? x + origin.x, y: person?.y ?? y - 1.65, z: person?.z ?? z + origin.z,
@@ -1602,10 +1615,14 @@ export class Game {
       const season = this.world.season, roadHeight = this.world.roadSample?.position.y ?? y;
       const snow = season.snow(roadHeight);
       const precipitation = this.weather.snowfall > 0.015 ? this.weather.liquidRain > 0.015 ? '雨夹雪' : '降雪' : this.weather.liquidRain > 0.015 ? '降雨' : '无降水';
-      const condition = this.world.garages.some(g => g.shelter(x, y, z)) ? '地下车库 · 干燥路面' : this.world.shelter > 0.9 ? '隧道遮蔽' : snow > 0.15 ? '积雪路面，减速慢行' : this.weather.wetness > 0.2 ? '路面湿滑' : '路面正常';
+      const vehicle = this.driving.active ? this.driving.car : undefined;
+      const covered = vehicle ? this.driving.sheltered : this.world.weatherShelter > .9;
+      const condition = this.world.garages.some(g => g.shelter(vehicle?.x ?? x, vehicle?.y ?? y, vehicle?.z ?? z)) ? '地下车库 · 干燥路面'
+        : covered ? this.world.tunnelCover > .9 ? '隧道遮蔽' : '雨雪遮挡'
+        : snow > 0.15 ? '积雪路面，减速慢行' : this.weather.wetness > 0.2 ? '路面湿滑' : '路面正常';
       element('season-status').textContent = season.extraterrestrial ? `${terrainNames[season.terrain]} · 低重力 · 无雨雪，地球季节设置已保留` : `${seasonNames[season.kind]} · ${season.temperature(y).toFixed(1)} °C · ${precipitation} · ${condition}`;
       element('drive-condition').textContent = season.extraterrestrial ? `${terrainNames[season.terrain]} · ${this.driving.car.gravity.toFixed(2)} m/s² · 制动距离增加` : `${seasonNames[season.kind]} · ${season.temperature(roadHeight).toFixed(0)} °C · ${condition}`;
-      element('drive-condition').dataset.snow = String(snow > 0.15 && this.world.shelter < 0.9);
+      element('drive-condition').dataset.snow = String(snow > 0.15 && !covered);
       element('altitude').textContent = Math.round(y).toLocaleString();
       element('position').textContent = `${Math.round(x)} / ${Math.round(z)}`;
       element('notice').textContent = !this.input.enabled ? '探索已中止 · 请重试当前世界' : this.paused ? '已暂停 · 按 {PauseToggle} 继续' : !this.world.roadReady ? '路线生成中 · 请稍候'
@@ -1651,14 +1668,14 @@ export class Game {
       element<HTMLButtonElement>('cloud-view').disabled = !this.world.roadReady;
       element('cloud-region').textContent = this.clouds.enabled ? cloudNames[this.clouds.sample.region] : '云层关闭';
     }
-    this.updateDebug(trafficHorns.length, nearbyEngines.length);
+    this.updateDebug(frozen, trafficHorns.length, nearbyEngines.length);
   }
 
   private get travelMode() {
     return this.aviation ? 'aviation' : this.metro ? 'rail' : this.driving.active ? 'driving' : this.walking.active ? 'walking' : 'flight';
   }
 
-  private updateDebug(horns = 0, engines = 0) {
+  private updateDebug(frozen: boolean, horns = 0, engines = 0) {
     this.debug.update(() => {
       const { chunks, origin } = this.world, p = this.camera.position;
       const x = p.x + origin.x, y = p.y, z = p.z + origin.z;
@@ -1761,7 +1778,7 @@ export class Game {
         'Snow visible': this.weather.snow.visible ? 'yes' : 'no', 'Liquid rain': this.weather.liquidRain.toFixed(2),
         'Rain visible': this.weather.rain.visible ? 'yes' : 'no',
         'Road wetness': `${Math.round(this.weather.wetness * 100)}%`,
-        Tunnels: this.world.tunnels.length, 'Tunnel shelter': `${Math.round(this.world.shelter * 100)}%`,
+        Tunnels: this.world.tunnels.length, 'Tunnel shelter': `${Math.round(this.world.tunnelCover * 100)}%`, 'Weather shelter': `${Math.round(this.world.weatherShelter * 100)}%`,
         'Service areas': this.world.services.length,
         'Service facilities': this.world.services.map(s => s.facility ?? 'garden').join(', ') || '—',
         'Service merge lanes': this.world.services.filter(s => s.mergeEnd).length,
@@ -1836,7 +1853,7 @@ export class Game {
         'Road grade': this.world.roadSample ? `${(this.world.roadSample.grade * 100).toFixed(2)}%` : '—',
         'Road curvature': this.world.roadSample?.curvature.toFixed(5) ?? '—',
       };
-    });
+    }, frozen);
   }
 
   dispose(): void {

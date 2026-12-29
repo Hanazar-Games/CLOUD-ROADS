@@ -1,12 +1,17 @@
 import { railWorld } from '../src/metro/RailFrame';
+import { readRailGeometry } from '../src/metro/MetroConfig';
+import { AIRPORT_PLATFORM_COUNT } from '../src/metro/MetroLine';
 import { describe, expect, it } from 'vitest';
 import { CloudSystem } from '../src/atmosphere/CloudSystem';
 import { MeshStandardMaterial, PerspectiveCamera } from 'three';
 import { buildFlightHorizon } from '../src/aviation/FlightHorizonData';
 import { TerrainGenerator, type TerrainData } from '../src/terrain/TerrainGenerator';
 import { TerrainChunk } from '../src/terrain/TerrainChunk';
+import { createTerrainLayout } from '../src/terrain/TerrainTopology';
 import { TerrainSurface } from '../src/terrain/TerrainSurface';
 import { WaterMaterial } from '../src/terrain/WaterMaterial';
+import { RoadSpine } from '../src/road/RoadSpine';
+import { BridgeDetector } from '../src/bridge/BridgeDetector';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { DEFAULT_OPTIONS, validWorldOptions, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { SunSystem } from '../src/atmosphere/SunSystem';
@@ -196,12 +201,62 @@ describe('shoreline generation', () => {
     }
   });
 
+  it('keeps lake banks clear of both outer airport tracks and their shoulders during descent', () => {
+    const seed = 'CLOUD-STEPPE', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+    const g = new TerrainGenerator(seed, options, { firstGap: 700, secondGap: 3500,
+      track: readRailGeometry({ radius: 100.1, grade: 1, depth: 10, tracks: 4, separation: 7, bedWidth: 3.8,
+        structure: 'underground', altitudeMode: 'cycles', mainOnly: true }) });
+    const h = g.height, line = h.metroLine, field = h.water!, s = 1990;
+    for (const [lane, side] of [[0, -1], [AIRPORT_PLATFORM_COUNT - 1, 1]]) {
+      const track = line.track(s, 'airport', lane), y = h.airports[0].elevation + track.y;
+      const { x, z } = railWorld(s, track.z + side * 1.6);
+      const cx = Math.floor(x / 256), cz = Math.floor(z / 256);
+      const tile = g.generate(cx, cz, 64, [], [], false);
+      const mesh = new TerrainSurface(64, tile.positions);
+      expect(mesh.sample(x - cx * 256, z - cz * 256).height).toBeCloseTo(y - .65, 2);
+      for (const d of [0, 1.6, 12, 16]) {
+        const p = railWorld(s, track.z + side * d);
+        expect(field.distance(p.x, p.z)).toBeGreaterThanOrEqual(96);
+      }
+    }
+  });
+
+  it('keeps lake banks clear of a wide yard lead only when the yard is enabled', () => {
+    const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-STEPPE') };
+    const generate = (mainOnly: boolean) => new TerrainGenerator('ALIGN-77', options, {
+      firstGap: 700, secondGap: 1600, spacing: 'fixed',
+      track: readRailGeometry({ radius: 100.1, tracks: 1, yardOffset: 85, structure: 'viaduct', bridgeHeight: 80,
+        curve: 120, platformLength: 480, grade: 1, downhillGrade: 40, syncRoadGrade: true, mainOnly }),
+    });
+    const g = generate(false), h = g.height, line = h.metroLine;
+    const track = line.track(714, 'yard'), { x, z } = railWorld(track.x, track.z + 1.6);
+    const cx = Math.floor(x / 256), cz = Math.floor(z / 256);
+    const mesh = new TerrainSurface(64, g.generate(cx, cz, 64, [], [], false).positions);
+    expect(mesh.sample(x - cx * 256, z - cz * 256).height).toBeCloseTo(h.airports[0].elevation + track.y - .65, 2);
+    for (let s = line.yardStart; s <= line.turnout; s += 20) for (const offset of [-17, 0, 17]) {
+      const p = railWorld(s, line.centerZ(s, 'yard') + offset);
+      expect(h.water!.distance(p.x, p.z)).toBeGreaterThanOrEqual(96);
+    }
+    expect(generate(true).height.water!.distance(x, z)).toBeLessThan(96);
+  });
+
   it('keeps a dry tunnel bore without giving it the full width of a surface embankment', () => {
     const h = trip('CLOUD-RIVER').height;
     const a = { x: -265, y: h.water!.level - 6, z: -1100, nx: 0, ny: 1, nz: 0, ground: 1, tunnel: true };
     const c = new RoadCorridor([{ a, b: { ...a, z: -120 } }]);
     expect(h.water!.distance(a.x, -540, c)).toBeGreaterThan(0);
     expect(h.water!.distance(a.x + 38, -540, c)).toBeLessThan(0);
+  });
+
+  it('uses the rendered bank to select between walking above a tunnel and driving inside it', () => {
+    const h = trip('CLOUD-RIVER').height, level = h.water!.level;
+    const a = { x: -265, y: level - 6, z: -1100, nx: 0, ny: 1, nz: 0, ground: 1, tunnel: true };
+    const corridor = new RoadCorridor([{ a, b: { ...a, z: -120 } }]);
+    const probe = (ceiling: number) => h.surface(a.x, -540, corridor, 72, ceiling, level + 28);
+    const bank = probe(Infinity);
+    expect(bank).toBeLessThan(level + 27);
+    expect(probe(bank + .4)).toBe(bank);
+    expect(probe(a.y + 9)).toBeCloseTo(a.y - .08, 3);
   });
 
   it('joins the river bed continuously at the edge of the road sampling radius', () => {
@@ -234,6 +289,144 @@ describe('shoreline generation', () => {
       for (let x = 2400; x < 12000; x += 80) for (let z = -14000; z < -6500; z += 80)
         if (field.distance(side * x, z) < 0) count++;
       expect(count).toBeGreaterThan(150);
+    }
+  });
+
+  it.each([800, 1200, 2000])('opens the ocean below the middle of a %i m shared span and keeps the tower footings dry', landmarkLength => {
+    const seed = 'CLOUD-OCEAN', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed), landmarkLength };
+    const generator = new TerrainGenerator(seed, options), h = generator.height, field = h.water!;
+    const start = h.mainRoad.firstBridge!, { x, y } = start.position, z = start.position.z - landmarkLength / 2;
+    expect(h.metroLine.sharedBridge).toBeDefined();
+    const spine = new RoadSpine(h.mainRoad);
+    while (!spine.advanceToDistance(start.distance + landmarkLength)) { /* load both approaches */ }
+    const spans = new BridgeDetector(h, options).detect(spine.samples);
+    const corridor = RoadCorridor.fromSamples(spine.samples, spans, options);
+    expect(corridor.distance(x, z, 10)).toBeLessThan(.01);
+    for (let dx = -650; dx <= 650; dx += 4) {
+      expect(field.distance(x + dx, z, corridor)).toBeLessThan(-5);
+      expect(h.surface(x + dx, z, corridor)).toBeLessThan(field.level);
+    }
+    const across = (dz: number) => h.surface(x, z + dz, corridor);
+    for (const side of [-1, 1]) {
+      const tower = side * landmarkLength / 4;
+      expect(field.distance(x, z + tower, corridor)).toBeGreaterThanOrEqual(96);
+      expect(across(tower)).toBeCloseTo(h.sample(x, z + tower));
+    }
+    let peak = -Infinity, step = 0;
+    for (let dz = -landmarkLength / 2; dz < landmarkLength / 2; dz += 4) {
+      peak = Math.max(peak, across(dz));
+      step = Math.max(step, Math.abs(across(dz + 4) - across(dz)));
+      expect(field.distance(x, z + dz, corridor)).toBe(field.distance(x, z + dz));
+    }
+    expect(peak).toBeLessThan(y - 16.1);
+    expect(step).toBeLessThan(5);
+    const cz = Math.floor(z / 256);
+    const tile = (cx: number, cells: 8 | 64) => generator.generate(cx, cz, cells, corridor.forChunk(cx, cz));
+    const a = tile(-1, 8), b = tile(0, 64);
+    expect(edge(a, 256)).toEqual(edge(b, 0));
+    const sample = new TerrainSurface(64, b.water!.positions).sample(x, z - cz * 256);
+    expect(sample.height).toBeGreaterThan(5);
+    for (let i = 0; i < b.vegetation.length; i += 7)
+      expect(field.distance(b.vegetation[i], b.vegetation[i + 2] + cz * 256, corridor)).toBeGreaterThan(0);
+    const obstacle = { x, z, y, nx: 0, ny: 1, nz: 0, ground: 1 };
+    const road = new RoadCorridor([...corridor.edges, { a: obstacle, b: { ...obstacle, x: x + 120 } }], options);
+    expect(field.distance(x, z, road)).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { seed: 'CLOUD-OCEAN', landmarkLength: 1200, landmarkClearance: 60 },
+    { seed: 'CLOUD-OCEAN', landmarkLength: 800, landmarkClearance: 300 },
+    { seed: 'CLOUD-OCEAN', landmarkLength: 1200, landmarkClearance: 300 },
+    { seed: 'BAY-19', landmarkLength: 900, landmarkClearance: 100, landmarkFirst: 9000, waterLevel: -8, waterCoverage: 25 },
+  ])('closes the visible waterline on every LOD of a $landmarkLength m shared bridge on $seed', ({ seed, ...options }) => {
+    const { landmarkLength } = options;
+    const g = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-OCEAN'), ...options });
+    const center = g.height.mainRoad.firstBridge!.position.z - landmarkLength / 2;
+    for (const cells of [8, 16, 64] as const) {
+      const { indices } = createTerrainLayout(cells);
+      let crossings = 0, gap = 0;
+      const first = Math.floor((center - landmarkLength / 4) / 256), last = Math.floor((center + landmarkLength / 4) / 256);
+      for (const cx of [-1, 0, 1]) for (let cz = first; cz <= last; cz++) {
+        const { positions, water } = g.generate(cx, cz, cells, [], [], false);
+        if (!water) continue;
+        const mask = water.positions;
+        for (let i = 0; i < indices.length; i++) {
+          const a = indices[i] * 3 + 1, b = indices[i % 3 === 2 ? i - 2 : i + 1] * 3 + 1;
+          if (mask[a] <= 0 || mask[b] > 0) continue;
+          const t = mask[a] / (mask[a] - mask[b]);
+          const z = cz * 256 + positions[a + 1] + (positions[b + 1] - positions[a + 1]) * t;
+          if (Math.abs(z - center) > landmarkLength / 4) continue;
+          const ground = positions[a] + (positions[b] - positions[a]) * t;
+          gap = Math.max(gap, Math.abs(water.level - ground));
+          crossings++;
+        }
+      }
+      expect(crossings).toBeGreaterThan(10);
+      expect(gap).toBeLessThan(.001);
+    }
+  });
+
+  it('keeps the low-tide ocean outlet submerged at every LOD without flooding nearby roads', () => {
+    const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-OCEAN'), landmarkFirst: 7500,
+      landmarkLength: 1200, landmarkClearance: 300, oneWay: true, waterLevel: -24 };
+    const g = new TerrainGenerator('BAY-9300', options, { firstGap: 1100, secondGap: 1800,
+      track: readRailGeometry({ radius: 100.1, tracks: 2, separation: 5.4, curve: 60, bedWidth: 4, mainOnly: false }) });
+    const h = g.height, field = h.water!, start = h.mainRoad.firstBridge!, spine = new RoadSpine(h.mainRoad);
+    while (!spine.advanceToDistance(start.distance + options.landmarkLength + 60)) { /* load both approaches */ }
+    const spans = new BridgeDetector(h, options).detect(spine.samples);
+    const corridor = RoadCorridor.fromSamples(spine.samples, spans, options);
+    const x = start.position.x, z = start.position.z - options.landmarkLength / 2;
+    const outlet = 548, cx = Math.floor(outlet / 256), cz = Math.floor(z / 256);
+    for (const cells of [8, 16, 64] as const) {
+      const tile = g.generate(cx, cz, cells, corridor.forChunk(cx, cz), [], false);
+      const at = (data: Float32Array) => new TerrainSurface(cells, data).sample(outlet - cx * 256, z - cz * 256).height;
+      expect(at(tile.positions)).toBeLessThan(field.level);
+      expect(at(tile.water!.positions)).toBeGreaterThan(0);
+    }
+    let worst = -Infinity;
+    for (let dx = -650; dx <= 650; dx++) worst = Math.max(worst, field.distance(x + dx, z, corridor));
+    expect(worst).toBeLessThan(-5);
+    for (const side of [-1, 1]) expect(field.distance(x, z + side * options.landmarkLength / 4, corridor)).toBeGreaterThan(0);
+    const road = { x: outlet, z: z - 40, y: field.level + 2, nx: 0, ny: 1, nz: 0, ground: 1 };
+    const crossing = new RoadCorridor([...corridor.edges, { a: road, b: { ...road, z: z + 40 } }], options);
+    expect(field.distance(road.x, z, crossing)).toBeGreaterThanOrEqual(96);
+  });
+
+  it('rounds island inlets and uses the longer approach to a deep bridge bank', () => {
+    const seed = 'CLOUD-OCEAN';
+    const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed), waterCoverage: 10, landmarkClearance: 300, landmarkLength: 2000 };
+    const h = new TerrainGenerator(seed, options).height, field = h.water!;
+    const start = h.mainRoad.firstBridge!, { x, z } = start.position, center = z - options.landmarkLength / 2;
+    let step = 0;
+    for (let dz = -500; dz < 500; dz += 4) {
+      const y = h.surface(x, center + dz, undefined);
+      step = Math.max(step, Math.abs(y - h.surface(x, center + dz + 4, undefined)));
+    }
+    expect(step).toBeLessThan(12);
+    const shore = [];
+    for (let dz = -96; dz <= 96; dz += 8) {
+      let dx = 400;
+      while (dx < 660 && field.distance(x + dx, center + dz) < 0) dx++;
+      shore.push(dx);
+    }
+    expect(Math.max(...shore) - Math.min(...shore)).toBeGreaterThan(8);
+  });
+
+  it('keeps the strait open at maximum clearance for every allowed span length', () => {
+    const seed = 'CLOUD-OCEAN';
+    for (let landmarkLength = 800; landmarkLength <= 2000; landmarkLength += 100) {
+      const h = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed), landmarkLength, landmarkClearance: 300 }).height;
+      const { x, z } = h.mainRoad.firstBridge!.position;
+      for (let dx = -400; dx <= 400; dx += 16) expect(h.water!.distance(x + dx, z - landmarkLength / 2)).toBeLessThan(-5);
+    }
+  });
+
+  it('protects the lower rail deck at high tide and leaves shallow crossings dry', () => {
+    const seed = 'CLOUD-OCEAN';
+    for (const patch of [{ waterLevel: -1 }, { landmarkClearance: 20 }]) {
+      const h = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed), ...patch }).height;
+      const { x, z } = h.mainRoad.firstBridge!.position;
+      expect(h.water!.distance(x, z - 600)).toBeGreaterThan(96);
     }
   });
 
