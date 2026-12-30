@@ -10,6 +10,17 @@ import { RailTunnelLand } from '../src/metro/RailTunnelLand';
 const route = (tracks: number, depth = 8.4) => new MetroLine({ firstGap: 1400, secondGap: 1400,
   track: readRailGeometry({ structure: 'underground', tracks, depth, tunnelMargin: 3.6, mainOnly: true }) });
 
+it.each(['ground', 'underground'])('keeps both ends of a long %s platform inside the level station bore', structure => {
+  const line = new MetroLine({ firstGap: 700, secondGap: 700, platformReserve: 650,
+    track: readRailGeometry({ structure, tunnelLength: 360 }) });
+  const station = line.stationAt(21);
+  for (const end of [-325, 325]) {
+    const x = station.x + end;
+    expect(line.inTunnel(x)).toBe(true);
+    expect(line.boreCeiling(x, line.platform(station, 0, x).z, 644.2)).toBeCloseTo(line.datum(station.x) + TUNNEL_CEILING);
+  }
+});
+
 it.each([1, 2, 4])('tapers the %i-track bore only beyond the platform and clears the outermost running gear', tracks => {
   const line = route(tracks), station = line.stationAt(8), x = station.x + 185;
   const bore = line.railBore(x, 90)!;
@@ -74,6 +85,12 @@ it('matches the arch mesh to the clearance model and leaves the hall access open
   for (const z of [b.north + .6, line.centerZ(x), b.south - .6])
     expect(up(x, z)).toBeCloseTo(line.boreCeiling(x, z, world.train.length)!, 1);
   expect(up(station.x + 15, line.platform(station).z)).toBeUndefined();
+  for (const dx of [-38, -7, 7, 38]) {
+    const at = station.x + dx, z = line.centerZ(at);
+    const origin = tube.localToWorld(new Vector3(dx, line.railY(at) + 1.5, z));
+    const hit = new Raycaster(origin, new Vector3(0, 1, 0)).intersectObject(tube)[0];
+    expect(hit?.point.y).toBeCloseTo(line.boreCeiling(at, z, world.train.length)!, 2);
+  }
   world.dispose();
 });
 

@@ -6,7 +6,7 @@ test('shows station times beside walking guidance without covering the boarding 
   await page.locator('#rail-departure').selectOption('station');
   await page.locator('#metro-departure').selectOption('1');
   const schedule = page.locator('#station-departures');
-  await expect(page.locator('#station-hint')).toContainText('3F');
+  await expect(page.locator('#station-hint')).toContainText('2F');
   await expect(schedule).toContainText('手动发车');
   await expect(schedule).toContainText(/\d+:\d{2}/);
   for (const [width, height] of [[1440, 900], [360, 740]]) {
@@ -49,7 +49,7 @@ test('displays rail departures and restores a hidden HUD without stealing input'
   const toggle = hud.locator('[data-metro-action=hud]');
   const route = hud.locator('.metro-route');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(hud).toHaveAttribute('data-rail-npcs', '3');
+  await expect(hud).toHaveAttribute('data-rail-npcs', '4');
   await expect(hud.locator('[data-metro-value=following]')).toContainText(/\d+:\d{2}/);
   await expect(hud.locator('.rail-shortcuts kbd').filter({ hasText: 'Space' })).toBeVisible();
   await page.keyboard.press('KeyA');

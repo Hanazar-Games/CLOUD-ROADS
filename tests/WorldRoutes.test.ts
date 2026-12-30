@@ -28,14 +28,32 @@ test.each(['CLOUD-ROAD-001', 'CLOUD-LAKE', 'CLOUD-ISLES', 'CLOUD-RIDGE', 'CLOUD-
   expect(route(0)).toEqual(route(120));
 });
 
-test('the railway follows the actual garage road independently beyond the shared bridge approaches', () => {
+test('the railway crosses under the garage road and returns to a separate corridor beyond the shared bridge', () => {
   const sample = (seed: string) => {
     const terrain = new HeightFunction(seed);
     const road = new RoadSpine(seed, terrain.roadTerrain), line = terrain.metroLine;
     let p = road.generator.start;
-    const gaps: number[] = [];
+    const gaps: number[] = [], crossings: number[] = [];
+    let last = 0, curvature = 0, clearance = Infinity;
     while (p.distance < 32000) {
-      p = road.generator.next(p).end;
+      const seg = road.generator.next(p);
+      p = seg.end;
+      for (let i = 0; i < 16; i++) {
+        const sample = seg.sample(i / 16);
+        const { x, y, z } = sample.position;
+        const at = railLocal(x, z).x;
+        if (at < line.sharedBridge!.end + 1750) continue;
+        const delta = railPose(line.track(at)).x + line.extraWidth / 2 - x;
+        if (last * delta < 0) crossings.push(sample.distance);
+        last = delta;
+        if (Math.abs(delta) < 30) {
+          expect(line.inTunnel(at)).toBe(false);
+          expect(line.depotAt(at) ?? line.branchAt(at)).toBeUndefined();
+          expect(Math.abs(at - line.nearestStation(at).x)).toBeGreaterThan(340);
+          clearance = Math.min(clearance, y - terrain.airports[0].elevation - line.railY(at), y - terrain.sample(x, z));
+        }
+        curvature = Math.max(curvature, Math.abs(line.curvature(at, 'main', 0)));
+      }
       if (p.position.z > -6500) continue;
       const at = railLocal(p.position.x, p.position.z).x;
       const point = railPose(line.track(at));
@@ -46,7 +64,11 @@ test('the railway follows the actual garage road independently beyond the shared
       expect(point.z).toBeCloseTo(p.position.z);
       gaps.push(point.x - p.position.x);
     }
-    expect(Math.min(...gaps)).toBeGreaterThan(65);
+    expect(crossings.length).toBeGreaterThanOrEqual(2);
+    expect(crossings[1] - crossings[0]).toBeGreaterThan(140);
+    expect(Math.min(...gaps)).toBeLessThan(-15);
+    expect(clearance).toBeGreaterThan(10);
+    expect(curvature).toBeLessThan(1 / line.geometry.radius + 1e-6);
     expect(gaps.reduce((sum, n) => sum + n, 0) / gaps.length).toBeLessThan(300);
     expect(Math.max(...gaps)).toBeLessThan(760);
     expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(80);
@@ -57,6 +79,72 @@ test('the railway follows the actual garage road independently beyond the shared
   const route = sample('CLOUD-ROAD-001');
   expect(route).toEqual(sample('CLOUD-ROAD-001'));
   expect(route).not.toEqual(sample('CLOUD-ROAD-002'));
+});
+
+test.each(['ROAD-16', 'ROAD-18', 'ROAD-22', 'ROAD-44', 'ROAD-90', 'ROAD-109'])('finds room on irregular approaches for two separate crossings on %s', seed => {
+  const height = new HeightFunction(seed), line = height.metroLine;
+  let p = height.mainRoad.start, previous = 0, crossings = 0, clearance = Infinity, tightest = 0;
+  while (p.distance < 35000) {
+    const segment = height.mainRoad.next(p);
+    p = segment.end;
+    if (p.distance < 7600) continue;
+    for (let i = 0; i < 10; i++) {
+      const { x, y, z } = segment.sample(i / 10).position;
+      const at = railLocal(x, z).x, delta = railPose(line.track(at)).x + line.extraWidth / 2 - x;
+      if (previous * delta < 0) crossings++;
+      previous = delta;
+      if (Math.abs(delta) < 25) clearance = Math.min(clearance, y - line.railY(at) - height.airports[0].elevation);
+      tightest = Math.max(tightest, Math.abs(line.curvature(at, 'main', 0)));
+    }
+  }
+  expect(crossings).toBeGreaterThanOrEqual(2);
+  expect(clearance).toBeGreaterThan(11);
+  expect(tightest).toBeLessThan(1 / line.geometry.radius + 1e-6);
+});
+
+test.each(['CLOUD-STEPPE', 'CLOUD-OASIS', 'CLOUD-RIVER'])('uses available grade after underground stops to cross level roads on %s', seed => {
+  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const height = new HeightFunction(seed, options.terrain, options.roadType, options);
+  const line = height.metroLine, road = height.mainRoad;
+  let p = road.start, previous = 0, crossings = 0, grade = 0;
+  while (p.distance < 35000) {
+    const seg = road.next(p);
+    p = seg.end;
+    if (p.distance < 7600) continue;
+    for (let i = 0; i < 16; i++) {
+      const { x, y, z } = seg.sample(i / 16).position;
+      const at = railLocal(x, z).x, delta = railPose(line.track(at)).x + line.extraWidth / 2 - x;
+      if (previous * delta < 0) {
+        expect(y - height.airports[0].elevation - line.railY(at)).toBeGreaterThan(12);
+        expect(y - height.sample(x, z)).toBeGreaterThan(10);
+        expect(line.inTunnel(at)).toBe(false);
+        crossings++;
+      }
+      previous = delta;
+    }
+  }
+  expect(crossings).toBeGreaterThanOrEqual(2);
+  for (let x = 11000; x < 38500; x++) grade = Math.max(grade, Math.abs(line.grade(x)));
+  expect(grade).toBeLessThanOrEqual(line.geometry.grade / 100 + .0001);
+  for (const { x } of line.stationsIn(11000, 38500))
+    for (const dx of [-50, 50]) expect(line.railY(x + dx)).toBeCloseTo(line.railY(x), 5);
+});
+
+test('turning off road crossings retains the shared bridge and keeps the following route separate', () => {
+  expect(readRailGeometry({ roadCrossings: 1 })).toBeUndefined();
+  expect(readRailGeometry({})?.roadCrossings).toBe(true);
+  const height = new HeightFunction('CLOUD-ROAD-001', 'alpine', 'mountain', DEFAULT_OPTIONS, {
+    firstGap: 1359, secondGap: 1425, track: readRailGeometry({ roadCrossings: false }),
+  });
+  const line = height.metroLine;
+  expect(line.sharedBridge).toBeDefined();
+  let point = height.mainRoad.start, gap = Infinity;
+  while (point.distance < 32000) {
+    point = height.mainRoad.next(point).end;
+    const at = railLocal(point.position.x, point.position.z);
+    if (at.x > line.sharedBridge!.end + 1260) gap = Math.min(gap, line.centerZ(at.x) - at.z);
+  }
+  expect(gap).toBeGreaterThan(65);
 });
 
 test('northbound station and open-line bends can turn both ways alongside the garage road', () => {

@@ -62,6 +62,7 @@ export class MetroAutopilot {
     const { train } = this;
     if (!train.powered || train.emergency || !train.hasSupply || train.derailed) return '请先恢复动力并解除紧急制动。';
     if (!train.stoppingLane) return '直通线没有站台。';
+    if (!train.outerLane) return '请先驶回正线一股道。';
     if (train.airportPlatform) return '已在目的站。';
     if (train.route !== 'main' && train.route !== 'airport') return '请先驶回正线。';
     const lane = this.returnLane, entry = train.line.airportJoin(lane) + train.length / 2 + 8;

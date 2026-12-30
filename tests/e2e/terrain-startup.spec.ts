@@ -34,6 +34,22 @@ test('restores explicit local startup settings, honors shared seeds and cancels 
   expect(errors).toEqual([]);
 });
 
+test('opens the two-deck bridge at 5 km with a moving train below the road', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await (await control(page, page.locator('#shared-bridge-view'))).click();
+  await expect(page.locator('#explorer')).toBeHidden();
+  await expect(page.locator('#landmark-status')).toContainText('5.0 km');
+  await expect(page.locator('#landmark-status')).toContainText('上层公路，下层铁路');
+  await expect(page.locator('[data-metric="Shared cable spans"]')).toHaveText('1', { timeout: 30000 });
+  const train = page.locator('[data-metric="Bridge train (m)"]');
+  await expect(train).toHaveText(/^\d+$/, { timeout: 15000 });
+  const first = Number(await train.textContent());
+  await expect.poll(async () => Number(await train.textContent())).toBeLessThan(first);
+  expect(errors).toEqual([]);
+});
+
 test('rejects reversed bridge intervals and locates a complete two-tower landmark on winding roads', async ({ page }) => {
   test.setTimeout(120000);
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));

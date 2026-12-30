@@ -7,12 +7,35 @@ import { carDoors, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, DEFAULT_RAIL_TUN
   METRO_MODELS, RAIL_CARGO_TYPES, readRailTraffic, type RailCargo } from '../src/metro/MetroConfig';
 import { AIRPORT_PLATFORM_COUNT, MetroLine } from '../src/metro/MetroLine';
 import { MetroWorld } from '../src/metro/MetroWorld';
+import { HeightFunction } from '../src/terrain/HeightFunction';
 import { RailTraffic } from '../src/metro/RailTraffic';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { railPose } from '../src/metro/RailFrame';
 
 const service = { count: 3, density: 100, stock: 'player', livery: 'player' } as const;
 const consist = { cars: 5, doors: 4, carLength: 17 };
+
+test('runs scheduled traffic on the lower deck for road spectators without moving the player train', () => {
+  const height = new HeightFunction('CLOUD-ROAD-001'), line = height.metroLine, bridge = line.sharedBridge!;
+  const scene = new Scene(), world = new MetroWorld(scene, height.airports[0].elevation, line);
+  const player = world.train.x, mid = (bridge.start + bridge.end) / 2;
+  const viewer = railPose({ ...line.track(mid), y: height.mainRoad.firstBridge!.position.y + 3 });
+  world.stepBridgeTraffic(viewer, .05);
+  world.update({ x: 0, z: 0 }, viewer);
+  const train = world.opposingTrains[0], start = train.x;
+  expect(start).toBeGreaterThan(bridge.start);
+  expect(start).toBeLessThan(bridge.end);
+  expect(scene.getObjectByName('metro-npc-train')?.visible).toBe(true);
+  world.stepBridgeTraffic(viewer, .1);
+  expect(train.x).toBeLessThan(start);
+  expect(world.train.x).toBe(player);
+  world.stepBridgeTraffic({ ...viewer, x: viewer.x + 2500 }, .1);
+  expect(world.trafficCount).toBe(0);
+  world.configureTraffic(false, service);
+  world.stepBridgeTraffic(viewer, .05);
+  expect(world.trafficCount).toBe(0);
+  world.dispose();
+});
 
 test('assigns stable individual cruise speeds and driving styles without overriding signals', () => {
   const dispatch = (seed: number) => {
@@ -90,7 +113,7 @@ test('default opponents use the active freight consist even with a different sto
 test('default traffic upgrades a matching train from the loaded kit with independent doors', async () => {
   const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line, consist, 'steel');
   world.stepTraffic(.05);
-  expect(world.opposingTrains).toHaveLength(3);
+  expect(world.opposingTrains).toHaveLength(4);
   expect(world.opposingTrains[1].consist).toEqual(consist);
   const npc = world.opposingTrain!;
   expect(npc.model).toBe('steel');

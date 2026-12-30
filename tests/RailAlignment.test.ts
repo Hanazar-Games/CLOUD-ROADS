@@ -99,7 +99,7 @@ test('flyovers have clearance for the crossing tracks and do not share a siding 
   expect(Array.from(tight.flyoversIn(0, 40000))).toEqual([]);
 });
 
-test('keeps maximum curves clear of the road and uses rail height at long platform ends', () => {
+test('keeps maximum curves clear of the road and uses a level walking surface at long platform ends', () => {
   const line = new MetroLine({ firstGap: 4000, secondGap: 700, track: {
     ...DEFAULT_RAIL_GEOMETRY, curve: 120, curveBends: 2, radius: 100.1, separation: 10,
   } });
@@ -108,7 +108,20 @@ test('keeps maximum curves clear of the road and uses rail height at long platfo
   }
   const tight = new MetroLine({ firstGap: 700, secondGap: 700 });
   const station = tight.stationAt(1), x = station.x - 290;
-  expect(tight.pedestrianSurface(x, tight.platform(station).z, 600, Infinity)).toBeCloseTo(tight.railY(x) + PLATFORM_HEIGHT);
+  expect(tight.pedestrianSurface(x, tight.platform(station).z, 600, Infinity)).toBeCloseTo(tight.railY(station.x) + PLATFORM_HEIGHT);
+});
+
+test.each(['ground', 'surface', 'viaduct'])('keeps automatic and hub platforms horizontal near airport ramps in %s mode', structure => {
+  const line = new HeightFunction('CLOUD-ROAD-001', 'alpine', 'mountain', undefined,
+    { firstGap: 1200, secondGap: 1200, track: readRailGeometry({ structure, hubInterval: 2 }) }).metroLine;
+  for (const id of [2, 6, 8, 10, 12]) {
+    const stop = line.stationAt(id);
+    const half = line.platformLength(stop, 57) / 2;
+    for (const dx of [-half, -50, 0, 50, half]) {
+      expect(line.railY(stop.x + dx)).toBeCloseTo(line.railY(stop.x), 6);
+      expect(line.platform(stop, 0, stop.x + dx).y).toBeCloseTo(line.platform(stop).y, 6);
+    }
+  }
 });
 
 test('places regular platforms on the selected level and honors the requested length', () => {

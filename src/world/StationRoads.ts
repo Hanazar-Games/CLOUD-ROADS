@@ -39,16 +39,20 @@ function approach(sample: RoadSample, side: number, halfWidth: number, end: Serv
   const start = { x: sample.position.x + right.x * offset, y: sample.position.y + right.y * offset,
     z: sample.position.z + right.z * offset };
   const length = distance(start, end), handle = Math.min(130, length * .35);
+  const sin = Math.sin(sample.heading), cos = Math.cos(sample.heading);
+  const direction = Math.sign((end.x - start.x) * sin - (end.z - start.z) * cos) || 1;
+  const tangentX = .56 * right.x * side + .83 * direction * sin;
+  const tangentZ = .56 * right.z * side - .83 * direction * cos;
   const count = Math.ceil(length / 6), points: ServiceAccessPoint[] = [];
   const slopeX = -normal.x / normal.y, slopeZ = -normal.z / normal.y;
   // Probe across the whole approach first, then fill every gap before computing grades.
   const stride = 16;
   for (let phase = 0; phase < stride; phase++) for (let i = phase; i <= count; i += stride) {
     const t = i / count, u = 1 - t, blend = smooth(t);
-    const x = start.x + (end.x - start.x) * blend + 3 * t * u * handle * (u * right.x * side - t);
-    const z = start.z + (end.z - start.z) * blend + 3 * t * u * u * handle * right.z * side;
+    const x = start.x + (end.x - start.x) * blend + 3 * t * u * handle * (u * tangentX - t);
+    const z = start.z + (end.z - start.z) * blend + 3 * t * u * u * handle * tangentZ;
     const point = { x, z, y: 0, slopeX: 0, slopeZ: 0, halfWidth: WIDTH };
-    if (i < count && blocked(point, distance(point, sample.position) <= halfWidth + 7)) return;
+    if (i < count && blocked(point, distance(point, sample.position) <= halfWidth + 14)) return;
     points[i] = point;
   }
   const lengths = [0];
@@ -98,7 +102,7 @@ export function stationRoads(height: HeightFunction, samples: readonly RoadSampl
       slopeX: 0, slopeZ: 0, halfWidth: 6, cutRadius: 22, junction: true });
     access.push({ a: apron(court.startZ), b: apron(court.endZ + .5) });
     const ground: ServiceGround = { pads: [], access, barriers, elevated: false };
-    const start = sample.distance - 6, end = sample.distance + 6;
+    const start = sample.distance - 10, end = sample.distance + 10;
     sites.push({ id: -5 - station.id, stationId: station.id, sample, start, end,
       accessWindows: side ? [{ start, end, side }] : [], ground });
     occupied.push(new RoadIndex(access));

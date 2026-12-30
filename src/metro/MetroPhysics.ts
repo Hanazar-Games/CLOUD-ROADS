@@ -227,10 +227,8 @@ export class MetroPhysics {
   get serviceDecel(): number { return this.tuning.deceleration || this.modelDecel; }
   private get brakeRate(): number { return this.serviceDecel * 1.12; }
   get mainLane(): number { return this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane; }
-  get stoppingLane(): boolean {
-    const lane = this.mainLane;
-    return this.line.trackCount === 1 || lane === 0 || lane === this.line.trackCount - 1;
-  }
+  get outerLane(): boolean { return this.line.trackCount === 1 || this.mainLane === 0 || this.mainLane === this.line.trackCount - 1; }
+  get stoppingLane(): boolean { return this.outerLane || this.line.fourPlatforms; }
   get station() {
     if (!this.stopped || !this.stoppingLane || this.route === 'depot' || this.route === 'airport' && this.x - this.length / 2 < this.line.airportJoin(this.lane)
       || this.route === 'yard' && this.x < this.line.turnout) return;
@@ -422,7 +420,7 @@ export class MetroPhysics {
   }
 
   get canSelectSiding(): boolean {
-    return !this.line.geometry.mainOnly && !this.airportBound && this.route !== 'depot' && this.stoppingLane && this.line.geometry.sidingInterval > 0;
+    return !this.line.geometry.mainOnly && !this.airportBound && this.route !== 'depot' && this.outerLane && this.line.geometry.sidingInterval > 0;
   }
 
   selectSiding(selected: boolean): void {

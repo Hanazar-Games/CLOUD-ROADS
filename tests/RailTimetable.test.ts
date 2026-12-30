@@ -29,7 +29,7 @@ test('lists active arrivals in order and includes intermediate stops without adv
   const tick = () => traffic.step(player, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_TRAFFIC, .1);
   tick();
   const board = traffic.departures(station);
-  expect(board).toHaveLength(3);
+  expect(board).toHaveLength(4);
   for (const [i, row] of board.entries()) {
     expect(row).toMatchObject({ lane: 1, direction: -1 });
     expect(row.arrival).toBeGreaterThan(i ? board[i - 1].arrival : 0);
@@ -39,13 +39,13 @@ test('lists active arrivals in order and includes intermediate stops without adv
   const before = driver.nextStop!;
   expect(before.id).toBeGreaterThan(station.id);
   expect(driver.toggleSkip()).toEqual(before);
-  expect(traffic.departures(before)).toHaveLength(2);
+  expect(traffic.departures(before)).toHaveLength(3);
   expect(traffic.departures(station)[0].arrival).toBeLessThan(board[0].arrival);
   for (let i = 0; i < 1600 && !train.doors; i++) tick();
   expect(train.station?.id).toBe(station.id);
   expect(traffic.departures(station)[0]).toMatchObject({ arrival: 0, departure: driver.departureSeconds });
   for (let i = 0; i < 160; i++) tick();
-  expect(traffic.departures(station)).toHaveLength(2);
+  expect(traffic.departures(station)).toHaveLength(3);
   expect(traffic.departures(station).every(row => row.arrival > 0)).toBe(true);
 });
 
@@ -89,7 +89,7 @@ test('a closely following train must let the previous one clear the platform', (
   player.resetAt(station.x);
   traffic.step(player, DEFAULT_RAIL_FREIGHT, { ...DEFAULT_RAIL_TRAFFIC, density: 100 }, .1);
   const board = traffic.departures(station);
-  expect(board).toHaveLength(3);
+  expect(board).toHaveLength(4);
   for (let i = 1; i < board.length; i++) {
     const seconds = board[i].arrival - board[i - 1].departure!;
     expect(seconds).toBeGreaterThan(Math.sqrt(2 * player.length / 1.38));
@@ -108,8 +108,8 @@ test('accounts for a slow or disabled freight blocker without listing a cargo tr
   expect(blocker.freight).toBeDefined();
   expect(blocker.x - station.x).toBeGreaterThan(800);
   const board = traffic.departures(station);
-  expect(board).toHaveLength(1);
-  expect(board[0].arrival).toBeGreaterThan((blocker.x + blocker.length / 2 - station.x) / blocker.modelSpeed);
+  expect(board).toHaveLength(2);
+  for (const row of board) expect(row.arrival).toBeGreaterThan((blocker.x + blocker.length / 2 - station.x) / blocker.modelSpeed);
   blocker.toggleEmergency();
   expect(traffic.departures(station)).toEqual([]);
 });

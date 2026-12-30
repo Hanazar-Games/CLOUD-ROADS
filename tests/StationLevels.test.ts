@@ -151,8 +151,8 @@ it('marks both platform lift destinations and points uphill to street level', ()
   const labels: string[] = [];
   stationHall(new Group(), line, line.stationAt(2), text => { labels.push(text); return undefined; }, 197.6);
   expect(labels).toEqual(expect.arrayContaining([
-    '↓  1F 站台  ·  ↓  2F 候车厅', '↓  1F 站台  ·  ↑  3F 大厅', '↑  3F 大厅  ·  ↑  2F 候车厅',
-    '↑  街面', '↓  3F 大厅',
+    '↓  1F 站台  ·  ↓  M 候车厅', '↓  1F 站台  ·  ↑  2F 大厅', '↑  2F 大厅  ·  ↑  M 候车厅',
+    '↑  街面', '↓  2F 大厅',
   ]));
 });
 
@@ -172,7 +172,7 @@ it.each([800, 930])('keeps rising exits clear and accessible in both directions 
   expect(transit.constrain(person, person.x)).toBe(true);
   const lift = plan.streetLift!;
   move(lift.x, lift.z - 2.36, plan.street);
-  expect(transit.destination).toBe('3F 大厅');
+  expect(transit.destination).toBe('2F 大厅');
   move(lift.x, lift.z + 2.36, plan.lobby);
   expect(transit.destination).toBe('街面');
 });
@@ -223,7 +223,7 @@ it.each([6, 12, 80])('connects each exit of a %i m viaduct to the pavement via a
   world.dispose();
 });
 
-it.each(['surface', 'underground', 'viaduct'])('uses a single 3F entrance for every track at a %s station', structure => {
+it.each(['surface', 'underground', 'viaduct'])('uses a single 2F entrance for every track at a %s station', structure => {
   const line = route({ structure, tracks: 4 }), station = line.stationAt(1), plan = line.hallPlan(station);
   const world = new MetroWorld(new Scene(), 200, line), entrance = world.entrance(station);
   expect(entrance.y).toBeCloseTo(200 + plan.lobby);
@@ -255,25 +255,25 @@ it('keeps the selected depth outside the airport road clearance envelope', () =>
   expect(values).toEqual([11.4, 13.8, 15.4]);
 });
 
-it.each([1, 4])('aligns underground station %i with the street above both clear lower levels', id => {
+it.each([1, 4])('connects the underground platform at station %i to the street and lobby', id => {
   const line = new MetroLine({ firstGap: 1359, secondGap: 1425 }), station = line.stationAt(id);
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const plan = line.hallPlan(station), level = line.hallY(station.x), floor = line.platform(station).y;
-  expect(plan.lobby).toBeCloseTo(plan.street);
-  expect(plan.street - level).toBeCloseTo(5.4);
+  expect(plan.lobby).toBeCloseTo(plan.street + 4.7);
+  expect(plan.street).toBeCloseTo(level);
   expect(level - floor).toBeGreaterThan(4.5);
   for (const exit of plan.exits) {
-    expect(exit.flights).toHaveLength(0);
+    expect(exit.flights).toHaveLength(1);
     for (let d = 38; d <= 64; d++) {
       const x = station.x + d * exit.side;
-      const z = exit.z + line.centerZ(x) - line.centerZ(station.x);
-      expect(line.concourseSurface(x, z)).toBeCloseTo(plan.street);
+      const z = exit.flights[0].z + line.centerZ(x) - line.centerZ(station.x);
+      expect(line.concourseSurface(x, z)).toBeCloseTo(plan.lobby - 4.7 * Math.max(0, Math.min(1, (d - 42) / 14)));
     }
   }
   expect(line.terrainHeight(station.x, plan.left + 7, 0, 800)).toBeLessThan(level);
   world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
   const hall = scene.getObjectByName('metro-station-' + id)!;
-  expect(hall.getObjectByName('rail-exit-steps')).toBeUndefined();
+  expect(hall.getObjectByName('rail-exit-steps')).toBeDefined();
   expect(hall.getObjectsByProperty('name', 'rail-exit')).toHaveLength(plan.exits.length);
   world.dispose();
 });
@@ -359,7 +359,7 @@ it('clears the full width of the covered pedestrian paths above the airport tunn
   expect(plan.tunnel).toBe(true);
   expect(plan.exits).toHaveLength(4);
   for (const exit of plan.exits) {
-    expect(exit.flights).toHaveLength(0);
+    expect(exit.flights).toHaveLength(1);
     for (let d = 39; d <= 64; d++) for (const offset of [-2.825, 0, 2.825]) {
       expect(ground(exit.side * d, exit.z + offset), exit.code + ' at ' + d).toBeLessThan(plan.street + .01);
     }

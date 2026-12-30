@@ -40,6 +40,30 @@ const labels: Record<string, [string, string, string, string]> = {
   临港内燃: ['Lingang Diesel', '臨港ディーゼル', '린강 디젤', 'Lingang diésel'],
 };
 
+export function drawPlatformMap(ctx: CanvasRenderingContext2D, stops: string[], accent: string, language: Language) {
+  ctx.fillStyle = '#f1f5ef';
+  ctx.fillRect(0, 0, 768, 144);
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, 0, 768, 9);
+  if (stops[0]) ctx.fillRect(0, 98, 384, 10);
+  if (stops[2]) ctx.fillRect(384, 98, 384, 10);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const [i, stop] of stops.entries()) {
+    if (!stop) continue;
+    const here = i === 1, x = 119 + 265 * i;
+    ctx.fillStyle = here ? '#112e3c' : '#405662';
+    ctx.font = here ? 'bold 43px sans-serif' : 'bold 30px sans-serif';
+    ctx.fillText(stationSignText(stop, language), x, 50, here ? 268 : 218);
+    for (const [radius, color] of [[here ? 25 : 16, accent], [here ? 15 : 9, '#f1f5ef']] as const) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, 103, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 export function drawStationLabel(context: CanvasRenderingContext2D, label: string, icon: boolean) {
   const x = icon ? 224 : 192, width = icon ? 296 : 372;
   context.font = 'bold 42px sans-serif';

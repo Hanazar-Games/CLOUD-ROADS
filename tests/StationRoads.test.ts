@@ -122,6 +122,17 @@ it('reserves the hillside station entrance before choosing a service area', () =
   expect(connections.some(s => s.stationId === station.id)).toBe(true);
 });
 
+it('peels away from the driving lane on a gradual ramp before turning into the forecourt', () => {
+  const { connections, station } = setup(2);
+  const road = connections.find(s => s.stationId === station.id)!;
+  const { a, b } = road.ground.access[0];
+  const { heading } = road.sample;
+  const tangent = ((b.x - a.x) * Math.sin(heading) - (b.z - a.z) * Math.cos(heading)) / Math.hypot(b.x - a.x, b.z - a.z);
+  expect(Math.abs(tangent)).toBeGreaterThan(.64);
+  expect(road.end - road.start).toBeGreaterThan(15);
+  expect(road.ground.access.some(edge => edge.a.junction)).toBe(true);
+});
+
 it('lights a station road and keeps a flared turn open only on the connecting side', () => {
   const { connections, options, height, corridor, surface } = setup(2);
   const road = connections.find(s => s.stationId === 2)!;
@@ -140,7 +151,10 @@ it('lights a station road and keeps a flared turn open only on the connecting si
 });
 
 it('reaches a road through a neighbouring station when a long tunnel blocks the direct turn', () => {
-  const { connections, station, line, elevation } = setup(7);
+  const { connections: all, station, line, elevation, height, samples, tunnels, corridor, target } = setup(7);
+  expect(all.find(s => s.stationId === 7)?.accessWindows).toHaveLength(1);
+  const outside = samples.filter(s => Math.abs(s.position.z - target.z) > 1000);
+  const connections = stationRoads(height, outside, tunnels, corridor, target.z);
   const road = connections.find(s => s.stationId === station.id)!;
   const host = connections.find(s => s !== road && s.sample === road.sample)!;
   expect(host.accessWindows).toHaveLength(1);

@@ -527,7 +527,7 @@ export class MetroSession {
     this.directButton.disabled = this.paused || this.leaving || !train.stoppingLane || train.derailed || !train.hasSupply;
     this.buttons.terminal.disabled = this.directButton.disabled || train.route !== 'main' || train.mainLane !== 0
       || station?.id === line.terminal.id || destination?.id === line.terminal.id;
-    this.buttons.airport.disabled = this.directButton.disabled || train.airportPlatform || destination?.id === -1
+    this.buttons.airport.disabled = this.directButton.disabled || !train.outerLane || train.airportPlatform || destination?.id === -1
       || train.route !== 'main' && train.route !== 'airport';
     this.values.destination.hidden = !destination;
     if (destination) setText(this.values.destination, `目的站 · ${destination.name}${next && next.id !== destination.id ? ` · ${next.name} 折返` : ''}`);

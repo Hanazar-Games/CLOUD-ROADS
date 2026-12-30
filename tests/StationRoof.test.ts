@@ -72,9 +72,21 @@ it.each([3, 4])('recesses only the occupied airport roof passages across chunk s
         expect(line.roofSurface(x, z + offset)).toBeCloseTo(roof, 4);
         expect(line.boreCeiling(x, z + offset)).toBe(TUNNEL_CEILING);
         if (!passage) continue;
-        const floor = ray.intersectObject(hall)[0];
-        expect(floor.point.y).toBeGreaterThan(roof);
-        if (!offset && d < 68) expect(floor.object).toMatchObject({ material: { color: new Color(0xf5bc41) } });
+        if (d < 56) {
+          const exit = plan.exits[side < 0 ? 2 : 3];
+          const across = z - 1.94;
+          const y = line.concourseSurface(x, across)!;
+          ray.ray.origin.set(x, y + .5, across);
+          expect(Math.abs(ray.intersectObject(hall)[0].point.y - y)).toBeLessThan(.18);
+          expect(exit.flights).toHaveLength(1);
+        } else {
+          const floor = ray.intersectObject(hall)[0];
+          expect(floor.point.y).toBeGreaterThan(roof);
+          if (!offset && d < 68) {
+            if (d < 65) ray.ray.origin.z -= 1.35;
+            expect(ray.intersectObject(hall)[0].object).toMatchObject({ material: { color: new Color(0xf5bc41) } });
+          }
+        }
       }
     }
   }

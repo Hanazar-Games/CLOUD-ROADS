@@ -515,6 +515,7 @@ NPC 与停车车辆共用加载预算，附近基础模型优先，精模分步�
 桥下交通景观	Traffic scenery below bridges	橋下の交通風景
 深谷大桥下可遇到山谷公路或铁路高架，两端连接山体隧道。它们是沿途景观，驾驶路线请沿主路和岔路探索。	Deep-valley bridges may cross scenic roads or rail viaducts connected to mountain tunnels. Explore the main road and branches for drivable routes.	深い谷の橋下には、山のトンネルにつながる景観用道路や鉄道高架があります。走行経路は本線と分岐に沿って探索してください。
 下一服务区	Next service area	次のサービスエリア
+公铁两用桥侧视	Road–rail bridge side view	道路鉄道併用橋の側面	도로·철도 겸용교 측면	Vista lateral del puente mixto
 下一座超级斜拉桥	Next landmark bridge	次の大斜張橋
 下一垭口	Next mountain pass	次の峠
 山谷	Valley	谷

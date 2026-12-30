@@ -19,7 +19,7 @@ export class RoadGenerator {
   readonly start: RoadControlPoint;
   readonly course?: MainRoadCourse;
   private readonly noise: Noise;
-  private readonly terrain: RoadTerrain;
+  readonly terrain: RoadTerrain;
   private readonly structures: StructurePlanner;
   private readonly main: boolean;
   private readonly halfWidth: number;
@@ -59,13 +59,15 @@ export class RoadGenerator {
   private bridgeApproach(start: RoadControlPoint, remaining: number) {
     const steps = Math.round(remaining / 96);
     const target = this.start.position.y + 13.38;
-    const run = Math.max(1, steps - 6);
-    const grade = run > 1 ? (target - start.position.y - start.grade * 48) / ((run - 1) * 96)
-      : clamp((target - start.position.y) / 96 - start.grade / 2, this.options.maxGrade / 4);
+    const delta = this.structures.gradeStep;
+    // Reserve the taper to level grade. A highway may need several segments to flatten out.
+    const rise = (target - start.position.y) / 96 - start.grade / 2;
+    let budget = Math.abs(rise), count = Math.max(1, steps - 7);
+    for (let i = 1; count > 1 && budget > count * i * delta; i++, count--) budget -= i * delta;
+    const grade = Math.sign(rise) * budget / count;
     const aim = clamp((ROAD_START.x - start.position.x) / 1000, .35);
     const curve = this.options.routeStyle && steps > 9 ? aim + .18 * this.noise.sample(start.distance / 850, 17) : 0;
     const heading = this.limitHeading(start, start.heading + clamp(curve - start.heading, this.options.roadType === 'highway' ? .05 : .19));
-    const delta = this.structures.gradeStep;
     const goal = steps <= 2 ? 0 : clamp(grade, Math.min(this.options.maxGrade, (steps - 2) * delta));
     return new RoadSegment({ ...start, mountain: undefined }, heading, start.grade + clamp(goal - start.grade, delta));
   }

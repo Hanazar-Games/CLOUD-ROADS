@@ -55,6 +55,7 @@ export class CableBridgeMesh {
   readonly towers: InstancedMesh;
   readonly stays: InstancedMesh;
   spanCount = 0;
+  sharedCount = 0;
   private readonly matrix = new Matrix4();
   private anchorX = 0; private anchorZ = 0;
   private readonly profile;
@@ -70,6 +71,7 @@ export class CableBridgeMesh {
 
   rebuild(spans: readonly CableSpan[], anchorX: number, anchorZ: number): void {
     this.anchorX = anchorX; this.anchorZ = anchorZ; this.towers.count = this.stays.count = 0; this.spanCount = spans.length;
+    this.sharedCount = spans.filter(span => span.railWidth > 0).length;
     for (const span of spans) for (const [index, tower] of span.towers.entries()) {
       const roadEdge = this.profile.outerHalfWidth, width = roadEdge * 2 + 0.8, reach = (span.end - span.start) / 4, height = reach * 0.42;
       const cos = Math.cos(tower.heading), sin = Math.sin(tower.heading);

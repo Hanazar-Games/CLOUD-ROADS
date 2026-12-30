@@ -1,6 +1,7 @@
 export interface MetroLayout {
   readonly firstGap: number; readonly secondGap: number; readonly track?: RailGeometry;
   readonly spacing?: 'alternating' | 'fixed' | 'random'; readonly spacingSeed?: number;
+  readonly platformReserve?: number;
 }
 export interface MetroConsist { readonly carLength: number; readonly cars: number; readonly doors: number }
 export interface MetroSettings {
@@ -76,7 +77,7 @@ export interface RailGeometry {
   readonly sidingInterval: number; readonly sidingOffset: number;
   readonly depotInterval: number;
   readonly syncRoadGrade: boolean; readonly roadRelief: number; readonly bridgeThreshold: number; readonly bridgeTransition: number;
-  readonly roadOffset: number; readonly roadVariation: number; readonly stationCurve: number;
+  readonly roadOffset: number; readonly roadVariation: number; readonly roadCrossings: boolean; readonly stationCurve: number;
   readonly hubInterval: number; readonly flyovers: boolean;
   readonly cityDensity: number; readonly cityStyle: RailCityStyle;
 }
@@ -94,7 +95,7 @@ export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
   radius: 300, grade: 6, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 32,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
   syncRoadGrade: true, roadRelief: 100, bridgeThreshold: 6, bridgeTransition: 90,
-  structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, stationCurve: 100,
+  structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, roadCrossings: true, stationCurve: 100,
   platformLength: 0, stationStyle: 'metro', stationExits: 4, curveDirection: 'alternating', curveCoverage: 100,
   curveBends: 1, downhillGrade: 6, rise: 0, fall: 0,
   altitudeMode: 'relative', altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up', climbMin: 300, climbMax: 900,
@@ -167,7 +168,7 @@ export interface RailTrafficSettings {
   readonly stock: 'player' | 'mixed' | MetroModelId | FreightModelId;
   readonly livery: 'player' | 'factory' | 'varied';
 }
-export const DEFAULT_RAIL_TRAFFIC: RailTrafficSettings = Object.freeze({ count: 3, density: 50, stock: 'player', livery: 'player' });
+export const DEFAULT_RAIL_TRAFFIC: RailTrafficSettings = Object.freeze({ count: 4, density: 50, stock: 'player', livery: 'player' });
 export const DEFAULT_METRO_MODEL: MetroModelId = 'standard';
 export const DEFAULT_RAIL_TUNING: RailTuning = Object.freeze({
   speedMode: 'line', maxSpeed: 130, minSpeed: 0, acceleration: 0, deceleration: 0, freightSpeed: 130, color: '', derailment: false,
@@ -204,8 +205,11 @@ export const METRO_DOOR_MAX = 5;
 export const METRO_COUPLER_GAP = .8;
 
 export const DEFAULT_METRO_LAYOUT: MetroLayout = Object.freeze({ firstGap: 1359, secondGap: 1425 });
+export const FOUR_PLATFORM_SPACING = 9.6;
+const fourTrackLayout = Object.freeze({ ...DEFAULT_METRO_LAYOUT, track: Object.freeze({ ...DEFAULT_RAIL_GEOMETRY,
+  tracks: 4, separation: FOUR_PLATFORM_SPACING }) });
 export const DEFAULT_METRO_CONSIST: MetroConsist = Object.freeze({ carLength: 18.4, cars: 3, doors: 3 });
-export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: DEFAULT_METRO_LAYOUT, consist: DEFAULT_METRO_CONSIST,
+export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: fourTrackLayout, consist: DEFAULT_METRO_CONSIST,
   model: DEFAULT_METRO_MODEL, kind: 'metro', freight: DEFAULT_RAIL_FREIGHT, controls: 'simulation', npcTraffic: true, traffic: DEFAULT_RAIL_TRAFFIC, tuning: DEFAULT_RAIL_TUNING });
 
 const nonnegative = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
@@ -222,15 +226,17 @@ export function readRailTraffic(value: unknown): RailTrafficSettings | undefined
 
 export function readMetroLayout(value: unknown): MetroLayout | undefined {
   if (!value || typeof value !== 'object') return;
-  const { firstGap, secondGap, track, spacing, spacingSeed } = value as Partial<MetroLayout>;
+  const { firstGap, secondGap, track, spacing, spacingSeed, platformReserve } = value as Partial<MetroLayout>;
+  if (platformReserve !== undefined && !integer(platformReserve, 72, 650)) return;
   if (spacing !== undefined && spacing !== 'alternating' && spacing !== 'fixed' && spacing !== 'random') return;
   if (spacingSeed !== undefined && !integer(spacingSeed, 0, 4294967295)) return;
   if (spacing === 'random' && firstGap! > secondGap!) return;
   if (integer(firstGap, METRO_GAP_MIN, METRO_GAP_MAX) && integer(secondGap, METRO_GAP_MIN, METRO_GAP_MAX)) {
-    const layout: MetroLayout = { firstGap, secondGap, ...(spacing === undefined ? {} : { spacing }), ...(spacingSeed === undefined ? {} : { spacingSeed }) };
+    const layout: MetroLayout = { firstGap, secondGap, ...(spacing === undefined ? {} : { spacing }), ...(spacingSeed === undefined ? {} : { spacingSeed }),
+      ...(platformReserve === undefined ? {} : { platformReserve }) };
     if (track === undefined) return layout;
     const geometry = readRailGeometry(track);
-    if (geometry) return { ...layout, track: geometry };
+    if (geometry && (platformReserve === undefined || platformReserve >= geometry.platformLength)) return { ...layout, track: geometry };
   }
 }
 
@@ -251,9 +257,10 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   if (stationStyle !== 'metro' && stationStyle !== 'terminal') return;
   const cityStyle = raw.cityStyle ?? DEFAULT_RAIL_GEOMETRY.cityStyle;
   if (!['mixed', 'residential', 'commercial', 'industrial'].includes(cityStyle)) return;
-  for (const flag of [raw.flyovers, raw.mainOnly, raw.syncRoadGrade]) if (flag !== undefined && typeof flag !== 'boolean') return;
+  for (const flag of [raw.flyovers, raw.mainOnly, raw.syncRoadGrade, raw.roadCrossings]) if (flag !== undefined && typeof flag !== 'boolean') return;
   const syncRoadGrade = raw.syncRoadGrade ?? (raw.grade === undefined && raw.downhillGrade === undefined);
-  const geometry = { ...DEFAULT_RAIL_GEOMETRY, syncRoadGrade, supply, structure, curveDirection, altitudeMode, elevationDirection, cityStyle, stationStyle, mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false };
+  const geometry = { ...DEFAULT_RAIL_GEOMETRY, syncRoadGrade, supply, structure, curveDirection, altitudeMode, elevationDirection, cityStyle, stationStyle,
+    mainOnly: raw.mainOnly ?? false, flyovers: raw.flyovers ?? false, roadCrossings: raw.roadCrossings ?? DEFAULT_RAIL_GEOMETRY.roadCrossings };
   for (const key of Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[]) {
     const candidate = (value as Partial<RailGeometry>)[key];
     const n = candidate ?? (key === 'downhillGrade' ? raw.grade : undefined) ?? DEFAULT_RAIL_GEOMETRY[key];
@@ -326,9 +333,20 @@ export function readMetroConsist(value: unknown): MetroConsist | undefined {
 }
 
 export const sameMetroLayout = (a: MetroLayout, b: MetroLayout): boolean => a.firstGap === b.firstGap && a.secondGap === b.secondGap
-  && (a.spacing ?? 'alternating') === (b.spacing ?? 'alternating') && (a.spacingSeed ?? 1) === (b.spacingSeed ?? 1)
+  && a.platformReserve === b.platformReserve && (a.spacing ?? 'alternating') === (b.spacing ?? 'alternating') && (a.spacingSeed ?? 1) === (b.spacingSeed ?? 1)
   && (Object.keys(DEFAULT_RAIL_GEOMETRY) as (keyof RailGeometry)[]).every(key => (a.track?.[key] ?? DEFAULT_RAIL_GEOMETRY[key]) === (b.track?.[key] ?? DEFAULT_RAIL_GEOMETRY[key]));
 export const consistLength = ({ carLength, cars }: MetroConsist): number => cars * carLength + (cars - 1) * METRO_COUPLER_GAP;
+// Keep the last 5 m rail segment and both pitch samples inside the level section.
+export const platformLevelHalf = (length: number) => Math.max(52, length / 2 + 5.5);
+export const stationPlatformLength = (trainLength: number, requestedLength = 0): number =>
+  Math.min(650, Math.max(72, requestedLength || 102, trainLength + 24));
+
+export function serviceLayout({ layout, consist, freight, kind }: MetroSettings): MetroLayout {
+  if (layout.platformReserve !== undefined) return layout;
+  const length = kind === 'freight' ? freightLength(freight) : consistLength(consist);
+  return { ...layout, platformReserve: Math.ceil(stationPlatformLength(length, layout.track?.platformLength)) };
+}
+
 export const carOffset = ({ carLength, cars }: MetroConsist, index: number): number =>
   (index - (cars - 1) / 2) * (carLength + METRO_COUPLER_GAP);
 

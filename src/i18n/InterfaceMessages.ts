@@ -60,26 +60,34 @@ ${parameterHelpMessages}
 中央航站楼	Central terminal	中央ターミナル	중앙 터미널	Terminal central
 直达航站楼	To terminal	ターミナル直行	터미널 직행	Ir a la terminal
 航站楼方向	To terminal	ターミナル方面	터미널 방면	Hacia la terminal
-3F 大厅 ↔ 街面	3F Lobby ↔ Street	3F ロビー ↔ 地上	3F 로비 ↔ 지상	Vestíbulo 3F ↔ Calle
-3F 大厅 · 街面	3F Lobby · Street level	3F ロビー · 地上	3F 로비 · 지상	Vestíbulo 3F · Nivel de calle
-乘电梯到2F 候车厅	Lift to 2F · Waiting hall	2F 待合室へ	2F 대합실로 이동	Ascensor a 2F · Sala de espera
+2F 大厅 ↔ 街面	2F Lobby ↔ Street	2F ロビー ↔ 地上	2F 로비 ↔ 지상	Vestíbulo 2F ↔ Calle
+2F 大厅 · 街面	2F Lobby · Street level	2F ロビー · 地上	2F 로비 · 지상	Vestíbulo 2F · Nivel de calle
+乘电梯到M 候车厅	Lift to M · Waiting hall	M 待合室へ	M 대합실로 이동	Ascensor a M · Sala de espera
+乘电梯到1F 候车厅	Lift to 1F · Waiting hall	1F 待合室へ	1F 대합실로 이동	Ascensor a 1F · Sala de espera
 乘电梯到1F 站台	Lift to 1F · Platform	1F ホームへ	1F 승강장으로 이동	Ascensor a 1F · Andén
-乘电梯到3F 大厅	Lift to 3F · Lobby	3F ロビーへ	3F 로비로 이동	Ascensor a 3F · Vestíbulo
+乘电梯到B1 站台	Lift to B1 · Platform	B1 ホームへ	B1 승강장으로 이동	Ascensor a B1 · Andén
+乘电梯到2F 大厅	Lift to 2F · Lobby	2F ロビーへ	2F 로비로 이동	Ascensor a 2F · Vestíbulo
 乘电梯到街面	Lift to street level	地上へ	지상으로 이동	Ascensor a la calle
-电梯运行中 · 前往2F 候车厅	Lift in motion · 2F Waiting hall	移動中 · 2F 待合室	이동 중 · 2F 대합실	En movimiento · 2F Sala de espera
+电梯运行中 · 前往M 候车厅	Lift in motion · M Waiting hall	移動中 · M 待合室	이동 중 · M 대합실	En movimiento · M Sala de espera
+电梯运行中 · 前往1F 候车厅	Lift in motion · 1F Waiting hall	移動中 · 1F 待合室	이동 중 · 1F 대합실	En movimiento · 1F Sala de espera
 电梯运行中 · 前往1F 站台	Lift in motion · 1F Platform	移動中 · 1F ホームへ	이동 중 · 1F 승강장	En movimiento · 1F Andén
-电梯运行中 · 前往3F 大厅	Lift in motion · 3F Lobby	移動中 · 3F ロビーへ	이동 중 · 3F 로비	En movimiento · 3F Vestíbulo
+电梯运行中 · 前往B1 站台	Lift in motion · B1 Platform	移動中 · B1 ホームへ	이동 중 · B1 승강장	En movimiento · B1 Andén
+电梯运行中 · 前往2F 大厅	Lift in motion · 2F Lobby	移動中 · 2F ロビーへ	이동 중 · 2F 로비	En movimiento · 2F Vestíbulo
 电梯运行中 · 前往街面	Lift in motion · Street level	移動中 · 地上へ	이동 중 · 지상	En movimiento · Calle
-3F 进出站大厅 · 请从安检门通过	3F Lobby · Walk through security	3F ロビー · 検査ゲートを通ってください	3F 로비 · 보안 검색대를 통과하세요	3F Vestíbulo · Pasa por el control
-进站 · 乘直梯或走两侧楼梯到 3F 大厅	Entrance · Take the lift or side stairs to the 3F lobby	入口 · エレベーターか両側の階段で3Fロビーへ	입구 · 승강기나 양쪽 계단으로 3F 로비로 이동하세요	Entrada · Sube al vestíbulo de 3F en ascensor o por las escaleras laterales
-1F 站台 · 出站请上 3F 出闸	1F Platform · Exit via the gates on 3F	1F ホーム · 出口は3Fの改札へ	1F 승강장 · 3F 개찰구로 나가세요	1F Andén · Salida por los tornos de 3F
+2F 进出站大厅 · 请从安检门通过	2F Lobby · Walk through security	2F ロビー · 検査ゲートを通ってください	2F 로비 · 보안 검색대를 통과하세요	2F Vestíbulo · Pasa por el control
+进站 · 乘直梯或走两侧楼梯到 2F 大厅	Entrance · Take the lift or side stairs to the 2F lobby	入口 · エレベーターか両側の階段で2Fロビーへ	입구 · 승강기나 양쪽 계단으로 2F 로비로 이동하세요	Entrada · Sube al vestíbulo de 2F en ascensor o por las escaleras laterales
+1F 站台 · 出站请上 2F 出闸	1F Platform · Exit via the gates on 2F	1F ホーム · 出口は2Fの改札へ	1F 승강장 · 2F 개찰구로 나가세요	1F Andén · Salida por los tornos de 2F
+B1 站台 · 出站请上 2F 出闸	B1 Platform · Exit via the gates on 2F	B1 ホーム · 出口は2Fの改札へ	B1 승강장 · 2F 개찰구로 나가세요	B1 Andén · Salida por los tornos de 2F
 请从安检门通过	Walk through the security scanner	検査ゲートを通ってください	보안 검색대를 통과하세요	Pasa por el control de seguridad
 安检通过 · 请沿通道检票	Security cleared · Continue to the ticket gates	検査完了 · 改札へ進んでください	검색 완료 · 개찰구로 이동하세요	Control superado · Sigue hasta los tornos
-2F 候车厅 · 请上 3F 出闸	2F Waiting hall · Go up to the exit gates on 3F	2F 待合室 · 出口は3Fの改札へ	2F 대합실 · 3F 개찰구로 나가세요	2F Sala de espera · Salida por 3F
-2F 候车厅 · 沿两端站台入口下至 1F	2F Waiting hall · Platforms at both ends, down to 1F	2F 待合室 · 両端の入口から1Fホームへ	2F 대합실 · 양쪽 끝에서 1F 승강장으로	2F Sala de espera · Acceso al andén por ambos extremos
-3F 出站 · 沿绿色指引前往出口	3F · Follow green signs to the exits	3F · 緑の案内に従い出口へ	3F · 녹색 표지판을 따라 출구로	3F · Sigue las señales verdes
-3F 出站 · 请先出闸	3F · Pass through the exit gates	3F · 出場改札へ	3F · 개찰구로 나가세요	3F · Pasa por los tornos de salida
-3F 检票口 · 下至 2F 候车厅或 1F 站台	3F Gates · Down to 2F waiting hall or 1F platforms	3F 改札 · 2F 待合室、1F ホームへ	3F 개찰구 · 2F 대합실 또는 1F 승강장으로	3F Tornos · Baja a la sala de 2F o al andén de 1F
+M 候车厅 · 请上 2F 出闸	M Waiting hall · Go up to the exit gates on 2F	M 待合室 · 出口は2Fの改札へ	M 대합실 · 2F 개찰구로 나가세요	M Sala de espera · Salida por 2F
+1F 候车厅 · 请上 2F 出闸	1F Waiting hall · Go up to the exit gates on 2F	1F 待合室 · 出口は2Fの改札へ	1F 대합실 · 2F 개찰구로 나가세요	1F Sala de espera · Salida por 2F
+M 候车厅 · 沿两端站台入口下至 1F	M Waiting hall · Platforms at both ends, down to 1F	M 待合室 · 両端の入口から1Fホームへ	M 대합실 · 양쪽 끝에서 1F 승강장으로	M Sala de espera · Acceso al andén por ambos extremos
+1F 候车厅 · 沿两端站台入口下至 B1	1F Waiting hall · Platforms at both ends, down to B1	1F 待合室 · 両端の入口からB1ホームへ	1F 대합실 · 양쪽 끝에서 B1 승강장으로	1F Sala de espera · Acceso al andén por ambos extremos
+2F 出站 · 沿绿色指引前往出口	2F · Follow green signs to the exits	2F · 緑の案内に従い出口へ	2F · 녹색 표지판을 따라 출구로	2F · Sigue las señales verdes
+2F 出站 · 请先出闸	2F · Pass through the exit gates	2F · 出場改札へ	2F · 개찰구로 나가세요	2F · Pasa por los tornos de salida
+2F 检票口 · 下至 M 候车厅或 1F 站台	2F Gates · Down to M waiting hall or 1F platforms	2F 改札 · M 待合室、1F ホームへ	2F 개찰구 · M 대합실 또는 1F 승강장으로	2F Tornos · Baja a la sala de M o al andén de 1F
+2F 检票口 · 下至 1F 候车厅或 B1 站台	2F Gates · Down to 1F waiting hall or B1 platforms	2F 改札 · 1F 待合室、B1 ホームへ	2F 개찰구 · 1F 대합실 또는 B1 승강장으로	2F Tornos · Baja a la sala de 1F o al andén de B1
 乘电梯到地铁站台	Lift to metro platform	エレベーターで地下鉄ホームへ	승강기로 지하철 승강장 이동	Ascensor al andén
 乘电梯到值机大厅	Lift to check-in hall	エレベーターで出発ロビーへ	승강기로 탑승 수속장 이동	Ascensor a facturación
 请先驶回正线一股道。	Return to main track 1 first.	本線の1番線に戻ってください。	먼저 본선 1번 선로로 돌아가세요.	Vuelve a la vía principal 1.
@@ -439,7 +447,12 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 自动架桥起始落差	Minimum drop for automatic bridges	自動架橋の最小落差	자동 교량 최소 낙차	Desnivel mínimo para puentes automáticos
 桥头过渡基准长度	Base bridge approach length	橋の取付部の基準長	교량 진입부 기준 길이	Longitud base de transición al puente
 铁路间距变化幅度	Rail separation variation	線路の離隔の変動幅	철도 간격 변동 폭	Variación de la separación ferroviaria
-地面站和高架站可随轨道转弯。站台弯曲强度填 0 保持直线。公路在基础偏移之外逐渐远离或靠近铁路，额外偏移填 0 保持固定间距。	Surface and elevated platforms can follow track curves. Set curvature to 0 for straight platforms. The road moves away from and back toward the base offset. Set extra offset to 0 for constant spacing.	地上駅と高架駅は線路に沿って曲がります。ホームの曲がり具合を 0 にすると直線になります。道路は基本の間隔から離れたり戻ったりします。追加オフセットが 0 の場合は間隔が一定です。	지상역과 고가역은 선로를 따라 휘어집니다. 곡률이 0이면 승강장이 직선입니다. 도로는 기본 간격에서 멀어졌다가 가까워집니다. 추가 이격 거리가 0이면 간격이 일정합니다.	Los andenes de superficie y elevados siguen las curvas. Usa 0 para mantenerlos rectos. La carretera se aleja y vuelve a la separación base. Usa 0 en separación adicional para mantener la distancia fija.
+允许铁路在站间跨越或下穿主路	Allow rail crossings above or below the main road	駅間で幹線道路との立体交差を許可	역 사이에서 주도로와 입체 교차	Permitir cruces a distinto nivel con la carretera
+高架铁路可上跨主路，混合线路和地面线路可下穿主路。选择跟随公路海拔、交替转弯，并将弯道横移和间距变化设为正值。线路会避开净空不足的路段。	Viaducts can cross above the road. Mixed and surface lines can cross below it. Use road-relative elevation, alternating curves and positive bend and spacing variation. Routes require safe clearance.	高架線は道路の上、混合線と地上線は道路の下を通ります。道路追従と交互カーブを選び、横移動と間隔変化を正の値にします。高さに余裕のない区間は避けます。	고가선은 도로 위로, 혼합선과 지상선은 도로 아래로 교차합니다. 도로 고도 추종과 교대 곡선을 선택하고 곡선 이동 및 간격 변화에 양수를 입력하세요. 여유 공간이 필요합니다.	El viaducto pasa por encima de la carretera y las líneas mixtas o de superficie por debajo. Usa la altura de la carretera, curvas alternas y variaciones positivas. Se exige un gálibo seguro.
+中间站台	Inner platform	中間ホーム	중앙 승강장	Andén central
+四站台 · 四股道	Four platforms · Four tracks	4面4線	승강장 4개 · 선로 4개	Cuatro andenes y cuatro vías
+四股道且线间距至少 9.6 米时，中间两条线也可停靠。机场接轨处按净空保留可用站台。	With four tracks at least 9.6 m apart, both inner tracks serve platforms. Airport junctions only use platforms with enough clearance.	4線で間隔が9.6 m以上なら中央2線にも停車できます。空港分岐部は余裕のあるホームのみ使用します。	4개 선로의 간격이 9.6m 이상이면 중앙 두 선로에도 정차합니다. 공항 분기점은 안전한 승강장만 사용합니다.	Con cuatro vías separadas al menos 9,6 m, las dos centrales tienen andén. En el enlace del aeropuerto se usan solo los andenes con espacio suficiente.
+地面站和高架站的站台会沿轨道转弯。将弯曲强度设为 0 可取消站台额外弯曲。选择区间随机站距后，同一个种子能重现相同的车站位置。	Surface and elevated platforms follow the track. Set curvature to 0 to remove extra platform bends. Random spacing reproduces the same stations for the same seed.	地上駅と高架駅のホームは線路に沿います。曲がり具合を 0 にすると追加の曲線はなくなります。ランダム駅間距離は同じシードで再現できます。	지상역과 고가역 승강장은 선로를 따릅니다. 곡률을 0으로 설정하면 추가 곡선이 사라집니다. 무작위 역 간격은 같은 시드로 재현됩니다.	Los andenes de superficie y elevados siguen la vía. Usa 0 para quitar la curvatura adicional. Con separación aleatoria, la misma semilla reproduce las posiciones de las estaciones.
 取消定位	Cancel search	検索を取り消す	검색 취소	Cancelar búsqueda
 前往车站	Go to station	駅へ移動	역으로 이동	Ir a la estación
 奇数站至偶数站	Odd to even station	奇数駅から偶数駅	홀수 역에서 짝수 역	De estación impar a par
@@ -534,7 +547,8 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 地下站	Underground stations	地下駅	지하역	Estaciones subterráneas
 高架站	Elevated stations	高架駅	고가역	Estaciones elevadas
 站台目标长度	Target platform length	ホームの目標長	승강장 목표 길이	Longitud objetivo del andén
-车站布置应用于正线。站台长度填 0 随编组调整，停靠长列车时自动加长。机场保留既有接入与下穿净空。	Station layout applies to the main line. Enter 0 for automatic platform length. Platforms extend to fit long trains. The airport keeps its connections and underpass clearance.	駅の配置は本線に適用されます。ホーム長に 0 を入力すると編成に合わせ、長い列車にも対応します。空港の接続とアンダーパスの高さは維持されます。	역 배치는 본선에 적용됩니다. 승강장 길이에 0을 입력하면 편성에 맞추며 긴 열차는 자동으로 길이를 늘립니다. 공항 연결과 지하 통과 높이는 유지됩니다.	El trazado de las estaciones se aplica a la vía principal. Introduce 0 para ajustar el andén a la composición. Los andenes se alargan para trenes largos. Se conservan los accesos y el gálibo bajo el aeropuerto.
+水平站台	Level platform	水平ホーム	수평 승강장	Andén horizontal
+正线站台全长水平，弯道只改变方向，坡道从站外开始。目标长度填 0 可随编组调整，长列车会自动加长站台，最长 650 米。	Main-line platforms stay level through curves. Grades begin outside stations. Enter 0 to size platforms automatically. Longer trains extend the platform up to 650 m.	本線のホームはカーブでも全長にわたり水平です。勾配は駅の外から始まります。目標の長さに 0 を入力すると編成に応じて調整し、長い列車には最大 650 m まで延長します。	본선 승강장은 곡선에서도 전체가 수평입니다. 경사는 역 밖에서 시작됩니다. 목표 길이에 0을 입력하면 편성에 맞춰 자동 조정되며 긴 열차에 맞춰 최대 650 m까지 연장됩니다.	Los andenes de la línea principal se mantienen horizontales incluso en curva. Las pendientes empiezan fuera de la estación. Introduce 0 para ajustar la longitud automáticamente. El andén se alarga para trenes largos hasta un máximo de 650 m.
 正线最小曲线半径	Minimum main-line curve radius	本線の最小曲線半径	본선 최소 곡선 반경	Radio mínimo de curva en vía principal
 正线弯道横移	Main-line curve offset	本線曲線の横方向変位	본선 곡선 횡오프셋	Desplazamiento lateral de la curva
 站间弯道数	Curves between stations	駅間の曲線数	역 사이 곡선 수	Curvas entre estaciones

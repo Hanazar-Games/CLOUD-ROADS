@@ -14,9 +14,9 @@ export function liftDoorSide(lift: Lift, y: number) {
 }
 
 export function liftDestination(lift: Lift, to: number) {
-  if (to === lift.top) return '3F 大厅';
+  if (to === lift.top) return '2F 大厅';
   if (lift.kind === 'street') return '街面';
-  return to === lift.middle ? '2F 候车厅' : '1F 站台';
+  return to === lift.middle ? lift.floors.waiting + ' 候车厅' : lift.floors.platform + ' 站台';
 }
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -164,7 +164,7 @@ export class StationTransit {
       }
     }
     if (distance <= 39) for (const wall of [left, right]) {
-      if (Math.abs(across - wall) >= .36 || atLobby && wall === left && plan.tunnel && distance <= 2.64) continue;
+      if (Math.abs(across - wall) >= .36) continue;
       const before = across + previousX - body.x - wall;
       body.x += wall + (Math.sign(before) || (wall === left ? 1 : -1)) * .36 - across;
       return true;
@@ -220,7 +220,7 @@ export class StationTransit {
       for (const lift of this.plan.lifts) this.cars.push({ y: lift.top, open: 0 });
     }
     const plan = this.plan!, across = z - this.line.centerZ(x) + this.line.centerZ(this.station.x);
-    const height = person.y - this.elevation, { level, left, right } = plan;
+    const height = person.y - this.elevation, { level, left, right, floors } = plan;
     const ticketing = height >= plan.lobby - .4 && height <= plan.lobby + 2.5 && Math.abs(dx) < 30 && across >= left && across <= right;
     this.stop = this.alternate = undefined;
     this.hint = '';
@@ -255,31 +255,31 @@ export class StationTransit {
         sound('gate');
       }
       if (across < securityZ) this.hint = this.exiting
-        ? '3F 出站 · 沿绿色指引前往出口' : '3F 进出站大厅 · 请从安检门通过';
-      else if (across < gateZ) this.hint = this.exiting ? '3F 出站 · 沿绿色指引前往出口' : this.screened ? '安检通过 · 请沿通道检票' : '请从安检门通过';
-      else this.hint = this.exiting ? '3F 出站 · 请先出闸' : '3F 检票口 · 下至 2F 候车厅或 1F 站台';
+        ? '2F 出站 · 沿绿色指引前往出口' : '2F 进出站大厅 · 请从安检门通过';
+      else if (across < gateZ) this.hint = this.exiting ? '2F 出站 · 沿绿色指引前往出口' : this.screened ? '安检通过 · 请沿通道检票' : '请从安检门通过';
+      else this.hint = this.exiting ? '2F 出站 · 请先出闸' : `2F 检票口 · 下至 ${floors.waiting} 候车厅或 ${floors.platform} 站台`;
       this.previous = across;
     } else {
       this.previous = NaN;
       const exit = Math.abs(dx) >= 39 && Math.abs(dx) <= 68 && plan.exits.find(e => dx * e.side > 0 && Math.abs(across - e.z) <= 2.72);
       const far = plan.exits[dx < 0 ? 2 : 3];
       if (exit && height >= plan.exitLow - .4 && height <= plan.exitHigh + 2.5) {
-        const guide = exit.flights.length ? '3F 大厅 ↔ 街面' : '3F 大厅 · 街面';
+        const guide = exit.flights.length ? '2F 大厅 ↔ 街面' : '2F 大厅 · 街面';
         this.hint = exit.code + ' · ' + guide;
       } else if (far && Math.abs(dx) > 68 && Math.abs(dx) <= far.crossing + 2 &&
         Math.abs(height - (this.line.concourseSurface(x, z) ?? Infinity)) < .4) {
         this.hint = far.bridge ? '过街天桥 · 沿黄色引导线前往站前路' : '沿黄色引导线前往站前路';
-      } else if (Math.abs(dx) < 39 && Math.abs(height - plan.lobby) < .35 && across >= left - (plan.tunnel ? 4 : 0) && across < right) {
-        this.hint = '3F 进出站大厅 · 请从安检门通过';
+      } else if (Math.abs(dx) < 39 && Math.abs(height - plan.lobby) < .35 && across >= left && across < right) {
+        this.hint = '2F 进出站大厅 · 请从安检门通过';
         this.screened = false;
       } else if (Math.abs(dx) < 39 && Math.abs(height - level) < .35 && across >= left && across < right) {
-        this.hint = this.exiting ? '2F 候车厅 · 请上 3F 出闸' : '2F 候车厅 · 沿两端站台入口下至 1F';
-      } else if (plan.streetLift && Math.abs(height - plan.street) < .35 && across < left) {
-        this.hint = '进站 · 乘直梯或走两侧楼梯到 3F 大厅';
+        this.hint = this.exiting ? `${floors.waiting} 候车厅 · 请上 2F 出闸` : `${floors.waiting} 候车厅 · 沿两端站台入口下至 ${floors.platform}`;
+      } else if (Math.abs(height - plan.street) < .35 && across < left) {
+        this.hint = '进站 · 乘直梯或走两侧楼梯到 2F 大厅';
       } else if (Math.abs(dx) < 39 && Math.abs(height - plan.floor) < .35 &&
-        plan.openings.some(g => Math.abs(across - g.z) <= this.line.platformWidth(this.station!) / 2)) {
+        plan.platforms.some(p => Math.abs(across - p.z) <= p.halfWidth)) {
         if (!this.paid) this.paid = this.exiting = true;
-        this.hint = '1F 站台 · 出站请上 3F 出闸';
+        this.hint = `${floors.platform} 站台 · 出站请上 2F 出闸`;
       }
     }
     for (let i = 0; i < this.gates.length; i++) {

@@ -1,4 +1,4 @@
-import { Group, Mesh, Scene, Vector3 } from 'three';
+import { Group, Mesh, Raycaster, Scene, Vector3 } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 import { translate } from '../src/i18n/Localization';
@@ -104,7 +104,7 @@ test('airport and station wayfinding retain route codes, destinations, floor num
   expect(read('←  A  出口  Exit  C  →')).toBe('← A Exit C →');
   expect(read('售票处  Tickets')).toBe('Tickets');
   expect(read('站台  1 / 4  Platforms')).toBe('Platforms 1 / 4');
-  expect(read('A  云海1234站 · 3F 大厅')).toBe('A Yunhai 1234 Station · 3F Lobby');
+  expect(read('A  云海1234站 · 2F 大厅')).toBe('A Yunhai 1234 Station · 2F Lobby');
   for (const language of ['en', 'ja', 'ko', 'es'] as const) {
     document.documentElement.lang = language;
     expect(read('云海国际机场铁路总站')).toBe(translate('云海国际机场铁路总站', language));
@@ -118,6 +118,26 @@ test('airport and station wayfinding retain route codes, destinations, floor num
       expect(board).not.toMatch(/[\u3400-\u9fff]/);
     }
   }
+  world.dispose();
+});
+
+test('platform maps show the two adjoining stops in viewing order and update with the language', () => {
+  const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const station = line.stationAt(8), update = () => world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
+  update();
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  world['invalidateStations']();
+  const maps = scene.getObjectByName('metro-station-8')!.getObjectsByProperty('name', 'metro-platform-map') as Mesh[];
+  expect(maps).toHaveLength(2);
+  const labels = maps.map(mesh => {
+    const board = mesh as NonNullable<ReturnType<MetroWorld['sign']>>;
+    return (board.material.map!.image as unknown as ReturnType<typeof canvas>).labels;
+  });
+  expect(labels[0].slice(-3)).toEqual(['云海008', '云海009', '云海010']);
+  expect(labels[1].slice(-3)).toEqual(['云海010', '云海009', '云海008']);
+  document.documentElement.lang = 'en';
+  update();
+  expect(labels[1].slice(-3)).toEqual(['Yunhai 010', 'Yunhai 009', 'Yunhai 008']);
   world.dispose();
 });
 
@@ -135,6 +155,33 @@ test('a station rebuilt while out of range uses the current language on return',
   world.update(origin, near);
   expect(labels.at(-1)).toMatch(/^云海/);
   world.dispose();
+});
+
+test.each(['underground', 'viaduct'] as const)('keeps the %s street lift shaft and lobby signage clear of each other', structure => {
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track: { ...DEFAULT_RAIL_GEOMETRY, structure } });
+  const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const station = line.stationAt(8), plan = line.hallPlan(station);
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  const root = world['createStation'](station);
+  try {
+    root.updateMatrixWorld();
+    const origin = new Vector3(station.x, plan.street + 1, plan.streetLift.z);
+    const ray = new Raycaster(origin, new Vector3(0, 1, 0), 0, plan.lobby - origin.y - .2);
+    expect(ray.intersectObject(root).map(hit => hit.point.y)).toEqual([]);
+    const names: number[] = [], exits: string[] = [];
+    root.traverse(node => {
+      const sign = node as NonNullable<ReturnType<MetroWorld['sign']>>;
+      const image = sign.material?.map?.image as ReturnType<typeof canvas> | undefined;
+      const text = image?.labels?.at(-1);
+      if (text === 'A' || text === 'B') {
+        expect(node.position.x * (text === 'A' ? -1 : 1)).toBeGreaterThan(2);
+        exits.push(text);
+      }
+      if (text?.startsWith(station.name + '  地铁站') && text.includes('2F')) names.push(node.position.x);
+    });
+    expect(names.some(x => Math.abs(x) > 4)).toBe(true);
+    expect(exits.sort()).toEqual(['A', 'B']);
+  } finally { disposeAircraftObject(root); world.dispose(); }
 });
 
 test.each([2, 4])('road and security arrows point to the passages on both sides of a %i-exit hall', stationExits => {

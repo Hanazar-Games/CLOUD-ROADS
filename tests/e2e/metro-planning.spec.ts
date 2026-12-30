@@ -14,6 +14,7 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   await page.locator('#metro-cars').fill('25');
   await page.locator('#metro-car-length').fill('25');
   await expect(page.locator('#metro-editor-preview')).toContainText('随机站距 700–1600 m');
+  await expect(page.locator('#metro-editor-preview')).toContainText('水平站台 650 m');
   await page.locator('#metro-editor-apply').click();
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
@@ -37,6 +38,14 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   await page.locator('#metro-editor-close').click();
   await page.locator('#rail-station-number').fill('12'); await page.locator('#rail-jump button').click();
   await expect.poll(async () => (await position.textContent())!.split(',')[2]).toBe(z);
+  await page.locator('#metro-config').click();
+  await page.locator('#metro-cars').fill('4');
+  await expect(page.locator('#metro-editor-preview')).toContainText('水平站台 127 m');
+  await page.locator('#metro-editor-apply').click();
+  await expect.poll(async () => (await position.textContent())!.split(',')[2]).toBe(z);
+  await page.locator('#metro-config').click();
+  await expect(page.locator('#rail-platformLength')).toHaveValue('0');
+  await expect(page.locator('#metro-cars')).toHaveValue('4');
   expect(errors).toEqual([]);
 });
 

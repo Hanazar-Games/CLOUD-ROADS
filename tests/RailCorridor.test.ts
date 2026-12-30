@@ -176,22 +176,32 @@ test('the longest platforms, underground access and water protection follow the 
   world.dispose();
 });
 
-test.each(['mountain', 'highway'] as const)('railways clear the original %s road and preserve its ground and minimum radius', roadType => {
-  const options = { ...DEFAULT_OPTIONS, roadType, highwayRadius: 1600 };
-  const track = readRailGeometry({ curve: 120, radius: 300, structure: 'viaduct', sidingOffset: 20, bedWidth: 6.8 });
-  const terrain = new HeightFunction('WIDE-SIDING', options.terrain, roadType, options, { firstGap: 2600, secondGap: 2600, track });
-  const line = terrain.metroLine, road = new RoadSpine(terrain.seed, terrain.roadTerrain, options);
-  let start = road.generator.start;
-  while (start.distance < 50000) {
-    const segment = road.generator.next(start);
-    start = segment.end;
-    for (const t of [.2, .5, .8]) {
-      const p = segment.sample(t).position;
-      if (p.z > -7000) continue;
-      const { x, z } = railLocal(p.x, p.z);
-      expect(line.centerZ(x, 'siding') - z - roadProfile(options).outerHalfWidth).toBeGreaterThan(44);
-      expect(terrain.sample(p.x, p.z)).toBeCloseTo(terrain.roadTerrain.sample(p.x, p.z));
-      expect(Math.abs(line.curvature(x, 'main', 0))).toBeLessThan(1 / (roadType === 'highway' ? 1600 : 300) + 1e-6);
+test.each(['mountain', 'highway'] as const)('railways respect the %s road clearance and minimum radius with crossings on and off', roadType => {
+  for (const roadCrossings of [true, false]) {
+    const options = { ...DEFAULT_OPTIONS, roadType, highwayRadius: 1600 };
+    const track = readRailGeometry({ curve: 120, radius: 300, structure: 'viaduct', sidingOffset: 20, bedWidth: 6.8, roadCrossings });
+    const terrain = new HeightFunction('WIDE-SIDING', options.terrain, roadType, options, { firstGap: 2600, secondGap: 2600, track });
+    const line = terrain.metroLine, road = new RoadSpine(terrain.seed, terrain.roadTerrain, options);
+    let start = road.generator.start;
+    while (start.distance < 50000) {
+      const segment = road.generator.next(start);
+      start = segment.end;
+      for (const t of [.2, .5, .8]) {
+        const p = segment.sample(t).position;
+        if (p.z > -7000) continue;
+        const { x, z } = railLocal(p.x, p.z);
+        const gap = line.centerZ(x, 'siding') - z - roadProfile(options).outerHalfWidth;
+        if (!roadCrossings) {
+          expect(gap).toBeGreaterThan(44);
+          expect(terrain.sample(p.x, p.z)).toBeCloseTo(terrain.roadTerrain.sample(p.x, p.z));
+        } else if (Math.abs(gap) <= 44) {
+          expect(terrain.airports[0].elevation + line.railY(x) - p.y).toBeGreaterThan(9);
+          const natural = terrain.roadTerrain.sample(p.x, p.z);
+          if (natural > p.y + 12) expect(terrain.airports[0].elevation + line.railY(x) - p.y).toBeGreaterThan(17);
+          if (Math.abs(gap) <= 16) expect(terrain.sample(p.x, p.z)).toBeLessThanOrEqual(natural + .01);
+        }
+        expect(Math.abs(line.curvature(x, 'main', 0))).toBeLessThan(1 / (roadType === 'highway' ? 1600 : 300) + 1e-6);
+      }
     }
   }
 });

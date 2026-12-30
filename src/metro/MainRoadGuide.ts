@@ -2,7 +2,7 @@ import type { RoadGenerator } from '../road/RoadGenerator';
 import type { RoadControlPoint } from '../road/RoadSegment';
 import { roadProfile } from '../road/RoadProfile';
 import type { WorldOptions } from '../world/WorldOptions';
-import { METRO_GAP_MIN, RAIL_GEOMETRY_RANGES, type RailGeometry } from './MetroConfig';
+import { METRO_GAP_MIN, platformLevelHalf, RAIL_GEOMETRY_RANGES, type RailGeometry } from './MetroConfig';
 import { createRng } from '../world/WorldSeed';
 import { RAIL_ORIGIN } from './RailFrame';
 
@@ -13,7 +13,7 @@ const CACHE_SIZE = 8192;
 const HEIGHT_WINDOW = LOOKAHEAD / CELL - 4;
 
 // Ease changes of pitch over several bogie spans, including the ends of long trains.
-const easeRun = (track: RailGeometry) => Math.min(36, (METRO_GAP_MIN - track.platformLength) / 4);
+const easeRun = (track: RailGeometry) => Math.min(36, (METRO_GAP_MIN - 2 * platformLevelHalf(track.platformLength)) / 4);
 const PLATFORM_HALF = RAIL_GEOMETRY_RANGES.platformLength[1] / 2;
 const ramp = (d: number, run: number) => d <= -run ? 0 : d >= run ? d : (d + run) ** 2 / (4 * run);
 
@@ -22,7 +22,7 @@ interface GradeCell {
 }
 
 interface RoadCell extends GradeCell {
-  east: number; roadY: number; variation: number; goal: number;
+  east: number; west: number; low: number; high: number; roadY: number; covered?: boolean; variation: number; goal: number;
 }
 
 function profileHeight(cells: ReadonlyMap<number, GradeCell>, i: number, x: number, ease: number) {
@@ -46,7 +46,7 @@ interface RollingProfile { start: number; split: number; end: number; peak: numb
 
 // Reserve the flat part of either station, then spend the remaining slope on the guide.
 function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number, station: (x: number) => number, roll?: RollingProfile): GradeCell {
-  const ease = easeRun(track), half = Math.max(52, track.platformLength / 2) + ease;
+  const ease = easeRun(track), half = platformLevelHalf(track.platformLength) + ease;
   const start = x - CELL, a = station(start), b = station(x);
   const from = a <= x ? Math.min(x, Math.max(start, a + half)) : start;
   const to = b >= start ? Math.max(from, Math.min(x, b - half)) : x;
@@ -155,8 +155,10 @@ export class MainRoadGuide {
   private readonly step: number;
   private readonly straight: boolean;
   private readonly home = 173;
+  readonly minimumRadius: number;
   readonly radius: number;
   readonly inwardLimit: number;
+  private readonly shoulder: number;
 
   constructor(private readonly road: RoadGenerator, options: Readonly<WorldOptions>, private readonly track: RailGeometry,
     readonly start: number, private readonly heightStart: number, private readonly seed: number,
@@ -166,11 +168,11 @@ export class MainRoadGuide {
     this.cursor = { point: road.start, cells: new Map() };
     this.straight = !options.routeStyle;
     this.followHeight = track.altitudeMode === 'relative';
-    const shoulder = roadProfile(options).outerHalfWidth;
+    const shoulder = this.shoulder = roadProfile(options).outerHalfWidth;
     this.offset = Math.max(track.roadOffset, shoulder + 78);
     // Leave room for the station forecourt and road shoulder on the inside of a bend.
     this.inwardLimit = this.offset - shoulder - 56;
-    const radius = options.roadType === 'highway' ? Math.max(track.radius, options.highwayRadius) : track.radius;
+    const radius = this.minimumRadius = options.roadType === 'highway' ? Math.max(track.radius, options.highwayRadius) : track.radius;
     this.step = Math.max(320, Math.ceil(radius / CELL) * CELL);
     // Reserve curvature for the guide before adding local rail bends.
     this.radius = 1 / (1 / radius - 2 * SLOPE / this.step);
@@ -226,14 +228,19 @@ export class MainRoadGuide {
         const p = segment.sample(i / n).position;
         const cell = Math.round((RAIL_ORIGIN.z - p.z) / CELL);
         const current = cells.get(cell);
+        const blocked = segment.start.junction || segment.start.structure?.landmark;
+        const low = blocked ? -Infinity : p.y, high = blocked ? Infinity : p.y;
         const goal = (p.y - this.elevation - .38) * this.track.roadRelief / 100;
         if (current) {
+          current.west = Math.min(current.west, p.x);
+          current.low = Math.min(current.low, low);
+          current.high = Math.max(current.high, high);
           if (p.x > current.east) cells.set(cell, { ...current, east: p.x, roadY: p.y, goal });
         } else {
           const u = (cell * CELL - this.start) / this.step;
           const variation = this.straight ? 0 : this.track.roadVariation *
             (.5 + .32 * Math.sin(.67 * u + this.seed) + .18 * Math.sin(.31 * u - this.seed));
-          cells.set(cell, { east: p.x, roadY: p.y, variation, goal, ...this.gradeBudget(cell * CELL) });
+          cells.set(cell, { east: p.x, west: p.x, low, high, roadY: p.y, variation, goal, ...this.gradeBudget(cell * CELL) });
           if (this.followHeight) this.planHeight(cells, cell - HEIGHT_WINDOW);
         }
       }
@@ -278,6 +285,28 @@ export class MainRoadGuide {
     if (!this.cells.has(i) || !this.cells.has(i + 1)) this.prepare(x);
     const a = this.cells.get(i), b = this.cells.get(i + 1);
     if (a && b) return { x: a.east + (b.east - a.east) * (u - i), y: a.roadY + (b.roadY - a.roadY) * (u - i) };
+  }
+
+  allowsOpenCut(start: number, end: number) {
+    for (let x = start; x <= end; x += CELL) {
+      const road = this.roadAt(x);
+      if (!road || this.road.terrain.sample(road.x, RAIL_ORIGIN.z - x) > road.y + 11) return false;
+    }
+    return true;
+  }
+
+  // Include both sides of a switchback and the full carriageway, not just the road center.
+  clearsCrossing(x: number, west: number, east: number, y: number, above: boolean): boolean {
+    const cell = this.cells.get(Math.round(x / CELL));
+    if (!cell) return false;
+    const margin = this.shoulder + 24;
+    if (cell.east + margin < west || cell.west - margin > east) return true;
+    if (!above) return cell.low > this.elevation + y + 12;
+    const clearance = this.elevation + y - cell.high;
+    if (clearance <= 10) return false;
+    if (clearance >= 19) return true;
+    cell.covered ??= this.road.terrain.sample(cell.east, RAIL_ORIGIN.z - Math.round(x / CELL) * CELL) > cell.roadY + 8;
+    return !cell.covered;
   }
 
   verge(x: number, west: number): number {

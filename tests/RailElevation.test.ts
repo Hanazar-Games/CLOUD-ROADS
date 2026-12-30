@@ -11,7 +11,7 @@ import { RoadCorridor } from '../src/road/RoadCorridor';
 import { BridgeDetector } from '../src/bridge/BridgeDetector';
 import { TunnelDetector } from '../src/tunnel/TunnelDetector';
 import { CHUNK_SIZE } from '../src/world/ChunkPlanner';
-import { carDoors, readRailGeometry } from '../src/metro/MetroConfig';
+import { carDoors, DEFAULT_METRO_SETTINGS, readRailGeometry, serviceLayout } from '../src/metro/MetroConfig';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
 import { placeRailVehicle } from '../src/metro/TrainPose';
 import { railLocal, railWorld } from '../src/metro/RailFrame';
@@ -59,8 +59,10 @@ it.each([
     rise: tracks === 1 ? 35 : 4, fall: tracks === 1 ? 4 : 25, yardOffset: tracks === 1 ? 85 : 55, airportMergeSpacing: tracks === 1 ? 80 : 110 });
   expect(track).toBeDefined();
   const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
-  const line = new TerrainGenerator(seed, options, { firstGap, secondGap, spacingSeed, track }).height.metroLine;
-  const train = new MetroPhysics(line, { carLength: 22, cars, doors: 5 }, undefined, undefined, model);
+  const consist = { carLength: 22, cars, doors: 5 };
+  const layout = serviceLayout({ ...DEFAULT_METRO_SETTINGS, layout: { firstGap, secondGap, spacingSeed, track }, consist });
+  const line = new TerrainGenerator(seed, options, layout).height.metroLine;
+  const train = new MetroPhysics(line, consist, undefined, undefined, model);
   const station = line.stationAt(id), body = new Mesh();
   train.resetAt(station.x);
   const steps: number[] = [];
@@ -70,6 +72,7 @@ it.each([
     const { centers, width } = carDoors(train.consist, model, i === 0 ? [1] : i === cars - 1 ? [-1] : []);
     for (const z of centers) for (const end of [-.44, .44]) {
       const point = new Vector3(-1.555, 1.1395, z + width * end).applyMatrix4(body.matrix);
+      expect(line.railY(point.x)).toBeCloseTo(line.railY(station.x), 6);
       steps.push(point.y - line.platform(station, 0, point.x).y);
     }
   }

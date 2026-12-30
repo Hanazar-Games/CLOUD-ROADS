@@ -80,7 +80,7 @@ it('serves all three floors in the same accessible cab only after passing the to
   world.dispose();
 });
 
-it('adds a second pair of escalators to every platform above 200 m and moves security to 3F', () => {
+it('adds a second pair of escalators to every platform above 200 m and moves security to 2F', () => {
   const { scene, station, line, world, plan } = setup();
   const point = railWorld(station.x, line.centerZ(station.x));
   world.update({ x: 0, z: 0 }, { ...point, y: 200 + plan.lobby });
@@ -89,7 +89,7 @@ it('adds a second pair of escalators to every platform above 200 m and moves sec
   expect(hall.getObjectByName('rail-gates')!.position.y).toBeCloseTo(plan.lobby + .56);
   expect(hall.getObjectByName('rail-lounge-seat')!.position.y).toBeCloseTo(plan.level + .46);
   expect(hall.getObjectByName('rail-restroom')!.position.y).toBeCloseTo(plan.level + 3.5);
-  expect(hall.getObjectsByProperty('name', 'station-lift-doors')).toHaveLength(plan.platformLifts.length * 3);
+  expect(hall.getObjectsByProperty('name', 'station-lift-doors')).toHaveLength(plan.platformLifts.length * 3 + 2);
   for (const [cars, pairs] of [[9, 1], [10, 2]]) {
     world.setConsist({ ...world.train.consist, cars, carLength: 20 });
     const updated = scene.getObjectByName('metro-station-1')!;
@@ -110,14 +110,14 @@ it('keeps the rear entrance corridor public and the top-floor stairs inside the 
   world.dispose();
 });
 
-it.each(['surface', 'viaduct'])('takes a street lift straight to the protected 3F entrance at a %s station', structure => {
+it.each(['surface', 'viaduct'])('takes a street lift straight to the protected 2F entrance at a %s station', structure => {
   const { plan, person, transit, effects, move, tick, world, blocked } = setup(structure);
   const lift = plan.streetLift!;
   expect(lift).toMatchObject({ bottom: plan.street, top: plan.lobby });
   move(lift.x, lift.z - 2.36, plan.street);
   for (const y of [plan.lobby, plan.street]) {
     tick();
-    expect(transit.destination).toContain(y === plan.lobby ? '3F' : '街面');
+    expect(transit.destination).toContain(y === plan.lobby ? '2F' : '街面');
     expect(transit.call()).toBe(true);
     for (let i = 0; i < 650 && transit.riding; i++) tick();
     expect(transit.riding).toBe(false);
@@ -137,15 +137,15 @@ it.each(['surface', 'viaduct'])('takes a street lift straight to the protected 3
   expect(blocked(38.9, plan.gateZ)).toBe(true);
   for (const exit of plan.exits) expect(blocked(39 * exit.side, exit.z)).toBe(false);
   expect(blocked(0, plan.left + 1)).toBe(false);
-  expect(transit.hint).toContain('3F');
+  expect(transit.hint).toContain('2F');
   expect(blocked(39.1, plan.exits[1].z, plan.level)).toBe(true);
   expect(railLocal(person.x, person.z).x - transit.station!.x).toBeGreaterThan(39);
   world.dispose();
 });
 
-it('keeps only the underground street entrance and configured 3F side exits open', () => {
+it('protects the street lift shaft and keeps the configured 2F side exits open', () => {
   const { plan, blocked, world } = setup();
-  expect(blocked(0, plan.left)).toBe(false);
+  expect(blocked(0, plan.left)).toBe(true);
   expect(blocked(4, plan.left - .1)).toBe(true);
   expect(blocked(4, plan.left + .1)).toBe(true);
   for (const exit of plan.exits) expect(blocked(exit.side * 39, exit.z)).toBe(false);
@@ -218,7 +218,7 @@ it('requires a valid gate crossing to descend from the paid area, including afte
   expect(transit.gates.every(value => !value)).toBe(true);
   for (const z of [plan.securityZ - .5, plan.securityZ + .1, plan.gateZ - .8, plan.gateZ + .1]) approach(0, z);
   approach(lift.x, lift.z + lift.side * 1.8);
-  expect(transit.destination).toContain('1F');
+  expect(transit.destination).toContain('B1');
   approach(0, plan.gateZ + .6);
   approach(0, plan.gateZ - .3);
   expect(effects).toEqual(['security', 'gate', 'gate']);
@@ -244,7 +244,7 @@ it('shows passage only on the lane that finished opening', () => {
   world.dispose();
 });
 
-it('guides passengers from the platform to the exit gates and back up to 3F', () => {
+it('guides passengers from the platform to the exit gates and back up to 2F', () => {
   const { plan, move, tick, transit, world } = setup();
   move(0, plan.openings[0].z, plan.floor);
   tick();
@@ -256,7 +256,7 @@ it('guides passengers from the platform to the exit gates and back up to 3F', ()
   tick(.25);
   move(0, plan.gateZ - .5, plan.lobby);
   tick();
-  expect(transit.hint).toContain('3F');
+  expect(transit.hint).toContain('2F');
   world.dispose();
 });
 
@@ -405,10 +405,10 @@ it('routes foot traffic through security and an opening gate without replaying s
   expect(effects).toEqual(['security', 'gate']);
   for (let z = plan.gateZ + 1.2; z >= plan.securityZ - 1; z -= .1) walk(0, z);
   expect(effects).toEqual(['security', 'gate', 'gate']);
-  expect(transit.hint).toContain('3F');
+  expect(transit.hint).toContain('2F');
   move(0, plan.left + 1, plan.lobby);
   tick();
-  expect(transit.hint).toContain('3F');
+  expect(transit.hint).toContain('2F');
   expect(transit.hint).toContain('出站');
   walk(0, plan.securityZ - .5);
   expect(transit.hint).toContain('安检');

@@ -103,7 +103,8 @@ test('changes a main-line station from underground to surface and saves its plat
   await page.locator('#metro-departure').selectOption('1');
   await expect(page.locator('#rail-departure')).toHaveValue('station');
   const position = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
-  const streetY = (await position())[1];
+  await expect(page.locator('#station-hint')).toContainText('2F 进出站大厅');
+  const streetY = (await position())[1] - 4.7;
   const disembark = async () => {
     await page.locator('#metro-board').click();
     const hud = page.locator('#metro-hud');

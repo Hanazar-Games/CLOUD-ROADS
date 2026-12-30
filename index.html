@@ -519,8 +519,9 @@
           <details class="rail-settings"><summary>轨道生成</summary>
             <label class="rail-npc-choice"><input id="rail-mainOnly" type="checkbox" /> 仅生成正线与机场接轨线</label>
             <p class="panel-help">开启后取消站间侧线、会车线、车辆段及沿线车场，保留正线车站和机场总站。</p>
+            <p class="panel-help">四股道且线间距至少 9.6 米时，中间两条线也可停靠。机场接轨处按净空保留可用站台。</p>
             <fieldset aria-label="轨道生成">
-              <label for="rail-profile-preset">套用铁路走向</label><select id="rail-profile-preset"><option value="">手动设置</option><option value="straight">站间直线</option><option value="gentle">舒缓铁路</option><option value="winding">蜿蜒铁路</option><option value="mountain">山地铁路</option></select>
+              <label for="rail-profile-preset">套用铁路走向</label><select id="rail-profile-preset"><option value="">手动设置</option><option value="four">四站台 · 四股道</option><option value="straight">站间直线</option><option value="gentle">舒缓铁路</option><option value="winding">蜿蜒铁路</option><option value="mountain">山地铁路</option></select>
               <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
               <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
@@ -570,10 +571,12 @@
               <label for="rail-depotInterval">车场间隔 <span>站</span></label><input id="rail-depotInterval" type="number" min="5" max="20" step="1" required />
               <label for="rail-yardOffset">车场与正线间距 <span>m</span></label><input id="rail-yardOffset" type="number" required />
             </fieldset>
+            <label class="rail-npc-choice"><input id="rail-roadCrossings" type="checkbox" checked aria-describedby="rail-roadCrossings-help" /> 允许铁路在站间跨越或下穿主路</label>
+            <p class="panel-help" id="rail-roadCrossings-help">高架铁路可上跨主路，混合线路和地面线路可下穿主路。选择跟随公路海拔、交替转弯，并将弯道横移和间距变化设为正值。线路会避开净空不足的路段。</p>
             <label class="rail-npc-choice"><input id="rail-flyovers" type="checkbox" /> 生成铁路立交</label>
             <p class="panel-help">站间上下坡上限可在 1–40% 内分别设置。机场、车场和站台附近使用缓坡，优先保留净空与接轨距离。</p>
-            <p class="panel-help">车站布置应用于正线。站台长度填 0 随编组调整，停靠长列车时自动加长。机场保留既有接入与下穿净空。</p>
-            <p class="panel-help">地面站和高架站可随轨道转弯。站台弯曲强度填 0 保持直线。公路在基础偏移之外逐渐远离或靠近铁路，额外偏移填 0 保持固定间距。</p>
+            <p class="panel-help">正线站台全长水平，弯道只改变方向，坡道从站外开始。目标长度填 0 可随编组调整，长列车会自动加长站台，最长 650 米。</p>
+            <p class="panel-help">地面站和高架站的站台会沿轨道转弯。将弯曲强度设为 0 可取消站台额外弯曲。选择区间随机站距后，同一个种子能重现相同的车站位置。</p>
             <p class="panel-help">起伏比例 100% 跟随公路，0% 保持基准高度。手动修改上下坡会关闭坡度同步。混合线路的架桥落差越小，越容易跨谷架桥。</p>
             <p class="panel-help">铁路默认跟随公路海拔。独立模式在机场接轨段后逐步升降，坡度、桥梁和隧道净空优先。限速填 0 取消上限，大站间隔填 0 关闭。</p>
             <p class="panel-help">侧线间隔按站间区段计数，填 0 可关闭。净空或最小半径不足时跳过该区段。</p>
@@ -897,7 +900,7 @@
         <p class="panel-help">深谷大桥下可遇到山谷公路或铁路高架，两端连接山体隧道。它们是沿途景观，驾驶路线请沿主路和岔路探索。</p>
         <p class="panel-help">高速按设定间隔寻找互通，隧道等不合适的路段会跳过。山路和单向高速使用分支匝道。点击「下一匝道」定位，再次点击可俯瞰双向高速互通。</p>
         <div class="actions road-actions"><button id="service-view" type="button" disabled>下一服务区</button></div>
-        <div class="actions road-actions"><button id="landmark-view" type="button" disabled>下一座超级斜拉桥</button></div>
+        <div class="actions road-actions"><button id="shared-bridge-view" type="button" disabled>公铁两用桥侧视</button><button id="landmark-view" type="button" disabled>下一座超级斜拉桥</button></div>
         <p id="landmark-status" class="panel-help" role="status"></p>
         <div class="actions road-actions"><button id="pass-view" type="button" disabled>下一垭口</button><span id="route-stage">山谷</span></div>
         <p class="panel-help">高山路线沿山谷爬升，经过垭口后下山，再进入下一片山地。垭口定位可由返回起点取消。</p>

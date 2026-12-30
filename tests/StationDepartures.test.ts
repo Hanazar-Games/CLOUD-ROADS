@@ -12,7 +12,7 @@ test('station boards describe departures only for real passenger services, inclu
   world.train.resetAt(station.x);
   const driver = new MetroAutopilot(world.train);
   world.stepTraffic(.05);
-  expect(world.trafficCount).toBe(3);
+  expect(world.trafficCount).toBe(4);
   const board = () => world.departureInfo(station, driver);
   expect(board().departure).toContain('手动发车');
   expect(board().next).toMatch(/2.*\d+:\d\d/);
@@ -57,7 +57,19 @@ test('one live timetable texture feeds every platform and waiting room, clearing
     return new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: new CanvasTexture(canvas) }));
   }, 240);
   const boards = root.getObjectsByProperty('name', 'station-departures') as Mesh<PlaneGeometry, MeshBasicMaterial>[];
-  expect(boards).toHaveLength(line.hallPlan(station).openings.length + 2);
+  const openings = line.hallPlan(station).openings;
+  expect(boards).toHaveLength(openings.length * 2 + 2);
+  for (const gap of openings) {
+    const end = Math.sign(gap.start) * 35;
+    const faces = boards.filter(board => Math.abs(board.position.x - end) < .2 && Math.abs(board.position.z - gap.z) < 2);
+    expect(faces).toHaveLength(2);
+    for (const face of faces) {
+      const half = face.geometry.parameters.width * face.scale.x / 2;
+      const exposed = Math.abs(face.position.x - end) - half * Math.abs(Math.cos(face.rotation.y));
+      expect(exposed).toBeGreaterThan(.08);
+      expect((face.position.x - end) * Math.sin(face.rotation.y)).toBeGreaterThan(0);
+    }
+  }
   expect(new Set(boards.map(b => b.material.map)).size).toBe(1);
   const info = { departure: '00:12', standing: '2号站台 · 00:03', next: '2号站台 · ≈ 01:45' };
   display(undefined, '13:45', info);

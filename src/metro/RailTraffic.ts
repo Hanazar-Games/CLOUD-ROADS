@@ -114,10 +114,10 @@ export class RailTraffic {
     return train;
   }
 
-  step(player: MetroPhysics, freight: RailFreight, settings: RailTrafficSettings, dt: number): void {
-    const { line, direction, depot, x } = player, padding = player.length / 2 + 500;
+  step(player: MetroPhysics, freight: RailFreight, settings: RailTrafficSettings, dt: number, bridgeCenter?: number): void {
+    const { line, direction, depot } = player, x = bridgeCenter ?? player.x, padding = player.length / 2 + 500;
     const single = line.trackCount === 1;
-    const crossing = player.route === 'airport' && player.mainLane === 0
+    const crossing = bridgeCenter === undefined && player.route === 'airport' && player.mainLane === 0
       && x >= line.airport.tunnelStart - padding && x <= line.airportJoin(player.lane) + padding;
     if (x < line.openStart + padding || crossing || depot && x >= depot.start - padding && x <= depot.end + padding || single && line.geometry.mainOnly) {
       this.reset();
@@ -135,7 +135,8 @@ export class RailTraffic {
       const last = queue.at(-1)?.train;
       const previousEnd = last ? (last.x - x) * direction + last.length / 2 : 0;
       const gap = last ? spacing * (1 + .2 * createRng(line.bendSeed ^ Math.imul(this.serial, 0x85ebca6b))()) : spacing;
-      const position = x + direction * (Math.max(170, previousEnd) + gap + train.length / 2);
+      const position = bridgeCenter !== undefined && !this.serial ? bridgeCenter
+        : x + direction * (Math.max(170, previousEnd) + gap + train.length / 2);
       if (single) {
         const station = line.nextStation(last ? position : x + direction * 270, direction, train.lane);
         const approach = Math.min(67, PASSING_STRAIGHT_HALF - train.length / 2 - 5);

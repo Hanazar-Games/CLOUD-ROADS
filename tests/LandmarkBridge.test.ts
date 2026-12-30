@@ -5,7 +5,7 @@ import { BridgeDetector } from '../src/bridge/BridgeDetector';
 import { railLocal } from '../src/metro/RailFrame';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { cableSpans } from '../src/bridge/CableBridgeMesh';
-import { DEFAULT_OPTIONS, validWorldOptions } from '../src/world/WorldOptions';
+import { DEFAULT_OPTIONS, validWorldOptions, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { ServicePlanner } from '../src/service/ServicePlanner';
 import { serviceTarget } from '../src/service/ServiceSchedule';
@@ -50,6 +50,37 @@ it.each(['CLOUD-ROAD-001', 'CLOUD-PINES', 'CLOUD-RIDGE'])('carries real tracks b
   expect(span.towers).toHaveLength(2);
   expect(span.railWidth).toBeGreaterThan(line.extraWidth + 4);
   expect(span.towers.every(t => corridor.crossesBelow(t, 12))).toBe(true);
+});
+
+it.each([...WORLD_TRIPS])('connects both decks of the opening landmark on the actual %s preset', (seed, preset) => {
+  const options = { ...DEFAULT_OPTIONS, ...preset };
+  const height = new HeightFunction(seed, options.terrain, options.roadType, options);
+  const road = height.mainRoad, line = height.metroLine, bridge = line.sharedBridge;
+  expect(bridge).toBeDefined();
+  const entry = road.firstBridge!;
+  expect(Math.abs(entry.distance - 5000)).toBeLessThan(50);
+  const samples = [];
+  let p = entry;
+  while (p.distance < entry.distance + options.landmarkLength - 1e-6) {
+    const seg = road.next(p);
+    for (let n = 0; n < 8; n++) {
+      const sample = seg.sample(n / 8), { x, y, z } = sample.position;
+      const at = railLocal(x, z);
+      expect(line.centerZ(at.x) + line.extraWidth / 2).toBeCloseTo(at.z, 4);
+      expect(y - height.airports[0].elevation - line.railY(at.x)).toBeCloseTo(14, 2);
+      expect(line.inTunnel(at.x)).toBe(false);
+      samples.push(sample);
+    }
+    p = seg.end;
+  }
+  const spans = new BridgeDetector(height, options).detect(samples);
+  const [span] = cableSpans(spans, height, RoadCorridor.fromSamples(samples, spans, options), options);
+  expect(span.towers).toHaveLength(2);
+  expect(span.railWidth).toBeGreaterThan(9);
+  let curvature = 0;
+  for (let x = bridge!.start - 1450; x <= bridge!.end + bridge!.exitRun + 300; x += 2)
+    curvature = Math.max(curvature, Math.abs(line.curvature(x, 'main', 0)));
+  expect(curvature).toBeLessThan(1 / line.geometry.radius + 1e-6);
 });
 
 it('keeps the extended approaches within radius and station limits at a configurable bridge mileage', () => {

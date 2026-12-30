@@ -25,6 +25,37 @@ const load = (world: World, camera: PerspectiveCamera, maxFrames = 1000) => {
   throw new Error('World did not finish its terrain and preloading corridor');
 };
 
+it.each(['ground', 'surface', 'underground', 'viaduct'] as const)('levels the whole auto-extended %s station before generating terrain', structure => {
+  const track = readRailGeometry({ structure, grade: 9, downhillGrade: 9, platformLength: 80, stationCurve: 100, tracks: 4 });
+  const settings = { ...DEFAULT_METRO_SETTINGS, layout: { firstGap: 1200, secondGap: 1200, track }, consist: { cars: 25, carLength: 25, doors: 4 } };
+  const world = new World(new Scene(), 'CLOUD-ROAD-001', DEFAULT_OPTIONS, settings);
+  try {
+    const { line, train } = world.metro;
+    const worker = new TerrainGenerator(world.seed, world.options, line.layout).height.metroLine;
+    let deviation = 0, climb = 0;
+    for (const id of [0, 1, 2, 3, 5, 6, 9, 10, 11, 12, 21, 22]) {
+      const station = line.stationAt(id), half = line.platformLength(station, train.length) / 2;
+      expect(half).toBe(325);
+      const y = line.railY(station.x), floor = line.platform(station).y, lane = line.platformLanesAt(id).at(-1)!;
+      climb += Math.abs(y - line.railY(line.stationX(id + 1)));
+      for (const end of [station.x - half, station.x + half]) {
+        const track = line.track(end, 'main', lane);
+        expect(track.pitch).toBeCloseTo(0, 8);
+        expect(track.bank).toBe(0);
+      }
+      for (let dx = -half; dx <= half; dx += 5) {
+        const x = station.x + dx;
+        const edge = line.platform(station, lane, x);
+        deviation = Math.max(deviation, Math.abs(edge.y - floor), Math.abs(line.railY(x) - y),
+          Math.abs(worker.railY(x) - y), Math.abs((line.pedestrianSurface(x, edge.z, train.length, floor + .05) ?? Infinity) - floor));
+      }
+    }
+    expect(deviation).toBeLessThan(1e-6);
+    expect(climb).toBeGreaterThan(1);
+    expect(settings.layout.track!.platformLength).toBe(80);
+  } finally { world.dispose(); }
+});
+
 it('uses the same seasonal materials for interchange decks, rails and road markings as service areas', () => {
   const world = new World(new Scene(), 'CLOUD-OCEAN', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-OCEAN') });
   const { interchangeMesh: ramps, serviceMesh: service } = world;

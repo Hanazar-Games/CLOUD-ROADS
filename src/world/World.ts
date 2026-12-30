@@ -53,7 +53,7 @@ import { inHall } from '../aviation/terminal-hall.js';
 import { railLocal } from '../metro/RailFrame';
 import { airportTunnelChunks } from '../metro/AirportRailTunnel';
 import { MetroWorld } from '../metro/MetroWorld';
-import { DEFAULT_METRO_SETTINGS, type MetroSettings } from '../metro/MetroConfig';
+import { DEFAULT_METRO_SETTINGS, serviceLayout, type MetroSettings } from '../metro/MetroConfig';
 import { RailDistricts } from './RailDistricts';
 import { stationRoads } from './StationRoads';
 
@@ -140,7 +140,8 @@ export class World {
   constructor(scene: Scene, readonly seed: string, readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metro: MetroSettings = DEFAULT_METRO_SETTINGS) {
     this.groundScenery.name = 'ground-scenery';
     scene.add(this.groundScenery);
-    this.height = new HeightFunction(seed, options.terrain, options.roadType, options, metro.layout);
+    const layout = serviceLayout(metro);
+    this.height = new HeightFunction(seed, options.terrain, options.roadType, options, layout);
     const water = this.height.water;
     this.airports = new AirportWorld(scene, this.height, (x, z) => this.flightSurface(x, z), this.pavementTextures, water && {
       isWater: (x, z) => water.distance(x, z, this.corridor) < 0,
@@ -157,7 +158,7 @@ export class World {
     this.garageMesh = new GarageMesh(this.groundScenery, this.garage);
     this.garageLights = new GarageLights(this.groundScenery);
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
-    this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, metro.layout), airportTunnelChunks(this.metro.line));
+    this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, layout), airportTunnelChunks(this.metro.line));
     const road = new RoadSpine(this.height.mainRoad);
     this.network = new RoadNetwork(seed, this.height, options, road);
     for (const route of this.network.routes) route.road.openings.push({ start: 0, end: 24, side: 0 });
@@ -410,6 +411,20 @@ export class World {
   get serviceSearchProgress(): number | null { return this.scout?.kind === 'service' ? this.scout.progress : null; }
   get junctionSearchProgress(): number | null { return this.scout?.kind === 'junction' ? this.scout.progress : null; }
   get landmarkSearchProgress(): number | null { return this.scout?.kind === 'landmark' ? this.scout.progress : null; }
+
+  inspectSharedBridge(camera: PerspectiveCamera) {
+    const bridge = this.height.metroLine.sharedBridge, entry = this.height.mainRoad.firstBridge;
+    if (!bridge || !entry || this.scout) return;
+    this.network.reset();
+    const length = bridge.end - bridge.start, p = entry.position;
+    const side = 155, along = Math.min(205, length * .22);
+    const x = p.x - side, z = p.z - length / 2 + along;
+    const y = Math.max(p.y + 13, this.height.sample(x, z) + 10);
+    camera.position.set(x - this.origin.x, y, z - this.origin.z);
+    this.roadReady = false;
+    this.viewStatus = `公路 ${(entry.distance / 1000).toFixed(1)} km · 铁路 ${(bridge.start / 1000).toFixed(1)} km · ${length.toFixed(0)} m 双塔斜拉桥 · 上层公路，下层铁路`;
+    return { heading: Math.atan2(side, along), pitch: Math.atan2(p.y + 9 - y, Math.hypot(side, along)) };
+  }
 
   requestLandmarkView(): void {
     if (this.scout?.kind === 'landmark') { this.scout = undefined; this.viewStatus = '已取消定位。'; return; }

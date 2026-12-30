@@ -1,8 +1,23 @@
 import { expect, test } from 'vitest';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, RAIL_CARGO_TYPES, freightCount,
-  readMetroConsist, readMetroLayout, readRailFreight, type RailCargo } from '../src/metro/MetroConfig';
-import { AIRPORT_PLATFORM_COUNT, MetroLine, stationPlatformLength } from '../src/metro/MetroLine';
+  DEFAULT_METRO_SETTINGS, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout, serviceLayout, stationPlatformLength, type RailCargo } from '../src/metro/MetroConfig';
+import { AIRPORT_PLATFORM_COUNT, MetroLine } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
+
+test('sizes the level section for the active train and preserves it when sharing a route', () => {
+  const settings = DEFAULT_METRO_SETTINGS;
+  expect(serviceLayout(settings).platformReserve).toBe(102);
+  const layout = { ...settings.layout, track: { ...DEFAULT_RAIL_GEOMETRY, platformLength: 180 } };
+  expect(serviceLayout({ ...settings, layout }).platformReserve).toBe(180);
+  const longer = serviceLayout({ ...settings, layout, consist: { cars: 12, carLength: 20, doors: 3 } });
+  expect(longer.platformReserve).toBe(273);
+  expect(longer.track!.platformLength).toBe(180);
+  expect(sameMetroLayout(longer, serviceLayout({ ...settings, layout }))).toBe(false);
+  const shared = readMetroLayout(JSON.parse(JSON.stringify(longer)))!;
+  expect(serviceLayout({ ...settings, layout: shared })).toEqual(longer);
+  expect(serviceLayout({ ...settings, kind: 'freight', freight: { ...settings.freight, wagons: 60 } }).platformReserve).toBe(650);
+  for (const platformReserve of [0, 179, 300.1, 651]) expect(readMetroLayout({ ...layout, platformReserve })).toBeUndefined();
+});
 
 test('fixed station spacing accepts 700 m and supports 25 full-size metro cars', () => {
   const layout = { firstGap: 700, secondGap: 700, spacing: 'fixed' as const };
@@ -33,13 +48,14 @@ test('random spacing stays within its interval, survives reload and supports dis
   expect(readMetroLayout(layout)).toEqual(layout);
   const line = new MetroLine(layout), restored = new MetroLine(JSON.parse(JSON.stringify(layout)));
   const depotGaps = new Set([...line.depotsIn(line.stationX(0), line.stationX(1000))].map(depot => depot.id));
-  const gaps = new Set<number>();
+  const gaps = new Set<number>(), pairLengths = new Set<number>();
   for (let id = 0; id < 1000; id++) {
     const x = line.stationX(id), gap = line.stationX(id + 1) - x;
     expect(gap).toBeGreaterThanOrEqual(700);
     if (!depotGaps.has(id)) {
       expect(gap).toBeLessThanOrEqual(1600);
       gaps.add(gap);
+      if (id % 2 === 0 && !depotGaps.has(id + 1)) pairLengths.add(line.stationX(id + 2) - x);
     }
     expect(line.stationAt(id).x).toBe(restored.stationX(id));
     expect(line.nearestStationId(x)).toBe(id);
@@ -47,6 +63,7 @@ test('random spacing stays within its interval, survives reload and supports dis
     if (id) expect(line.nextStation(x, -1)?.id).toBe(id - 1);
   }
   expect(gaps.size).toBeGreaterThan(100);
+  expect(pairLengths.size).toBeGreaterThan(100);
   expect(new MetroLine({ ...layout, spacingSeed: 38 }).stationX(1)).not.toBe(line.stationX(1));
   const far = line.stationX(1000000);
   expect(line.nearestStationId(far)).toBe(1000000);

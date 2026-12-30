@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { Group, Matrix4, Scene, ShaderLib, type InstancedMesh, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial } from 'three';
+import { stationHall } from '../src/metro/StationHall';
+import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine, TUNNEL_ROOF } from '../src/metro/MetroLine';
 import { MetroWorld } from '../src/metro/MetroWorld';
@@ -106,6 +108,28 @@ it('keeps tree crowns away from station signs and the entrance plaza', () => {
       expect(line.clearsVegetation(station.x + side * 35, line.centerZ(station.x) - 25)).toBe(true);
     }
   }
+});
+
+it('varies metro skylights across stations and keeps the shape stable after a reload', () => {
+  const shapes = (seed: string) => {
+    const line = new HeightFunction(seed).metroLine;
+    return Array.from({ length: 10 }, (_, id) => {
+      const station = line.stationAt(id);
+      const group = new Group();
+      stationHall(group, line, station, () => undefined, 120);
+      const roof = group.getObjectByName('rail-skylight') as Mesh;
+      roof.geometry.computeBoundingBox();
+      const bounds = roof.geometry.boundingBox!;
+      expect(bounds.min.y - line.lobbyY(station.x)).toBeGreaterThan(4);
+      const shape = [bounds.max.y - bounds.min.y, roof.geometry.attributes.position.count];
+      disposeAircraftObject(group);
+      return shape;
+    });
+  };
+  const first = shapes('CLOUD-LAKE');
+  expect(new Set(first.map(String)).size).toBeGreaterThanOrEqual(3);
+  expect(first).toEqual(shapes('CLOUD-LAKE'));
+  expect(first).not.toEqual(shapes('CLOUD-PINES'));
 });
 
 it('validates the two station styles and two to four exits', () => {

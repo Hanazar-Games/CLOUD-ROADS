@@ -35,6 +35,21 @@ test('curved platforms follow both outer tracks and blend back before points', (
   expect(readRailGeometry({ stationCurve: 101 })).toBeUndefined();
 });
 
+test('surface stations have distinct bend profiles even at a fixed spacing', () => {
+  const line = new MetroLine({ firstGap: 1500, secondGap: 1500, spacing: 'fixed', spacingSeed: 93,
+    track: readRailGeometry({ structure: 'surface', stationCurve: 100 }) });
+  const shapes = new Set<number>();
+  for (let id = 10; id < 24; id++) {
+    const station = line.stationAt(id), bend = line.platformBend(station)!;
+    shapes.add(Math.round(1000 * bend(170) / bend(340)));
+    for (const dx of [-340, -170, 0, 170, 340]) {
+      expect(line.centerZ(station.x + dx) - line.centerZ(station.x)).toBeCloseTo(bend(dx));
+      expect(Math.abs(line.curvature(station.x + dx, 'main', 0))).toBeLessThan(1 / 800);
+    }
+  }
+  expect(shapes.size).toBeGreaterThan(4);
+});
+
 test('fixed spacing gives successive bends distinct but repeatable shapes within the radius limit', () => {
   const track = readRailGeometry({ curveBends: 3, curveDirection: 'away', curve: 85, radius: 310, sidingInterval: 0, stationCurve: 0 });
   const config = { firstGap: 3100, secondGap: 3100, spacingSeed: 16, track };

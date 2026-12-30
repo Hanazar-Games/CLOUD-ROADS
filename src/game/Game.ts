@@ -49,7 +49,7 @@ import { sameRoomWorld, wrapAngle, type PlayerPose } from '../multiplayer/protoc
 import { passingTrain, railListener, railMixDefaults, readRailMix, storeRailMix } from '../metro/MetroAudio';
 import { MetroSession } from '../metro/MetroSession';
 import type { MetroStation } from '../metro/MetroLine';
-import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, readMetroModel, sameMetroLayout,
+import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, DEFAULT_METRO_LAYOUT, FREIGHT_MODELS, METRO_MODELS, readMetroModel, sameMetroLayout, serviceLayout,
   type FreightModelId, type MetroSettings, type RailDeparture } from '../metro/MetroConfig';
 import { MetroEditor, loadMetroSettings, saveMetroSettings } from '../metro/MetroEditor';
 import { railPose } from '../metro/RailFrame';
@@ -440,7 +440,7 @@ export class Game {
       else this.walking.start();
       this.setPaused(false); this.canvas.focus();
     }, { signal: this.events.signal });
-    for (const id of ['sun-view', 'road-view', 'hairpin-view', 'bridge-view', 'junction-view', 'crossing-view', 'tunnel-view', 'lights-view', 'service-view', 'pass-view', 'landmark-view', 'cloud-view']) {
+    for (const id of ['sun-view', 'road-view', 'hairpin-view', 'bridge-view', 'junction-view', 'crossing-view', 'tunnel-view', 'lights-view', 'service-view', 'pass-view', 'landmark-view', 'shared-bridge-view', 'cloud-view']) {
       element(id).addEventListener('click', () => { this.settings.close(); this.stopTravel(); }, { signal: this.events.signal });
     }
     window.addEventListener('keydown', event => {
@@ -640,6 +640,11 @@ export class Game {
       this.setPaused(false);
       this.canvas.focus();
     }, { signal: this.events.signal });
+    element('shared-bridge-view').addEventListener('click', () => {
+      const view = this.world.inspectSharedBridge(this.camera);
+      if (view) { this.flight.reset(view.heading, view.pitch); this.setPaused(false); }
+      this.canvas.focus();
+    }, { signal: this.events.signal });
     element('landmark-view').addEventListener('click', () => {
       this.world.requestLandmarkView(); this.setPaused(false); this.canvas.focus();
     }, { signal: this.events.signal });
@@ -829,7 +834,7 @@ export class Game {
     this.camera.fov = 65;
     this.camera.updateProjectionMatrix();
     for (const id of ['drive-toggle', 'walk-toggle', 'road-view', 'hairpin-view', 'bridge-view', 'junction-view', 'crossing-view',
-      'tunnel-view', 'lights-view', 'service-view', 'pass-view', 'landmark-view']) element<HTMLButtonElement>(id).disabled = true;
+      'tunnel-view', 'lights-view', 'service-view', 'pass-view', 'landmark-view', 'shared-bridge-view']) element<HTMLButtonElement>(id).disabled = true;
     this.flight.reset();
     this.setPaused(false);
     this.setClouds(this.clouds.enabled);
@@ -858,7 +863,9 @@ export class Game {
 
   private currentMetroSettings(): MetroSettings {
     const { metro } = this.world;
-    return { layout: metro.line.layout, consist: metro.train.consist, model: metro.model,
+    const layout = { ...metro.line.layout };
+    if (!this.multiplayer.world) delete layout.platformReserve;
+    return { layout, consist: metro.train.consist, model: metro.model,
       kind: metro.kind, freight: metro.freight, controls: metro.train.controls, npcTraffic: metro.npcTraffic, traffic: metro.trafficSettings, tuning: metro.train.tuning };
   }
 
@@ -866,12 +873,15 @@ export class Game {
     if (this.metro || this.contextLost || !this.input.enabled || this.world.searching) return '请回到车站后再调整地铁。';
     const subway = this.world.metro;
     const atRail = this.nearRailDeparture();
-    const layoutChanged = !sameMetroLayout(settings.layout, subway.line.layout);
+    const layoutChanged = !sameMetroLayout(serviceLayout(settings), subway.line.layout);
     if (layoutChanged) {
       if (this.multiplayer.world) return '轨道与站间距随联机房间同步。';
-      const stationId = this.nearestMetroStation().id;
+      const stationId = this.nearestMetroStation().id, lane = subway.train.mainLane;
       if (!this.loadSeed(this.world.seed, this.world.options, settings)) return '无法应用新的轨道设置。';
-      if (atRail) this.placeAtRailDeparture(this.world.metro.line.stationAt(stationId));
+      if (atRail) {
+        this.world.metro.train.lane = lane;
+        this.placeAtRailDeparture(this.world.metro.line.stationAt(stationId));
+      }
     } else subway.setService(settings.kind, settings.consist, settings.freight, settings.controls, settings.tuning);
     this.world.metro.configureTraffic(settings.npcTraffic, settings.traffic);
     this.world.metro.setModel(settings.model);
@@ -896,12 +906,13 @@ export class Game {
     element('rail-station-track-label').hidden = (!station && this.railDeparture !== 'mainline') || lanes.length < 2;
     const caption = element('rail-track-caption'), label = station ? '车站站台' : '出发股道';
     if (sourceText(caption) !== label) caption.textContent = label;
-    if (tracks.dataset.lanes !== lanes.join()) {
-      tracks.dataset.lanes = lanes.join();
+    const laneKey = lanes.join() + '/' + metro.line.trackCount + '/' + metro.line.fourPlatforms;
+    if (tracks.dataset.lanes !== laneKey) {
+      tracks.dataset.lanes = laneKey;
       tracks.replaceChildren(...lanes.map(lane => new Option(`${lane + 1} · ${lane === 0 ? '入口侧站台'
-        : lane === metro.line.trackCount - 1 ? '外侧站台' : '直通线'}`, String(lane))));
+        : lane === metro.line.trackCount - 1 ? '外侧站台' : metro.line.fourPlatforms ? '中间站台' : '直通线'}`, String(lane))));
     }
-    if (lanes.includes(metro.train.lane)) tracks.value = String(metro.train.lane);
+    if (tracks.value !== String(metro.train.lane) && lanes.includes(metro.train.lane)) tracks.value = String(metro.train.lane);
     element<HTMLSelectElement>('rail-freight-model').value = metro.freight.model ?? 'atlas';
     element<HTMLSelectElement>('rail-platform').value = String(metro.train.route === 'airport' ? metro.train.lane : metro.train.airportLane);
     modelSelect.disabled = metro.kind === 'freight';
@@ -1467,6 +1478,10 @@ export class Game {
     if (this.driving.active) this.driving.update(dt, frozen, this.weather.wetness);
     else if (this.walking.active) railTraffic = this.walking.update(dt, frozen || !!this.access && !this.access.sequence.closing);
     else this.flight.update(dt, frozen);
+    if (!frozen && !railTraffic) {
+      const { x, y, z } = this.camera.position, { origin } = this.world;
+      this.world.metro.stepBridgeTraffic({ x: x + origin.x, y, z: z + origin.z }, dt);
+    }
     this.world.update(this.camera, !frozen, this.driving.active ? this.driving.car.heading + (this.driving.car.speed < -0.1 ? Math.PI : 0)
       : this.walking.active ? this.walking.person.heading : undefined, this.driving.active ? this.driving.car : this.walking.active ? this.walking.person : undefined);
     if (this.world.serviceView) {
@@ -1639,6 +1654,7 @@ export class Game {
       element<HTMLButtonElement>('service-view').disabled = this.world.searching || !this.world.roadReady;
       element('service-view').textContent = searching === null ? '下一服务区' : `定位中 · ${Math.round(searching * 100)}%`;
       const landmarkSearch = this.world.landmarkSearchProgress;
+      element<HTMLButtonElement>('shared-bridge-view').disabled = !this.world.metro.line.sharedBridge || this.world.searching || !this.world.roadReady;
       element<HTMLButtonElement>('landmark-view').disabled = !this.world.options.landmarkBridges || !this.world.roadReady || this.world.searching && landmarkSearch === null;
       element('landmark-view').textContent = landmarkSearch === null ? '下一座超级斜拉桥' : `取消大桥定位 · ${Math.round(landmarkSearch * 100)}%`;
       element('landmark-status').textContent = this.world.viewStatus;
@@ -1783,6 +1799,8 @@ export class Game {
         'Service facilities': this.world.services.map(s => s.facility ?? 'garden').join(', ') || '—',
         'Service merge lanes': this.world.services.filter(s => s.mergeEnd).length,
         'Arch bays': this.world.bridgeMesh.archBridges.bayCount, 'Arch ribs': this.world.bridgeMesh.archBridges.ribs.count,
+        'Shared cable spans': this.world.bridgeMesh.cableBridges.sharedCount,
+        'Bridge train (m)': this.world.metro.bridgeTrain?.x.toFixed(0) ?? '—',
         'Cable spans': this.world.bridgeMesh.cableBridges.spanCount, 'Bridgeheads': this.world.bridgeMesh.abutments.endCount,
         'Climb range': absoluteElevation(this.world.options) ? `${this.world.options.elevationMode} ${this.world.options.altitudeMin}–${this.world.options.altitudeMax} m`
           : this.world.options.elevationMode === 'cycles' ? `${this.world.options.climbMin}–${this.world.options.climbMax} m` : 'natural',

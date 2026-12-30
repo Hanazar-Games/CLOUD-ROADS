@@ -133,6 +133,8 @@ test('configures a curved station, selects a destination and changes the speed c
   await page.locator('#metro-config').click();
   await page.getByText('轨道生成', { exact: true }).first().click();
   await expect(page.locator('#rail-roadVariation')).toBeEnabled();
+  await expect(page.locator('#rail-roadCrossings')).toBeChecked();
+  await page.locator('#rail-roadCrossings').uncheck();
   await page.locator('#rail-roadVariation').fill('72');
   await page.locator('#rail-structure').selectOption('surface');
   await page.locator('#rail-stationCurve').fill('95');
@@ -160,6 +162,7 @@ test('configures a curved station, selects a destination and changes the speed c
   await page.reload();
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
+  await expect(page.locator('#rail-roadCrossings')).not.toBeChecked();
   await expect(page.locator('#rail-roadVariation')).toHaveValue('72');
   await expect(page.locator('#rail-stationCurve')).toHaveValue('95');
   expect(errors).toEqual([]);
@@ -189,22 +192,31 @@ test('boards from the outer platform, changes metro model and queues a skipped s
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
   await page.getByText('轨道生成', { exact: true }).first().click();
-  await page.locator('#rail-tracks').fill('4');
+  await expect(page.locator('#rail-tracks')).toHaveValue('4');
+  await expect(page.locator('#rail-npc-count')).toHaveValue('4');
+  await page.locator('#rail-separation').fill('5.4');
+  await page.locator('#rail-profile-preset').selectOption('four');
+  await expect(page.locator('#rail-separation')).toHaveValue('9.6');
   await page.locator('#metro-editor-apply').click();
   await page.locator('#rail-departure').selectOption('station');
   await page.locator('#rail-station-number').fill('1');
   await page.locator('#rail-jump button').click();
   const track = page.locator('#rail-station-track');
-  await expect(track.locator('option')).toHaveCount(2);
+  await expect(track.locator('option')).toHaveCount(4);
   const lobby = page.locator('#station-hint');
-  await expect(lobby).toContainText('3F');
+  await expect(lobby).toContainText('2F');
   const position = page.locator('[data-metric="Walking position"]');
   await expect(page.locator('#metro-departure')).toHaveValue('0');
   await expect(position).toHaveText(/, 2756\.00$/);
   const entrance = (await position.textContent())!;
   await track.selectOption('3');
-  await expect(lobby).toContainText('3F');
+  await expect(lobby).toContainText('2F');
   await expect(position).toHaveText(entrance);
+  await page.locator('#metro-config').click();
+  await page.locator('#metro-cars').fill('8');
+  await page.locator('#metro-editor-apply').click();
+  await expect(track).toHaveValue('3');
+  await expect(page.locator('#metro-departure')).toHaveValue('0');
   for (const model of ['urban', 'rapid']) {
     await page.locator('#metro-model').selectOption(model);
     await expect(page.locator('#metro-dock')).toHaveAttribute('data-metro-model', 'glb');
@@ -220,7 +232,7 @@ test('boards from the outer platform, changes metro model and queues a skipped s
   await expect(skip).toHaveAttribute('aria-pressed', 'false');
   await hud.locator('[data-metro-action="return"]').click();
   await expect(track).toHaveValue('3');
-  await expect(lobby).toContainText('3F');
+  await expect(lobby).toContainText('2F');
   await expect(position).toHaveText(entrance);
 
   await page.locator('#rail-departure').selectOption('mainline');
@@ -228,8 +240,9 @@ test('boards from the outer platform, changes metro model and queues a skipped s
   await track.selectOption('1');
   await page.locator('#metro-board').click();
   await expect(hud).toHaveAttribute('data-rail-lane', '2');
-  await expect(hud.locator('[data-metro-value="next"]')).toHaveText('直通线');
-  await expect(skip).toBeDisabled();
+  await expect(hud.locator('[data-metro-value="next"]')).toContainText('云海');
+  await expect(skip).toBeEnabled();
+  await expect(hud.locator('[data-metro-action="airport"]')).toBeDisabled();
   await hud.locator('[data-metro-action="auto"]').click();
   await expect.poll(async () => Number(await hud.locator('[data-metro-value="speed"]').textContent())).toBeGreaterThan(5);
   expect(errors).toEqual([]);
