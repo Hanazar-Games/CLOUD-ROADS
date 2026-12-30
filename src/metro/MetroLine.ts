@@ -514,7 +514,9 @@ export class MetroLine {
     const holes = [...openings, ...platformLifts.map(shaft)];
     const upperHoles = [...transfers.map(t => ({ start: Math.min(t.from, t.to), end: Math.max(t.from, t.to),
       z: t.z, halfWidth: t.halfWidth })), ...platformLifts.map(shaft)];
-    const path = left - 2;
+    const path = left - 2, court = this.stationForecourt(station);
+    const bollard = { x: 4.65, z: court.startZ + .64, width: .21 };
+    const canopyPosts = [3, 9, 15, 21, 27, 33].map(x => ({ x, z: left - .34, width: .29 }));
     const kiosk = { x: 14, z: right - 1.65, w: 6.4, d: 2.8 };
     const restroom = { x: 28.5, z: left + 3.3, w: 18.4, d: 6.1 };
     const benches = [-27, -18, -9, 9, 17, 28.5].map(x => ({ x, z: left + 8.15, w: 5.2, d: .74 }));
@@ -525,7 +527,7 @@ export class MetroLine {
       ]), { x: restroom.x, z: left + 6.3, w: 7.6, d: .15 }];
     const fixtures = [kiosk, ...benches, ...partitions];
     return { left, right, trackSpan, floors, kiosk, restroom, benches, partitions, fixtures, platforms, openings, holes, upperHoles, lifts, platformLifts, streetLift, tunnel,
-      securityZ: left + 6.4, gateZ: left + 10, exits, transfers, street, lobby, level, floor, path, exitLow, exitHigh };
+      securityZ: left + 6.4, gateZ: left + 10, exits, transfers, street, lobby, level, floor, path, exitLow, exitHigh, court, bollard, canopyPosts };
   }
 
   hallSlabs(station: MetroStation, half: number, left: number, right: number, add: (a: number, b: number, l: number, r: number) => void, upper = false) {

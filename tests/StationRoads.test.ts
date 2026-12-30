@@ -133,6 +133,17 @@ it('peels away from the driving lane on a gradual ramp before turning into the f
   expect(road.ground.access.some(edge => edge.a.junction)).toBe(true);
 });
 
+it('keeps street lamps out of the Yunhai 005 entrance and overhead signs', () => {
+  const { connections, options, height, corridor, target } = setup(4);
+  const road = connections.find(s => s.stationId === 4)!;
+  const mesh = new ServiceMesh(new Scene(), options, height);
+  mesh.update([road], 1, 0, 0, false, corridor);
+  const lamps = mesh.lampPositions.filter(p => Math.abs(p.x - target.x) < 12 && Math.abs(p.z - target.z) <= 70);
+  expect(lamps.length).toBeGreaterThanOrEqual(2);
+  for (const lamp of lamps) expect(Math.abs(lamp.z - target.z)).toBeGreaterThan(14);
+  mesh.dispose();
+});
+
 it('lights a station road and keeps a flared turn open only on the connecting side', () => {
   const { connections, options, height, corridor, surface } = setup(2);
   const road = connections.find(s => s.stationId === 2)!;

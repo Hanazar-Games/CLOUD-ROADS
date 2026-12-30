@@ -17,6 +17,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   const { lobby, level, floor, street } = plan, eaves = lobby + (terminal ? 7.8 : 4.85);
   const { waiting, platform } = plan.floors;
   const bend = line.platformBend(station);
+  const lanes = plan.platforms.map(p => p.lane + 1).join(' / ');
   hall.name = 'rail-hall-' + line.geometry.stationStyle;
   const details = new Group();
   details.name = 'rail-hall-details';
@@ -123,6 +124,10 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     for (const side of [-1, 1]) {
       box(frame, side * 6, level + 3.25, left + 9.8, 4.8, 1.72, .15);
       mount(timetable, side * 6, level + 3.25, left + 9.89, 4.6, 0);
+      const x = side * 6.78;
+      box(frame, x, street + 2.8, left - 1.14, 3.5, 1.24, .18);
+      for (const dx of [-1.22, 1.22]) box(silver, x + dx, street + 3.5, left - 1.14, .07, .24, .07);
+      mount(timetable, x, street + 2.8, left - 1.25, 3.32, Math.PI);
     }
     for (const gap of openings) {
       const side = Math.sign(gap.start);
@@ -591,6 +596,12 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     const height = plan.exitHigh - plan.exitLow;
     for (const dz of [-2.76, 2.76]) {
       box(frame, side * 49, plan.exitHigh + 3.32, z + dz, 20, .34, .34);
+      if (flights.length) {
+        box(glass, side * 49, plan.exitLow + 1.55, z + dz, 19.7, 3.1, .06);
+        box(frame, side * 49, plan.exitLow + .31, z + dz, 20, .62, .18);
+        box(silver, side * 49, plan.exitLow + 1.16, z + dz, 20, .08, .11);
+      }
+      if (plan.tunnel) box(stone, side * 47.5, street - footing / 2, z + dz, 17, footing + .12, .42);
       for (const f of flights) {
         const y = (f.top + f.bottom) / 2;
         box(glass, side * 49, y + 3.1, z + dz, 19.7, Math.abs(f.top - f.bottom), .06);
@@ -609,7 +620,13 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     for (const dz of [-2.72, 2.72]) {
       box(glass, side * 61.45, street + 1.78, z + dz, 4.4, 3.5, .08);
       for (const dx of [59.24, 61.45, 63.65]) box(frame, side * dx, street + 1.78, z + dz, .16, 3.6, .16);
+      box(silver, side * 61.5, street + .24, z + dz, 4.7, .48, .18);
+      box(trim, side * 61.5, street + 1.15, z + dz, 4.7, .09, .12);
+      box(frame, side * 61.5, street + 3.25, z + dz, 4.78, .68, .18);
+      box(light, side * 61.5, street + 2.9, z + dz, 4.75, .045, .18);
     }
+    const facing = z < center ? -1 : 1;
+    label(code + '  ' + station.name + '站 · 2F 大厅', side * 61.5, street + 3.25, z + facing * 2.83, 4.42, facing < 0 ? Math.PI : 0, '#173947', .62);
     box(light, side * 61.5, street + 3.49, z, 4.46, .09, .32);
     box(frame, side * 63.84, street + 3.22, z, .13, 1, 5.65);
     label(code + '  ' + station.name + '站 · 2F 大厅', side * 63.92, street + 3.22, z, 4.72, side * Math.PI / 2);
@@ -637,8 +654,18 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     const name = station.name + (terminal ? '站  RAIL' : '  地铁站');
     if (z === left) {
       for (const side of [-1, 1]) {
-        box(frame, side * 9, lobby + 3.43, left - .2, 6.35, 1.36, .17);
-        label(name + ' · 2F 大厅', side * 9, lobby + 3.43, left - .3, 5.9, Math.PI);
+        box(frame, side * 20.25, lobby - .16, left - .15, 37.5, .52, .32);
+        box(trim, side * 20.25, lobby - .32, left - .33, 37.5, .12, .09);
+        for (const bay of [18, 30, 36]) {
+          const height = eaves - lobby - .68;
+          for (let i = -3; i <= 3; i++) {
+            const x = side * (bay + i * .76);
+            box(i % 2 ? silver : wood, x, lobby + height / 2, left - .4, .19, height, .68).rotation.y = side * .42;
+          }
+        }
+        box(frame, side * 9, lobby + 3.2, left - .25, 9.2, 1.9, .28);
+        box(trim, side * 9, lobby + 2.31, left - .41, 9.22, .13, .08);
+        label(side < 0 ? name + ' · 2F 大厅' : '站台  ' + lanes + '  Platforms', side * 9, lobby + 3.25, left - .42, 8.82, Math.PI, '#142d3e', 1.58);
       }
     } else label(name, 0, eaves - .75, z + .28, 7.4);
   }
@@ -657,9 +684,18 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   for (const side of [-1, 1]) {
     const x = side * 3;
     box(frame, x, street + 3.74, left - 1.2, 3.6, .2, 2.08);
-    box(frame, x, street + 1.86, left - .34, .24, 3.72, .24);
-    box(silver, x, street + .38, left - .34, .29, .72, .29);
-    box(silver, x, street + 3.24, left - 1.28, .14, .14, 2.03).rotation.x = .38;
+    for (const p of plan.canopyPosts) {
+      box(frame, side * p.x, street + 1.86, p.z, .24, 3.72, .24);
+      box(silver, side * p.x, street + .38, p.z, p.width, .72, p.width);
+      box(silver, side * p.x, street + 3.24, left - 1.28, .14, .14, 2.03).rotation.x = .38;
+      box(frame, side * p.x, street + 3.62, left - 1.77, .14, .14, 3.16);
+    }
+    const wing = side * 20.4;
+    box(silver, wing, street + 3.74, left - 1.75, 31.2, .2, 3.2);
+    box(frame, wing, street + 3.62, left - 3.31, 31.2, .39, .21);
+    box(trim, wing, street + 3.69, left - 3.43, 31.2, .2, .08);
+    box(light, wing, street + 3.41, left - 3.31, 31.1, .045, .12);
+    for (let i = 0; i < 4; i++) box(wood, wing, street + 3.59, left - 1.6 - i * .4, 31.2, .1, .27);
     for (const d of [-1, 1]) box(light, x + d * .98, street + 3.62, left - 1.86, .115, .052, 2.75);
     box(trim, side * 2.76, street + 3.06, fascia, .07, .78, .08);
     label(side > 0 ? 'B' : 'A', side * 3.22, street + 3.09, fascia, .84, Math.PI, '#10644e', .84);
@@ -742,7 +778,6 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
         .rotation.x = d * Math.atan(13.5 / span);
     }
     box(frame, 0, lobby + 5.65, center, 15, 3.9, .38);
-    const lanes = line.platformLanesAt(station.id).map(lane => lane + 1).join(' / ');
     for (const [i, text] of [station.name + '站', '站台  ' + lanes + '  Platforms', '↓  乘车  Boarding'].entries())
       label(text, 0, lobby + 6.86 - i * 1.22, center - .21, 6.1, Math.PI, '#162638');
     for (const x of [-6, 6]) box(frame, x, lobby + 10.2, center, .12, 5.6, .14);
@@ -750,7 +785,11 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     const profile = [[0, 0], [0, 1.55, 0], [0, .86, 1.33, 1.48, 1.33, .86, 0]][design.roof];
     const half = [1.6, 3.1, 4.4][design.roof], panel = 2 * half / (profile.length - 1);
     for (const side of [-1, 1]) {
-      box(silver, 0, eaves + .08, center + side * (span / 4 + half / 2), 79, .29, span / 2 - half + .2);
+      const z = center + side * (span / 4 + half / 2), depth = span / 2 - half;
+      box(silver, 0, eaves + .08, z, 79, .29, depth + .2);
+      box(frame, 0, eaves + .2, center + side * (span / 2 + .1), 79.1, .38, .23);
+      for (let x = -39; x <= 39; x += 3.25)
+        box(frame, x, eaves + .26, z, .085, .1, depth);
       box(trim, 0, eaves + .34, center + side * half, 79, .32, .17);
       box(light, 0, eaves + .19, center + side * (half - .09), 78, .05, .06);
     }

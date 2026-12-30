@@ -186,8 +186,12 @@ export class ServiceMesh {
           }
           if (site.stationId !== undefined) {
             if (index % 2 === 0) this.edge(this.markings, a, b, .13, .018, .046, 0, 0xf1bd4c);
-            if (index % 8 === 4 && streetLights > 0) {
-              const pole = { ...rims[index].rightA, heading: Math.atan2(nz, nx), grade: 0, side: 1, halfWidth: aw, halfLength: length / 2 };
+            if (index % 8 === 4 && streetLights > 0 && (!junction || Math.max(Math.abs(a.x - junction.x), Math.abs(a.z - junction.z)) > 16)) {
+              // Keep the poles on the outer curb, clear of the station canopy.
+              const flip = junction && Math.abs(a.z - junction.z) <= 70 && Math.abs(a.x - junction.x) < 14 && nx > 0;
+              const rim = flip ? rims[index].leftA : rims[index].rightA;
+              const heading = Math.atan2(nz, nx) + (flip ? Math.PI : 0);
+              const pole = { ...rim, heading, grade: 0, side: 1, halfWidth: aw, halfLength: length / 2 };
               this.box(this.buildings, pole, 0, 0, 3.4, .16, 6.8, .16, 0x526271);
               this.box(this.buildings, pole, -1, 0, 6.78, 2.2, .14, .16, 0x657785);
               this.box(this.lights, pole, -2, 0, 6.65, 1.1, .14, .42, 0xffffff);

@@ -27,6 +27,24 @@ function setup(structure = 'underground') {
   return { scene, line, station, plan, person, transit, effects, move, tick, world, blocked };
 }
 
+it.each(['underground', 'viaduct'])('keeps the %s sidewalk clear between the canopy supports and forecourt bollards', structure => {
+  const { station, plan, line, world, blocked, person, tick } = setup(structure);
+  const court = line.stationForecourt(station);
+  const atCourt = (dx: number) => {
+    const point = railWorld(station.x + dx, court.startZ + .64);
+    person.reset(point.x, 200 + court.startY, point.z, 0);
+    tick();
+    return world.constrainWalker(person, person.x);
+  };
+  for (const side of [-1, 1]) {
+    expect.soft(blocked(side * 4.1, plan.path, plan.street)).toBe(false);
+    expect.soft(blocked(side * 3, plan.left - .49, plan.street)).toBe(true);
+    expect.soft(atCourt(side * 4.65)).toBe(true);
+  }
+  expect(atCourt(0)).toBe(false);
+  world.dispose();
+});
+
 it('serves all three floors in the same accessible cab only after passing the top-floor gates', () => {
   const { scene, station, plan, person, transit, effects, move, tick, world } = setup();
   const lift = plan.platformLifts[0];

@@ -64,8 +64,8 @@ export class StationTransit {
     const distance = Math.abs(dx);
     const plan = this.plan, height = body.y - this.elevation;
     const across = z - this.line.centerZ(x) + this.line.centerZ(this.station.x);
-    const solid = (cx: number, cz: number, width: number, depth: number) => {
-      const a = dx - cx, b = across - cz;
+    const solid = (cx: number, cz: number, width: number, depth: number, lateral = across) => {
+      const a = dx - cx, b = lateral - cz;
       const along = width / 2 + .31 - Math.abs(a), side = depth / 2 + .31 - Math.abs(b);
       if (along <= 0 || side <= 0) return false;
       if (along < side) body.z += a - (Math.sign(a + body.z - previousZ) || 1) * (width / 2 + .31);
@@ -94,7 +94,9 @@ export class StationTransit {
         (solid(crossing + far.side * 2, mid, .2, span + 3.6) || solid(crossing - far.side * 2, mid, .2, span - 3.6));
     }
     if (Math.abs(height - plan.street) < 1.2) {
-      if (distance > 3 && solid(Math.sign(dx) * 4.1, plan.path, .22, .22)) return true;
+      const side = dx < 0 ? -1 : 1, { bollard } = plan;
+      if (solid(side * bollard.x, bollard.z, bollard.width, bollard.width, z)) return true;
+      for (const p of plan.canopyPosts) if (solid(side * p.x, p.z, p.width, p.width)) return true;
       const post = 10 + Math.round((distance - 10) / 13) * 13;
       if (post >= 10 && post <= 62 && solid(Math.sign(dx) * post, plan.path - 1.45, .2, .2)) return true;
     }
@@ -209,7 +211,9 @@ export class StationTransit {
     }
     const { x, z } = railLocal(person.x, person.z);
     const id = this.line.nearestStationId(x), center = this.line.stationX(id), dx = x - center;
-    if (Math.abs(dx) > (this.paid ? 325 : 98) || Math.abs(z - this.line.centerZ(x)) > this.line.stationTrackSpan(center) + 32) {
+    const offset = z - this.line.centerZ(x), limit = this.line.stationTrackSpan(center) + 32;
+    const onApproach = offset < -limit && Math.abs(dx) <= 6 && z >= this.line.stationForecourt(this.line.stationAt(id)).startZ;
+    if (Math.abs(dx) > (this.paid ? 325 : 98) || (Math.abs(offset) > limit && !onApproach)) {
       if (this.station) this.reset();
       return;
     }

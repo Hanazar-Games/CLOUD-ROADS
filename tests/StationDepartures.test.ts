@@ -47,7 +47,7 @@ test('a stopped NPC has its own departure while the following ETA remains on the
   world.dispose();
 });
 
-test('one live timetable texture feeds every platform and waiting room, clearing stale services', () => {
+test('one live timetable texture feeds both entrances, every platform and the waiting room, clearing stale services', () => {
   const root = new Group(), line = new MetroLine(), station = line.stationAt(8);
   const drawn: string[] = [];
   const ctx = { fillRect() {}, fillText(value: string) { drawn.push(value); } };
@@ -57,8 +57,14 @@ test('one live timetable texture feeds every platform and waiting room, clearing
     return new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: new CanvasTexture(canvas) }));
   }, 240);
   const boards = root.getObjectsByProperty('name', 'station-departures') as Mesh<PlaneGeometry, MeshBasicMaterial>[];
-  const openings = line.hallPlan(station).openings;
-  expect(boards).toHaveLength(openings.length * 2 + 2);
+  const { openings, left, street } = line.hallPlan(station);
+  const outside = boards.filter(board => board.position.z < left);
+  expect(outside.map(board => Math.sign(board.position.x))).toEqual([-1, 1]);
+  for (const face of outside) {
+    expect(Math.cos(face.rotation.y)).toBeLessThan(-.95);
+    expect(face.position.y - face.geometry.parameters.height * face.scale.y / 2 - street).toBeGreaterThan(2.1);
+  }
+  expect(boards).toHaveLength(openings.length * 2 + 4);
   for (const gap of openings) {
     const end = Math.sign(gap.start) * 35;
     const faces = boards.filter(board => Math.abs(board.position.x - end) < .2 && Math.abs(board.position.z - gap.z) < 2);

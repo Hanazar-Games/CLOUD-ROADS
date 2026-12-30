@@ -1871,12 +1871,12 @@ export class MetroWorld {
     const access = this.line.stationAccess(station);
     this.walkway(staticParts, platform, x, access.startZ, access.endZ, access.startY, access.endY, access.halfWidth * 2, false);
     this.halls.set(root, stationHall(root, this.line, station, this.sign.bind(this), this.train.length));
-    const court = this.line.stationForecourt(station);
+    const { court, bollard } = this.line.hallPlan(station);
     this.walkway(staticParts, paving, x, court.startZ, court.endZ, court.startY, court.endY, 12, false);
     for (const side of [-1, 1]) {
-      const post = x + side * 4.65;
-      this.box(staticParts, canopy, post, court.startY + .47, court.startZ + .64, .2, .94, .2);
-      this.box(staticParts, streetLight, post, court.startY + .84, court.startZ + .64, .21, .1, .21);
+      const post = x + side * bollard.x;
+      this.box(staticParts, canopy, post, court.startY + .47, bollard.z, .2, .94, .2);
+      this.box(staticParts, streetLight, post, court.startY + .84, bollard.z, bollard.width, .1, bollard.width);
     }
     for (let i = -5; i <= 5; i++)
       this.box(staticParts, platform, x + i * .78, court.endY + .031, court.endZ - 5.35, .39, .02, 2.4);

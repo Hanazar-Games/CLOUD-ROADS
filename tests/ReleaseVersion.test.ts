@@ -4,14 +4,14 @@ import { version } from '../package.json';
 
 test('package, lockfile and release history use consistent application versions', () => {
   const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
-  expect(version).toBe('5.11.0');
+  expect(version).toBe('5.11.1');
   expect(lock.version).toBe(version); expect(lock.packages[''].version).toBe(version);
   const notes = readFileSync(new URL('../src/ui/ReleaseNotes.ts', import.meta.url), 'utf8');
   const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   expect(changelog).toContain(`## 当前版本：${version}`);
   expect(readme).toContain(`**v${version}**`);
-  expect(changelog.split('## 历史公告')[1].trimStart()).toMatch(/^### 5\.10\.0 — 海岛地形、轨道衔接与联机车队/);
+  expect(changelog.split('## 历史公告')[1].trimStart()).toMatch(/^### 5\.11\.0 — 四站台、站前匝道与公铁立交/);
   expect(changelog.split('## 历史公告')[1]).toContain('### 5.9.0 — 雨后路面、列车客室与自适应渲染');
   expect(changelog.split('## 历史公告')[1]).toContain('### 5.8.0 — 水面倒影、电影调色与材质光影');
   expect(changelog.split('## 历史公告')[1]).toContain('### 5.7.0 — 车站接驳路、出入口与铁路坡度');
@@ -26,7 +26,7 @@ test('package, lockfile and release history use consistent application versions'
   expect(notes).not.toMatch(/\b0\.[123]\.\d+/);
   expect(changelog).not.toMatch(/\b0\.[123]\.\d+/);
   const versions = [...notes.matchAll(/version: '(\d+\.\d+\.\d+)'/g)].map(match => match[1]);
-  expect(versions.slice(0, 5)).toEqual(['5.10.0', '5.9.1', '5.9.0', '5.8.0', '5.7.0']);
+  expect(versions.slice(0, 6)).toEqual(['5.11.0', '5.10.0', '5.9.1', '5.9.0', '5.8.0', '5.7.0']);
   expect(versions).not.toContain(version);
   expect(versions).toEqual(expect.arrayContaining(['5.6.0', '5.5.2', '5.5.1', '5.5.0', '5.4.0', '5.3.1', '5.1.1', '5.1.0', '5.0.0', '4.1.0', '4.0.0', '3.4.0', '3.3.0', '3.2.0', '3.1.0', '3.0.0', '1.32.5', '1.3.10', '1.3.8']));
   expect(changelog.split('## 历史公告')[1]).toContain('### 3.3.0 — 主路谷地、弯道贴轨与列车细节');
