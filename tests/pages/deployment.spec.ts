@@ -6,7 +6,7 @@ const { version } = JSON.parse(readFileSync(new URL('../../package.json', import
 
 test('loads built scripts, styles, workers and the world under the Pages project path', async ({ page }) => {
   // CI renders the 289-chunk scene in software before testing the compact controls.
-  if (process.env.CI) test.setTimeout(300_000);
+  if (process.env.CI) test.setTimeout(600_000);
   const errors: string[] = [], assets: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -32,7 +32,7 @@ test('loads built scripts, styles, workers and the world under the Pages project
   }
   await expect(page.locator('#release-open')).toContainText(`v${version}`);
   await expect(page.locator('[data-metric="Road ready"]')).toHaveText('yes', { timeout: 30_000 });
-  await expect(page.locator('[data-metric="Pending / queued"]')).toHaveText('0 / 0', { timeout: 90_000 });
+  await expect(page.locator('[data-metric="Pending / queued"]')).toHaveText('0 / 0', { timeout: process.env.CI ? 240_000 : 90_000 });
   await expect(page.locator('[data-metric="Active chunks"]')).toHaveText('289');
   await (await control(page, page.locator('#vegetation-toggle'))).click();
   await (await control(page, page.locator('#road-view'))).click();

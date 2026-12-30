@@ -4,7 +4,9 @@ import config from './playwright.config';
 export default defineConfig({
   ...config,
   testDir: './tests/pages',
-  timeout: process.env.CI ? 180_000 : 120_000,
+  // Software rendering can take several seconds per frame on the Pages runner.
+  timeout: process.env.CI ? 420_000 : 120_000,
+  expect: { timeout: process.env.CI ? 30_000 : 5_000 },
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     ...config.use,

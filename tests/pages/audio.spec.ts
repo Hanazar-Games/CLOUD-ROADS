@@ -112,25 +112,27 @@ test('rail horn and music independently produce sound and stop when the page is 
   const action = (name: string) => page.locator(`[data-metro-action="${name}"]`);
   await expect(action('sound')).toHaveAttribute('aria-pressed', 'true');
   await expect(action('music')).toHaveAttribute('aria-pressed', 'false');
-  await action('music').click();
   const peak = () => page.evaluate(() => (Reflect.get(window, 'railAudioPeak') as () => number)());
-  await expect.poll(peak).toBeGreaterThan(.0005);
+  // Capture short sounds between rendered frames, but check silence on the live analyser.
+  const expectSound = async (name: string, threshold: number) => {
+    await page.evaluate(async () => {
+      await Reflect.get(window, 'pagesAudioMeterReady');
+      (Reflect.get(window, 'resetPagesAudio') as () => void)();
+    });
+    await action(name).click();
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'pagesAudioPeak') as number)).toBeGreaterThan(threshold);
+  };
+  await expectSound('music', .0005);
+  await expect(action('music')).toHaveAttribute('aria-pressed', 'true');
   await action('music').click();
   await expect.poll(peak).toBeLessThan(.00015);
-  // A slow renderer can return from click after the entire horn has played.
-  await page.evaluate(async () => {
-    await Reflect.get(window, 'pagesAudioMeterReady');
-    (Reflect.get(window, 'resetPagesAudio') as () => void)();
-  });
-  await action('horn').click();
-  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'pagesAudioPeak') as number)).toBeGreaterThan(.004);
+  await expectSound('horn', .004);
   await action('pause').click();
   await expect(action('horn')).toBeDisabled();
   await expect.poll(peak).toBeLessThan(.00015);
   await action('music').click();
   await expect.poll(peak).toBeLessThan(.00015);
-  await action('pause').click();
-  await expect.poll(peak).toBeGreaterThan(.0005);
+  await expectSound('pause', .0005);
   const hidden = (value: boolean) => page.evaluate(hidden => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -140,7 +142,6 @@ test('rail horn and music independently produce sound and stop when the page is 
   await expect.poll(peak).toBeLessThan(.00015);
   await hidden(false);
   await expect(action('horn')).toBeDisabled();
-  await action('pause').click();
-  await expect.poll(peak).toBeGreaterThan(.0005);
+  await expectSound('pause', .0005);
   expect(errors).toEqual([]);
 });
