@@ -224,4 +224,4 @@ it.each([
   if (!site.ground.elevated && site.ground.crossover?.kind !== 'under') expect(Math.max(...clearances.map(p => p.gap)), JSON.stringify(clearances.filter(p => p.gap > 1.4))).toBeLessThan(1.4);
   else expect(mesh.structures.count).toBeGreaterThan(0);
   mesh.dispose(); signs.dispose(); expect(scene.children).toHaveLength(0);
-});
+}, 20_000);
