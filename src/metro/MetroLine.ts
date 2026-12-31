@@ -1,5 +1,5 @@
 import { TerminalLink } from './TerminalLink';
-import { PLATFORM_TRACK_SPACING, railGradeFromRoad, platformLevelHalf, stationPlatformLength, AIRPORT_METRO_MODELS, AIRPORT_FREIGHT_MODELS, RAIL_GEOMETRY_RANGES, DEFAULT_METRO_LAYOUT, DEFAULT_RAIL_GEOMETRY, type MetroLayout, type RailDeparture, type RailRoute } from './MetroConfig';
+import { METRO_GAP_MAX, PLATFORM_TRACK_SPACING, railGradeFromRoad, platformLevelHalf, stationPlatformLength, AIRPORT_METRO_MODELS, AIRPORT_FREIGHT_MODELS, RAIL_GEOMETRY_RANGES, DEFAULT_METRO_LAYOUT, DEFAULT_RAIL_GEOMETRY, type MetroLayout, type RailDeparture, type RailRoute } from './MetroConfig';
 import { AIRPORT_ACCESS } from '../aviation/AirportAccess';
 import { RAIL_ORIGIN } from './RailFrame';
 import { createRng, hashSeed } from '../world/WorldSeed';
@@ -98,6 +98,7 @@ export const BRIDGE_SPAN = 48;
 export const BRIDGE_DECK_Y = -.53;
 export const BRIDGE_MIN_LIFT = 1.2;
 const VALLEY_STEP = BRIDGE_SPAN / 2;
+const MAX_CROSSING_RATIO = .23;
 interface CrossingRamp { start: number; direction: number }
 interface RailCrossing { start: number; peak: number; end: number; offset: number; ramp?: CrossingRamp }
 const crossingOffset = ({ start, peak, end, offset }: RailCrossing, x: number) =>
@@ -877,7 +878,7 @@ export class MetroLine {
         const height = this.elevation + this.crossingY(peak, ramp);
         if (above ? height < road.y + 10 : road.y < height + 12) continue;
         const offset = RAIL_ORIGIN.x + at(peak) + this.extraWidth - road.x + width;
-        if (offset > (end - start) * .23) continue;
+        if (offset > (end - start) * MAX_CROSSING_RATIO) continue;
         const crossing = { start, peak, end, offset, ramp };
         if (this.fitsCrossing(guide, crossing, at)) return crossing;
       }
@@ -1504,8 +1505,15 @@ export class MetroLine {
     return { main, inset, depot, shoulder, cover, terrace, district, stationDistance, datum, follow, west, width, yardZ, bed, valley, rail, overpass };
   }
 
+  private westOfLine(x: number, z: number) {
+    if (!this.guide || x <= this.airport.join) return false;
+    if (this.sharedBridge && x <= this.sharedBridge.end + 260 + this.sharedBridge.exitRun) return false;
+    // Crossings never use the extended depot or shared-bridge gaps.
+    return z < this.guide.westBound(x) - this.geometry.curve - METRO_GAP_MAX * MAX_CROSSING_RATIO;
+  }
+
   limitFill(x: number, z: number, height: number) {
-    if (x < this.openStart) return height;
+    if (x < this.openStart || this.westOfLine(x, z + 70)) return height;
     const row = this.terrainRows.get(x), main = row?.main ?? this.centerZ(x);
     if (z < main - 70 || z > main + this.extraWidth + 280) return height;
     const inset = row?.inset ?? this.branchOffset(x);
@@ -1517,7 +1525,7 @@ export class MetroLine {
   }
 
   terrainHeight(x: number, z: number, elevation: number, ground: number): number {
-    if (x < this.openStart - TERRAIN_START_BLEND) return ground;
+    if (x < this.openStart - TERRAIN_START_BLEND || this.westOfLine(x, z + 510)) return ground;
     const airport = x >= this.airport.start - 130 && x <= this.airport.join;
     let row = this.terrainRows.get(x);
     const main = row?.main ?? this.centerZ(x);

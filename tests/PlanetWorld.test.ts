@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Scene, PerspectiveCamera } from 'three';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { BiomeSystem } from '../src/biome/BiomeSystem';
@@ -8,6 +8,7 @@ import { WeatherSystem } from '../src/atmosphere/WeatherSystem';
 import { DEFAULT_OPTIONS, surfaceGravity, validWorldOptions } from '../src/world/WorldOptions';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { RoadSpine } from '../src/road/RoadSpine';
+import { railLocal } from '../src/metro/RailFrame';
 import { WalkingPhysics } from '../src/walking/WalkingPhysics';
 
 describe.each(['moon', 'mars'] as const)('%s world', terrain => {
@@ -32,6 +33,14 @@ describe.each(['moon', 'mars'] as const)('%s world', terrain => {
       expect(Number.isFinite(sample.position.y)).toBe(true);
       expect(Math.abs(sample.grade)).toBeLessThanOrEqual(options.maxGrade + 1e-6);
     }
+  });
+  it('skips route generation far west of every possible rail alignment', () => {
+    const height = new HeightFunction('planet', terrain), x = -1e6, z = -730000;
+    const advance = vi.spyOn(height.mainRoad, 'next');
+    const rail = railLocal(x, z), ground = height.roadTerrain.sample(x, z);
+    expect(height.sample(x, z)).toBe(ground);
+    expect(height.metroLine.limitFill(rail.x, rail.z, ground)).toBe(ground);
+    expect(advance).not.toHaveBeenCalled();
   });
   it('generates seeded, continuous terrain at chunk boundaries and far coordinates', () => {
     const a = new HeightFunction('planet', terrain), b = new HeightFunction('planet', terrain), c = new HeightFunction('other', terrain);

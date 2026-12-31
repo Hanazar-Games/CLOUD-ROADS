@@ -282,6 +282,11 @@ export class MainRoadGuide {
     return value;
   }
 
+  westBound(x: number): number {
+    // The spline is a convex combination. Its last knot is at most two steps ahead.
+    return this.home - SLOPE * Math.max(0, x - this.start + this.step);
+  }
+
   lateral(x: number): number {
     if (x <= this.start) return this.home;
     const u = (x - this.start) / this.step, i = Math.floor(u), t = u - i;
