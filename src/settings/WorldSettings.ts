@@ -1,4 +1,4 @@
-import { element } from '../debug/DebugUI';
+import { element, setDisabled, setText } from '../debug/DebugUI';
 import { DEFAULT_OPTIONS, isExtraterrestrial, minimumRoadWidth, supportsRoadValley, validWorldOptions, type WorldOptions } from '../world/WorldOptions';
 
 const fields: Record<keyof WorldOptions, [string, number?]> = {
@@ -18,20 +18,52 @@ const fields: Record<keyof WorldOptions, [string, number?]> = {
   landmarkFirst: ['landmark-first', 0.001], landmarkMin: ['landmark-min', 0.001], landmarkMax: ['landmark-max', 0.001], landmarkLength: ['landmark-length'], landmarkClearance: ['landmark-clearance'],
 };
 
+const units: Record<string, string> = {
+  'shore-city-density': '%', 'water-coverage': '%', 'max-grade': '%', 'mountain-density': '%', 'vegetation-density': '%',
+  'terrain-follow': '%', 'terrain-relief': '%', 'water-level': ' m', 'bridge-height': ' m', 'landmark-length': ' m',
+  'landmark-clearance': ' m', 'road-swing': ' m', 'valley-width': ' m', 'road-period': ' km', 'road-north': ' km', 'region-size': ' km',
+};
+
+function updateReadout(id: string): void {
+  const input = element<HTMLInputElement>(id);
+  const suffix = id === 'highway-radius' ? input.disabled ? ' m · 仅高速生效' : ' m' : units[id];
+  if (suffix) setText(id + '-value', input.value + suffix);
+}
+
 export class WorldSettings {
   private readonly events = new AbortController();
   private applied: Readonly<WorldOptions> = DEFAULT_OPTIONS;
+  private readonly modified = new Set<keyof WorldOptions>();
+  private readonly tab = document.querySelector<HTMLElement>('[data-settings-target="world"]')!;
+  private readonly controls = (Object.keys(fields) as (keyof WorldOptions)[]).map(key => {
+    const [id, scale = 1] = fields[key], node = element<HTMLInputElement>(id);
+    return { key, scale, node, label: node.labels?.[0] };
+  });
   constructor() {
-    for (const [id] of Object.values(fields)) element(id).addEventListener('input', () => this.sync(id), { signal: this.events.signal });
+    const options = { signal: this.events.signal };
+    for (const control of this.controls) {
+      const { node } = control;
+      node.addEventListener('input', () => {
+        if (node.type !== 'range') { this.sync(node.id); return; }
+        updateReadout(node.id);
+        if (node.id === 'road-swing') setDisabled('road-period', node.disabled || node.valueAsNumber === 0);
+        this.updateDraft([control]);
+      }, options);
+    }
+    element('world-discard').addEventListener('click', () => {
+      this.write(this.applied);
+      element('world-options').dispatchEvent(new Event('change', { bubbles: true }));
+      this.tab.focus({ preventScroll: true });
+    }, options);
     this.write(DEFAULT_OPTIONS);
   }
   read(): WorldOptions {
-    const value = Object.fromEntries(Object.entries(fields).map(([key, [id, scale = 1]]) => {
-      const node = element<HTMLInputElement>(id), type = typeof DEFAULT_OPTIONS[key as keyof WorldOptions];
+    const value = Object.fromEntries(this.controls.map(({ key, scale, node }) => {
+      const type = typeof DEFAULT_OPTIONS[key];
       const number = Number(node.value), steps = (number - Number(node.min || 0)) / Number(node.step || 1);
       if (type === 'number' && (!node.value.trim() || !Number.isFinite(number) || number < Number(node.min) || node.max && number > Number(node.max)
         || Math.abs(steps - Math.round(steps)) > 1e-7)) {
-        if (node.disabled) return [key, this.applied[key as keyof WorldOptions]];
+        if (node.disabled) return [key, this.applied[key]];
         throw new Error('道路宽度、高度与密度数值必须在允许范围内。');
       }
       return [key, type === 'boolean' ? node.checked : type === 'number' ? Number(node.value) / scale : node.value];
@@ -47,12 +79,30 @@ export class WorldSettings {
   }
   write(value: Readonly<WorldOptions>): void {
     this.applied = value;
-    for (const [key, [id, scale = 1]] of Object.entries(fields)) {
-      const v = value[key as keyof WorldOptions], node = element<HTMLInputElement>(id);
+    for (const { key, scale, node } of this.controls) {
+      const v = value[key];
       if (typeof v === 'boolean') node.checked = v;
       else node.value = String(typeof v === 'number' ? v * scale : v);
     }
     this.sync();
+  }
+  private updateDraft(controls = this.controls): void {
+    const previous = this.modified.size;
+    for (const { key, scale, node, label } of controls) {
+      const value = this.applied[key];
+      const changed = typeof value === 'boolean' ? node.checked !== value : typeof value === 'number'
+        ? !node.value || Math.abs(Number(node.value) - value * scale) > 1e-7 : node.value !== value;
+      if (changed === this.modified.has(key)) continue;
+      if (changed) this.modified.add(key); else this.modified.delete(key);
+      label?.toggleAttribute('data-modified', changed);
+    }
+    const count = this.modified.size;
+    if (previous === count) return;
+    setText('world-change-count', String(count));
+    if (previous && count) return;
+    element('world-draft').hidden = !count;
+    if (count) this.tab.setAttribute('aria-describedby', 'world-pending');
+    else this.tab.removeAttribute('aria-describedby');
   }
   sync(changed?: string): void {
     const type = element<HTMLSelectElement>('road-type').value as WorldOptions['roadType'];
@@ -73,7 +123,7 @@ export class WorldSettings {
     element('road-width-help').textContent = `5–12 米，步进 0.5 米，不含路肩；${type === 'highway' && !oneWay ? '每个方向单独计算，中央分隔带 4 米。' : '单幅路面总宽。'}当前布局至少 ${min} 米。`;
     const radius = element<HTMLInputElement>('highway-radius');
     radius.disabled = element<HTMLSelectElement>('road-type').value !== 'highway';
-    element('highway-radius-value').textContent = `${radius.value} m${radius.disabled ? ' · 仅高速生效' : ''}`;
+    updateReadout('highway-radius');
     const east = element<HTMLInputElement>('road-eastbound');
     east.disabled = element<HTMLSelectElement>('route-style').value === '0';
     const swing = element<HTMLInputElement>('road-swing');
@@ -89,9 +139,7 @@ export class WorldSettings {
     element('water-help').hidden = disabled;
     element<HTMLInputElement>('region-size').disabled = terrain !== 'mixed';
     element<HTMLInputElement>('valley-width').disabled = !supportsRoadValley(terrain);
-    for (const id of ['shore-city-density', 'water-coverage', 'max-grade', 'mountain-density', 'vegetation-density', 'terrain-follow', 'terrain-relief']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value}%`;
-    for (const id of ['water-level', 'bridge-height', 'landmark-length', 'landmark-clearance', 'road-swing', 'valley-width']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} m`;
-    for (const id of ['road-period', 'road-north', 'region-size']) element(`${id}-value`).textContent = `${element<HTMLInputElement>(id).value} km`;
+    for (const id of Object.keys(units)) updateReadout(id);
     const landmarks = element<HTMLInputElement>('landmark-bridges').checked;
     for (const id of ['landmark-first', 'landmark-min', 'landmark-max', 'landmark-length', 'landmark-clearance']) element<HTMLInputElement>(id).disabled = !landmarks;
     element<HTMLInputElement>('landmark-max').setCustomValidity(landmarks && Number(element<HTMLInputElement>('landmark-min').value) > Number(element<HTMLInputElement>('landmark-max').value) ? '上限不能低于下限。' : '');
@@ -102,6 +150,7 @@ export class WorldSettings {
       min.disabled = max.disabled = !enabled;
       max.setCustomValidity(enabled && Number(min.value) > Number(max.value) ? '上限不能低于下限。' : '');
     }
+    this.updateDraft();
   }
   dispose(): void { this.events.abort(); }
 }

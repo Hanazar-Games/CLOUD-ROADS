@@ -69,7 +69,7 @@ it.each([-0.4, 0.4])('finishes leveling a %s grade before any highway merge', gr
   expect(point.grade).toBe(0);
 });
 
-it('provides four usable deck elevations, broad loop radii and no overlapping ramp decks', () => {
+it('provides four usable deck elevations, compact directional turns and no overlapping ramp decks', () => {
   const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const };
   const center = new RoadSegment(new RoadGenerator('stack-levels', { sample: () => 100 }, options).start, 0, 0).sample(0);
   const plan = highwayInterchange('stack-levels', center, options);
@@ -80,7 +80,18 @@ it('provides four usable deck elevations, broad loop radii and no overlapping ra
     const [a, b, c] = ramp.points.slice(i - 2, i + 1);
     const ab = Math.hypot(b.x - a.x, b.z - a.z), bc = Math.hypot(c.x - b.x, c.z - b.z), ac = Math.hypot(c.x - a.x, c.z - a.z);
     const cross = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x));
-    if (cross > 0.001) expect(ab * bc * ac / (2 * cross)).toBeGreaterThan(300);
+    if (cross > 0.001) expect(ab * bc * ac / (2 * cross)).toBeGreaterThan(options.rampRadius * .96);
+  }
+  for (const r of plan.ramps) {
+    const along = center.heading + r.from * Math.PI / 2;
+    let rotation = 0, last = along;
+    for (const [i, p] of r.points.slice(1).entries()) {
+      const a = r.points[i], heading = Math.atan2(p.x - a.x, a.z - p.z);
+      rotation += Math.atan2(Math.sin(heading - last), Math.cos(heading - last));
+      last = heading;
+      expect(Math.hypot(p.x - center.position.x, p.z - center.position.z)).toBeLessThan(1200);
+    }
+    expect(rotation).toBeCloseTo((r.turn === 'right' ? 1 : -1) * Math.PI / 2, 2);
   }
   for (const [i, ramp] of plan.ramps.entries()) for (const other of plan.ramps.slice(i + 1)) {
     for (const a of ramp.points) for (const b of other.points) if (Math.hypot(a.x - b.x, a.z - b.z) < 10)
@@ -95,13 +106,15 @@ it('keeps the full ramp width level with the carriageway until it clears the mer
   for (const ramp of plan.ramps) for (const p of ramp.points) {
     const u = (p.x - center.position.x) * Math.cos(center.heading) + (p.z - center.position.z) * Math.sin(center.heading);
     const v = (p.x - center.position.x) * Math.sin(center.heading) - (p.z - center.position.z) * Math.cos(center.heading);
-    if (Math.abs(u) < width + 4) expect(p.y).toBeCloseTo(center.position.y, 5);
-    if (Math.abs(v) < width + 4) expect(p.y).toBeCloseTo(plan.upperHeight, 5);
+    if (Math.abs(u) < width + 4 && p.y < center.position.y + 7) expect(p.y).toBeCloseTo(center.position.y, 5);
+    if (Math.abs(v) < width + 4 && p.y < plan.upperHeight + 7) expect(p.y).toBeCloseTo(plan.upperHeight, 5);
   }
 });
 
-it.each(Array.from({ length: 8 }, (_, i) => i))('drives a long semi continuously through ramp %s', index => {
-  const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, routeStyle: 0 as const, maxGrade: 0 };
+it.each((['three', 'four'] as const).flatMap(interchangeLayout =>
+  Array.from({ length: interchangeLayout === 'three' ? 4 : 8 }, (_, index) => ({ interchangeLayout, index }))
+))('drives a long semi continuously through $interchangeLayout-way ramp $index', ({ interchangeLayout, index }) => {
+  const options = { ...DEFAULT_OPTIONS, interchangeLayout, roadType: 'highway' as const, routeStyle: 0 as const, maxGrade: 0 };
   const terrain = { sample: () => 100 }, road = new RoadSpine('drive-stack', terrain, options), network = new RoadNetwork('drive-stack', terrain, options, road);
   while (!road.advanceToDistance(24000)) { /* Load the approach. */ }
   const center = road.segments.find(s => s.start.distance <= 20000 && s.end.distance >= 20000)!.atDistance(20000);

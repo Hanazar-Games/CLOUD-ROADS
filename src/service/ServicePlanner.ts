@@ -1,5 +1,4 @@
 import { railLocal } from '../metro/RailFrame';
-import type { MetroLine } from '../metro/MetroLine';
 import type { RoadTerrain } from '../road/RoadGenerator';
 import type { RoadSample } from '../road/RoadSegment';
 import { roadProfile } from '../road/RoadProfile';
@@ -13,21 +12,28 @@ import { serviceCrossover } from './ServiceCrossover';
 import { serviceFacility, type ServiceFacility } from './ServiceArchitecture';
 import { MERGE_END, serviceMerge } from './ServiceMerge';
 import { Garage, GARAGE_APRON } from '../garage/Garage';
-import { connectGarage } from '../garage/GarageAccess';
+import { connectGarage, garageOverRail } from '../garage/GarageAccess';
 import { TunnelDetector, type TunnelSpan } from '../tunnel/TunnelDetector';
 import { accessQuads } from '../road/SurfaceRibbon';
 import { exposedBarriers, roadBarrierQuads } from '../road/RampBarrier';
 
 const SERVICE_HALF_LENGTH = 245;
 
-export interface ServiceArea { id: number; stationId?: number; sample: RoadSample; start: number; end: number; ground: ServiceGround; facility?: ServiceFacility; garages?: Garage[]; mergeEnd?: number; accessSide?: number; accessWindows?: { start: number; end: number; side: number }[] }
+function garageSite(pad: ServicePad) {
+  const heading = pad.heading - pad.side * Math.PI / 2;
+  const entry = padPoint(pad, pad.side * (pad.halfWidth + 95), -100);
+  return { heading, position: { x: entry.x - Math.cos(heading) * 64 - Math.sin(heading) * 80, y: pad.y,
+    z: entry.z - Math.sin(heading) * 64 + Math.cos(heading) * 80 } };
+}
+
+export interface ServiceArea { id: number; stationId?: number; stationName?: string; sample: RoadSample; start: number; end: number; ground: ServiceGround; facility?: ServiceFacility; garages?: Garage[]; mergeEnd?: number; accessSide?: number; accessWindows?: { start: number; end: number; side: number }[] }
 
 export class ServicePlanner {
   private readonly profile;
   private readonly cache = new Map<number, ServiceArea>();
   private readonly tunnels: TunnelDetector;
 
-  constructor(private readonly seed: string, private readonly terrain: RoadTerrain & { metroLine?: MetroLine }, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  constructor(private readonly seed: string, private readonly terrain: RoadTerrain, private readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
     this.profile = roadProfile(options);
     this.tunnels = new TunnelDetector(terrain, options);
   }
@@ -45,8 +51,9 @@ export class ServicePlanner {
     const line = this.terrain.metroLine;
     if (line) {
       const { x, z } = railLocal(pad.x, pad.z);
-      const span = Math.abs(sin) * width + Math.abs(cos) * length + 70;
+      const along = Math.abs(sin) * width + Math.abs(cos) * length, span = along + 70;
       const across = Math.abs(cos) * width + Math.abs(sin) * length;
+      if (line.overlapsTracks(x, z, along, across)) return false;
       for (const station of line.stationsIn(x - span, x + span)) {
         const center = line.centerZ(station.x);
         if (z + across >= center - 40 && z - across <= center + line.extraWidth + 32) return false;
@@ -97,7 +104,9 @@ export class ServicePlanner {
           bucket = Math.floor(sample.distance / 24);
           let cost = Math.abs(sample.grade) * 5000 + Math.abs(sample.curvature) * 50000 + Math.abs(sample.distance - target) * 0.025;
           for (const side of this.options.roadType === 'highway' && !this.options.oneWay ? [-1, 1] : [1]) {
-            if (!this.clear(this.pad(sample, side, facility), roadIndex, edges)) { cost = Infinity; break; }
+            const pad = this.pad(sample, side, facility);
+            if (!this.clear(pad, roadIndex, edges)) { cost = Infinity; break; }
+            if (facility === 'garage' && garageOverRail(garageSite(pad).position, this.terrain.metroLine)) cost += 20;
             const offset = side * (this.profile.outerHalfWidth + PARK_HALF_WIDTH + 17);
             for (const along of [-PARK_HALF_LENGTH, 0, PARK_HALF_LENGTH]) {
               const x = sample.position.x + Math.cos(sample.heading) * offset + Math.sin(sample.heading) * along;
@@ -177,16 +186,13 @@ export class ServicePlanner {
         if (cross) cross.barriers = exposedBarriers(cross.barriers, surfaces);
         if (facility === 'garage' && !elevated) {
           site.garages = pads.flatMap(pad => {
-            const heading = pad.heading - pad.side * Math.PI / 2;
-            const entry = padPoint(pad, pad.side * (pad.halfWidth + 95), -100);
-            const position = { x: entry.x - Math.cos(heading) * 64 - Math.sin(heading) * 80, y: pad.y,
-              z: entry.z - Math.sin(heading) * 64 + Math.cos(heading) * 80 };
+            const { position, heading } = garageSite(pad);
             const reserved = roadIndex!.nearest(position.x, position.z, GARAGE_APRON + this.profile.outerHalfWidth + 15);
             const supported = [0, GARAGE_APRON / 2, GARAGE_APRON].every(radius => Array.from({ length: 16 }, (_, i) => {
               const angle = i / 16 * Math.PI * 2;
               return this.terrain.sample(position.x + Math.cos(angle) * radius, position.z + Math.sin(angle) * radius) >= position.y - 4;
             }).every(Boolean));
-            if (reserved || !supported) return [];
+            if (reserved || !supported || garageOverRail(position, this.terrain.metroLine)) return [];
             const garage = new Garage(this.seed, position, 3, `service:${sample.routeId ?? 'root'}:${id}:${pad.side}`, heading);
             connectGarage(garage, { ...padPoint(pad, pad.side * (pad.halfWidth - 4), -100), slopeX: 0, slopeZ: 0 }, heading + Math.PI);
             return [garage];

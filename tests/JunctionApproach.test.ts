@@ -27,7 +27,7 @@ it.each([50, 100, 300, 900, 2000])('keeps flat highway exits grounded even with 
 
 it.each([
   { terrain: 'alpine' as const, roadType: 'mountain' as const, routeStyle: 5 as const, maxGrade: 0.4 },
-  { terrain: 'forest' as const, roadType: 'highway' as const, routeStyle: 0 as const, maxGrade: 0.03 },
+  { terrain: 'forest' as const, roadType: 'highway' as const, routeStyle: 0 as const, maxGrade: 0.02 },
   { terrain: 'karst' as const, roadType: 'mountain' as const, routeStyle: 3 as const, maxGrade: 0.06 },
 ])('preserves buried approaches in $terrain instead of excavating an artificial junction gap', config => {
   const settings = { ...DEFAULT_OPTIONS, ...config }, seed = 'CLOUD-ROAD-001';

@@ -14,7 +14,7 @@ it.each([0.025, 0.06])('retains mountain branching routes with separated crossin
   const point = root.segments.find(s => s.start.distance <= 20000 && s.end.distance >= 20000)!.atDistance(20000);
   for (let i = 0; i < 180; i++) network.update(point.position.x, point.position.z, point.position.y + 1, 4000);
   const junction = network.junctions[0];
-  expect(junction.exits).toHaveLength(3);
+  expect(junction.exits).toHaveLength(2);
   const branches = junction.exits.map(id => network.routes.find(r => r.id === id)!);
   const scene = new Scene(), signs = new RoadSigns(scene, options), details = new JunctionMesh(scene, options);
   signs.update(root.samples, [], [], 1, 0, 0, [], [junction]); details.update([junction], network.routes, 1, 0, 0); scene.updateMatrixWorld(true);
@@ -31,7 +31,8 @@ it.each([0.025, 0.06])('retains mountain branching routes with separated crossin
     expect(first.position.y - ramp.sample.position.y).toBeCloseTo(0.015, 5);
     expect(root.openings.some(o => o.start <= ramp.sample.distance && o.end >= ramp.sample.distance + 260)).toBe(true);
     const end = branch.definition.prefix.at(-1)!.end;
-    expect(Math.cos(end.heading - point.heading)).toBeCloseTo(i === 2 ? -1 : 0, 5);
+    expect(end.heading - point.heading).toBeCloseTo((i ? 1 : -1) * Math.PI / 2, 5);
+    expect(end.distance).toBeLessThan(1500);
     for (const other of branches.slice(i + 1)) for (const sample of branch.road.samples.filter((s, index) => index % 3 === 0 && s.distance > 300 && s.distance < end.distance)) {
       const near = other.road.nearest(sample.position.x, sample.position.z)!;
       if (Math.hypot(sample.position.x - near.position.x, sample.position.z - near.position.z) < roadProfile(options).outerHalfWidth * 2 + 5)

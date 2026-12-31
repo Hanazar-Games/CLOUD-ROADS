@@ -1,6 +1,6 @@
 import { ROAD_START } from '../../src/road/RoadSegment';
 import { expect, test, type Page } from '@playwright/test';
-import { ignite, control, toggleSettings } from './settings';
+import { ignite, control, toggleSettings, nextDebugSample } from './settings';
 
 const metric = (page: Page, name: string) => page.locator(`[data-metric="${name}"]`);
 async function start(page: Page) {
@@ -35,10 +35,8 @@ test('walks, accelerates into running and sprinting, jumps once and freezes safe
   await page.keyboard.up('Space');
   await page.keyboard.down('KeyW'); await page.keyboard.press('Slash');
   await expect(page.locator('#walking-status')).toHaveText('已暂停');
-  const paused = await metric(page, 'Walking position').evaluate(field => new Promise<string>(resolve => {
-    const observer = new MutationObserver(() => { observer.disconnect(); resolve(field.textContent!); });
-    observer.observe(field, { childList: true });
-  }));
+  await nextDebugSample(page);
+  const paused = await metric(page, 'Walking position').textContent();
   await page.keyboard.press('Slash'); await page.waitForTimeout(350);
   await expect(metric(page, 'Walking position')).toHaveText(paused!);
   await page.keyboard.up('KeyW'); await page.keyboard.down('KeyW');

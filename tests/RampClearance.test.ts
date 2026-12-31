@@ -7,6 +7,7 @@ import { RoadGenerator } from '../src/road/RoadGenerator';
 import { RoadSegment } from '../src/road/RoadSegment';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { accessQuads, ribbonHeight } from '../src/road/SurfaceRibbon';
+import { appendRibbonSlab } from '../src/road/RibbonGeometry';
 import { InterchangeMesh } from '../src/road/InterchangeMesh';
 import { highwayInterchange } from '../src/road/HighwayInterchange';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
@@ -19,6 +20,24 @@ const points: ServiceAccessPoint[] = [
   { x: 4, y: 101, z: -16, slopeX: 0.18, slopeZ: -0.06, halfWidth: 3.5 },
 ];
 const access = points.slice(1).map((b, i) => ({ a: points[i], b }));
+
+it('recesses both box-girder webs beneath the deck lip and joins them across a banked curve', () => {
+  const road = accessQuads(access), rims = accessQuads(access, .25);
+  const [a, b] = road.map((quad, i) => {
+    const data: number[] = [];
+    appendRibbonSlab(data, quad, rims[i], { x: 0, z: 0 }, 1.4);
+    return Array.from({ length: data.length / 3 }, (_, j) => new Vector3().fromArray(data, j * 3));
+  });
+  const { leftB: left, rightB: right } = rims[0];
+  for (const [p, q] of [[left, right], [right, left]]) {
+    const inset = (v: Vector3) => (v.x - p.x) / (q.x - p.x);
+    const web = a.filter(v => inset(v) > .07 && inset(v) < .24
+      && Math.abs(v.z - p.z - inset(v) * (q.z - p.z)) < .001);
+    expect(web.length).toBeGreaterThan(0);
+    expect(web.some(v => Math.abs(v.y - p.y - inset(v) * (q.y - p.y) + 1.45) < .001)).toBe(true);
+    for (const v of web) expect(b.some(other => other.distanceTo(v) < .00001)).toBe(true);
+  }
+});
 
 it.each(['service', 'interchange'] as const)('keeps %s concrete below the entire pavement through bank transitions and bends', kind => {
   const scene = new Scene(), ground = { pads: [], access, barriers: [], elevated: false };

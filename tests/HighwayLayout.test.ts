@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Matrix4, Scene, Vector3 } from 'three';
 import { barrierMatrix } from '../src/road/RoadHardwareGeometry';
+import { destinationBoards } from '../src/road/DestinationBoards';
 import { RoadSigns } from '../src/road/RoadSigns';
 import { signLabels } from '../src/road/SignAtlas';
 import { DEFAULT_OPTIONS, validWorldOptions } from '../src/world/WorldOptions';
@@ -113,13 +114,67 @@ it('connects the three-way upper road to both mainline directions without a four
   for (let i = 0; i < 25; i++) network.update(p.x, p.z, p.y + 1, 4000);
   const junction = network.junctions[0];
   expect(junction.exits).toHaveLength(1);
+  const plan = junction.interchange!;
+  expect(plan.ground.access.length).toBe(plan.ramps.reduce((n, r) => n + r.points.length - 1, 0));
+  expect(plan.upperStart).toBeGreaterThan(0);
   expect(junction.interchange!.ramps.map(r => [r.from, r.to])).toEqual([[0, 1], [2, 1], [3, 0], [3, 2]]);
   const branch = network.routes.find(r => r.id === junction.exits[0])!;
   expect(branch.road.openings).toHaveLength(4);
+  const start = branch.road.samples[0];
+  const split = junction.interchange!.ramps.filter(r => r.turn === 'right');
+  for (const r of split) {
+    const p = r.from === 3 ? r.points[0] : r.points.at(-1)!;
+    expect(Math.hypot(p.x - start.position.x, p.z - start.position.z)).toBeLessThan(40);
+    expect(p.halfWidth).toBeGreaterThan(4);
+  }
   for (const ramp of junction.interchange!.ramps) {
     const p = ramp.from === 3 ? ramp.points[0] : ramp.points.at(-1)!;
     expect(branch.road.nearest(p.x, p.z)?.opening).toBeDefined();
   }
+});
+
+it.each(['three', 'four'] as const)('previews every directional exit from the correct arm of a %s-way interchange', interchangeLayout => {
+  const settings = { ...options, interchangeLayout, rampCount: 8 };
+  const road = new RoadSpine('previews', terrain, settings), network = new RoadNetwork('previews', terrain, settings, road);
+  while (!road.advanceToDistance(16000)) { /* load the approach */ }
+  const p = road.samples.find(p => p.distance >= 12000)!.position;
+  for (let i = 0; i < 30; i++) network.update(p.x, p.z, p.y + 1, 4000);
+  const samples = network.routes.flatMap(r => r.road.samples);
+  const j = network.junctions[0], plan = j.interchange!;
+  const boards = destinationBoards(samples, [], [], [], [j], false);
+  for (const ramp of plan.ramps) {
+    const start = ramp.points[0];
+    const label = ramp.turn === 'left' ? '互通左转' : '互通右转';
+    const match = boards.find(b => b.label === label && Math.hypot(b.sample.position.x - start.x, b.sample.position.z - start.z) < 400);
+    expect(match, `${ramp.from} → ${ramp.to}`).toBeDefined();
+    const travel = match!.sample.heading + (match!.side === 1 ? 0 : Math.PI);
+    expect(Math.cos(travel - j.sample.heading - ramp.from * Math.PI / 2)).toBeCloseTo(1);
+  }
+  const signs = new RoadSigns(new Scene(), settings);
+  signs.update(samples, [], [], 1, 0, 0, [], [j]);
+  const tiles = signs.boards.geometry.getAttribute('signTile');
+  const labels = Array.from({ length: signs.boards.count }, (_, i) => signLabels[tiles.getX(i)]);
+  for (const turn of ['LEFT', 'RIGHT'])
+    expect(labels.filter(label => label === turn + ' >\n200 M')).toHaveLength(plan.ramps.length / 2);
+  const markers: { at: Vector3; facing: Vector3; label: string }[] = [];
+  labels.forEach((label, i) => {
+    if (label !== '<' && label !== '>') return;
+    const matrix = new Matrix4();
+    signs.boards.getMatrixAt(i, matrix);
+    markers.push({ at: new Vector3().setFromMatrixPosition(matrix).add(signs.boards.position),
+      facing: new Vector3().setFromMatrixColumn(matrix, 2), label });
+  });
+  for (const ramp of plan.ramps) {
+    const side = ramp.turn === 'left' ? 1 : -1;
+    const matches = markers.filter(({ at, facing, label }) => ramp.points.some((p, i) => {
+      if (i <= ramp.entryEnd || i >= ramp.exitStart || Math.abs(at.y - p.y - 1.85) > .05) return false;
+      const a = ramp.points[i - 1], b = ramp.points[i + 1], angle = Math.atan2(b.x - a.x, a.z - b.z);
+      return label === (side > 0 ? '<' : '>') && facing.z * Math.cos(angle) - facing.x * Math.sin(angle) > .95
+        && Math.hypot(at.x - p.x - side * Math.cos(angle) * 3.9, at.z - p.z - side * Math.sin(angle) * 3.9) < .1;
+    }));
+    expect(matches.length).toBeGreaterThanOrEqual(4);
+  }
+  signs.dispose();
 });
 
 it('keeps highway shoulders protected and joins merge rails beyond both access boundaries', () => {

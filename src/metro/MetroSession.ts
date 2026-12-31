@@ -91,7 +91,7 @@ export class MetroSession {
         <button data-metro-action="pause">暂停 · P</button></header>
       <div class="metro-route" id="metro-route" aria-label="铁路站序">
         <div class="metro-route-summary"><strong data-metro-value="next"></strong><span data-metro-value="distance"></span>
-          <button data-metro-action="trip" aria-expanded="false" aria-controls="metro-direct metro-airport metro-speed-form">选站与调速</button>
+          <button data-metro-action="trip" aria-expanded="false" aria-controls="metro-direct metro-airport metro-speed-form metro-speed-actions">选站与调速</button>
         </div>
         <div class="metro-route-stops"><span data-metro-station></span><span data-metro-station></span><span data-metro-station></span></div>
         <progress aria-label="线路位置" max="${routeLength}" value="0"></progress>
@@ -113,6 +113,10 @@ export class MetroSession {
           <button type="submit">调速</button>
           ${train.tuning.derailment ? '<button type="button" data-metro-action="disable-derailment">关闭弯道超速脱轨</button>' : ''}
         </form>
+        <div class="metro-trip" id="metro-speed-actions">
+          <button type="button" id="metro-speed-free">无电子限速</button>
+          <button type="button" id="metro-speed-restore">恢复原设置</button>
+        </div>
         <p class="metro-stock-name">${train.freight ? freightModel(train.freight).name : METRO_MODELS[this.subway.model].name}</p>
         <p class="metro-speed-policy" data-metro-value="speed-policy"></p>
         <p class="metro-speed-policy" data-metro-value="skip" hidden></p>
@@ -129,7 +133,7 @@ export class MetroSession {
       <div class="metro-lower" id="metro-lower">
       <section class="metro-telemetry" aria-label="行车仪表">
         <div class="metro-dial"><div class="metro-dial-ring" aria-hidden="true"></div><div class="metro-speed"><strong data-metro-value="speed">0</strong><small>km/h</small></div></div>
-        <div class="metro-limits"><div><small>线路限速</small><strong data-metro-value="limit">80</strong></div><div><small>允许速度</small><strong data-metro-value="permitted">80</strong></div></div>
+        <div class="metro-limits"><div><small data-metro-value="limit-source">线路限速</small><strong data-metro-value="limit">80</strong></div><div><small>允许速度</small><strong data-metro-value="permitted">80</strong></div></div>
         <dl class="metro-metrics"><div><dt>加速度</dt><dd data-metro-value="acceleration"></dd></div><div><dt>坡度</dt><dd data-metro-value="grade"></dd></div><div><dt>全常用制动估算</dt><dd data-metro-value="stopping"></dd></div></dl>
       </section>
       <section class="metro-console" aria-label="列车操纵">
@@ -213,12 +217,19 @@ export class MetroSession {
     }, options);
     const speedForm = this.root.querySelector<HTMLFormElement>('#metro-speed-form')!;
     const cap = speedForm.querySelector('input')!;
-    speedForm.addEventListener('submit', event => {
-      event.preventDefault();
-      train.tuning = cap.value === '' ? this.savedTuning : { ...this.savedTuning, speedMode: 'custom', maxSpeed: cap.valueAsNumber };
+    const applyTuning = (tuning: RailTuning) => {
+      train.tuning = tuning;
+      if (tuning.speedMode !== 'custom' || tuning === this.savedTuning) cap.value = '';
       this.root.focus({ preventScroll: true });
       this.sync();
+    };
+    speedForm.addEventListener('submit', event => {
+      event.preventDefault();
+      applyTuning(cap.value === '' ? this.savedTuning : { ...this.savedTuning, speedMode: 'custom', maxSpeed: cap.valueAsNumber });
     }, options);
+    this.root.querySelector('#metro-speed-free')!.addEventListener('click', () =>
+      applyTuning({ ...this.savedTuning, speedMode: 'unrestricted' }), options);
+    this.root.querySelector('#metro-speed-restore')!.addEventListener('click', () => applyTuning(this.savedTuning), options);
     this.audioMix.addEventListener('input', event => {
       const input = event.target as HTMLInputElement;
       const channel = input.dataset.railAudio as RailAudioChannel;
@@ -416,7 +427,12 @@ export class MetroSession {
     else if (action === 'trip') setAttribute(this.buttons.trip, 'aria-expanded', this.buttons.trip.getAttribute('aria-expanded') !== 'true');
     else if (action === 'return') { this.exit(); return; }
     else if (action === 'sound') this.sound.toggle();
-    else if (action === 'music') this.sound.toggleMusic();
+    else if (action === 'music') {
+      this.sound.toggleMusic();
+      const input = this.audioMix.querySelector<HTMLInputElement>('#rail-audio-music')!;
+      input.valueAsNumber = Math.round(this.sound.volume('music') * 100);
+      setText(this.audioMix.querySelector<HTMLOutputElement>('#rail-audio-music-value')!, `${input.value}%`);
+    }
     else if (action === 'points') {
       if (!train.canSelectSiding) return;
       train.selectSiding(!train.sidingSelected);
@@ -496,7 +512,8 @@ export class MetroSession {
     const inbound = train.route === 'airport' && train.direction < 0;
     const direction = onLink ? train.direction > 0 ? '沿线方向' : '航站楼方向' : train.direction > 0 ? inAirport || train.x >= line.airport.firstJoin ? '沿线方向' : '机场方向'
       : inYard ? '车辆段方向' : inbound || train.x >= line.airport.join ? '机场方向' : '山路方向';
-    const { speed, limit, permitted } = railReadout(train);
+    const { speed, limit, permitted, source } = railReadout(train);
+    setText(this.values['limit-source'], source);
     setText(this.values.speed, speed);
     setText(this.values.limit, Number.isFinite(limit) ? limit : '∞');
     setText(this.values.permitted, Number.isFinite(permitted) ? permitted : '∞');
@@ -516,7 +533,7 @@ export class MetroSession {
     setText(this.values.next, atTerminal ? '云海国际机场铁路总站' : inYard ? '云海车辆段'
       : station ? `${station.name}站` : next ? `下一站 ${next.name}` : train.stoppingLane ? '线路终点' : '直通线');
     setText(this.values.distance, inYard ? `距接轨 ${Math.round(line.turnout - train.x)} m`
-      : atTerminal || station ? `${(atTerminal ? train.lane : train.mainLane) + 1} 号站台` : !train.stoppingLane ? `${train.lane + 1} 号股道`
+      : atTerminal || station ? `${atTerminal ? train.lane + 1 : train.line.platformNumber(train.mainLane)} 号站台` : !train.stoppingLane ? `${train.lane + 1} 号股道`
         : `${Math.round(next ? Math.abs(next.x - train.x) : train.endDistance)} m`);
     this.values.skip.hidden = !skip;
     if (skip) setText(this.values.skip, `自动驾驶直通 · ${skip.name}`);
@@ -613,7 +630,8 @@ export class MetroSession {
     setAttribute(this.root, 'data-rail-npcs', String(count));
     this.values.opposing.hidden = !npc;
     if (npc) setText(this.values.opposing, `对向列车 ×${count} · ${npc.freight ? freightModel(npc.freight).name : METRO_MODELS[npc.model].name} · ${Math.round(Math.abs(npc.x - train.x))} m · ${this.subway.opposingStyle} · ${Math.round(npc.speed * 3.6)} km/h`);
-    const from = stops[0].id === 0 ? train.routeStart : stops[0].x - (stops[0].id < 0 ? 80 : 126), to = stops[2].x + 175;
+    const first = stops[0].x - (stops[0].id < 0 ? 80 : 126);
+    const from = stops[0].id === 0 && train.x < first ? train.routeStart : first, to = stops[2].x + 175;
     if (this.route.max !== to - from) this.route.max = to - from;
     this.route.value = Math.max(0, Math.min(to - from, train.x - from));
     this.stops.forEach((node, i) => {

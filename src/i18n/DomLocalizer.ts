@@ -22,13 +22,6 @@ export function sourceText(node: Node): string {
   return [...node.childNodes].map(sourceText).join('');
 }
 
-export function sourceClone<T extends Node>(node: T): T {
-  const copy = node.cloneNode(false) as T;
-  if (node.nodeType === Node.TEXT_NODE) copy.textContent = sourceText(node);
-  else for (const child of node.childNodes) copy.appendChild(sourceClone(child));
-  return copy;
-}
-
 export class DomLocalizer {
   private readonly observer = new MutationObserver(records => {
     this.observer.disconnect();
@@ -40,10 +33,14 @@ export class DomLocalizer {
     for (const node of roots) if (node.isConnected) this.walk(node);
     this.observe();
   });
-  constructor(private readonly root: HTMLElement, private language: Language) { this.setLanguage(language); }
+  private language: Language = 'zh-CN';
+  constructor(private readonly root: HTMLElement, language: Language) { this.setLanguage(language); }
   setLanguage(language: Language): void {
+    document.documentElement.lang = language;
+    if (this.language === language) return;
     this.observer.disconnect(); this.language = language;
-    document.documentElement.lang = language; this.walk(this.root); this.observe();
+    this.walk(this.root);
+    if (language !== 'zh-CN') this.observe();
   }
   private observe(): void {
     this.observer.observe(this.root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: attributeNames });

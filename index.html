@@ -62,9 +62,18 @@
         <p id="multiplayer-status" role="status"></p>
       </dialog>
       <dialog id="explorer" class="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-help">
-        <header class="settings-header"><div><p class="eyebrow">CLOUD ROADS / CONTROL CENTER</p><h2 id="settings-title">旅程设置</h2></div><button id="settings-close" type="button" aria-label="关闭设置">返回旅程 <kbd>Esc</kbd></button></header>
-        <p id="settings-help">设置期间暂停行驶，声音可试听。拖动滑条或输入数值后按 Enter；Esc 取消编辑。Ctrl / ⌘ K 搜索。</p>
-        <div class="settings-search"><label for="settings-search">搜索全部设置与操作</label><div class="settings-search-row"><input id="settings-search" type="search" placeholder="搜索车型、植被、雨刮、音量…" autocomplete="off" aria-controls="settings-search-results" aria-describedby="settings-search-status" /><button id="settings-search-clear" type="button" disabled>清除</button></div><div class="settings-quick" aria-label="常用设置"><span>常用</span><button type="button" data-settings-shortcut="vehicle-kind">载具</button><button type="button" data-settings-shortcut="tree-density">植被数量</button><button type="button" data-settings-shortcut="weather-clear">天气</button><button type="button" data-settings-shortcut="master-volume">音量</button></div><span id="settings-search-status" role="status"></span><div id="settings-search-results" aria-label="搜索结果" hidden></div></div>
+        <header class="settings-header"><div><p class="eyebrow">CLOUD ROADS / CONTROL CENTER</p><h2 id="settings-title">旅程设置</h2></div>
+          <p id="settings-help">设置期间暂停行驶，声音可试听。拖动滑条或输入数值后按 Enter；Esc 取消编辑。Ctrl / ⌘ K 搜索。</p>
+          <button id="settings-close" type="button" aria-label="关闭设置">返回旅程 <kbd>Esc</kbd></button></header>
+        <div class="settings-search"><label for="settings-search">搜索全部设置与操作</label><div class="settings-search-row">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input id="settings-search" aria-keyshortcuts="Control+k Meta+k" type="search" placeholder="搜索车型、植被、雨刮、音量…" autocomplete="off" aria-controls="settings-search-results" aria-describedby="settings-search-status" />
+            <button id="settings-search-clear" type="button" disabled>清除</button>
+          </div>
+          <div class="settings-quick" aria-label="常用设置"><span>常用</span><button type="button" data-settings-shortcut="vehicle-kind">载具</button><button type="button" data-settings-shortcut="tree-density">植被数量</button><button type="button" data-settings-shortcut="weather-clear">天气</button><button type="button" data-settings-shortcut="master-volume">音量</button></div>
+          <span id="settings-search-status" role="status"></span>
+          <div id="settings-search-results" aria-label="搜索结果" hidden></div>
+        </div>
         <div class="settings-layout"><nav class="settings-nav" aria-label="设置分类"><button type="button" data-settings-target="language" aria-controls="settings-language">语言 / Language</button><button type="button" data-settings-target="driving" aria-controls="settings-driving">驾驶与视角</button><button type="button" data-settings-target="autopilot" aria-controls="settings-autopilot">自动驾驶</button><button type="button" data-settings-target="bindings" aria-controls="settings-bindings">快捷键</button><button type="button" data-settings-target="equipment" aria-controls="settings-equipment">车载设备</button><button type="button" data-settings-target="traffic" aria-controls="settings-traffic">NPC 交通</button><button type="button" data-settings-target="garage" aria-controls="settings-garage">地下停车场</button><button type="button" data-settings-target="world" aria-controls="settings-world">世界与道路</button><button type="button" data-settings-target="rail" aria-controls="settings-rail">铁路与地铁</button><button type="button" data-settings-target="weather" aria-controls="settings-weather">天气与时间</button><button type="button" data-settings-target="graphics" aria-controls="settings-graphics">性能与画质</button><button type="button" data-settings-target="audio" aria-controls="settings-audio">声音与音乐</button><button type="button" data-settings-target="diagnostics" aria-controls="settings-diagnostics">诊断与日志</button><button type="button" data-settings-target="presets" aria-controls="settings-presets">我的预设</button><button type="button" data-settings-target="explore" aria-controls="settings-explore">探索工具</button></nav><div class="settings-content" id="settings-content">
 <section class="settings-category" id="settings-language" aria-labelledby="heading-language"><h3 id="heading-language">语言 / Language</h3>
         <label for="interface-language">界面语言</label>
@@ -325,7 +334,7 @@
         </section>
 <section class="settings-category" id="settings-garage" aria-labelledby="heading-garage"><h3 id="heading-garage">地下停车场</h3>
           <details class="world-options" open><summary>加载、照明与停放车辆</summary>
-          <p class="panel-help">独立 B1–B5 车库由双层互通连接主路：四条方向匝道、上层横向连桥与两侧进出入口，可从主路两个方向进出。系统检查坡度和净空，入口附近的隧道会留出露天接驳段。部分服务区另有 B1–B3 车库；地下楼层以直线折返双向坡道连接，坡度最高约 11%。按车位尺寸停放小车、客车与半挂，按 F 开门上车、{Ignition} 点火驾驶。</p>
+          <p class="panel-help">独立 B1–B5 车库通过立交连接主路。双向主路有四条定向匝道，单向主路只设顺行入口和出口。系统检查坡度和净空，入口附近的隧道会留出露天接驳段。部分服务区另有 B1–B3 车库。地下楼层以直线折返双向坡道连接，坡度最高约 11%。按车位尺寸停放小车、客车与半挂，按 F 开门上车、{Ignition} 点火驾驶。</p>
           <label for="garage-loading">楼层加载方式</label><select id="garage-loading"><option value="floor">逐层加载 · 预加载相邻层</option><option value="all">全部楼层加载</option></select>
           <p class="panel-help">逐层模式减少远处楼层细节和车辆的渲染；基础楼板与外墙持续保留。全部模式加载附近车库的所有楼层细节及停放车辆，占用更多内存。</p>
           <label class="slider-label" for="garage-light">车库照明亮度 <output id="garage-light-value">100%</output></label>
@@ -348,7 +357,7 @@
         <form id="seed-form">
           <label for="seed">世界种子 <span>WORLD SEED</span></label>
           <div class="seed-entry"><input id="seed" maxlength="80" autocomplete="off" spellcheck="false" /><button type="submit" aria-label="加载种子">↗</button></div>
-          <div class="actions"><button id="random-world" type="button">随机新旅程</button></div>
+          <div class="actions"><button id="random-world" type="button">随机新旅程</button><button id="random-seed" type="button">保留地貌换种子</button></div>
           <label for="world-seed-preset">预设旅程</label>
           <select id="world-seed-preset">
             <option value="CLOUD-MOSAIC">万象山河 · 混合地貌</option>
@@ -447,8 +456,8 @@
             <select id="interchange-layout"><option value="four">四向互通</option><option value="three">三向互通</option><option value="mixed">三向与四向交替</option></select>
             <label for="ramp-count">四向互通匝道数</label>
             <select id="ramp-count"><option>4</option><option>6</option><option selected>8</option></select>
-            <label for="ramp-radius">环道半径 · m</label>
-            <input id="ramp-radius" type="range" min="260" max="420" step="10" value="420" />
+            <label for="ramp-radius">匝道转弯半径 · m</label>
+            <input id="ramp-radius" type="range" min="180" max="420" step="10" value="200" />
             <p class="panel-help">双向高速的三向互通固定 4 条匝道。四向互通先建 4 条右转匝道，选 6 条增加主线左转，选 8 条可全向通行。匝道坡度不超过 6%，立交高度可超出海拔范围。</p>
             </details><details class="world-options"><summary>坡度与海拔</summary>
             <label class="speed-label" for="max-grade">最大坡度 <output id="max-grade-value">6%</output></label>
@@ -490,7 +499,7 @@
             <div class="actions"><button id="eighteen-bends" type="button">山路十八弯预设</button></div>
             <p class="panel-help">预设选择 5 档山路、25% 坡度及反复上下山，保留有效爬升范围；点击下方应用后生成。</p>
             </details>
-            <div class="actions"><button type="submit">应用并返回起点</button><button id="vegetation-toggle" type="button" aria-pressed="true">植被</button></div>
+            <div class="actions"><button id="world-apply" type="submit">应用并返回起点</button><button id="vegetation-toggle" type="button" aria-pressed="true">植被</button></div>
             <p id="settings-status" role="status">当前：高山雪岭 · 1 档 · 舒缓山路 · 最大坡度 6% · 山路 · 8 米</p>
           </form>
         </details>
@@ -519,16 +528,16 @@
           <details class="rail-settings"><summary>轨道生成</summary>
             <label class="rail-npc-choice"><input id="rail-mainOnly" type="checkbox" /> 仅生成正线与机场接轨线</label>
             <p class="panel-help">开启后取消站间侧线、会车线、车辆段及沿线车场，保留正线车站和机场总站。</p>
-            <p class="panel-help">四股道且线间距至少 9.6 米时，中间两条线也可停靠。机场接轨处按净空保留可用站台。</p>
+            <p class="panel-help">选择 4、6 或 8 条停靠线，中央另设 2 条越站直通线。机场接轨处仅开放净空足够的站台。</p>
             <fieldset aria-label="轨道生成">
-              <label for="rail-profile-preset">套用铁路走向</label><select id="rail-profile-preset"><option value="">手动设置</option><option value="four">四站台 · 四股道</option><option value="straight">站间直线</option><option value="gentle">舒缓铁路</option><option value="winding">蜿蜒铁路</option><option value="mountain">山地铁路</option></select>
+              <label for="rail-profile-preset">套用铁路走向</label><select id="rail-profile-preset"><option value="">手动设置</option><option value="four">4 条停靠线 + 2 条直通线</option><option value="six">6 条停靠线 + 2 条直通线</option><option value="eight">8 条停靠线 + 2 条直通线</option><option value="straight">站间直线</option><option value="gentle">舒缓铁路</option><option value="winding">蜿蜒铁路</option><option value="mountain">山地铁路</option></select>
               <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
               <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
               <label for="rail-roadOffset">铁路与主路横向间距 <span>m</span></label><input id="rail-roadOffset" type="number" required />
               <label for="rail-roadVariation">铁路间距变化幅度 <span>m</span></label><input id="rail-roadVariation" type="number" required />
-              <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合 · 跨谷架桥</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="viaduct">高架站</option></select>
-              <label for="rail-station-style">车站样式</label><select id="rail-station-style"><option value="metro">三层地铁站</option><option value="terminal">铁路客运站</option></select>
+              <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合 · 遇山穿隧，跨谷架桥</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="buried">四层车站 · 1F 接待 / B1 安检检票 / B2 候车 / B3 站台</option><option value="viaduct">高架站</option></select>
+              <label for="rail-station-style">车站样式</label><select id="rail-station-style"><option value="metro">地铁站</option><option value="terminal">铁路客运站</option></select>
               <label for="rail-stationExits">车站出入口数量 <span></span></label><input id="rail-stationExits" type="number" required />
               <label for="rail-platformLength">站台目标长度 <span>m</span></label><input id="rail-platformLength" type="number" required />
               <label for="rail-stationCurve">站台弯曲强度 <span>%</span></label><input id="rail-stationCurve" type="number" required />
@@ -674,13 +683,13 @@
           <p id="render-scale-help" class="panel-help">200% 为宽高各两倍，像素量为 100% 的四倍；文字保持清晰。超出显卡尺寸限制时自动缩减，实际分辨率显示在下方。</p>
           <label class="speed-label" for="frame-limit">帧率上限 <output id="frame-limit-value">60 FPS</output></label>
           <input id="frame-limit" type="range" min="0" max="7" step="1" value="1" data-discrete />
-          <p class="panel-help">从左到右：30 / 60 / 90 / 120 / 144 / 165 / 240 FPS / 不限。帧率上限独立于画质预设；实际帧率取决于设备和屏幕。</p>
         </details>
         <details class="world-options"><summary>自适应渲染</summary>
           <label class="speed-label" for="adaptive-target">自适应目标帧率 <output id="adaptive-target-value">关闭</output></label>
-          <input id="adaptive-target" type="range" min="0" max="3" step="1" value="0" data-discrete />
+          <input id="adaptive-target" aria-describedby="adaptive-status" type="range" min="0" max="3" step="1" value="0" data-discrete />
+          <p id="adaptive-status" class="panel-help" role="status" hidden></p>
           <label class="speed-label" for="adaptive-floor">最低渲染比例 <output id="adaptive-floor-value">70%</output></label>
-          <input id="adaptive-floor" type="range" min="50" max="100" step="5" value="70" aria-describedby="adaptive-range" />
+          <input id="adaptive-floor" type="range" min="50" max="100" step="5" value="70" aria-describedby="adaptive-status adaptive-range" />
           <div id="adaptive-range" hidden>
             <i aria-hidden="true"></i>
             <span>手动上限</span><output id="adaptive-max-size"></output>
@@ -913,6 +922,10 @@
         </div></div>
         <div class="settings-footer">
           <span id="settings-context">参数即时生效 · 下次保留请保存预设</span>
+          <div id="world-draft" hidden>
+            <button id="world-pending" type="button" data-settings-shortcut="world-apply" title="定位应用按钮，确认后返回起点">待应用 · <strong id="world-change-count">0</strong> ↗</button>
+            <button type="button" id="world-discard">撤销修改</button>
+          </div>
           <span id="graphics-live" hidden title="设置期间的帧率、平均帧间隔和实际分辨率。曲线越高，帧率越高。行驶时的表现可能不同。">
             <svg viewBox="0 0 96 24" aria-hidden="true"><polyline /></svg>
             <span translate="no"></span>

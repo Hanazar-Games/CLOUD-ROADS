@@ -14,8 +14,8 @@ export function liftDoorSide(lift: Lift, y: number) {
 }
 
 export function liftDestination(lift: Lift, to: number) {
-  if (to === lift.top) return '2F 大厅';
-  if (lift.kind === 'street') return '街面';
+  if (to === lift.top) return lift.floors.lobby + ' 大厅';
+  if (lift.kind === 'street') return lift.floors.reception ? '1F 接待厅' : '街面';
   return to === lift.middle ? lift.floors.waiting + ' 候车厅' : lift.floors.platform + ' 站台';
 }
 
@@ -49,6 +49,16 @@ export class StationTransit {
     this.cars.length = 0;
     this.gates.fill(0);
     this.hint = '';
+  }
+
+  buttonPressed(index: number, from: number, to: number) {
+    return this.ride?.index === index && this.ride.from === from && this.ride.to === to;
+  }
+
+  pressButton(index: number, from: number, to: number) {
+    if (this.stop?.index !== index || this.stop.from !== from) return false;
+    if (this.stop.to === to) return this.call();
+    return this.alternate?.to === to && this.call(true);
   }
 
   call(alternate = false) {
@@ -94,6 +104,9 @@ export class StationTransit {
         (solid(crossing + far.side * 2, mid, .2, span + 3.6) || solid(crossing - far.side * 2, mid, .2, span - 3.6));
     }
     if (Math.abs(height - plan.street) < 1.2) {
+      const desk = plan.reception;
+      if (desk && (solid(desk.x, desk.z, desk.w, desk.d) || solid(0, plan.right, 78, .16))) return true;
+      for (const p of plan.planters) if (solid(p.x, p.z, p.w, p.d)) return true;
       const side = dx < 0 ? -1 : 1, { bollard } = plan;
       if (solid(side * bollard.x, bollard.z, bollard.width, bollard.width, z)) return true;
       for (const p of plan.canopyPosts) if (solid(side * p.x, p.z, p.width, p.width)) return true;
@@ -112,13 +125,13 @@ export class StationTransit {
           return true;
         }
         if (exit.flights.length && Math.abs(offset) < 2.72) {
-          const upper = height >= plan.lobby - .35;
-          const atStreet = height <= plan.street + 2.5;
+          const upper = Math.abs(height - plan.lobby) < .35;
+          const atStreet = Math.abs(height - plan.street) <= 2.5;
           if (offset > -.36 && ((upper && Math.abs(distance - 42) < .36) || (atStreet && Math.abs(distance - 56) < .36))) {
             body.z += dx - exit.side * (distance < 49 ? 41.64 : 56.36);
             return true;
           }
-          if ((!upper && distance < 39.36) || (height > plan.street + 2.5 && Math.abs(distance - 59) < .36)) {
+          if ((!upper && distance < 39.36) || (!atStreet && Math.abs(distance - 59) < .36)) {
             body.z += dx - exit.side * (distance < 40 ? 39.36 : 58.64);
             return true;
           }
@@ -259,31 +272,33 @@ export class StationTransit {
         sound('gate');
       }
       if (across < securityZ) this.hint = this.exiting
-        ? '2F 出站 · 沿绿色指引前往出口' : '2F 进出站大厅 · 请从安检门通过';
-      else if (across < gateZ) this.hint = this.exiting ? '2F 出站 · 沿绿色指引前往出口' : this.screened ? '安检通过 · 请沿通道检票' : '请从安检门通过';
-      else this.hint = this.exiting ? '2F 出站 · 请先出闸' : `2F 检票口 · 下至 ${floors.waiting} 候车厅或 ${floors.platform} 站台`;
+        ? `${floors.lobby} 出站 · 沿绿色指引前往出口` : `${floors.lobby} 进出站大厅 · 请从安检门通过`;
+      else if (across < gateZ) this.hint = this.exiting ? `${floors.lobby} 出站 · 沿绿色指引前往出口` : this.screened ? '安检通过 · 请沿通道检票' : '请从安检门通过';
+      else this.hint = this.exiting ? `${floors.lobby} 出站 · 请先出闸` : `${floors.lobby} 检票口 · 下至 ${floors.waiting} 候车厅或 ${floors.platform} 站台`;
       this.previous = across;
     } else {
       this.previous = NaN;
       const exit = Math.abs(dx) >= 39 && Math.abs(dx) <= 68 && plan.exits.find(e => dx * e.side > 0 && Math.abs(across - e.z) <= 2.72);
       const far = plan.exits[dx < 0 ? 2 : 3];
       if (exit && height >= plan.exitLow - .4 && height <= plan.exitHigh + 2.5) {
-        const guide = exit.flights.length ? '2F 大厅 ↔ 街面' : '2F 大厅 · 街面';
+        const guide = exit.flights.length ? `${floors.lobby} 大厅 ↔ 街面` : `${floors.lobby} 大厅 · 街面`;
         this.hint = exit.code + ' · ' + guide;
       } else if (far && Math.abs(dx) > 68 && Math.abs(dx) <= far.crossing + 2 &&
         Math.abs(height - (this.line.concourseSurface(x, z) ?? Infinity)) < .4) {
         this.hint = far.bridge ? '过街天桥 · 沿黄色引导线前往站前路' : '沿黄色引导线前往站前路';
       } else if (Math.abs(dx) < 39 && Math.abs(height - plan.lobby) < .35 && across >= left && across < right) {
-        this.hint = '2F 进出站大厅 · 请从安检门通过';
+        this.hint = `${floors.lobby} 进出站大厅 · 请从安检门通过`;
         this.screened = false;
       } else if (Math.abs(dx) < 39 && Math.abs(height - level) < .35 && across >= left && across < right) {
-        this.hint = this.exiting ? `${floors.waiting} 候车厅 · 请上 2F 出闸` : `${floors.waiting} 候车厅 · 沿两端站台入口下至 ${floors.platform}`;
+        this.hint = this.exiting ? `${floors.waiting} 候车厅 · 请上 ${floors.lobby} 出闸` : `${floors.waiting} 候车厅 · 沿两端站台入口下至 ${floors.platform}`;
+      } else if (plan.reception && Math.abs(height - plan.street) < .35 && Math.abs(dx) < 39 && across >= left && across < right) {
+        this.hint = '1F 接待厅 · 乘电梯或走两侧扶梯至 B1 安检检票';
       } else if (Math.abs(height - plan.street) < .35 && across < left) {
-        this.hint = '进站 · 乘直梯或走两侧楼梯到 2F 大厅';
+        this.hint = `进站 · 乘直梯或走两侧楼梯到 ${floors.lobby} 大厅`;
       } else if (Math.abs(dx) < 39 && Math.abs(height - plan.floor) < .35 &&
         plan.platforms.some(p => Math.abs(across - p.z) <= p.halfWidth)) {
         if (!this.paid) this.paid = this.exiting = true;
-        this.hint = `${floors.platform} 站台 · 出站请上 2F 出闸`;
+        this.hint = `${floors.platform} 站台 · 出站请上 ${floors.lobby} 出闸`;
       }
     }
     for (let i = 0; i < this.gates.length; i++) {
@@ -298,7 +313,7 @@ export class StationTransit {
     const x = this.station!.x + lift.x;
     const cab = railWorld(x, lift.z + this.line.centerZ(x) - this.line.centerZ(this.station!.x));
     const side = liftDoorSide(lift, to);
-    const speed = lift.kind === 'street' ? Math.min(7, 2.2 + (lift.top - lift.bottom) / 14) : 2.2;
+    const speed = lift.kind === 'street' ? Math.min(7, 2.2 + Math.abs(lift.top - lift.bottom) / 14) : 2.2;
     const duration = [Math.abs(initial - from) / (speed + .4), .48, 1, .48, Math.abs(to - from) / speed, .48, .85, .48][phase];
     ride.elapsed += dt;
     const t = smooth(Math.min(1, ride.elapsed / Math.max(.001, duration)));

@@ -1,4 +1,5 @@
 import { BridgeDetector, type BridgeSpan } from '../bridge/BridgeDetector';
+import { railLocal } from '../metro/RailFrame';
 import type { TunnelSpan } from '../tunnel/TunnelDetector';
 import { DEFAULT_OPTIONS } from '../world/WorldOptions';
 import { hashSeed } from '../world/WorldSeed';
@@ -8,6 +9,7 @@ import { RoadIndex } from './RoadIndex';
 import { RoadSegment, type RoadSample } from './RoadSegment';
 
 export const CROSSING_OPTIONS = { ...DEFAULT_OPTIONS, roadWidth: 6 };
+export const CROSSING_STEP = 600;
 export interface Crossing {
   id: string; kind: 'road' | 'rail'; anchor: RoadSample; samples: RoadSample[];
   bridges: BridgeSpan[]; tunnels: TunnelSpan[]; edges: readonly CorridorEdge[];
@@ -30,8 +32,8 @@ export function clearCrossing(site: Crossing, corridor: RoadCorridor, index = ne
 export function planCrossings(seed: string, samples: readonly RoadSample[], terrain: RoadTerrain, corridor: RoadCorridor): Crossing[] {
   const sites: Crossing[] = [], seen = new Set<string>();
   for (const anchor of samples) {
-    if (anchor.distance < 600 || anchor.distance % 1800 > 3) continue;
-    const id = `crossing:${anchor.routeId ?? 'root'}:${Math.floor(anchor.distance / 1800)}`;
+    if (anchor.distance < CROSSING_STEP || anchor.distance % CROSSING_STEP > 3) continue;
+    const id = `crossing:${anchor.routeId ?? 'root'}:${Math.floor(anchor.distance / CROSSING_STEP)}`;
     if (seen.has(id)) continue;
     seen.add(id);
     const ground = terrain.sample(anchor.position.x, anchor.position.z), gap = anchor.position.y - ground;
@@ -53,6 +55,11 @@ export function planCrossings(seed: string, samples: readonly RoadSample[], terr
     const segment = new RoadSegment({ ...anchor, position: point(ends[0]), routeId: id, distance: 0, heading, grade: 0, bank: 0, width: 6,
       mountain: undefined, climb: undefined, opening: undefined, elevated: undefined }, heading, 0, ends[1] - ends[0]);
     const count = Math.ceil(segment.length / 4), route = Array.from({ length: count + 1 }, (_, i) => segment.sample(i / count));
+    const line = terrain.metroLine;
+    if (line && route.some(({ position }) => {
+      const local = railLocal(position.x, position.z);
+      return line.overlapsTracks(local.x, local.z, 4, 4, 7, position.y);
+    })) continue;
     const tunnels: TunnelSpan[] = [route.slice(0, 17), route.slice(-17)].map(points => ({ start: points[0], end: points.at(-1)!, samples: points }));
     const bridges = new BridgeDetector(terrain, CROSSING_OPTIONS).detect(route);
     const edges = RoadCorridor.fromSamples(route, bridges, CROSSING_OPTIONS, tunnels).edges.map(edge => ({

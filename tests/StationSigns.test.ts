@@ -204,6 +204,35 @@ test.each([2, 4])('road and security arrows point to the passages on both sides 
   disposeAircraftObject(root);
 });
 
+test('keeps directions visible on both sides of the terminal sign below the roof truss', () => {
+  const track = { ...DEFAULT_RAIL_GEOMETRY, structure: 'buried', stationStyle: 'terminal' } as const;
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track }), station = line.stationAt(3);
+  const { left, right, street, roofBase } = line.hallPlan(station), center = (left + right) / 2;
+  const root = new Group(), boards = new Map<Mesh, string>();
+  stationHall(root, line, station, text => {
+    if (!text) return;
+    const board = new Mesh();
+    boards.set(board, text);
+    return board;
+  }, 120);
+  root.updateMatrixWorld(true);
+  for (const side of [-1, 1]) {
+    const desk = [...boards].filter(([board]) => Math.abs(board.position.z - left - 11) < .2
+      && board.position.y > street + 2.3 && Math.cos(board.rotation.y) * side > .95);
+    expect(desk.map(([, text]) => text).join(' ')).toMatch(/1F.*B1.*B2.*B3/);
+    const sign = [...boards].find(([board, label]) => Math.abs(board.position.z - center) < 1
+      && Math.cos(board.rotation.y) * side > .95 && label.includes(side < 0 ? 'B1' : '出口'));
+    expect(sign).toBeDefined();
+    const { position } = sign![0];
+    expect(position.y).toBeGreaterThan(street + 2.6);
+    expect(position.y).toBeLessThan(roofBase - .5);
+    const eye = new Vector3(position.x, street + 1.65, position.z + side * 6);
+    const ray = new Raycaster(eye, position.clone().sub(eye).normalize(), 0, eye.distanceTo(position));
+    expect(ray.intersectObject(root).filter(hit => hit.object.name !== 'rail-wayfinding')).toHaveLength(0);
+  }
+  disposeAircraftObject(root);
+});
+
 test.each(['terminal', 'metro'] as const)('all generated %s hall labels translate without Chinese fragments or repeated English', style => {
   vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'en' } });
   const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, stationStyle: style } });

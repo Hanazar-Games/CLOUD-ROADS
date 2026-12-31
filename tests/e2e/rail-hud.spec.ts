@@ -6,7 +6,7 @@ test('shows station times beside walking guidance without covering the boarding 
   await page.locator('#rail-departure').selectOption('station');
   await page.locator('#metro-departure').selectOption('1');
   const schedule = page.locator('#station-departures');
-  await expect(page.locator('#station-hint')).toContainText('2F');
+  await expect(page.locator('#station-hint')).toContainText('1F 接待厅');
   await expect(schedule).toContainText('手动发车');
   await expect(schedule).toContainText(/\d+:\d{2}/);
   for (const [width, height] of [[1440, 900], [360, 740]]) {

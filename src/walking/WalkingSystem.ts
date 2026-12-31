@@ -1,6 +1,6 @@
 import { railLocal } from '../metro/RailFrame';
 import type { StationEffect } from '../metro/StationTransit';
-import type { PerspectiveCamera } from 'three';
+import { Raycaster, Vector2, type PerspectiveCamera } from 'three';
 import { element } from '../debug/DebugUI';
 import { sourceText } from '../i18n/DomLocalizer';
 import type { InputManager } from '../input/InputManager';
@@ -31,8 +31,21 @@ export class WalkingSystem {
   private readonly times = (['departure', 'standing', 'next'] as const).map(key => ({ key, node: element('station-' + key) }));
   private readonly callLift = (event: Event) => { this.canvas.focus(); this.action(event.currentTarget === this.lifts[0] ? 'Digit1' : 'Digit2'); };
 
+  private readonly pressLift = (event: MouseEvent) => {
+    if (!this.active || !this.input.enabled || this.lifts[0].disabled || event.button !== 0) return;
+    const { metro } = this.getWorld();
+    if (!metro.transit.destination || metro.transit.riding) return;
+    const rect = this.canvas.getBoundingClientRect(), pointer = new Vector2();
+    if (document.pointerLockElement !== this.canvas)
+      pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
+    const ray = new Raycaster();
+    ray.setFromCamera(pointer, this.camera);
+    metro.pressLiftButton(ray);
+  };
+
   constructor(private readonly camera: PerspectiveCamera, private readonly input: InputManager, private readonly getWorld: () => World,
     private readonly getParkedVehicle: () => VehiclePhysics | undefined, private readonly sound: (event: StationEffect) => void) {
+    this.canvas.addEventListener('click', this.pressLift);
     for (const lift of this.lifts) lift.addEventListener('click', this.callLift);
   }
 
@@ -169,5 +182,5 @@ export class WalkingSystem {
     element('world').setAttribute('aria-label', this.active ? '步行探索；WASD 移动，Shift 跑步，E 疾跑，Space 跳跃，F 靠近驾驶室上车，R 回到道路' : '无限山地 3D 视图；拖动鼠标观察，WASD 飞行');
   }
 
-  dispose(): void { for (const lift of this.lifts) lift.removeEventListener('click', this.callLift); this.stop(); }
+  dispose(): void { this.canvas.removeEventListener('click', this.pressLift); for (const lift of this.lifts) lift.removeEventListener('click', this.callLift); this.stop(); }
 }

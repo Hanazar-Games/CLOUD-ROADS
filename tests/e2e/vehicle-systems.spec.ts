@@ -1,5 +1,30 @@
 import { expect, test } from '@playwright/test';
-import { ignite, control, toggleSettings } from './settings';
+import { ignite, control, toggleSettings, nextDebugSample } from './settings';
+
+test('updates the driving HUD when signals change and skips unchanged readings in settings', async ({ page }) => {
+  await page.goto('/?seed=HUD-IDLE');
+  await page.locator('#drive-toggle').click();
+  await ignite(page);
+  const left = page.locator('#turn-left');
+  await page.keyboard.press('KeyQ');
+  await expect(left).toHaveAttribute('aria-label', '左转灯亮');
+  await page.keyboard.press('KeyQ');
+  await expect(left).toHaveAttribute('aria-label', '左转灯灭');
+  await toggleSettings(page);
+  await expect(page.locator('#vehicle-status')).toHaveText('已暂停');
+  await nextDebugSample(page);
+  const changes = await page.evaluate(async () => {
+    const changed = new Set<string>();
+    const observer = new MutationObserver(records => records.forEach(r => changed.add((r.target as Element).id)));
+    for (const id of ['terminal-down', 'turn-left', 'turn-right', 'vehicle-lights-status', 'vehicle-wipers-status',
+      'vehicle-status', 'rpm-meter', 'engine-load-status', 'vehicle-trip', 'hud-autopilot', 'dial-needle', 'altitude', 'position'])
+      observer.observe(document.getElementById(id)!, { attributes: true, childList: true });
+    await new Promise(resolve => setTimeout(resolve, 600));
+    observer.disconnect();
+    return [...changed];
+  });
+  expect(changes).toEqual([]);
+});
 
 test('operates headlights and wipers, freezes controls in dialogs and adapts to motorcycles', async ({ page }) => {
   const errors: string[] = [];
@@ -22,10 +47,8 @@ test('operates headlights and wipers, freezes controls in dialogs and adapts to 
   await page.keyboard.press('KeyB'); await expect(metric('Wiper sweep')).toHaveText('0.000');
   await page.keyboard.press('KeyB'); await expect(page.locator('#vehicle-wipers-status')).toHaveText('雨刮 · 间歇');
   await page.keyboard.press('Slash');
-  const sweep = await metric('Wiper sweep').evaluate(field => new Promise<string>(resolve => {
-    const observer = new MutationObserver(() => { observer.disconnect(); resolve(field.textContent!); });
-    observer.observe(field, { childList: true });
-  }));
+  await nextDebugSample(page);
+  const sweep = await metric('Wiper sweep').textContent();
   await page.keyboard.press('KeyL'); await expect(metric('Vehicle lights')).toHaveText('high');
   await (await control(page, page.locator('#release-open'))).click(); await page.keyboard.press('KeyB');
   await expect(metric('Wiper sweep')).toHaveText(sweep!);

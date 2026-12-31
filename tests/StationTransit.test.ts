@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { Scene, type Mesh, type MeshBasicMaterial } from 'three';
+import { Raycaster, Scene, Vector3, type Mesh, type MeshBasicMaterial } from 'three';
 import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroStationKit } from '../src/metro/MetroStationKit';
@@ -42,6 +42,35 @@ it.each(['underground', 'viaduct'])('keeps the %s sidewalk clear between the can
     expect.soft(atCourt(side * 4.65)).toBe(true);
   }
   expect(atCourt(0)).toBe(false);
+  world.dispose();
+});
+
+it('boards from the 1F reception using the actual call button and keeps unpaid riders outside the B1 gates', () => {
+  const { world, scene, plan, station, transit, person, tick, move, blocked } = setup('buried');
+  const start = world.entrance(station);
+  person.reset(start.x, start.y, start.z, start.heading);
+  tick();
+  expect(person.y).toBeCloseTo(200 + plan.street + .04);
+  expect(transit.hint).toContain('1F');
+  expect(transit.destination).toContain('B1');
+  world.update({ x: 0, z: 0 }, person);
+  scene.updateMatrixWorld(true);
+  const root = scene.getObjectByName('metro-station-1')!;
+  expect(root.getObjectByName('rail-reception')).toBeDefined();
+  const button = root.getObjectsByProperty('name', 'station-lift-button')
+    .find(b => b.userData.from === plan.street && b.userData.index === plan.platformLifts.length)!;
+  const eye = new Vector3(start.x, start.y + 1.65, start.z);
+  const ray = new Raycaster(eye, button.getWorldPosition(new Vector3()).sub(eye).normalize(), 0, 4);
+  expect(world.pressLiftButton(ray)).toBe(true);
+  expect(world.pressLiftButton(ray)).toBe(false);
+  for (let i = 0; i < 250 && transit.riding; i++) tick();
+  expect(person.y).toBeCloseTo(200 + plan.lobby);
+  expect(railLocal(person.x, person.z).z).toBeLessThan(plan.securityZ);
+  const lift = plan.platformLifts[0];
+  move(lift.x, lift.z + 1.8, lift.top);
+  tick();
+  expect(transit.call()).toBe(false);
+  expect(blocked(0, plan.reception!.z, plan.street)).toBe(true);
   world.dispose();
 });
 

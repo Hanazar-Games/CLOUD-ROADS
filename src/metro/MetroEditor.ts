@@ -1,7 +1,7 @@
 import { element } from '../debug/DebugUI';
 import { translate, type Language } from '../i18n/Localization';
 import {
-  DEFAULT_METRO_SETTINGS, FOUR_PLATFORM_SPACING, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
+  DEFAULT_METRO_SETTINGS, PLATFORM_TRACK_SPACING, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
   railGradeFromRoad, DEFAULT_RAIL_GEOMETRY, FREIGHT_MODELS, FREIGHT_VEHICLE_MAX, RAIL_LIVERIES, readRailTraffic, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
   carDoors, inwardDoors, consistLength, serviceLayout, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings, type RailAppearance,
 } from './MetroConfig';
@@ -11,8 +11,10 @@ const storageKey = 'cloud-roads.metro.v1';
 export function loadMetroSettings(): MetroSettings {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
+    const layout = readMetroLayout(value?.layout) ?? DEFAULT_METRO_SETTINGS.layout;
+    const track = layout.track ?? DEFAULT_METRO_SETTINGS.layout.track!;
     if (value) return {
-      layout: readMetroLayout(value.layout) ?? DEFAULT_METRO_SETTINGS.layout,
+      layout: { ...layout, track: { ...track, tracks: Math.max(6, track.tracks), separation: Math.max(PLATFORM_TRACK_SPACING, track.separation) } },
       consist: readMetroConsist(value.consist) ?? DEFAULT_METRO_SETTINGS.consist,
       model: readMetroModel(value.model) ?? DEFAULT_METRO_SETTINGS.model,
       kind: value.kind === 'freight' ? 'freight' : 'metro',
@@ -40,9 +42,11 @@ interface MetroEditorHost {
 
 const trackKeys = Object.keys(RAIL_GEOMETRY_RANGES) as (keyof typeof RAIL_GEOMETRY_RANGES)[];
 const profiles = {
-  four: { tracks: 4, separation: FOUR_PLATFORM_SPACING },
+  four: { tracks: 6, separation: PLATFORM_TRACK_SPACING },
+  six: { tracks: 8, separation: PLATFORM_TRACK_SPACING },
+  eight: { tracks: 10, separation: PLATFORM_TRACK_SPACING },
   straight: { curve: 0, curveBends: 1, curveCoverage: 100, rise: 0, fall: 0 },
-  gentle: { curve: 22, curveBends: 1, curveCoverage: 80, rise: 6, fall: 4, radius: 300 },
+  gentle: { curve: 22, curveBends: 1, curveCoverage: 80, rise: 6, fall: 4, radius: DEFAULT_RAIL_GEOMETRY.radius },
   winding: { curve: 60, curveBends: 2, curveCoverage: 100, rise: 18, fall: 12, radius: 240 },
   mountain: { curve: 100, curveBends: 3, curveCoverage: 100, rise: 45, fall: 35, radius: 150 },
 } as const;
@@ -130,7 +134,12 @@ export class MetroEditor {
     const { carLength, cars, doors, firstGap, secondGap } = this.fields;
     const ranges = [[carLength, METRO_CAR_MIN, METRO_CAR_MAX, .1], [cars, 1, METRO_CAR_COUNT_MAX, 1], [doors, 1, METRO_DOOR_MAX, 1],
       [firstGap, METRO_GAP_MIN, METRO_GAP_MAX, 1], [secondGap, METRO_GAP_MIN, METRO_GAP_MAX, 1],
-      ...this.trackFields.map(([key, input]) => [input, ...RAIL_GEOMETRY_RANGES[key], key === 'climbMin' || key === 'climbMax' ? 50 : integerRailGeometry(key) ? 1 : .1] as const)] as const;
+      ...this.trackFields.map(([key, input]) => {
+        const [min, max] = RAIL_GEOMETRY_RANGES[key];
+        if (key === 'tracks') return [input, 6, 10, 2] as const;
+        if (key === 'separation') return [input, PLATFORM_TRACK_SPACING, max, .1] as const;
+        return [input, min, max, key === 'climbMin' || key === 'climbMax' ? 50 : integerRailGeometry(key) ? 1 : .1] as const;
+      })] as const;
     for (const [input, min, max, step] of ranges) {
       if (!Number.isFinite(max)) { input.min = '0'; input.step = 'any'; continue; }
       input.min = String(min); input.max = String(max); input.step = String(step);
@@ -151,7 +160,7 @@ export class MetroEditor {
       if (!Object.hasOwn(profiles, key)) return;
       const values = profiles[key as keyof typeof profiles];
       for (const [id, value] of Object.entries(values)) element<HTMLInputElement>(`rail-${id}`).value = String(value);
-      if (key !== 'four') this.altitudeMode.value = 'relative';
+      if (!('tracks' in values)) this.altitudeMode.value = 'relative';
       this.profile.value = '';
       this.sync();
     }, options);
@@ -283,6 +292,7 @@ export class MetroEditor {
   }
 
   private sync(): void {
+    const underground = this.structure.value === 'buried' || this.structure.value === 'underground';
     const road = this.host.roadGrade(), relative = this.altitudeMode.value === 'relative' && road !== undefined;
     this.syncGrade.disabled = this.host.layoutLocked() || !relative;
     this.roadCrossings.disabled = this.syncGrade.disabled || this.curveDirection.value !== 'alternating'
@@ -303,7 +313,7 @@ export class MetroEditor {
     for (const key of ['sidingInterval', 'depotInterval', 'yardOffset', 'yardSpeed', 'turnoutSpeed'])
       element<HTMLInputElement>(`rail-${key}`).disabled = noBranches;
     element<HTMLInputElement>('rail-sidingOffset').disabled = noBranches || element<HTMLInputElement>('rail-sidingInterval').valueAsNumber === 0;
-    element<HTMLInputElement>('rail-stationCurve').disabled = this.host.layoutLocked() || this.structure.value === 'underground'
+    element<HTMLInputElement>('rail-stationCurve').disabled = this.host.layoutLocked() || underground
       || element<HTMLInputElement>('rail-curve').valueAsNumber === 0;
     this.spacingSeed.disabled = this.host.layoutLocked() || !random;
     element('metro-gap-first-label').textContent = random ? '最小站距' : fixed ? '固定站距' : '奇数站至偶数站';

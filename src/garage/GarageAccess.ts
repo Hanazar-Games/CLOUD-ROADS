@@ -1,5 +1,8 @@
 import { Garage, GARAGE_APRON } from './Garage';
 import { overAirportAccess } from '../aviation/AirportAccess';
+import { railLocal } from '../metro/RailFrame';
+import type { MetroLine } from '../metro/MetroLine';
+import type { RoadTerrain } from '../road/RoadGenerator';
 import type { RoadSample } from '../road/RoadSegment';
 import { RoadIndex } from '../road/RoadIndex';
 import type { ServiceAccessPoint, ServicePoint } from '../service/ServiceTerrain';
@@ -26,8 +29,13 @@ export function connectGarage(garage: Garage, start: ServiceAccessPoint, heading
   });
 }
 
-export function placeRoadGarage(garage: Garage, samples: readonly RoadSample[], terrain: { sample(x: number, z: number): number }, halfWidth: number,
-  reserved: readonly ServiceArea[], crossings: readonly ServicePoint[] = []): ServiceArea | undefined {
+export function garageOverRail(position: ServicePoint, line?: MetroLine) {
+  const { x, z } = railLocal(position.x, position.z);
+  return line?.overlapsTracks(x, z, GARAGE_APRON, GARAGE_APRON) ?? false;
+}
+
+export function placeRoadGarage(garage: Garage, samples: readonly RoadSample[], terrain: RoadTerrain, halfWidth: number,
+  reserved: readonly ServiceArea[], crossings: readonly ServicePoint[] = [], oneWay = false): ServiceArea | undefined {
   const index = new RoadIndex(samples.slice(1).map((p, i) => ({ a: samples[i].position, b: p.position })));
   const candidates: { sample: RoadSample; position: ServicePoint; score: number }[] = [];
   for (let i = 80; i < samples.length - 80; i += 48) {
@@ -39,7 +47,7 @@ export function placeRoadGarage(garage: Garage, samples: readonly RoadSample[], 
     if (corridor.some(p => p.structure || p.junction || Math.abs(p.grade) > 0.08 || Math.abs(p.bank) > 0.14
       || Math.abs((p.position.x - sample.position.x) * c + (p.position.z - sample.position.z) * s) > 100)) continue;
     const position = { x: sample.position.x + c * 560 - s * 64, y: sample.position.y, z: sample.position.z + s * 560 + c * 64 };
-    if (overAirportAccess(position.x, position.z, GARAGE_APRON)
+    if (overAirportAccess(position.x, position.z, GARAGE_APRON) || garageOverRail(position, terrain.metroLine)
       || index.nearest(position.x, position.z, GARAGE_APRON + halfWidth + 24)
       || crossings.some(p => Math.hypot(p.x - position.x, p.z - position.z) < GARAGE_APRON + 40 || Math.hypot(p.x - sample.position.x, p.z - sample.position.z) < 330)
       || reserved.some(site => Math.abs(site.sample.distance - sample.distance) < 1000 || site.ground.pads.some(p => Math.hypot(p.x - position.x, p.z - position.z) < 300))) continue;
@@ -53,8 +61,13 @@ export function placeRoadGarage(garage: Garage, samples: readonly RoadSample[], 
   const original = { ...garage.position }, heading = garage.heading;
   for (const { sample, position } of candidates.sort((a, b) => a.score - b.score).slice(0, 12)) {
     garage.relocate(position, sample.heading - Math.PI / 2);
-    const { accessWindows, ground, valid } = garageInterchange(garage, sample, samples, halfWidth);
+    const { accessWindows, ground, valid } = garageInterchange(garage, sample, samples, halfWidth, oneWay);
     if (!valid || !ground || crossings.some(p => ground.access.some(({ a }) => Math.hypot(p.x - a.x, p.z - a.z) < (a.halfWidth ?? 4) + 35))) continue;
+    const line = terrain.metroLine;
+    if (line && ground.access.some(({ a }) => {
+      const local = railLocal(a.x, a.z);
+      return line.overlapsTracks(local.x, local.z, 4, a.halfWidth ?? 4, 7, a.y);
+    })) continue;
     Object.assign(garage.ground, ground);
     return { id: -2, sample, start: sample.distance - 500, end: sample.distance + 500, accessWindows, ground: garage.ground };
   }

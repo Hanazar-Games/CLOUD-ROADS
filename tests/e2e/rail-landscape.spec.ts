@@ -16,6 +16,8 @@ test('retains station entrances, hall type and the same reflection level on both
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
   await page.locator('.rail-settings summary').filter({ hasText: '轨道生成' }).click();
+  await expect(page.locator('#rail-structure option:checked')).toContainText('B3 站台');
+  await page.locator('#rail-structure').selectOption('ground');
   await expect(page.locator('#rail-structure option:checked')).toContainText('跨谷架桥');
   await expect(page.locator('#rail-grade')).toHaveValue('6');
   await expect(page.locator('#rail-downhillGrade')).toHaveValue('6');

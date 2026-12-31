@@ -185,6 +185,24 @@ it.each([0, 1])('keeps exit stairs outside the platform and its canopy with hub 
   for (const exit of line.hallPlan(station).exits.slice(2)) expect(exit.z - 2.3).toBeGreaterThan(edge + .5);
 });
 
+it('connects rear station landings to actual district sidewalks across the setback', () => {
+  const line = lineFor('metro', 4, 'buried', 4), station = line.stationAt(11), plan = line.hallPlan(station);
+  const viewer = railWorld(station.x, line.centerZ(station.x)), district = new RailDistricts(new Group(), 'city-a', line, []);
+  district.update(viewer.x, viewer.z, { x: 0, z: 0 }, new RoadCorridor([]), () => 0, true);
+  const exits = plan.exits.slice(2).map(exit => {
+    const x = station.x + 66 * exit.side;
+    for (const gap of [34, 48, 62])
+      expect(line.clearsVegetation(x, line.centerZ(station.x) + line.extraWidth + gap)).toBe(true);
+    const start = railWorld(x, exit.z + line.centerZ(x) - line.centerZ(station.x));
+    const end = viewer.x + line.extraWidth + 61.5;
+    for (let at = start.x + 2.5; at < end; at += .25)
+      if (district.surface(at, start.z) === undefined) return false;
+    return district.surface(end, start.z) !== undefined;
+  });
+  expect(exits).toContain(true);
+  district.dispose();
+});
+
 it('serves the same stable lots with local streets, keeps streets out of plots and respects zero density', () => {
   const line = lineFor(), center = line.stationX(0), root = new Group(), terrain = () => 200, corridor = new RoadCorridor([]);
   const district = new RailDistricts(root, 'city-a', line, []), viewer = railWorld(center, line.centerZ(center));

@@ -158,7 +158,10 @@ export class World {
     this.garageMesh = new GarageMesh(this.groundScenery, this.garage);
     this.garageLights = new GarageLights(this.groundScenery);
     this.crossingPlanner = new CrossingPlanner(seed, this.height);
-    this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, layout), airportTunnelChunks(this.metro.line));
+    this.chunks = new ChunkManager(scene, seed, new TerrainWorkers(options, layout), airportTunnelChunks(this.metro.line), (cx, cz) => {
+      const { x, z } = railLocal((cx + .5) * CHUNK_SIZE, (cz + .5) * CHUNK_SIZE);
+      return x > this.metro.line.airportClimbEnd && this.metro.line.overlapsTracks(x, z, CHUNK_SIZE / 2, CHUNK_SIZE / 2);
+    });
     const road = new RoadSpine(this.height.mainRoad);
     this.network = new RoadNetwork(seed, this.height, options, road);
     for (const route of this.network.routes) route.road.openings.push({ start: 0, end: 24, side: 0 });
@@ -237,7 +240,7 @@ export class World {
     if (highAltitude || streamOnly && !rebased && !enteringGround) {
       this.underOverpass = !highAltitude && underInterchange(this.interchanges, x, viewer.y, z);
       if (highAltitude) this.shelter = this.tunnelCover = 0;
-      this.updateTerrain(viewer, position, highAltitude ? this.basicTerrain : this.corridor);
+      this.updateTerrain(viewer, position, highAltitude || !this.roadReady ? this.basicTerrain : this.corridor);
       if (!highAltitude) {
         this.roadside.syncTerrain();
         this.updateGarageLights(viewer);
@@ -250,7 +253,8 @@ export class World {
       this.garagePlacementVersion = this.network.version;
       for (const route of this.network.routes.filter(route => (route.id === 'root' || route.id === 'back') && route.ready)) {
         const crossings = this.crossingPlanner.plan([route.road.samples], RoadCorridor.fromSamples(route.road.samples, route.bridges, this.options, route.tunnels));
-        this.garageEntrance = placeRoadGarage(this.garage, route.road.samples, this.height, roadProfile(this.options).outerHalfWidth, route.services, crossings.flatMap(site => site.samples.map(p => p.position)));
+        this.garageEntrance = placeRoadGarage(this.garage, route.road.samples, this.height, roadProfile(this.options).outerHalfWidth,
+          route.services, crossings.flatMap(site => site.samples.map(p => p.position)), this.options.oneWay);
         if (this.garageEntrance) break;
       }
       if (this.garageEntrance) this.networkVersion = -1;
@@ -282,7 +286,7 @@ export class World {
       this.renderX = position.x; this.renderZ = position.z;
       this.prepareRoutes(position.x, position.z);
     }
-    this.updateTerrain(viewer, position, travelPosition || this.roadReady ? this.corridor : null);
+    this.updateTerrain(viewer, position, this.roadReady || flightSpeed !== undefined ? this.corridor : null);
     this.railDistricts.update(x, z, this.origin, this.corridor, (px, pz) =>
       this.height.water && this.height.water.distance(px, pz, this.corridor) < 6 ? NaN : this.terrainHeight(px, pz), this.roadReady && !this.season.extraterrestrial);
     this.roadSample = this.road.nearest(position.x, position.z);
@@ -301,8 +305,10 @@ export class World {
     this.crossingMesh.update(this.crossings, this.corridor, this.height, this.origin.x, this.origin.z, nearRoute);
     this.tunnelMesh.update(this.renderTunnels, this.corridor, this.height, this.corridorVersion, this.origin.x, this.origin.z, nearRoute);
     this.furniture.update(this.renderSamples, this.renderTunnels, this.renderBridges, this.corridorVersion, this.origin.x, this.origin.z, nearRoute, this.renderServices, position);
+    this.signs.update(this.renderSamples, this.renderTunnels, this.renderServices, this.corridorVersion, this.origin.x, this.origin.z, this.passes,
+      this.network.junctions, this.renderBridges);
     this.roadside.update(this.renderSamples, this.renderBridges, this.renderTunnels, this.renderServices, this.corridor, this.height,
-      this.corridorVersion, this.origin.x, this.origin.z, nearRoute, this.chunks.vegetation.enabled && !this.season.extraterrestrial);
+      this.corridorVersion, this.origin.x, this.origin.z, nearRoute, this.chunks.vegetation.enabled && !this.season.extraterrestrial, this.signs.destinations);
     this.serviceMesh.update(this.renderServices, this.corridorVersion, this.origin.x, this.origin.z, this.chunks.vegetation.enabled && !this.season.extraterrestrial, this.corridor);
     this.parkedVehicles.update(this.renderServices, this.origin, camera.position, this.garage, [...this.serviceGarages.keys()]);
     this.garageMesh.cacheLimit = this.garageCache; this.garageMesh.update(this.origin, camera.position);
@@ -314,8 +320,6 @@ export class World {
     for (const details of [this.bridgeMesh.jointDetails, this.bridgeMesh.drainDetails, this.tunnelMesh.cabinetDetails,
       this.crossingMesh.tunnels.cabinetDetails, this.serviceMesh.chargerDetails, this.serviceMesh.picnicDetails])
       details.update({ x, y: camera.position.y, z }, this.origin.x, this.origin.z, this.detailLevel, nearRoute, this.detailDistance);
-    this.signs.update(this.road.samples, this.tunnels, this.services, this.corridorVersion, this.origin.x, this.origin.z, this.passes,
-      this.network.junctions.filter(j => j.interchange || j.route === this.network.active.id), this.bridges);
     this.tunnelCover = this.tunnelShelter(x, camera.position.y, z);
     this.shelter = this.tunnelCover || this.buildingShelter(x, camera.position.y, z);
     this.underOverpass = underInterchange(this.interchanges, x, viewer.y, z);
@@ -340,7 +344,7 @@ export class World {
     }
     if (junction.interchange) {
       const p = junction.sample.position, heading = junction.sample.heading + Math.PI / 4;
-      const range = 1400 * this.options.rampRadius / 420;
+      const range = 400 + this.options.rampRadius;
       const x = p.x - Math.sin(heading) * range, z = p.z + Math.cos(heading) * range;
       const y = Math.max(p.y + range / 1.4, this.height.sample(x, z) + 120);
       camera.position.set(x - this.origin.x, y, z - this.origin.z);
@@ -454,6 +458,7 @@ export class World {
     const radius = Math.min(1800, this.height.ranges.length * .049);
     for (const sample of road.samples) {
       if (Math.abs(road.coordinate(sample.position.x, sample.position.z) - z) >= radius
+        || this.height.roadTerrain.sample(sample.position.x, sample.position.z) > sample.position.y + 11
         || tunnels.some(span => sample.distance >= span.start.distance - 12 && sample.distance <= span.end.distance + 12)) continue;
       if (!best || sample.position.y > best.position.y) best = sample;
     }

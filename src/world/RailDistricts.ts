@@ -54,18 +54,21 @@ export function railDistrictBuildings(seed: string, line: MetroLine, airports: r
       const west = x - width / 2, east = x + width / 2, north = z - length / 2, south = z + length / 2;
       if (corridor.overlapsFootprint({ minX: west, maxX: east, minZ: north, maxZ: south }, 12)
         || airportClearance(airports, x, z, width / 2 + 14, length / 2 + 14)) continue;
-      const inner = across - width / 2;
-      if ([along - length / 2 - 4, along, along + length / 2 + 4].some(px => inner <= line.outerTrackZ(px) + 46
-        || !line.geometry.mainOnly && px <= line.turnout + 28 && inner <= line.centerZ(px, 'yard') + 28
-        || px >= line.airport.start && px <= line.airport.join && Math.abs(across - line.centerZ(px, 'airport')) < 160)) continue;
+      if (line.overlapsTracks(along, across, length / 2, width / 2, 46)) continue;
       for (const scale of [1, .72]) {
         const w = width * scale, l = length * scale;
         const left = x - w / 2, right = x + w / 2, top = z - l / 2, bottom = z + l / 2;
         const nw = ground(left, top), sw = ground(left, bottom), ne = ground(right, top), se = ground(right, bottom);
         const levels = [nw, sw, ne, se, ground(x, z), ground(left, z), ground(right, z), ground(x, top), ground(x, bottom)];
-        const low = Math.min(...levels), high = Math.max(...levels);
+        let low = Math.min(...levels), high = Math.max(...levels);
         const slope = Math.max(Math.abs(ne - nw) / w, Math.abs(se - sw) / w, Math.abs(sw - nw) / l, Math.abs(se - ne) / l);
         if (!Number.isFinite(high) || slope > .29 || high - low > Math.min(7, height * .52)) continue;
+        for (let px = Math.ceil(left / 4) * 4; px < right; px += 4) for (let pz = Math.ceil(top / 4) * 4; pz < bottom; pz += 4) {
+          const y = ground(px, pz);
+          low = Math.min(low, y);
+          high = Math.max(high, y);
+        }
+        if (!Number.isFinite(high) || high - low > Math.min(7, height * .52)) continue;
         buildings.push({ blockX: block.x, blockZ: block.z, x, z, base: low - .75, ground: high + .08, width: w, length: l, height, color, style });
         break;
       }
@@ -75,7 +78,7 @@ export function railDistrictBuildings(seed: string, line: MetroLine, airports: r
 }
 
 interface Street {
-  x: number; z: number; y: number; east: boolean; run: number; slope: number;
+  x: number; z: number; y: number; east: boolean; run: number; slope: number; width?: number;
 }
 
 function districtStreets(buildings: DistrictBuilding[], line: MetroLine, airports: readonly AirportPlacement[],
@@ -117,6 +120,31 @@ function districtStreets(buildings: DistrictBuilding[], line: MetroLine, airport
     }
     if (valid) streets.push({ x, z, y: (a + b) / 2, east, run, slope: (b - a) / (run - 7.4) });
   }
+  // Complete the street only when a taxi lane and a real city intersection meet above a covered track.
+  for (const site of corridor.services.sites) {
+    if (!site.access.at(-1)?.a.junction) continue;
+    for (const { a, b } of site.access) {
+      const end = a.taxi === 0 && b.taxi ? a : b.taxi === 0 && a.taxi ? b : undefined;
+      if (!end) continue;
+      const local = railLocal(end.x, end.z), station = line.nearestStation(local.x);
+      if (station.x <= line.underpass.end || !line.isCoveredStation(station.id)) continue;
+      const side = Math.sign(local.x - station.x);
+      if (Math.abs(local.x - station.x) < 69) continue;
+      const joint = railWorld(station.x + side * 73.5, line.centerZ(station.x) + line.extraWidth + 65.5);
+      const street = streets.find(r => !r.east && Math.abs(r.x - joint.x) < .01 && Math.abs(Math.abs(r.z - joint.z) - 24.5) < .01);
+      if (!street) continue;
+      const run = joint.x - end.x, finish = street.y + Math.sign(joint.z - street.z) * (street.run / 2 - 3.7) * street.slope;
+      const start = end.y + .015, slope = (finish - start) / (run - 7.4);
+      if (run < 20 || Math.abs(slope) > .1 ||
+        corridor.overlapsFootprint({ minX: end.x + 10, maxX: joint.x, minZ: joint.z - 4.85, maxZ: joint.z + 4.85 }, 1)) continue;
+      let clear = true;
+      for (let d = 4; d < run && clear; d += 3) for (const offset of [-4, 0, 4]) {
+        const surface = ground(end.x + d, joint.z + offset);
+        if (!(surface <= start + (d - 3.7) * slope + .05)) { clear = false; break; }
+      }
+      if (clear) streets.push({ x: (joint.x + end.x) / 2, z: joint.z, y: (start + finish) / 2, east: true, run, slope });
+    }
+  }
   return streets;
 }
 
@@ -129,10 +157,10 @@ export class RailDistricts {
   private readonly pitched = new InstancedMesh(this.gable, new MeshStandardMaterial({ color: 0x816454, roughness: .92 }), MAX_BUILDINGS);
   private readonly base = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0x757e7d, roughness: .92 }), MAX_BUILDINGS);
   private readonly windows = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0x456470, roughness: .48, emissive: 0x263a43, emissiveIntensity: .36 }), MAX_BUILDINGS * 80);
-  private readonly streets = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0x424950, roughness: .91 }), MAX_BUILDINGS * 12);
-  private readonly markings = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0xe7e0c4 }), MAX_BUILDINGS * 28);
-  private readonly curbs = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0x999e9a }), MAX_BUILDINGS * 8);
-  private readonly paths = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0xb5b7ab, roughness: .9 }), MAX_BUILDINGS);
+  private readonly streets = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0x424950, roughness: .91 }), MAX_BUILDINGS * 12 + 30);
+  private readonly markings = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0xe7e0c4 }), MAX_BUILDINGS * 28 + 96);
+  private readonly curbs = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0x999e9a }), MAX_BUILDINGS * 8 + 24);
+  private readonly paths = new InstancedMesh(this.geometry, new MeshStandardMaterial({ color: 0xb5b7ab, roughness: .9 }), MAX_BUILDINGS + 12);
   private readonly meshes = [this.walls, this.roofs, this.pitched, this.base, this.windows, this.streets, this.markings, this.curbs, this.paths];
   private readonly walks: Street[] = [];
   private roads: Street[] = [];
@@ -190,6 +218,30 @@ export class RailDistricts {
         put(this.streets, jx, y + slope * (dx - side * 3.7) - .96, jz, 7.4, 1.92, 7.4);
       }
       for (let i = -3; i <= 3; i++) strip(this.markings, i * 5.2, 0, .016, .13, .018, 2.5);
+    }
+    for (const station of this.line.stationsIn(center - RADIUS, center + RADIUS)) {
+      const plan = this.line.hallPlan(station), base = this.line.centerZ(station.x);
+      const curbX = railWorld(station.x, base + this.line.extraWidth + 65.5).x;
+      for (const exit of plan.exits.slice(2)) {
+        const at = station.x + exit.side * 66;
+        const { x, z } = railWorld(at, exit.z + this.line.centerZ(at) - base + 2.4);
+        const road = this.roads.find(r => !r.east && Math.abs(r.x - curbX) < .01 && Math.abs(r.z - z) < r.run / 2 - 5);
+        if (!road) continue;
+        const run = road.x - 4.82 - x, start = (this.airports[0]?.elevation ?? 0) + plan.street + .04;
+        const finish = road.y + road.slope * (z - road.z) + .13, slope = (finish - start) / run;
+        if (run < 2 || Math.abs(slope) > .12 || corridor.overlapsFootprint({ minX: x, maxX: x + run, minZ: z - 2, maxZ: z + 2 }, 1)
+          || airportClearance(this.airports, x + run / 2, z, run / 2, 2)) continue;
+        let clear = true;
+        for (let d = 0; d < run && clear; d += 2) for (const offset of [-1.4, 1.4]) {
+          const depth = start + d * slope - ground(x + d, z + offset);
+          if (!(depth >= -.03 && depth <= 3.8)) { clear = false; break; }
+        }
+        if (!clear) continue;
+        const mid = x + run / 2, y = (start + finish) / 2;
+        this.walks.push({ x: mid, z, y, east: true, run, slope, width: 3 });
+        put(this.paths, mid, y - 1.92, z, run, 3.84, 3, slope);
+        put(this.markings, mid, y + .012, z, run, .018, .21, slope);
+      }
     }
     for (const { blockX, blockZ, x, z, base, ground: grade, width, length, height, color, style } of buildings) {
       let entry: Street | undefined;
@@ -260,7 +312,7 @@ export class RailDistricts {
     if (!this.root.visible) return;
     for (const walk of this.walks) {
       const along = walk.east ? x - walk.x : z - walk.z, across = walk.east ? z - walk.z : x - walk.x;
-      if (Math.abs(across) <= .8 && Math.abs(along) <= walk.run / 2) return walk.y + along * walk.slope;
+      if (Math.abs(across) <= (walk.width ?? 1.6) / 2 && Math.abs(along) <= walk.run / 2) return walk.y + along * walk.slope;
     }
     for (const road of this.roads) {
       const along = road.east ? x - road.x : z - road.z, across = road.east ? z - road.z : x - road.x;

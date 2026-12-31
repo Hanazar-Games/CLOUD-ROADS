@@ -13,8 +13,9 @@ interface ProtectionContext {
   services: readonly Access[];
 }
 
+export const LAMP_SPACING = 40;
 export function crossesLampInterval(previous: RoadSample, sample: RoadSample): boolean {
-  return Math.floor(sample.distance / 40) !== Math.floor(previous.distance / 40);
+  return Math.floor(sample.distance / LAMP_SPACING) !== Math.floor(previous.distance / LAMP_SPACING);
 }
 
 export function hasBridgeScreen(seed: string, sample: RoadSample, options: Readonly<WorldOptions>): boolean {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { control } from './settings';
+import { control, nextDebugSample } from './settings';
 
 test('reports ground biomes independently of flight altitude and reproduces them after seed reload', async ({ page }) => {
   const metric = (name: string) => page.locator(`[data-metric="${name}"]`);
@@ -99,22 +99,18 @@ test('streams a 30 km flight, rebases, recycles, and returns to the same seed', 
 });
 
 test('clears held keys on blur and ignores flight keys while editing the seed', async ({ page }) => {
-  const nextHud = () => page.locator('#position').evaluate(node => new Promise<void>(resolve => {
-    const observer = new MutationObserver(() => { observer.disconnect(); resolve(); });
-    observer.observe(node, { childList: true });
-  }));
   await page.goto('/?seed=CLOUD-ROAD-001');
   await expect(page.locator('#fps')).not.toHaveText('—');
   await (await control(page, page.locator('#world'))).focus();
   await page.keyboard.down('KeyW');
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await nextHud();
+  await nextDebugSample(page);
   const stopped = await page.locator('#position').textContent();
-  await nextHud();
+  await nextDebugSample(page);
   await expect(page.locator('#position')).toHaveText(stopped!);
   await page.keyboard.up('KeyW');
   await (await control(page, page.locator('#seed'))).focus();
   await page.keyboard.type('wasd');
-  await nextHud();
+  await nextDebugSample(page);
   await expect(page.locator('#position')).toHaveText(stopped!);
 });

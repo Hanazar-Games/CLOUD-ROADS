@@ -1,11 +1,12 @@
 import { lift } from '../aviation/terminal-hall.js';
+import { setAttribute, setHidden } from '../aviation/hud.js';
 import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector2, WebGLRenderer } from 'three';
 import { CLOUD_BASE } from '../atmosphere/CloudField';
 import { CloudSystem } from '../atmosphere/CloudSystem';
 import { SkySystem } from '../atmosphere/SkySystem';
 import { WeatherSystem, weatherNames, type WeatherKind } from '../atmosphere/WeatherSystem';
 import { FreeCamera } from '../camera/FreeCamera';
-import { copyText, DebugUI, element } from '../debug/DebugUI';
+import { copyText, DebugUI, element, setDisabled, setText } from '../debug/DebugUI';
 import { cameraView, worldLocation } from '../debug/WorldLocation';
 import { runtimeLog } from '../debug/RuntimeLog';
 import { InputManager } from '../input/InputManager';
@@ -14,7 +15,7 @@ import { GameLoop } from './GameLoop';
 import { World } from '../world/World';
 import { AirportDock } from '../aviation/AirportDock';
 import { airportSpawn } from '../aviation/AirportGround';
-import { randomSeed, startingSeed } from '../world/WorldSeed';
+import { journeyOptions, randomSeed, seedOptions, startingSeed } from '../world/WorldSeed';
 import { readWorldLink, worldLink, type WorldView } from '../world/WorldLink';
 import { CHUNK_SIZE, VIEW_RADIUS } from '../world/ChunkPlanner';
 import { absoluteElevation, DEFAULT_OPTIONS, roadNames, routeNames, terrainNames, WORLD_TRIPS, type WorldOptions } from '../world/WorldOptions';
@@ -79,7 +80,9 @@ export class Game {
     this.driving.active ? this.driving.car : this.walking.active ? this.walking.person : undefined), () => this.mapLink(cameraView(this.world, this.camera)));
   private readonly releaseNotes = element<HTMLDialogElement>('release-notes');
   private readonly events = new AbortController();
-  private readonly loop = new GameLoop(dt => this.update(dt), () => this.aviation || this.metro ? .1 : .05);
+  private readonly loop = new GameLoop(dt => this.update(dt), () => this.aviation || this.metro ? .1 : .05,
+    () => this.settings.idle && !this.aviation && !this.metro && !this.multiplayer.world && this.world.roadReady
+      && !this.world.searching && !this.world.chunks.streaming && !this.world.modelLoads.pending);
   private world: World;
   private readonly driving: DrivingSystem;
   private readonly walking: WalkingSystem;
@@ -119,9 +122,9 @@ export class Game {
   constructor() {
     this.scene.background = this.sky.sun.haze;
     this.scene.matrixWorldAutoUpdate = false;
-    this.world = new World(this.scene, this.initialSeed, this.sharedMap?.options,
+    this.world = new World(this.scene, this.initialSeed, this.sharedMap?.options ?? seedOptions(this.initialSeed),
       this.sharedMap?.metroLayout ? { ...this.metroPreference, layout: this.sharedMap.metroLayout } : this.metroPreference);
-    if (this.sharedMap) this.worldSettings.write(this.sharedMap.options);
+    this.worldSettings.write(this.world.options);
     this.trafficControls = new TrafficControlPanel(() => this.world);
     this.weather.setSeason(this.world.season);
     this.sky.sun.setTerrain(this.world.options.terrain);
@@ -507,10 +510,15 @@ export class Game {
       event.preventDefault();
       const seed = element<HTMLInputElement>('seed').value.trim();
       if (!seed) { element<HTMLInputElement>('seed').value = this.world.seed; return; }
-      this.loadSeed(seed);
+      this.loadSeed(seed, seed === this.world.seed ? this.world.options : seedOptions(seed, this.world.options));
     }, { signal: this.events.signal });
     element('retry-world').addEventListener('click', () => this.loadSeed(this.world.seed), { signal: this.events.signal });
-    element('random-world').addEventListener('click', () => this.loadSeed(randomSeed()), { signal: this.events.signal });
+    element('random-world').addEventListener('click', () => {
+      let seed = randomSeed();
+      for (let i = 0; i < 8 && journeyOptions(seed).terrain === this.world.options.terrain; i++) seed = randomSeed();
+      this.loadSeed(seed, journeyOptions(seed, this.world.options));
+    }, { signal: this.events.signal });
+    element('random-seed').addEventListener('click', () => this.loadSeed(randomSeed()), { signal: this.events.signal });
     element('load-seed-preset').addEventListener('click', () => {
       const id = element<HTMLSelectElement>('world-seed-preset').value, preset = WORLD_TRIPS.get(id);
       const mode = element<HTMLSelectElement>('trip-seed-mode').value;
@@ -722,6 +730,15 @@ export class Game {
     return worldLink(location.href, { seed, options, metroLayout: metro.line.layout }, view);
   }
 
+  errorMetrics() {
+    const { seed, options, chunks } = this.world, stats = chunks.stats;
+    return {
+      Seed: seed, Terrain: options.terrain, 'Road type': options.roadType, 'Active chunks': stats.active,
+      'Pending / queued': `${stats.pending} / ${stats.queued}`, 'Generated chunks': stats.completed,
+      'World link': this.mapLink(cameraView(this.world, this.camera)),
+    };
+  }
+
   private restoreView(view: WorldView): void {
     this.camera.position.set(view.x, view.y, view.z);
     this.camera.fov = view.fov;
@@ -899,31 +916,31 @@ export class Game {
     const modelSelect = element<HTMLSelectElement>('metro-model');
     const kindSelect = element<HTMLSelectElement>('rail-kind');
     if (kindSelect.value !== metro.kind) kindSelect.value = metro.kind;
-    element('rail-freight-model-label').hidden = metro.kind !== 'freight';
-    element('rail-platform-label').hidden = !this.atAirportDeparture;
+    setHidden(element('rail-freight-model-label'), metro.kind !== 'freight');
+    setHidden(element('rail-platform-label'), !this.atAirportDeparture);
     const tracks = element<HTMLSelectElement>('rail-station-track'), station = this.railDeparture === 'station';
     const lanes = station ? metro.line.platformLanesAt(this.railDepartureStation) : Array.from({ length: metro.line.trackCount }, (_, lane) => lane);
-    element('rail-station-track-label').hidden = (!station && this.railDeparture !== 'mainline') || lanes.length < 2;
-    const caption = element('rail-track-caption'), label = station ? '车站站台' : '出发股道';
-    if (sourceText(caption) !== label) caption.textContent = label;
-    const laneKey = lanes.join() + '/' + metro.line.trackCount + '/' + metro.line.fourPlatforms;
+    setHidden(element('rail-station-track-label'), (!station && this.railDeparture !== 'mainline') || lanes.length < 2);
+    setText('rail-track-caption', station ? '车站站台' : '出发股道');
+    const laneKey = lanes.join() + '/' + metro.line.platformLanes.join() + '/' + station;
     if (tracks.dataset.lanes !== laneKey) {
       tracks.dataset.lanes = laneKey;
-      tracks.replaceChildren(...lanes.map(lane => new Option(`${lane + 1} · ${lane === 0 ? '入口侧站台'
-        : lane === metro.line.trackCount - 1 ? '外侧站台' : metro.line.fourPlatforms ? '中间站台' : '直通线'}`, String(lane))));
+      tracks.replaceChildren(...lanes.map(lane => new Option(`${station ? metro.line.platformNumber(lane) : lane + 1} · ${lane === 0 ? '入口侧站台'
+        : lane === metro.line.trackCount - 1 ? '外侧站台' : metro.line.platformLanes.includes(lane) ? '中间站台' : '直通线'}`, String(lane))));
     }
     if (tracks.value !== String(metro.train.lane) && lanes.includes(metro.train.lane)) tracks.value = String(metro.train.lane);
-    element<HTMLSelectElement>('rail-freight-model').value = metro.freight.model ?? 'atlas';
-    element<HTMLSelectElement>('rail-platform').value = String(metro.train.route === 'airport' ? metro.train.lane : metro.train.airportLane);
-    modelSelect.disabled = metro.kind === 'freight';
-    modelSelect.parentElement!.hidden = modelSelect.disabled;
-    element('metro-model-credit').hidden = metro.kind === 'freight';
+    const freight = element<HTMLSelectElement>('rail-freight-model'), model = metro.freight.model ?? 'atlas';
+    const platform = element<HTMLSelectElement>('rail-platform'), lane = String(metro.train.route === 'airport' ? metro.train.lane : metro.train.airportLane);
+    if (freight.value !== model) freight.value = model;
+    if (platform.value !== lane) platform.value = lane;
+    setDisabled('metro-model', metro.kind === 'freight');
+    setHidden(modelSelect.parentElement, modelSelect.disabled);
+    setHidden(element('metro-model-credit'), modelSelect.disabled);
     if (modelSelect.value !== metro.model) modelSelect.value = metro.model;
-    const details = element('metro-model-details'), profile = METRO_MODELS[metro.model];
-    const locomotive = FREIGHT_MODELS[metro.freight.model ?? 'atlas'];
+    const profile = METRO_MODELS[metro.model], locomotive = FREIGHT_MODELS[model];
     const description = metro.kind === 'freight' ? `${locomotive.name} · ${locomotive.power} kW · ${locomotive.force} kN · ${locomotive.mass} t`
       : `${profile.description} · ${metro.train.tuning.metroSpeeds[metro.model]} km/h`;
-    if (sourceText(details) !== description) details.textContent = description;
+    setText('metro-model-details', description);
     if (dock.dataset.metroType !== metro.model) {
       dock.dataset.metroType = metro.model;
       const credit = element<HTMLAnchorElement>('metro-model-credit'), info = METRO_MODELS[metro.model];
@@ -1273,7 +1290,12 @@ export class Game {
 
   private configureResolution(): void {
     const target = this.adaptive.targetFps, floor = this.adaptive.minimum, scale = this.graphicsSetting('render-scale');
-    const changed = this.adaptive.configure(this.graphicsSetting('adaptive-target'), this.graphicsSetting('adaptive-floor'), this.graphicsSetting('frame-limit'));
+    const requested = this.graphicsSetting('adaptive-target');
+    const changed = this.adaptive.configure(requested, this.graphicsSetting('adaptive-floor'), this.graphicsSetting('frame-limit'));
+    const status = element('adaptive-status');
+    const note = requested && this.adaptive.minimum === 1 ? '下限为 100%，渲染比例已锁定。降低下限可自动调节。'
+      : requested > this.adaptive.targetFps ? `受帧率上限限制，实际目标为 ${this.adaptive.targetFps} FPS` : '';
+    if (sourceText(status) !== note) { status.textContent = note; status.hidden = !note; }
     const resize = changed || this.renderScale !== scale;
     this.renderScale = scale;
     if (resize) this.resize();
@@ -1348,8 +1370,11 @@ export class Game {
 
   private syncGraphicsLabel(id: string): void {
     const node = element<HTMLInputElement>(id), label = graphicsLabel(id, Number(node.value));
-    element(`${id}-value`).textContent = label;
-    node.setAttribute('aria-valuetext', label);
+    const output = element(`${id}-value`);
+    if (sourceText(output) !== label) {
+      output.textContent = label;
+      node.setAttribute('aria-valuetext', label);
+    } else if (!node.hasAttribute('aria-valuetext')) node.setAttribute('aria-valuetext', label);
   }
 
   private flushGraphics(): void {
@@ -1427,21 +1452,19 @@ export class Game {
       }
     }
     const hub = this.world.airports.sites[0], eye = this.camera.position;
-    element('terminal-down').hidden = !this.input.enabled || !this.walking.active ||
-      Math.hypot(eye.x + this.world.origin.x - hub.worldX - lift.x, eye.z + this.world.origin.z - hub.worldZ - lift.z, eye.y - hub.elevation - 2) > 9;
+    setHidden(element('terminal-down'), !this.input.enabled || !this.walking.active ||
+      Math.hypot(eye.x + this.world.origin.x - hub.worldX - lift.x, eye.z + this.world.origin.z - hub.worldZ - lift.z, eye.y - hub.elevation - 2) > 9);
     const station = this.world.metro.train.station;
     const dock = element('metro-dock');
     const nearDeparture = this.input.enabled && !this.world.searching && !this.world.metro.transit.riding && this.nearRailDeparture();
-    if (dock.hidden === nearDeparture) dock.hidden = !nearDeparture;
+    setHidden(dock, !nearDeparture);
     if (nearDeparture) {
       this.syncMetroModel();
-      const jump = element('rail-jump-submit');
-      const label = this.railTarget ? '取消定位' : '前往车站';
-      if (sourceText(jump) !== label) jump.textContent = label;
-      element<HTMLButtonElement>('metro-board').disabled = !!this.railTarget || !this.railDepartureReady();
+      setText('rail-jump-submit', this.railTarget ? '取消定位' : '前往车站');
+      setDisabled('metro-board', !!this.railTarget || !this.railDepartureReady());
       const stationSelect = element<HTMLSelectElement>('metro-departure');
-      element('terminal-up').hidden = this.railDeparture !== 'terminal';
-      stationSelect.parentElement!.hidden = this.railDeparture === 'terminal';
+      setHidden(element('terminal-up'), this.railDeparture !== 'terminal');
+      setHidden(stationSelect.parentElement, this.railDeparture === 'terminal');
       const id = station && station.id >= 0 ? station.id : this.railDepartureStation;
       const start = Math.max(0, id - 2);
       const worldKey = `${this.world.seed}:${start}`;
@@ -1453,10 +1476,11 @@ export class Game {
         }));
       }
       if (stationSelect.value !== String(id)) stationSelect.value = String(id);
-      stationSelect.disabled = this.railDeparture !== 'station';
+      setDisabled('metro-departure', this.railDeparture !== 'station');
       const departure = element<HTMLSelectElement>('rail-departure');
       const yard = departure.querySelector<HTMLOptionElement>('option[value=yard]');
-      if (yard) yard.disabled = !this.fitsRailYard();
+      const yardDisabled = !this.fitsRailYard();
+      if (yard && yard.disabled !== yardDisabled) yard.disabled = yardDisabled;
       if (departure.value !== this.railDeparture) departure.value = this.railDeparture;
     }
     this.airportDock.update(this.camera.position.x + this.world.origin.x, this.camera.position.y, this.camera.position.z + this.world.origin.z,
@@ -1615,18 +1639,18 @@ export class Game {
         drinking: c.equipment.drinking, water: c.equipment.waterBottles > 0,
         driveReady: ops.driveReady && d.crane.stowed && !c.equipment.drinking, doors: !c.equipment.locked ? ops.label('doors') : '',
         tailgate: !c.equipment.locked ? ops.label('cargo') : '', auxiliary: ops.label('aux'), crane: c.kind === 'crane' });
-      element('boarding-help').hidden = !boardable && !cargo && !this.access;
-      element('boarding-help').textContent = this.access ? this.access.sequence.closing ? '车门关闭中 · 请稍候'
+      setHidden(element('boarding-help'), !boardable && !cargo && !this.access);
+      setText('boarding-help', this.access ? this.access.sequence.closing ? '车门关闭中 · 请稍候'
         : `车门打开中 · 准备${this.access.sequence.entering ? '上' : '下'}车`
         : (cargo ? c.equipment.locked : locked) ? `车辆已锁 · ${this.input.bindings.label('VehicleLock')} 解锁`
           : cargo ? `${this.input.bindings.label('CabinWalk')} · 从尾门进入${cargo.label}`
-          : `${this.input.bindings.label('KeyF')} · ${nearby ? `开门驾驶${vehicleProfiles[nearby.kind].name}` : '开门回到车辆'}`;
+          : `${this.input.bindings.label('KeyF')} · ${nearby ? `开门驾驶${vehicleProfiles[nearby.kind].name}` : '开门回到车辆'}`);
       const speeds = this.world.traffic.entries.map(e => e.car.speed * 3.6);
-      element('traffic-status').textContent = `附近 ${this.world.traffic.entries.length} 辆 / 目标 ${this.world.traffic.targetCount} 辆 · ${this.world.traffic.density ? trafficScenarios[this.world.traffic.scenario] : '交通已关闭'}`
-        + (speeds.length ? ` · 当前 ${Math.round(Math.min(...speeds))}–${Math.round(Math.max(...speeds))} km/h` : '');
+      setText('traffic-status', `附近 ${this.world.traffic.entries.length} 辆 / 目标 ${this.world.traffic.targetCount} 辆 · ${this.world.traffic.density ? trafficScenarios[this.world.traffic.scenario] : '交通已关闭'}`
+        + (speeds.length ? ` · 当前 ${Math.round(Math.min(...speeds))}–${Math.round(Math.max(...speeds))} km/h` : ''));
       this.garagePanel.update();
       this.roadbook.update();
-      if (!this.driving.active) element('drive-toggle').textContent = boardable ? '回到车辆' : this.driving.parked ? '重新放置车辆' : '开始驾驶';
+      if (!this.driving.active) setText('drive-toggle', boardable ? '回到车辆' : this.driving.parked ? '重新放置车辆' : '开始驾驶');
       const season = this.world.season, roadHeight = this.world.roadSample?.position.y ?? y;
       const snow = season.snow(roadHeight);
       const precipitation = this.weather.snowfall > 0.015 ? this.weather.liquidRain > 0.015 ? '雨夹雪' : '降雪' : this.weather.liquidRain > 0.015 ? '降雨' : '无降水';
@@ -1635,39 +1659,39 @@ export class Game {
       const condition = this.world.garages.some(g => g.shelter(vehicle?.x ?? x, vehicle?.y ?? y, vehicle?.z ?? z)) ? '地下车库 · 干燥路面'
         : covered ? this.world.tunnelCover > .9 ? '隧道遮蔽' : '雨雪遮挡'
         : snow > 0.15 ? '积雪路面，减速慢行' : this.weather.wetness > 0.2 ? '路面湿滑' : '路面正常';
-      element('season-status').textContent = season.extraterrestrial ? `${terrainNames[season.terrain]} · 低重力 · 无雨雪，地球季节设置已保留` : `${seasonNames[season.kind]} · ${season.temperature(y).toFixed(1)} °C · ${precipitation} · ${condition}`;
-      element('drive-condition').textContent = season.extraterrestrial ? `${terrainNames[season.terrain]} · ${this.driving.car.gravity.toFixed(2)} m/s² · 制动距离增加` : `${seasonNames[season.kind]} · ${season.temperature(roadHeight).toFixed(0)} °C · ${condition}`;
-      element('drive-condition').dataset.snow = String(snow > 0.15 && !covered);
-      element('altitude').textContent = Math.round(y).toLocaleString();
-      element('position').textContent = `${Math.round(x)} / ${Math.round(z)}`;
-      element('notice').textContent = !this.input.enabled ? '探索已中止 · 请重试当前世界' : this.paused ? '已暂停 · 按 {PauseToggle} 继续' : !this.world.roadReady ? '路线生成中 · 请稍候'
+      setText('season-status', season.extraterrestrial ? `${terrainNames[season.terrain]} · 低重力 · 无雨雪，地球季节设置已保留` : `${seasonNames[season.kind]} · ${season.temperature(y).toFixed(1)} °C · ${precipitation} · ${condition}`);
+      setText('drive-condition', season.extraterrestrial ? `${terrainNames[season.terrain]} · ${this.driving.car.gravity.toFixed(2)} m/s² · 制动距离增加` : `${seasonNames[season.kind]} · ${season.temperature(roadHeight).toFixed(0)} °C · ${condition}`);
+      setAttribute(element('drive-condition'), 'data-snow', snow > 0.15 && !covered);
+      setText('altitude', Math.round(y).toLocaleString());
+      setText('position', `${Math.round(x)} / ${Math.round(z)}`);
+      const notice = !this.input.enabled ? '探索已中止 · 请重试当前世界' : this.paused ? '已暂停 · 按 {PauseToggle} 继续' : !this.world.roadReady ? '路线生成中 · 请稍候'
         : stats.queued > 0 ? `山地生成中 · ${stats.active} / ${stats.target} 分块`
         : this.input.pointerLockFailed ? '鼠标锁定不可用 · 请拖动观察' : '拖动视角 · 双击锁定鼠标 · Esc 释放';
-      element('notice').textContent = this.input.bindings.format(element('notice').textContent!);
-      element<HTMLButtonElement>('road-view').disabled = !this.world.roadReady || !this.world.roadSample;
-      element<HTMLButtonElement>('hairpin-view').disabled = !this.world.roadReady || !this.world.road.segments.some((segment) => segment.kind === 'hairpin');
-      element<HTMLButtonElement>('bridge-view').disabled = !this.world.roadReady || !this.world.bridges.length;
-      element<HTMLButtonElement>('crossing-view').disabled = !this.world.roadReady || !this.world.crossings.length;
-      element<HTMLButtonElement>('tunnel-view').disabled = !this.world.roadReady || !this.world.tunnels.length;
-      element<HTMLButtonElement>('lights-view').disabled = !this.world.roadReady || !this.world.furniture.lampPositions.length;
+      setText('notice', this.input.bindings.format(notice));
+      setDisabled('road-view', !this.world.roadReady || !this.world.roadSample);
+      setDisabled('hairpin-view', !this.world.roadReady || !this.world.road.segments.some((segment) => segment.kind === 'hairpin'));
+      setDisabled('bridge-view', !this.world.roadReady || !this.world.bridges.length);
+      setDisabled('crossing-view', !this.world.roadReady || !this.world.crossings.length);
+      setDisabled('tunnel-view', !this.world.roadReady || !this.world.tunnels.length);
+      setDisabled('lights-view', !this.world.roadReady || !this.world.furniture.lampPositions.length);
       const searching = this.world.serviceSearchProgress;
-      element<HTMLButtonElement>('service-view').disabled = this.world.searching || !this.world.roadReady;
-      element('service-view').textContent = searching === null ? '下一服务区' : `定位中 · ${Math.round(searching * 100)}%`;
+      setDisabled('service-view', this.world.searching || !this.world.roadReady);
+      setText('service-view', searching === null ? '下一服务区' : `定位中 · ${Math.round(searching * 100)}%`);
       const landmarkSearch = this.world.landmarkSearchProgress;
-      element<HTMLButtonElement>('shared-bridge-view').disabled = !this.world.metro.line.sharedBridge || this.world.searching || !this.world.roadReady;
-      element<HTMLButtonElement>('landmark-view').disabled = !this.world.options.landmarkBridges || !this.world.roadReady || this.world.searching && landmarkSearch === null;
-      element('landmark-view').textContent = landmarkSearch === null ? '下一座超级斜拉桥' : `取消大桥定位 · ${Math.round(landmarkSearch * 100)}%`;
-      element('landmark-status').textContent = this.world.viewStatus;
+      setDisabled('shared-bridge-view', !this.world.metro.line.sharedBridge || this.world.searching || !this.world.roadReady);
+      setDisabled('landmark-view', !this.world.options.landmarkBridges || !this.world.roadReady || this.world.searching && landmarkSearch === null);
+      setText('landmark-view', landmarkSearch === null ? '下一座超级斜拉桥' : `取消大桥定位 · ${Math.round(landmarkSearch * 100)}%`);
+      setText('landmark-status', this.world.viewStatus);
       const passSearch = this.world.passSearchProgress;
-      element<HTMLButtonElement>('pass-view').disabled = this.world.searching || !this.world.roadReady || this.world.options.terrain !== 'alpine' || this.world.network.active.id !== 'root';
-      element('pass-view').textContent = passSearch === null ? '下一垭口' : `定位中 · ${Math.round(passSearch * 100)}%`;
-      element('route-stage').textContent = this.world.routeStage;
+      setDisabled('pass-view', this.world.searching || !this.world.roadReady || this.world.options.terrain !== 'alpine' || this.world.network.active.id !== 'root');
+      setText('pass-view', passSearch === null ? '下一垭口' : `定位中 · ${Math.round(passSearch * 100)}%`);
+      setText('route-stage', this.world.routeStage);
       const junction = this.world.nextJunction;
       const signalRoad = crossroadsEnabled(this.world.options);
       const junctions = signalRoad || (this.world.options.roadType === 'highway' ? this.world.options.interchanges : this.world.options.junctions);
       const junctionSearch = this.world.junctionSearchProgress;
-      element<HTMLButtonElement>('junction-view').disabled = !this.world.roadReady || this.world.searching || !junctions;
-      element('junction-view').textContent = junctionSearch === null ? signalRoad ? '下一信号路口' : '下一匝道' : `定位中 · ${Math.round(junctionSearch * 100)}%`;
+      setDisabled('junction-view', !this.world.roadReady || this.world.searching || !junctions);
+      setText('junction-view', junctionSearch === null ? signalRoad ? '下一信号路口' : '下一匝道' : `定位中 · ${Math.round(junctionSearch * 100)}%`);
       const distance = this.world.roadSample?.distance ?? 0;
       const nextExit = junction?.interchange
         ? junction.interchange.ramps.find(r => r.from === 0 && junction.distance + r.entry.v > distance - 30)?.entry.v
@@ -1676,13 +1700,13 @@ export class Game {
         : junction?.ramps.find(r => r.sample.distance > distance - 30)?.sample.distance ?? junction?.distance ?? 0;
       const layout = junction?.kind === 'crossroads' ? '信号十字路口 · 四向连接'
         : junction?.interchange ? `${junction.exits.length === 1 ? '三向互通' : '四向互通'} · ${junction.ramps.length} 条匝道`
-        : junction?.kind === 'stack' ? '多向立交 · 左转 / 右转 / 回转' : '平面分流';
-      element('junction-status').textContent = junction ? `${layout} · ${Math.max(0, Math.round((target - distance) / 10) * 10)} m`
-        : this.world.junctionStatus || (signalRoad ? `信号路口目标间隔 ${this.world.options.crossroadInterval / 1000} km · 不适合处跳过` : junctions ? `每 ${junctionInterval(this.world.options) / 1000} km 寻找互通 · 隧道内顺延` : '出口关闭 · 主线双向延伸');
-      element('structure-help').textContent = !this.world.roadReady ? '路线生成中，结构视角稍后开放。'
-        : `${this.world.tunnels.length ? '隧道入口：沿道路按 W 前进穿行。' : '当前路段没有隧道，可继续沿道路探索。'}路灯分段出现，入夜点亮。`;
-      element<HTMLButtonElement>('cloud-view').disabled = !this.world.roadReady;
-      element('cloud-region').textContent = this.clouds.enabled ? cloudNames[this.clouds.sample.region] : '云层关闭';
+        : junction?.kind === 'stack' ? '多向立交 · 左转 / 右转' : '平面分流';
+      setText('junction-status', junction ? `${layout} · ${Math.max(0, Math.round((target - distance) / 10) * 10)} m`
+        : this.world.junctionStatus || (signalRoad ? `信号路口目标间隔 ${this.world.options.crossroadInterval / 1000} km · 不适合处跳过` : junctions ? `每 ${junctionInterval(this.world.options) / 1000} km 寻找互通 · 隧道内顺延` : '出口关闭 · 主线双向延伸'));
+      setText('structure-help', !this.world.roadReady ? '路线生成中，结构视角稍后开放。'
+        : `${this.world.tunnels.length ? '隧道入口：沿道路按 W 前进穿行。' : '当前路段没有隧道，可继续沿道路探索。'}路灯分段出现，入夜点亮。`);
+      setDisabled('cloud-view', !this.world.roadReady);
+      setText('cloud-region', this.clouds.enabled ? cloudNames[this.clouds.sample.region] : '云层关闭');
     }
     this.updateDebug(frozen, trafficHorns.length, nearbyEngines.length);
   }
@@ -1847,7 +1871,7 @@ export class Game {
         'Wiper rate': this.driving.systems.wiperRate.toFixed(1),
         'Glass water': `${Math.round(this.driving.glassWater * 100)}%`, 'Wiped water': `${Math.round(this.driving.sweptWater * 100)}%`,
         'Parked vehicle': this.driving.parked ? 'yes' : 'no',
-        'Service vehicles': this.world.parkedVehicles.fleet.entries.length,
+        'Service vehicles': this.world.parkedVehicles.fleet.entries.filter(e => !e.id.startsWith('garage:')).length,
         'Parking batches': this.world.parkedVehicles.drawBatches,
         'Driving camera': this.driving.cameraRig.view,
         'Camera FOV': `${this.camera.fov}°`, 'Camera height': `${Math.round(this.driving.cameraRig.height * 100)} cm`,

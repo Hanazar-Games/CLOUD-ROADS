@@ -1,4 +1,4 @@
-import { clearCrossing, planCrossings, type Crossing } from './Crossings';
+import { clearCrossing, CROSSING_STEP, planCrossings, type Crossing } from './Crossings';
 import { RoadCorridor } from './RoadCorridor';
 import type { RoadTerrain } from './RoadGenerator';
 import { RoadIndex } from './RoadIndex';
@@ -15,8 +15,8 @@ export class CrossingPlanner {
   plan(routes: readonly (readonly RoadSample[])[], corridor: RoadCorridor): Crossing[] {
     const keys = new Set<string>(), sites: Crossing[] = [], index = new RoadIndex(corridor.edges);
     for (const samples of routes) for (const anchor of samples) {
-      if (anchor.distance < 600 || anchor.distance % 1800 > 3) continue;
-      const key = `${anchor.routeId ?? 'root'}:${Math.floor(anchor.distance / 1800)}`;
+      if (anchor.distance < CROSSING_STEP || anchor.distance % CROSSING_STEP > 3) continue;
+      const key = `${anchor.routeId ?? 'root'}:${Math.floor(anchor.distance / CROSSING_STEP)}`;
       if (keys.has(key)) continue;
       keys.add(key);
       const { x, y, z } = anchor.position, signature = `${anchor.distance}:${x}:${y}:${z}:${anchor.heading}`;

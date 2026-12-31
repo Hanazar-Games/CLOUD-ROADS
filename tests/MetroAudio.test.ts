@@ -164,6 +164,30 @@ it('tracks actual viaduct joints and fades tunnel pressure on both sides of a po
   audio.dispose(); host.dispose();
 });
 
+it('restores a zeroed rail music slider only on explicit unmute and remembers the last audible level', () => {
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
+  const setItem = vi.fn();
+  vi.stubGlobal('localStorage', { getItem: () => '{"music":0}', setItem });
+  vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);
+  const volume = vi.spyOn(AudioEngine.prototype, 'setVolume');
+  const host = new AudioSystem();
+  host.musicVolume = .42;
+  const audio = new MetroAudio(host);
+  expect(audio.music).toBe(false);
+  audio.toggleMusic();
+  expect(audio.music).toBe(true);
+  expect(audio.volume('music')).toBe(.42);
+  expect(volume).toHaveBeenLastCalledWith('music', .42);
+  audio.setVolume('music', .67);
+  audio.setVolume('music', 0);
+  expect(audio.music).toBe(false);
+  expect(volume).toHaveBeenLastCalledWith('music', 0);
+  audio.toggleMusic();
+  expect(volume).toHaveBeenLastCalledWith('music', .67);
+  expect(JSON.parse(setItem.mock.lastCall![1]).music).toBe(.67);
+  audio.dispose(); host.dispose();
+});
+
 it('does not start train music when the global music layers are all muted', () => {
   vi.stubGlobal('document', { hidden: false, hasFocus: () => true });
   vi.spyOn(AudioEngine.prototype, 'unlock').mockResolvedValue(true);

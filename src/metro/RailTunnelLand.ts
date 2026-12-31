@@ -7,7 +7,7 @@ import { createTerrainMaterial } from '../terrain/TerrainMaterial';
 import { plantGeometry } from '../vegetation/PlantGeometry';
 import { createRng } from '../world/WorldSeed';
 import { RAIL_ORIGIN } from './RailFrame';
-import { stationStreetOffset, TUNNEL_ROOF, type MetroLine } from './MetroLine';
+import { stationStreetOffset, type MetroLine } from './MetroLine';
 
 const ease = (value: number) => {
   const t = Math.min(1, Math.max(0, value));
@@ -29,6 +29,18 @@ export class RailTunnelLand {
 
   private section(x: number, branch: boolean) {
     const line = this.line, main = line.centerZ(x);
+    const tunnel = line.mountainAt(x);
+    if (tunnel) {
+      if (branch) return;
+      const bore = line.mountainBore(x), a = bore.north - .55, b = bore.south + .55;
+      const left = main - 46, right = b + 92, height = bore.crown + .65;
+      const ends = Math.min(x - tunnel.start, tunnel.end - x);
+      const gain = ease(ends / 52);
+      const crest = (z: number) => Math.min(line.naturalY(x, z)!, height + Math.min(ends * 1.2, 55 + (z - a) * .75));
+      const ground = (z: number) => line.terrainHeight(x, z, 0, line.naturalY(x, z)!) - .35;
+      return { a, b, left, right, height, gain, main, west: ground(left), east: ground(right),
+        crest: [crest(a), crest(b)], ridge: 0, amplitude: 0 };
+    }
     const station = line.nearestStation(x), gap = Math.abs(x - station.x);
     const airport = x >= line.underpass.start && x <= line.underpass.end;
     const from = airport ? branch ? line.airport.tunnelStart : line.underpass.start : station.x - line.geometry.tunnelLength / 2;
@@ -46,16 +58,18 @@ export class RailTunnelLand {
       left = branch ? Math.max(a - 38, divide) : a - 20;
       right = !branch && x >= line.airport.tunnelStart ? Math.min(b + 38, divide) : b + 38;
     }
-    const height = TUNNEL_ROOF + line.datum(x);
+    const height = line.tunnelRoofY(x);
     const natural = airport ? undefined : line.naturalY(x, (a + b) / 2);
     const ridge = natural === undefined ? 0 : ease((natural - height - 4) / 100);
+    const district = !airport && line.inDistrict(station.x, line.centerZ(station.x) + line.extraWidth + 100);
     const gain = ease((gap - 67) / (63 + ridge * 24)) * ease(ends / (42 + ridge * 39));
+    const apron = district && gap >= 67 && gap < 120 && station.x > line.underpass.end
+      ? { level: line.stationEntranceY(station.x) - .55, blend: ease((120 - gap) / 38) } : undefined;
     const amplitude = (airport ? 1.8 : natural === undefined ? 17 : 3 + ridge * 55)
       + this.noise.sample(x / 161, 18) * (1 + 3 * ridge);
     if (natural !== undefined) {
       const room = line.guide?.verge(x, main - 35) ?? 52;
       left = Math.max(a - Math.min(room + 14, 34 + 104 * ridge), main - stationStreetOffset(gap) + 10);
-      const district = line.inDistrict(station.x, line.centerZ(station.x) + line.extraWidth + 100);
       right = b + (district ? 30 : 49 + 139 * ridge);
     }
     if (!branch && x >= line.airport.start && x < line.airport.tunnelStart)
@@ -68,20 +82,31 @@ export class RailTunnelLand {
       const edge = line.terrainHeight(x, z, 0, ground) - height - 3;
       return airport ? Math.min(bed, edge) : edge;
     };
-    return { a, b, left, right, height, amplitude, gain, main, west: shoulder(left), east: shoulder(right), ridge };
+    return { a, b, left, right, height, amplitude, gain, main, apron, west: shoulder(left), east: shoulder(right), ridge };
   }
 
   private profile(x: number, z: number, s: NonNullable<ReturnType<RailTunnelLand['section']>>) {
     const { a, b, left, right, height, amplitude, gain, main, west, east, ridge } = s;
     const span = z < a ? a - left : right - b;
-    const run = Math.min(span, .55 + span * gain);
+    const run = s.crest ? span : Math.min(span, .55 + span * gain);
     const f = ease(1 - Math.max(0, a - z, z - b) / Math.max(.01, run));
+    if (s.crest) {
+      const t = Math.max(0, Math.min(1, (z - a) / (b - a)));
+      const surface = Math.max(height + 1, s.crest[0] + t * (s.crest[1] - s.crest[0]));
+      const edge = z < a ? west : east;
+      return edge + f * (height - .05 + gain * (surface - height) - edge);
+    }
     const crest = this.noise.fractal((x + (z - main) * .32) / 63, z / 55, 3) * (1 + 11 * ridge)
       + this.noise.sample(x / 11, z / 12) * (.24 + ridge);
     const ground = z < main ? west : east;
     const base = Math.min(-this.line.tunnelDepth - 1.8, ground);
     const edge = base + gain * (Math.min(ground, amplitude * 1.5) - base);
-    return height - .05 + f * gain * Math.max(1.6, amplitude + crest) + (1 - f) * edge;
+    const mound = height - .05 + f * gain * Math.max(1.6, amplitude + crest) + (1 - f) * edge;
+    if (!s.apron) return mound;
+    const inset = ease((Math.max(a - z, z - b) / span - .55) / .45);
+    const street = Math.max(s.apron.level, height + .09);
+    const terrace = street + (height + ground - street) * inset;
+    return mound + s.apron.blend * (terrace - mound);
   }
 
   surface(x: number, z: number) {

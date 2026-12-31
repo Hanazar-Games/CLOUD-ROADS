@@ -4,6 +4,7 @@ import { roadProfile } from '../road/RoadProfile';
 import type { WorldOptions } from '../world/WorldOptions';
 import { METRO_GAP_MIN, platformLevelHalf, RAIL_GEOMETRY_RANGES, type RailGeometry } from './MetroConfig';
 import { createRng } from '../world/WorldSeed';
+import { Noise } from '../terrain/Noise';
 import { RAIL_ORIGIN } from './RailFrame';
 
 const CELL = 64;
@@ -53,7 +54,8 @@ function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number
   if (from === to) return { from, to, up: 0, down: 0 };
   const approach = Math.min(Math.abs(a - start), Math.abs(b - x)) < PLATFORM_HALF + ease;
   const limit = approach ? 5 : Infinity;
-  let up = -Infinity, down = -Infinity;
+  const levelCrossing = track.structure === 'underground' && track.roadCrossings && track.tracks >= 6;
+  let up = levelCrossing ? 0 : -Infinity, down = up;
   const startX = from - ease - 2, endX = to + ease + 2;
   const step = track.platformLength && (track.structure === 'ground' || track.structure === 'underground') ? 1 : 2;
   let previous = lift(startX);
@@ -159,13 +161,15 @@ export class MainRoadGuide {
   readonly radius: number;
   readonly inwardLimit: number;
   private readonly shoulder: number;
+  private readonly meander: Noise;
 
   constructor(private readonly road: RoadGenerator, options: Readonly<WorldOptions>, private readonly track: RailGeometry,
-    readonly start: number, private readonly heightStart: number, private readonly seed: number,
+    readonly start: number, private readonly heightStart: number, seed: number,
     private readonly elevation: number, private readonly lift: (x: number) => number,
     private readonly station: (x: number) => number,
     private readonly rolling: (x: number, margin: number) => RollingProfile | undefined) {
     this.cursor = { point: road.start, cells: new Map() };
+    this.meander = new Noise(seed ^ 0x24ad8e19);
     this.straight = !options.routeStyle;
     this.followHeight = track.altitudeMode === 'relative';
     const shoulder = this.shoulder = roadProfile(options).outerHalfWidth;
@@ -214,7 +218,7 @@ export class MainRoadGuide {
 
   private prepare(x: number, deadline = Infinity, cursor = this.cursor): boolean {
     const { cells } = cursor;
-    if (x <= this.start || this.straight && !this.followHeight) return true;
+    if (x <= this.start || this.straight && this.track.tracks < 6 && !this.followHeight) return true;
     if (cells.size === CACHE_SIZE && x - LOOKAHEAD - this.step * 2 < cells.keys().next().value! * CELL) {
       cells.clear();
       cursor.point = this.road.start;
@@ -223,12 +227,15 @@ export class MainRoadGuide {
     while (RAIL_ORIGIN.z - cursor.point.position.z < until) {
       const segment = this.road.next(cursor.point);
       cursor.point = segment.end;
+      const point = segment.start.position;
+      const service = this.track.tracks >= 6 && this.road.serviceApproach(segment.start.distance)
+        && this.road.terrain.sample(point.x, point.z) <= point.y + 11;
       const n = Math.ceil(segment.length / 16);
       for (let i = 0; i < n; i++) {
         const p = segment.sample(i / n).position;
         const cell = Math.round((RAIL_ORIGIN.z - p.z) / CELL);
         const current = cells.get(cell);
-        const blocked = segment.start.junction || segment.start.structure?.landmark;
+        const blocked = service || segment.start.junction || segment.start.structure?.landmark;
         const low = blocked ? -Infinity : p.y, high = blocked ? Infinity : p.y;
         const goal = (p.y - this.elevation - .38) * this.track.roadRelief / 100;
         if (current) {
@@ -238,8 +245,8 @@ export class MainRoadGuide {
           if (p.x > current.east) cells.set(cell, { ...current, east: p.x, roadY: p.y, goal });
         } else {
           const u = (cell * CELL - this.start) / this.step;
-          const variation = this.straight ? 0 : this.track.roadVariation *
-            (.5 + .32 * Math.sin(.67 * u + this.seed) + .18 * Math.sin(.31 * u - this.seed));
+          const variation = service ? 200 : this.straight ? 0 : this.track.roadVariation *
+            Math.max(0, Math.min(1, .32 + .75 * this.meander.sample(u / 4, 17) + .38 * this.meander.sample(u / 11, 33)));
           cells.set(cell, { east: p.x, west: p.x, low, high, roadY: p.y, variation, goal, ...this.gradeBudget(cell * CELL) });
           if (this.followHeight) this.planHeight(cells, cell - HEIGHT_WINDOW);
         }
@@ -256,7 +263,8 @@ export class MainRoadGuide {
     if (cached !== undefined) return cached;
     const x = this.start + i * this.step;
     let east = this.road.start.position.x;
-    if (!this.straight) {
+    // Even an entirely straight road needs room for its service areas.
+    if (!this.straight || this.track.tracks >= 6) {
       this.prepare(x);
       east = -Infinity;
       // Bound the combined offset and road bends so the two cannot steepen each other.
@@ -265,7 +273,7 @@ export class MainRoadGuide {
         if (edge === undefined) continue;
         east = Math.max(east, edge.east + edge.variation - SLOPE * Math.max(0, Math.abs(j * CELL - x) - this.step / 2 - CELL / 2));
       }
-      east += SLOPE * this.step / 6 + 9;
+      if (!this.straight) east += SLOPE * this.step / 6 + 9;
     }
     const target = east + this.offset - RAIL_ORIGIN.x;
     const value = Math.max(target, this.home - SLOPE * this.step * (i - 1));

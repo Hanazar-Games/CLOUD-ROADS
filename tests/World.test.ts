@@ -164,15 +164,17 @@ it('seats roadside trees during a stationary metro terrain upload without rebuil
   };
   const tree = Array.from({ length: trunks.count }, (_, i) => i).find(i => {
     const p = base(i);
-    return Math.hypot(p.x + world.origin.x - 223.86, p.z + world.origin.z + 2682.24) < .1;
+    return !world['corridor'].serviceCover(p.x + world.origin.x, p.z + world.origin.z);
   });
   expect(tree).toBeDefined();
-  const initial = base(tree!).y;
+  const point = base(tree!), initial = point.y;
+  const treeX = point.x + world.origin.x, treeZ = point.z + world.origin.z;
+  expect(world['corridor'].serviceCover(treeX, treeZ)).toBe(false);
   let revision = world.chunks.surfaceRevision;
   vi.spyOn(world.chunks, 'surfaceRevision', 'get').mockImplementation(() => revision);
   vi.spyOn(world.chunks, 'update').mockImplementationOnce(() => { revision++; });
   vi.spyOn(world.chunks, 'renderedHeight').mockImplementation((x, z) =>
-    Math.hypot(x - 223.86, z + 2682.24) < .1 ? initial - 1 : undefined);
+    Math.hypot(x - treeX, z - treeZ) < .1 ? initial - 1 : undefined);
   const rebuild = vi.spyOn(world.roadside, 'update');
   world.update(camera, true, undefined, undefined, true);
   expect(base(tree!).y).toBeLessThan(initial - 1);

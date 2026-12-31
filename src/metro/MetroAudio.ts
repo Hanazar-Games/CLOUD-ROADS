@@ -106,16 +106,18 @@ export class MetroAudio {
   private derailed = false;
   private doorPosition = 0;
   private locked = false;
+  private lastMusicLevel: number;
   music: boolean;
 
   constructor(host: AudioSystem) {
     this.sound.enabled = host.enabled;
-    this.music = host.musicMixed;
     this.sound.masterVolume = host.masterVolume;
     this.levels = {
       engine: clamp(host.engineVolume), runway: clamp(host.tireVolume), mechanical: clamp(host.effectsVolume),
       ...railMixDefaults, railDoor: clamp(host.effectsVolume), railHorn: clamp(host.hornVolume / 2), music: clamp(host.musicVolume || .3), ...this.saved,
     };
+    this.lastMusicLevel = this.levels.music || clamp(host.musicVolume) || .3;
+    this.music = host.musicMixed && this.levels.music > 0;
     this.sound.setVolume('sfx', host.sfxVolume);
     for (const [channel] of railAudioChannels) this.applyVolume(channel);
     this.setPaused(false);
@@ -129,6 +131,10 @@ export class MetroAudio {
   setVolume(channel: RailAudioChannel, level: number): void {
     if (!Number.isFinite(level)) return;
     this.saved[channel] = this.levels[channel] = clamp(level);
+    if (channel === 'music') {
+      if (this.levels.music) this.lastMusicLevel = this.levels.music;
+      else this.music = false;
+    }
     if (channel === 'railHorn' && !this.levels.railHorn) this.cancelHorn();
     this.applyVolume(channel);
   }
@@ -158,7 +164,10 @@ export class MetroAudio {
 
   toggleMusic(): void {
     this.music = !this.music;
-    this.applyVolume('music');
+    if (this.music && !this.levels.music) {
+      this.setVolume('music', this.lastMusicLevel);
+      this.saveVolumes();
+    } else this.applyVolume('music');
     this.unlock();
   }
 

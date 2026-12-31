@@ -40,16 +40,16 @@ const explanations: Record<string, string> = {
   'terrain-relief': '放大或缩小自然地形的高低差。减小后谷地更平缓，道路允许的上下坡幅度由最大坡度控制。',
   'mountain-density': '调高会缩短峰谷间距，让山脊更密集。若只想增加山谷落差，优先调整地形起伏。',
   'vegetation-density': '改变世界生成的树木、花草和地表点缀数量，0% 停止生成。若只想临时减轻绘制负担，可到性能与画质降低保留量。',
-  'highway-radius': '限制高速主线最急的弯道，调大后弯道更舒展。全直道仍保持直行，匝道转弯由环道半径控制。',
+  'highway-radius': '限制高速主线最急的弯道，调大后弯道更舒展。全直道仍保持直行，匝道转弯由匝道转弯半径控制。',
   'road-north': '开启东行路线后，调节主路绕过机场时向北偏移的距离。铁路仍沿自己的线路向北延伸。',
   'road-swing': '调节主路东行段向两侧摆动的幅度。摆幅较大时路线更曲折，仍受最小转弯半径约束。',
   'road-period': '调节主路东行段改变弯曲方向的距离。相同摆幅下，间距越长弯道越舒展。',
   'interchange-interval': '高速公路按这个目标间距寻找下一处互通。附近缺少合适路段时会顺延，实际间距可能更长。',
-  'ramp-radius': '调整互通环形匝道的弯曲半径。较小的半径更节省占地，驶入前需提前减速。',
+  'ramp-radius': '调整互通定向匝道的弯曲半径。较小的半径更节省占地，驶入前需提前减速。',
   'max-grade': '同时限制主路上坡和下坡。6% 表示水平前进 100 米最多升降 6 米。设为 0% 时道路保持水平，跨越深谷可能需要高桥。',
   'landmark-length': '调整地标斜拉桥的目标长度。加长会占用更多连续桥段和引道空间，路线还需避让互通。',
   'landmark-clearance': '设定桥面相对下方地形的目标高度。净空和曲线半径合适时，纵向主路的斜拉桥可在下层通行列车。',
-  'rail-radius-slider': '限制正线最急的弯道，起始值为 300 米。增大半径能让转弯更舒展，短站间可用的横移空间会减少。',
+  'rail-radius-slider': '限制正线最急的弯道，起始值为 320 米。增大半径能让转弯更舒展，短站间可用的横移空间会减少。',
   'rail-grade-slider': '限制正线上坡的最大坡度。6% 表示水平前进 100 米最多爬升 6 米。单独调整会关闭跟随公路坡度。',
   'rail-downhillGrade-slider': '限制正线下坡的最大坡度。减小后相同落差需要更长的下坡路段。单独调整会关闭跟随公路坡度。',
   'fog-visibility': '仅在大雾天气生效，单位为米。数值越小，前方标志越晚出现，请提前减速并开启近光和雾灯。',
@@ -161,7 +161,7 @@ const explanations: Record<string, string> = {
 
 export function parameterExplanation(input: Pick<HTMLInputElement, 'id' | 'defaultValue' | 'dataset'> & Partial<Pick<HTMLInputElement, 'min' | 'max' | 'step'>>): string {
   const body = input.dataset.help ?? explanations[input.id] ?? '';
-  if (!input.defaultValue) return body;
+  if (!input.defaultValue || input.id === 'vehicle-max-speed') return body;
   const range = input.id === 'frame-limit' || (graphicsControls as readonly string[]).includes(input.id) ? `默认 ${graphicsLabel(input.id, Number(input.defaultValue))}。`
     : `默认 ${input.defaultValue}；范围 ${input.min}–${input.max}，步长 ${input.step || 1}。单位见上方读数。`;
   return `${body}${body ? ' ' : ''}${range}`;

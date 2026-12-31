@@ -1,8 +1,9 @@
 import { HeightFunction } from '../terrain/HeightFunction';
+import type { MetroLine } from '../metro/MetroLine';
 import { Noise } from '../terrain/Noise';
 import { hashSeed } from '../world/WorldSeed';
 import { ROAD_START, RoadSegment, type MountainPlan, type RoadControlPoint } from './RoadSegment';
-import { absoluteElevation, DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
+import { absoluteElevation, DEFAULT_OPTIONS, supportsRoadValley, type WorldOptions } from '../world/WorldOptions';
 import type { MountainGuide } from '../terrain/MountainRanges';
 import { serviceTarget } from '../service/ServiceSchedule';
 import { StructurePlanner } from './StructurePlanner';
@@ -12,7 +13,13 @@ import { roadFrame } from './RoadFrame';
 import { roadProfile } from './RoadProfile';
 import { TURN_Z, type MainRoadCourse } from './MainRoadCourse';
 
-export interface RoadTerrain { sample(x: number, z: number): number; railDeckWidth?(x: number, z: number): number; route?(z: number): MountainGuide | undefined; course?: MainRoadCourse }
+export interface RoadTerrain {
+  sample(x: number, z: number): number;
+  railDeckWidth?(x: number, z: number): number;
+  route?(z: number): MountainGuide | undefined;
+  course?: MainRoadCourse;
+  metroLine?: MetroLine;
+}
 const clamp = (value: number, limit: number): number => Math.max(-limit, Math.min(limit, value));
 
 export class RoadGenerator {
@@ -66,7 +73,9 @@ export class RoadGenerator {
     for (let i = 1; count > 1 && budget > count * i * delta; i++, count--) budget -= i * delta;
     const grade = Math.sign(rise) * budget / count;
     const aim = clamp((ROAD_START.x - start.position.x) / 1000, .35);
-    const curve = this.options.routeStyle && steps > 9 ? aim + .18 * this.noise.sample(start.distance / 850, 17) : 0;
+    const bend = supportsRoadValley(this.options.terrain) ? this.noise.sample(start.distance / 1500, 39) : 0;
+    const curve = this.options.routeStyle && steps > 9
+      ? aim + .18 * this.noise.sample(start.distance / 850 + bend, 17) + .32 * bend : 0;
     const heading = this.limitHeading(start, start.heading + clamp(curve - start.heading, this.options.roadType === 'highway' ? .05 : .19));
     const goal = steps <= 2 ? 0 : clamp(grade, Math.min(this.options.maxGrade, (steps - 2) * delta));
     return new RoadSegment({ ...start, mountain: undefined }, heading, start.grade + clamp(goal - start.grade, delta));
@@ -207,7 +216,7 @@ export class RoadGenerator {
     return { ...start, climb: { cycle, ascending, base: start.position.y, target: ascending ? high - variation : low + variation } };
   }
 
-  private serviceApproach(distance: number): boolean {
+  serviceApproach(distance: number): boolean {
     const target = serviceTarget(this.seed, Math.max(1, Math.round(distance / 15000)), this.options);
     return distance >= target - 1000 && distance < target + 800;
   }
@@ -332,6 +341,11 @@ export class RoadGenerator {
       const guide = this.terrain.route?.(this.course.eastCoordinate(start.position.x));
       // Carry the valley grade over short ravines instead of diving into the next hillside.
       if (guide) grade = Math.max(grade, guide.grade + (guide.height - start.position.y) / 700);
+      else if (this.options.roadType === 'highway' && grade < 0 && this.options.terrainFollow) {
+        const { x, y, z } = start.position, ahead = 700;
+        const crest = this.terrain.sample(x + ahead * Math.sin(heading), z - ahead * Math.cos(heading));
+        grade = Math.max(grade, Math.min(0, (crest - y - 10) / ahead));
+      }
     }
     return clamp(grade, this.options.maxGrade);
   }

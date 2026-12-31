@@ -1,6 +1,24 @@
 import { expect, test } from '@playwright/test';
 import { closeSettings, control } from './settings';
 
+test('boarding respects muted global music layers without erasing the master music level on exit', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-READY-AUDIO');
+  await (await control(page, page.locator('#music-volume'))).fill('47');
+  for (const layer of ['harmony', 'bass', 'melody', 'rhythm'])
+    await (await control(page, page.locator(`#music-${layer}-volume`))).fill('0');
+  await closeSettings(page);
+  await page.locator('#aircraft-toggle').click();
+  await page.locator('#airport-board').click();
+  await expect(page.locator('.av-panel')).toBeHidden();
+  await page.locator('[data-action="pause"]').click();
+  await page.locator('[data-action="hangar"]').click();
+  await page.locator('.av-audio-settings summary').click();
+  await expect(page.locator('[data-volume="music"]')).toHaveValue('0');
+  await page.locator('[data-action="exit"]').click();
+  await expect(page.locator('#airport-board')).toBeEnabled();
+  await expect(page.locator('#music-volume')).toHaveValue('47');
+});
+
 test('backgrounding the ready panel silences music even after the game loop stops', async ({ page }) => {
   await page.addInitScript(() => {
     const Native = AudioContext;

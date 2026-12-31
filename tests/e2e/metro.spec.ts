@@ -1,4 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function useMixedStations(page: Page) {
+  await page.locator('#metro-config').click();
+  await page.locator('.rail-settings summary').filter({ hasText: '轨道生成' }).click();
+  await page.locator('#rail-structure').selectOption('ground');
+  await page.locator('#metro-editor-apply').click();
+}
 
 test('connects the main-line terminal platform, baggage hall and train cab', async ({ page }, info) => {
   const errors: string[] = [];
@@ -79,6 +86,8 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await mix.locator('#rail-audio-runway').focus();
   await page.keyboard.press('ArrowUp');
   await expect(mix.locator('#rail-audio-runway')).toHaveValue('36');
+  await mix.locator('#rail-audio-music').fill('61');
+  await mix.locator('#rail-audio-music').fill('0');
   await expect(value('notch')).toHaveText('滑行');
   await page.keyboard.press('Escape');
   await expect(mix).toBeHidden();
@@ -86,6 +95,8 @@ test('boards a selected airport freight service with mixed cargo, uncapped speed
   await action('horn').click();
   await page.keyboard.press('KeyM');
   await expect(action('music')).toHaveAttribute('aria-pressed', 'true');
+  await expect(mix.locator('#rail-audio-music')).toHaveValue('61');
+  await expect(mix.locator('#rail-audio-music-value')).toHaveText('61%');
   await page.keyboard.press('KeyM');
   await expect(action('music')).toHaveAttribute('aria-pressed', 'false');
   for (let notch = 0; notch < 8; notch++) await page.keyboard.press('KeyW');
@@ -135,7 +146,7 @@ test('jumps to a generated station, enables automatic operation and operates the
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
   await page.getByText('轨道生成', { exact: true }).click();
-  await page.locator('#rail-tracks').fill('4');
+  await page.locator('#rail-tracks').fill('8');
   await expect(page.locator('#rail-npc')).toBeChecked();
   await page.locator('#metro-editor-apply').click();
   await page.locator('#rail-station-number').fill('21');
@@ -211,6 +222,7 @@ test('drives a customized freight train from the depot, changes control mode and
   const value = (name: string) => hud.locator(`[data-metro-value="${name}"]`);
   await expect(hud).toHaveAttribute('data-rail-route', 'yard');
   await expect(value('next')).toHaveText('云海车辆段');
+  await expect(value('limit-source')).toHaveText('车辆段限速');
   await expect(value('limit')).toHaveText('25');
   await expect(hud.locator('.metro-consist')).toContainText('总重 589 t');
   await expect(action('doors')).toBeHidden();
@@ -238,7 +250,11 @@ test('drives a customized freight train from the depot, changes control mode and
   await page.locator('#metro-board').click();
   await expect(hud).toHaveAttribute('data-rail-route', 'main');
   await expect(hud).toHaveAttribute('data-rail-mode', 'simple');
-  await expect(value('limit')).toHaveText('92');
+  await expect(value('limit-source')).toHaveText('隧道限速');
+  await expect(value('limit')).toHaveText('60');
+  await action('return').click();
+  await page.locator('#metro-config').click();
+  await expect(page.locator('#rail-speed')).toHaveValue('92');
   expect(errors).toEqual([]);
 });
 
@@ -248,6 +264,7 @@ test('boards the metro from the road, drives, then boards beneath the city at an
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-METRO');
   await page.locator('#metro-toggle').click();
+  await useMixedStations(page);
   await page.locator('#rail-departure').selectOption('station');
   await page.locator('#metro-departure').selectOption('0');
   const board = page.locator('#metro-board');
@@ -336,7 +353,11 @@ test('boards the metro from the road, drives, then boards beneath the city at an
   // Slow down before the 1.68 m gate so the next position update cannot carry us into the lift.
   await walk('KeyS', ([, , z]) => z > platform[2] - 8, true);
   await walk('KeyS', ([, , z]) => z > platform[2] - 2.15);
-  await walk('KeyA', ([x]) => x < platform[0] - 15.5);
+  // Follow the aisle past the ticket counter and last column before entering stair B.
+  await walk('KeyA', ([x]) => x < platform[0] - 15);
+  await walk('KeyW', ([, , z]) => z < platform[2] - 33, true);
+  await walk('KeyW', ([, , z]) => z < platform[2] - 37.5);
+  await walk('KeyA', ([x]) => x < platform[0] - 16.8);
   await walk('KeyW', ([, , z]) => z < platform[2] - 64, true);
   await expect(page.locator('#station-hint')).toContainText('B · 2F 大厅 ↔ 街面');
   await expect.poll(async () => (await walkingPosition())[1]).toBeCloseTo(streetY, 0);
@@ -514,12 +535,35 @@ test('switches to both sourced metro models and restores the last choice', async
   expect(errors).toEqual([]);
 });
 
+test('rides from reception to the B1 security checkpoint and returns to 1F', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('station');
+  await page.locator('#metro-departure').selectOption('0');
+  const lift = page.locator('#station-lift'), hint = page.locator('#station-hint');
+  const height = async () => Number((await page.locator('[data-metric="Walking position"]').textContent())!.split(',')[1]);
+  await expect(hint).toContainText('1F 接待厅');
+  await expect(lift).toContainText('B1 大厅');
+  await expect.poll(height).toBeGreaterThan(0);
+  const street = await height();
+  await lift.click();
+  await expect(hint).toContainText('前往B1 大厅');
+  await expect(lift).toContainText('1F 接待厅', { timeout: 20000 });
+  await expect(hint).toContainText('B1 进出站大厅');
+  expect(await height()).toBeCloseTo(street - 5.5, 0);
+  await page.keyboard.press('1');
+  await expect(hint).toContainText('前往1F 接待厅');
+  await expect(hint).toContainText('1F 接待厅 · 乘电梯', { timeout: 20000 });
+  expect(await height()).toBeCloseTo(street, 0);
+});
+
 test('clears 2F gates on foot and rides the three-stop lift via the 1F lounge', async ({ page }) => {
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-ROAD-001');
   await page.locator('#metro-toggle').click();
+  await useMixedStations(page);
   await page.locator('#rail-station-number').fill('5');
   await page.locator('#rail-jump button').click();
   const position = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
@@ -559,6 +603,7 @@ test('uses the street lift in both directions and steps back inside the 2F lobby
   test.setTimeout(80000);
   await page.goto('/?seed=CLOUD-ROAD-001');
   await page.locator('#metro-toggle').click();
+  await useMixedStations(page);
   await page.locator('#rail-departure').selectOption('station');
   await page.locator('#metro-departure').selectOption('0');
   const lift = page.locator('#station-lift'), hint = page.locator('#station-hint');
@@ -603,6 +648,7 @@ test('walks from B1 to the street-level waiting hall at the station under the ai
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-METRO-AIRPORT-EXIT');
   await page.locator('#metro-toggle').click();
+  await useMixedStations(page);
   await page.locator('#rail-station-number').fill('5');
   await page.locator('#rail-jump button').click();
   await expect(page.locator('#metro-departure')).toHaveValue('4');

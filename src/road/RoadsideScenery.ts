@@ -5,6 +5,7 @@ import type { ServiceArea } from '../service/ServicePlanner';
 import type { HeightFunction } from '../terrain/HeightFunction';
 import type { ChunkManager } from '../world/ChunkManager';
 import type { RoadSample } from './RoadSegment';
+import type { Board } from './DestinationBoards';
 import type { RoadCorridor } from './RoadCorridor';
 import type { WorldOptions } from '../world/WorldOptions';
 import { hashSeed } from '../world/WorldSeed';
@@ -45,7 +46,7 @@ export class RoadsideScenery {
 
   update(samples: readonly RoadSample[], bridges: readonly BridgeSpan[], tunnels: readonly TunnelSpan[], services: readonly ServiceArea[],
     corridor: RoadCorridor, terrain: Pick<HeightFunction, 'surface' | 'water'>, version: number, originX: number, originZ: number,
-    visible: boolean, vegetation = true): void {
+    visible: boolean, vegetation = true, signs: readonly Board[] = []): void {
     if (version !== this.version) {
       this.version = version; this.x = samples[0]?.position.x ?? 0; this.z = samples[0]?.position.z ?? 0;
       for (const mesh of this.batches) mesh.count = 0;
@@ -82,6 +83,7 @@ export class RoadsideScenery {
           return Math.abs(y - s.position.y) < 22 ? { x, y, z } : undefined;
         };
         if (Math.floor(d / 32) !== Math.floor(previous.distance / 32)) for (const side of [-1, 1]) {
+          if (signs.some(b => b.side === side && b.sample.routeId === s.routeId && Math.abs(b.sample.distance - d) < 16)) continue;
           if ((hashSeed(`${this.seed}:avenue-density:${s.routeId}:${Math.floor(d / 32)}:${side}`) % 1000) / 1000 >= Math.min(1, this.options.vegetationDensity)) continue;
           const p = ground(side * (width + 8));
           if (!p || Math.abs(p.y - s.position.y) > 7) continue;

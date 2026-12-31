@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { Scene } from 'three';
+import { Group, Scene } from 'three';
+import { RailDistricts } from '../src/world/RailDistricts';
+import { readRailGeometry } from '../src/metro/MetroConfig';
 import { ServiceMesh } from '../src/service/ServiceMesh';
 import { ServiceTerrain } from '../src/service/ServiceTerrain';
 import { HeightFunction } from '../src/terrain/HeightFunction';
@@ -11,13 +13,15 @@ import { hasRoadBarrier } from '../src/road/RoadProtection';
 import { RoadSpine } from '../src/road/RoadSpine';
 import { accessQuads, ribbonHeight } from '../src/road/SurfaceRibbon';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
+import { VehiclePhysics } from '../src/vehicle/VehiclePhysics';
 import { stationRoads } from '../src/world/StationRoads';
 import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
 
-function setup(id: number, straight = false, seed = 'CLOUD-ROAD-001', preset = WORLD_TRIPS.get(seed)) {
+function setup(id: number, straight = false, seed = 'CLOUD-ROAD-001', preset = WORLD_TRIPS.get(seed), buried = false) {
   const options = straight ? { ...DEFAULT_OPTIONS, routeStyle: 0 as const, terrain: 'meadow' as const }
     : { ...DEFAULT_OPTIONS, ...preset };
-  const height = new HeightFunction(seed, options.terrain, options.roadType, options);
+  const height = new HeightFunction(seed, options.terrain, options.roadType, options, buried
+    ? { firstGap: 1359, secondGap: 1425, track: readRailGeometry({ structure: 'buried', tracks: 4, cityDensity: 100 }) } : undefined);
   const line = height.metroLine, station = line.stationAt(id), court = line.stationForecourt(station);
   const target = railWorld(station.x, court.startZ), elevation = height.airports[0].elevation;
   const road = new RoadSpine(height.mainRoad), network = new RoadNetwork(seed, height, options, road);
@@ -32,8 +36,9 @@ function setup(id: number, straight = false, seed = 'CLOUD-ROAD-001', preset = W
   return { height, samples, target, elevation, line, station, court, corridor, connections, surface, tunnels, options, routes, network };
 }
 
-it('rejects obstructed ocean approaches early while retaining the complete selected roads', () => {
-  const { height, samples, tunnels, corridor: base, target, options, network, connections } = setup(13, false, 'CLOUD-OCEAN');
+it.each([320, 420])('rejects obstructed ocean approaches and keeps all roads clear of %i m ramps', rampRadius => {
+  const { height, samples, tunnels, corridor: base, target, options, network, connections } =
+    setup(13, false, 'CLOUD-OCEAN', { ...WORLD_TRIPS.get('CLOUD-OCEAN'), rampRadius });
   const grounds = network.junctions.flatMap(j => j.interchange ? [j.interchange.ground] : j.protection ? [j.protection] : []);
   const corridor = new RoadCorridor(base.edges, options, [...base.services.sites, ...grounds]);
   let probes = 0;
@@ -41,9 +46,14 @@ it('rejects obstructed ocean approaches early while retaining the complete selec
   corridor.distance = (...args) => { probes++; return distance(...args); };
   const roads = stationRoads(height, samples, tunnels, corridor, target.z);
   expect(connections.map(site => site.stationId)).toEqual([12, 13, 14]);
-  expect(roads).toEqual([connections[1]]);
-  expect(roads[0].ground.access.every(({ a }) => a.cutRadius !== undefined)).toBe(true);
-  expect(roads[0].ground.access.filter(({ b }) => b.cutRadius === undefined)).toHaveLength(1);
+  expect(roads.map(site => site.stationId)).toEqual([12, 13]);
+  expect(roads[1].sample.distance).not.toBe(connections[1].sample.distance);
+  for (const { ground } of roads) {
+    expect(ground.access.every(({ a }) => a.cutRadius !== undefined)).toBe(true);
+    expect(ground.access.every(({ b }) => b.cutRadius !== undefined)).toBe(true);
+    for (const { a: p } of ground.access)
+      expect(corridor.services.overlapsFootprint({ minX: p.x, maxX: p.x, minZ: p.z, maxZ: p.z }, 8, -Infinity, Infinity)).toBe(false);
+  }
   expect(probes).toBeLessThan(8000);
 });
 
@@ -59,6 +69,13 @@ it.each([[0, false], [1, false], [2, false], [4, false], [14, false], [8, true]]
     const context = { seed: route.seed, options, bridges: route.bridges, tunnels: route.tunnels, services: [site] };
     expect(hasRoadBarrier(context, sample, accessWindows![0].side)).toBe(false);
     const ribbons = accessQuads(ground.access);
+    if (accessWindows?.length === 1) {
+      const first = ribbons[0];
+      for (const p of [first.leftA, first.rightA]) {
+        const near = route.road.nearest(p.x, p.z)!;
+        expect(Math.hypot(p.x - near.position.x, p.z - near.position.z)).toBeLessThan(near.width / 2 + 1.2);
+      }
+    }
     const level = (x: number, z: number) => ribbons.map(q => ribbonHeight(q, x, z)).find(h => h !== undefined);
     expect(level(target.x, target.z)).toBeCloseTo(elevation + court.startY, 1);
     const plan = line.hallPlan(station);
@@ -82,6 +99,100 @@ it.each([[0, false], [1, false], [2, false], [4, false], [14, false], [8, true]]
     const body = { x: a.x, z: a.z, y: a.y + .015 };
     expect(surface.constrainWalker(body, ground.access[0].b.x, ground.access[0].b.z)).toBe(false);
   });
+
+it('joins the station forecourt to both carriageways with a continuous overpass when space permits', () => {
+  const { connections, samples, target, line, station } = setup(3, true);
+  const site = connections.find(s => s.stationId === station.id)!;
+  expect(site.accessWindows).toHaveLength(4);
+  expect(new Set(site.accessWindows!.map(w => w.side)).size).toBe(2);
+  const deck = accessQuads(site.ground.access);
+  const at = (x: number, z: number) => deck.flatMap(q => ribbonHeight(q, x, z) ?? []);
+  const center = samples.find(p => p === site.sample)!.position;
+  expect(Math.max(...at(center.x, center.z))).toBeGreaterThan(center.y + 8);
+  expect(at(target.x, target.z).length).toBeGreaterThan(0);
+  for (const { a, b } of site.ground.access) {
+    const local = railLocal(a.x, a.z);
+    expect(local.z).toBeLessThan(line.centerZ(local.x) - 15);
+    expect(Math.abs(a.y - b.y)).toBeLessThan(Math.hypot(a.x - b.x, a.z - b.z) * .161);
+  }
+});
+
+it('allows a sedan to merge onto the station bridge without catching a guardrail', () => {
+  const { connections, surface } = setup(3, true);
+  const site = connections.find(s => s.stationId === 3)!;
+  expect(site.accessWindows).toHaveLength(4);
+  const car = new VehiclePhysics('sedan');
+  let tested = 0;
+  for (const { a, b } of site.ground.access) {
+    if (!a.direction) continue;
+    const [from, to] = a.direction > 0 ? [a, b] : [b, a];
+    surface.level = from.y;
+    car.reset(from.x, from.z, Math.atan2(to.x - from.x, from.z - to.z), surface.sample);
+    car.x = to.x; car.z = to.z;
+    expect(surface.constrain(car, from.x, from.z)).toBe(false);
+    expect(surface.sample(to.x, to.z).height).toBeCloseTo(to.y, 1);
+    tested++;
+  }
+  expect(tested).toBeGreaterThan(500);
+});
+
+it('reroutes a station bridge when another road occupies its deck height', () => {
+  const { connections, height, samples, tunnels, corridor, target, options } = setup(3, true);
+  const site = connections.find(s => s.stationId === 3)!;
+  expect(site.accessWindows).toHaveLength(4);
+  const center = site.sample.position;
+  const p = { x: center.x + 55, z: center.z, y: center.y + 10, nx: 0, ny: 1, nz: 0, ground: 0 };
+  const obstacle = { a: { ...p, z: p.z - 45 }, b: { ...p, z: p.z + 45 } };
+  const roads = new RoadCorridor([...corridor.edges, obstacle], options, corridor.services.sites);
+  const rerouted = stationRoads(height, samples, tunnels, roads, target.z).find(s => s.stationId === 3)!;
+  expect(rerouted).toBeDefined();
+  for (const { a } of rerouted.ground.access)
+    expect(Math.abs(a.x - p.x) > 8 || Math.abs(a.z - p.z) > 48 || Math.abs(a.y - p.y) > 7).toBe(true);
+});
+
+it('keeps the city at street level with a continuous road from the underground taxi rank', () => {
+  const { height, station, line, connections, corridor, target, options, elevation } = setup(15, false, 'CLOUD-ROAD-001', undefined, true);
+  const road = connections.find(s => s.stationId === station.id)!;
+  expect(road).toBeDefined();
+  const plan = line.hallPlan(station), district = new RailDistricts(new Group(), height.seed, line, height.airports);
+  const city = new RoadCorridor(corridor.edges, options, [...corridor.services.sites, road.ground]);
+  const ground = (x: number, z: number) => height.sample(x, z);
+  district.update(target.x, target.z, { x: 0, z: 0 }, city, ground, true);
+  const curb = railWorld(station.x, line.centerZ(station.x) + line.extraWidth + 65.5);
+  expect(Math.abs(ground(curb.x, curb.z) - elevation - plan.street)).toBeLessThan(1);
+  const land = new RailTunnelLand(line, elevation);
+  const approaches = [-1, 1].map(side => {
+    const at = station.x + side * 70;
+    const taxi = railWorld(at, plan.path - 5.5 + line.centerZ(at) - line.centerZ(station.x));
+    for (let x = taxi.x; x <= curb.x; x += .5) {
+      const y = district.surface(x, taxi.z - side * 3.5);
+      if (y === undefined || Math.abs(y - elevation - plan.street) > 2) return false;
+      for (const offset of [-3.6, 0, 3.6]) {
+        const p = railLocal(x, taxi.z - side * 3.5 + offset);
+        expect(land.surface(p.x, p.z) ?? -Infinity).toBeLessThan(y - elevation);
+        const roof = line.roofSurface(p.x, p.z);
+        expect(roof ?? -Infinity).toBeLessThan(y - elevation);
+        if (roof !== undefined) expect(land.surface(p.x, p.z)).toBeGreaterThan(roof);
+      }
+    }
+    return true;
+  });
+  expect(approaches).toContain(true);
+  district.dispose();
+});
+
+it('provides a pair of tapered taxi bays outside the through lanes', () => {
+  const { station, line, connections } = setup(5);
+  const plan = line.hallPlan(station);
+  const access = connections.find(s => s.stationId === 5)!.ground.access;
+  for (const side of [-1, 1]) {
+    const along = station.x + side * 38;
+    const edge = access.find(e => Math.abs(railLocal(e.a.x, e.a.z).x - along) < .001)!;
+    expect(edge.a.halfWidth).toBeCloseTo(5.5);
+    expect(railLocal(edge.a.x, edge.a.z).z + edge.a.halfWidth!).toBeCloseTo(plan.path - 1.5 + line.centerZ(along) - line.centerZ(station.x));
+    expect(edge.a.taxi).toBe(3);
+  }
+});
 
 it('levels road-following concourses and connects both rear exits across the tracks', () => {
   for (const id of [5, 6]) {
@@ -148,7 +259,8 @@ it('lights a station road and keeps a flared turn open only on the connecting si
   const { connections, options, height, corridor, surface } = setup(2);
   const road = connections.find(s => s.stationId === 2)!;
   const { a, b } = road.ground.access[0];
-  expect(a.halfWidth).toBeGreaterThan(5);
+  expect(a.halfWidth).toBeLessThan(b.halfWidth!);
+  expect(road.ground.access.find(e => !e.a.merge)!.a.halfWidth).toBeCloseTo(4);
   const mesh = new ServiceMesh(new Scene(), options, height);
   mesh.update([road], 1, 0, 0, false, corridor);
   expect(mesh.lampPositions.length).toBeGreaterThan(5);

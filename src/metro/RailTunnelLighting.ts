@@ -48,6 +48,10 @@ export function railTunnelLighting(line: MetroLine, start: number, end: number, 
     for (let d = Math.ceil(Math.max(from, start - 18) / spacing) * spacing; d < Math.min(to, end + 18); d += spacing)
       strip.lamp(d, from, to);
   }
+  if (!airport) for (const tunnel of line.mountainsIn(start - 18, end + 18)) {
+    strip ??= new TunnelLightStrip(start, end);
+    for (const x of terminalLamps(line, tunnel.start, tunnel.end)) strip.lamp(x, tunnel.start, tunnel.end);
+  }
   if (!airport) for (const { id, x } of line.stationsIn(start - half, end + half)) {
     if (x >= from && x <= to) {
       if (strip) for (const d of platformLights) strip.lamp(x + d, from, to);

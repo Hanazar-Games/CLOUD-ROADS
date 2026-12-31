@@ -3,7 +3,7 @@ import { CHUNK_SIZE } from '../world/ChunkPlanner';
 import { accessQuads, ribbonHeight, type SurfaceQuad } from '../road/SurfaceRibbon';
 
 export interface ServicePoint { x: number; y: number; z: number }
-export interface ServiceAccessPoint extends ServicePoint { slopeX: number; slopeZ: number; halfWidth?: number; cutRadius?: number; junction?: boolean; merge?: boolean; side?: number; direction?: number }
+export interface ServiceAccessPoint extends ServicePoint { slopeX: number; slopeZ: number; halfWidth?: number; cutRadius?: number; junction?: boolean; taxi?: number; merge?: boolean; side?: number; direction?: number; forkDistance?: number }
 export interface ServicePad extends ServicePoint { heading: number; grade: number; side: number; halfWidth: number; halfLength: number }
 export interface ServiceBarrier extends RoadEdge<ServicePoint> { height?: number }
 export interface ServiceCrossover { kind: 'over' | 'under'; access: RoadEdge<ServiceAccessPoint>[]; barriers: ServiceBarrier[]; supports: ServicePoint[]; deck: number; roof?: number }

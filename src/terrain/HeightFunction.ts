@@ -26,6 +26,7 @@ export class HeightFunction {
   readonly airports: readonly AirportPlacement[];
   readonly metroLine: MetroLine;
   readonly mainRoad: RoadGenerator;
+  get stationInterchanges() { return this.options.interchanges && !this.options.oneWay; }
   private readonly opening?: { x: number; z: number; y: number; length: number };
   readonly water?: WaterField;
   readonly roadTerrain: RoadTerrain;
@@ -134,7 +135,11 @@ export class HeightFunction {
       shore = undefined;
     } else natural ??= this.sample(x, z);
     const ground = corridor?.height(x, z, natural, true) ?? natural;
-    const surface = this.water && shore !== undefined ? this.water.bed(shore, ground, natural) : ground;
+    let surface = this.water && shore !== undefined ? this.water.bed(shore, ground, natural) : ground;
+    if (surface > natural) {
+      const rail = railLocal(x, z);
+      surface = this.metroLine.limitFill(rail.x, rail.z, surface);
+    }
     if (!corridor || surface <= ceiling) return surface;
     // The shoreline shapes the visible hillside, never the buried roadbed.
     const bed = corridor.height(x, z, natural);
@@ -156,7 +161,8 @@ export class HeightFunction {
     const course = this.roadTerrain.course;
     const lateral = course ? course.valleyDistance(x, z) : Math.abs(x - this.ranges.sample(z).x);
     // Broad basins open up the valley. The original ridges reappear along its flanks.
-    const width = this.valleyWidth * (1 + fields.region * .32 + fields.basin * .25);
+    const width = this.valleyWidth * (1 + fields.region * .32 + fields.basin * .25
+      + (course || this.terrain === 'terraces' ? 0 : (fields.wz - sz) / 2300 + fields.basin * .14));
     const t = Math.max(0, (lateral - width) / (this.valleyWidth * .65 + 650));
     if (t < 1) {
       const base = 410 + this.noise.sample(sx / 10500, sz / 10500) * 135;

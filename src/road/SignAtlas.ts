@@ -1,7 +1,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace } from 'three';
 import { drawSignLetter } from './SignFont';
 
-export const signLabels = ['SERVICE\n500 M', 'SERVICE\nEXIT', 'P', 'FUEL', 'WC', 'TUNNEL', '40', '80', 'KM', '<', '>', 'EXIT >', ...'0123456789', 'PASS', 'REST', 'STEEP', 'SLOW', '20', '-', 'ROUTE >', 'LOOP >', 'MAIN', 'EXIT >\n500 M', 'EXIT >\n200 M', 'CARS', 'BUS', 'TRUCK', 'SEMI', 'BIKE', 'MALL', 'CAFE', 'MARKET', 'WC\nMEN', 'WC\nWOMEN', 'WC\nACCESS', 'LEFT\nLOOP >', 'RIGHT >', 'RETURN >', 'JUNCTION\n500 M', 'EV', 'INFO', 'LEFT LOOP >\n200 M', 'RIGHT >\n200 M', 'RETURN >\n200 M'];
+export const signLabels = ['SERVICE\n500 M', 'SERVICE\nEXIT', 'P', 'FUEL', 'WC', 'TUNNEL', '40', '80', 'KM', '<', '>', 'EXIT >', ...'0123456789', 'PASS', 'REST', 'STEEP', 'SLOW', '20', '-', 'ROUTE >', 'FORK', 'MAIN', 'EXIT >\n500 M', 'EXIT >\n200 M', 'CARS', 'BUS', 'TRUCK', 'SEMI', 'BIKE', 'MALL', 'CAFE', 'MARKET', 'WC\nMEN', 'WC\nWOMEN', 'WC\nACCESS', 'LEFT >', 'RIGHT >', 'RETURN >', 'JUNCTION\n500 M', 'EV', 'INFO', 'LEFT >\n200 M', 'RIGHT >\n200 M', 'RETURN >\n200 M'];
 signLabels.push('KEEP\nDISTANCE', 'KEEP\nRIGHT', 'CROSSWIND', 'RETURN\nOVERPASS', 'RETURN\nUNDERPASS', 'TWO WAY\n20');
 signLabels.push('.', '≥', '测速监控', '↓', 'X');
 const highwaySigns: Record<string, [string, string]> = {
@@ -9,8 +9,8 @@ const highwaySigns: Record<string, [string, string]> = {
   'KEEP\nDISTANCE': ['保持车距', 'KEEP DISTANCE'], 'KEEP\nRIGHT': ['靠右行驶', 'KEEP RIGHT'],
   CROSSWIND: ['注意横风', 'CROSSWIND'], 'SERVICE\n500 M': ['服务区', 'SERVICE AREA  500 m'],
   'SERVICE\nEXIT': ['服务区 ↗', 'SERVICE AREA'], 'JUNCTION\n500 M': ['前方互通', 'INTERCHANGE  500 m'],
-  'RIGHT >': ['右转 ↗', 'RIGHT TURN'], 'LEFT LOOP >': ['左转环道 ↗', 'LEFT LOOP'],
-  'RETURN >': ['掉头 ↗', 'U-TURN'], 'LOOP >': ['环道 ↗', 'LOOP'],
+  'RIGHT >': ['右转 ↗', 'RIGHT TURN'], 'LEFT >': ['左转 ↖', 'LEFT TURN'],
+  'RETURN >': ['掉头 ↗', 'U-TURN'], 'FORK': ['↑ 返程　前行 ↗', 'RETURN     ONWARD'],
   MAIN: ['主线 ↑', 'THROUGH'], 'EXIT >': ['出口 ↗', 'EXIT'],
 };
 export const SIGN_ROWS = Math.ceil(signLabels.length / 4);
@@ -41,7 +41,7 @@ export function createSignAtlas(): DataTexture {
         pixel(x, y, edge >= SIGN_GUTTER + 3 && edge < SIGN_GUTTER + 8 ? border : background);
       }
       const advance = label.match(/^(.+ >)\n(\d+) M$/);
-      const bilingual = highwaySigns[advance?.[1] ?? label.replace('\nLOOP', ' LOOP')];
+      const bilingual = highwaySigns[advance?.[1] ?? label];
       if (bilingual && ctx) {
         ctx.fillStyle = '#006747'; ctx.fillRect(0, 0, SIGN_TILE_WIDTH, SIGN_TILE_HEIGHT);
         ctx.strokeStyle = ctx.fillStyle = '#f7fff8'; ctx.lineWidth = 6;

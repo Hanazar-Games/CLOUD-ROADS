@@ -5,12 +5,28 @@ import { Matrix4, Scene } from 'three';
 import { RoadSegment } from '../src/road/RoadSegment';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { CrossingPlanner } from '../src/road/CrossingPlanner';
+import { HeightFunction } from '../src/terrain/HeightFunction';
+import { railWorld } from '../src/metro/RailFrame';
 
 const start = { position: { x: 0, y: 100, z: 0 }, heading: 0, grade: 0, distance: 1800, bank: 0, width: 8, nextMountain: 0, routeId: 'root' };
 const samples = Array.from({ length: 49 }, (_, i) => new RoadSegment(start, 0, 0).sample(i / 48));
 const valley = { sample: (x: number) => Math.abs(x) * 0.35 };
 
 describe('valley crossings', () => {
+  it('only crosses a running railway with enough vertical separation', () => {
+    const height = new HeightFunction('crossing'), metroLine = height.metroLine;
+    const at = metroLine.stationX(12) + 360, center = railWorld(at, metroLine.centerZ(at));
+    const rail = height.airports[0].elevation + metroLine.railY(at);
+    const plan = (gap: number) => {
+      const y = rail + gap - 40;
+      const terrain = { metroLine, sample: (x: number) => y + valley.sample(x - center.x) };
+      return planCrossings('test', [{ ...samples[0], position: { ...center, y: y + 100 } }], terrain, new RoadCorridor([]));
+    };
+    expect(plan(0)).toHaveLength(0);
+    expect(plan(25)).toHaveLength(1);
+    expect(plan(-25)).toHaveLength(1);
+  });
+
   it('reuses stable anchors and rejected sites across moving windows while checking new route clearance', () => {
     const terrain = { sample: vi.fn(valley.sample) }, planner = new CrossingPlanner('test', terrain);
     const site = planner.plan([samples], new RoadCorridor([]))[0], calls = terrain.sample.mock.calls.length;

@@ -71,7 +71,7 @@ export function addRailCatenary(root: Group, line: MetroLine, route: RailRoute, 
       box(fittings, edge, (5.7 + crown) / 2, .14, 5.7 - crown, .14);
       beam(fittings, edge.setY(crown), contact.clone().setY(crown), .12, .09, 0xe7eff4);
     } else {
-      const primary = route === 'main' ? line.platformSide(lane) : 1;
+      const primary = route === 'main' ? line.platformSide(lane, station?.id) : 1;
       const mast = (station ? [primary] : [primary, -primary]).map(side => offset(side * CATENARY_MAST_OFFSET))
         .find(at => line.mastClearsTracks(at.x + start, at.z));
       if (!mast) return;

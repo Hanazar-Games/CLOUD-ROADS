@@ -231,7 +231,7 @@ W 加速 · S 刹车 / 倒车 · A D 转向 · 按住 Space 手刹漂移。拖�
 即时作用于附近车流。弯道、行人、前车和制动距离仍优先限制速度；关闭变道后已开始的变道会安全完成。不同司机保留少量鸣笛耐心差异。	Applies immediately. Curves, pedestrians, traffic and braking distance take priority. Disabling lane changes lets active maneuvers finish safely. Drivers have slightly different horn patience.	周辺車流に即時反映。カーブ、歩行者、前車、制動距離を優先します。車線変更を無効にしても開始済みの移動は安全に完了します。警笛までの待ち時間には個人差があります。
 恢复默认驾驶行为	Reset traffic behavior	交通行動を初期化
 加载、照明与停放车辆	Loading, lighting & parked vehicles	読み込み・照明・駐車車両
-独立 B1–B5 车库由双层互通连接主路：四条方向匝道、上层横向连桥与两侧进出入口，可从主路两个方向进出。系统检查坡度和净空，入口附近的隧道会留出露天接驳段。部分服务区另有 B1–B3 车库；地下楼层以直线折返双向坡道连接，坡度最高约 11%。按车位尺寸停放小车、客车与半挂，按 F 开门上车、{Ignition} 点火驾驶。	Standalone B1–B5 garages connect through a two-level interchange with four ramps and a cross bridge. Grade and clearance are checked, with open-air tunnel approaches. Some service areas have B1–B3 garages. Floors use two-way switchback ramps up to about 11%. Cars, buses and trailers use suitable spaces. F enters, {Ignition} starts the vehicle.	独立した B1–B5 駐車場は 4 本のランプと横断橋を備えた二層接続で本線の両方向につながります。勾配と高さを確認し、トンネル入口付近は開放区間を確保。一部の SA は B1–B3。地下階は最大約 11% の折り返し双方向スロープで接続。車格に合う区画に駐車し、F で乗車、{Ignition} で始動します。
+独立 B1–B5 车库通过立交连接主路。双向主路有四条定向匝道，单向主路只设顺行入口和出口。系统检查坡度和净空，入口附近的隧道会留出露天接驳段。部分服务区另有 B1–B3 车库。地下楼层以直线折返双向坡道连接，坡度最高约 11%。按车位尺寸停放小车、客车与半挂，按 F 开门上车、{Ignition} 点火驾驶。	Standalone B1–B5 garages have four ramps on two-way roads. On one-way roads, the entrance and exit follow the direction of traffic. Grade and clearance are checked, with open-air tunnel approaches. Some service areas have B1–B3 garages. Floors use two-way switchback ramps up to about 11%. Cars, buses and trailers use suitable spaces. F enters, {Ignition} starts the vehicle.	独立した B1–B5 駐車場は、対面通行の本線には 4 本のランプで接続します。一方通行の本線には進行方向に沿った入口と出口のみ設けます。勾配と高さを確認し、トンネル入口付近は開放区間を確保。一部の SA は B1–B3。地下階は最大約 11% の折り返し双方向スロープで接続。車格に合う区画に駐車し、F で乗車、{Ignition} で始動します。
 楼层加载方式	Floor loading mode	フロアの読み込み方式
 逐层加载 · 预加载相邻层	Per-floor · preload adjacent floors	階ごと · 隣接階を先読み
 全部楼层加载	Load every floor	全階を読み込む
@@ -1171,7 +1171,7 @@ EV 已断电	EV powered off	EV 電源オフ
 双击画面或按「锁定视角」后，可直接移动鼠标转头，Esc 释放。右键或触屏拖动也可观察。Shift 加鼠标移动可平移视点。R 回正，V 返回外部机位。	Double-click the scene or choose Lock pointer to look. Move the mouse to look and use Esc to release. You can also right-drag or drag on a touch screen. Hold Shift while moving the mouse to shift the viewpoint. R recenters and V returns to an exterior view.	画面をダブルクリックするか「マウス固定で見回す」を押し、マウスで見回します。Esc で解除します。右ドラッグやタッチ操作でも見回せます。Shift を押しながらマウスを動かすと視点を移動します。R で正面、V で外部視点に戻ります。	화면을 더블클릭하거나 마우스 잠금을 누른 뒤 마우스로 둘러보고 Esc로 해제합니다. 우클릭 드래그나 터치 드래그로도 둘러볼 수 있습니다. Shift를 누른 채 마우스를 움직여 시점을 이동하고 R로 정면, V로 외부 시점으로 돌아갑니다.	Haz doble clic en la escena o elige Bloquear el ratón para mirar. Mueve el ratón para mirar y pulsa Esc para liberarlo. También puedes arrastrar con clic derecho o en la pantalla táctil. Mantén Shift al mover el ratón para desplazar el punto de vista. R recentra y V vuelve a una vista exterior.
 定位中	Locating	検索中
 取消大桥定位	Cancel bridge search	大橋の検索を取消
-多向立交 · 左转 / 右转 / 回转	Multi-way interchange · left / right / U-turn	多方向立体交差 · 左折 / 右折 / U ターン
+多向立交 · 左转 / 右转	Multi-way interchange · left / right	多方向立体交差 · 左折 / 右折
 平面分流	At-grade junction	平面分岐
 出口关闭 · 主线双向延伸	Exits disabled · mainline extends both ways	出口無効 · 本線は両方向へ延伸
 路线生成中，结构视角稍后开放。	Road generating; structure views will be available shortly.	道路生成中。構造物の視点は準備完了後に利用できます。

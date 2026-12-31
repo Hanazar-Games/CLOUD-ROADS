@@ -10,7 +10,7 @@ export function createAirportAccess(elevation: number, material: MeshStandardMat
   const concrete = new MeshStandardMaterial({ color: 0x849097, emissive: 0x252932, roughness: .88 });
   const lamp = new MeshStandardMaterial({ color: 0xfff5de, emissive: 0xffebca, emissiveIntensity: 1.6 });
   const guide = new MeshStandardMaterial({ color: 0x449eab, emissive: 0x176875 });
-  const { start, verge, ramp, end, z, halfWidth, west, east, portal, clearance } = AIRPORT_ACCESS;
+  const { start, verge, ramp, end, z, halfWidth, west, east, portal, descent, clearance } = AIRPORT_ACCESS;
   const entry = west + portal, exit = east - portal;
   material.defines = { ...material.defines, PAVEMENT_EXPOSURE: 1 };
   const strip = (a: number, b: number, offset: number, width: number, finish: MeshStandardMaterial,
@@ -29,7 +29,7 @@ export function createAirportAccess(elevation: number, material: MeshStandardMat
     mesh.position.set((a + b) / 2, 0, z + offset); mesh.receiveShadow = true; root.add(mesh);
   };
   const cuts = [start, verge, ramp, west, east, end];
-  for (let d = 8; d <= 2 * portal; d += 8) cuts.push(west + d, east - d);
+  for (let d = 8; d <= descent; d += 8) cuts.push(west + d, east - d);
   cuts.sort((a, b) => a - b);
   for (let i = 1; i < cuts.length; i++) {
     const a = cuts[i - 1], b = cuts[i], covered = a >= entry && b <= exit;

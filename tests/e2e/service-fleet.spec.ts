@@ -44,7 +44,9 @@ test('walks through classified parking, drives parked vehicles and leaves the pr
   await (await control(page, page.locator('#max-grade'))).fill('0');
   await page.getByRole('button', { name: '应用并返回起点', exact: true }).click();
   await expect(metric(page, 'Road ready')).toHaveText('yes');
+  await expect(metric(page, 'Service vehicles')).toHaveText('0');
   await (await control(page, page.locator('#service-view'))).click();
+  await expect(metric(page, 'Service areas')).toHaveText('1', { timeout: 30000 });
   await expect.poll(async () => Number(await metric(page, 'Service vehicles').textContent()), { timeout: 30000 }).toBeGreaterThan(25);
   await expect(metric(page, 'Pending / queued')).toHaveText('0 / 0', { timeout: 30000 });
   expect(Number(await metric(page, 'Parking batches').textContent())).toBeLessThanOrEqual(41);

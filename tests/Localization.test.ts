@@ -27,6 +27,17 @@ it('translates shared flight mixer status and help for each supported language',
   }
 });
 
+it('explains one-way garage access and preserves the ignition binding in every language', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const help = html.match(/id="settings-garage"[^]*?<p class="panel-help">([^<]+)</)![1];
+  const labels = { 'zh-CN': '单向', en: 'one-way', ja: '一方通行', ko: '일방통행', es: 'sentido único' } as const;
+  for (const language of Object.keys(labels) as (keyof typeof labels)[]) {
+    const text = translate(help, language);
+    expect(text).toContain(labels[language]);
+    expect(text).toContain('{Ignition}');
+  }
+});
+
 it('directs passengers along the yellow line without suggesting a bridge at level exits', () => {
   for (const language of ['en', 'ja', 'ko', 'es'] as const) {
     const directions = '沿黄色引导线前往站前路';

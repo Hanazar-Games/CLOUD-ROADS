@@ -1,11 +1,18 @@
 import { expect, it } from 'vitest';
-import { Garage } from '../src/garage/Garage';
+import { Color, Matrix4, Scene } from 'three';
+import { ServiceMesh } from '../src/service/ServiceMesh';
+import { RoadSigns } from '../src/road/RoadSigns';
+import { signLabels } from '../src/road/SignAtlas';
+import { Garage, GARAGE_APRON } from '../src/garage/Garage';
+import { DEFAULT_METRO_SETTINGS, serviceLayout } from '../src/metro/MetroConfig';
+import { railLocal } from '../src/metro/RailFrame';
 import { placeRoadGarage } from '../src/garage/GarageAccess';
 import { RoadGenerator } from '../src/road/RoadGenerator';
 import { RoadSegment } from '../src/road/RoadSegment';
 import { RoadSpine } from '../src/road/RoadSpine';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
-import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
+import { DEFAULT_OPTIONS, WORLD_TRIPS } from '../src/world/WorldOptions';
+import { roadProfile } from '../src/road/RoadProfile';
 import { ServiceTerrain } from '../src/service/ServiceTerrain';
 import { hasRoadBarrier } from '../src/road/RoadProtection';
 import { garageInterchange } from '../src/garage/GarageInterchange';
@@ -23,6 +30,18 @@ it.each([0, 0.8, 2.4])('connects both directions to an elevated parking intercha
   expect(site).toBeDefined(); expect(site.accessWindows).toHaveLength(4);
   const { paths } = garageInterchange(garage, site.sample, samples, 5);
   expect(paths).toHaveLength(5);
+  const acrossRoad = (p: { x: number; z: number }) => (p.x - site.sample.position.x) * Math.cos(heading) + (p.z - site.sample.position.z) * Math.sin(heading);
+  expect(Math.min(...paths.flat().map(acrossRoad))).toBeGreaterThan(-90);
+  expect(Math.max(...paths.flat().map(p => p.halfWidth!))).toBe(8);
+  for (const ramp of paths.slice(1, 3)) expect(acrossRoad(ramp.at(-1)!)).toBeCloseTo(acrossRoad(paths[0][0]));
+  expect(site.ground.access).toHaveLength(paths.reduce((count, path) => count + path.length - 1, 0));
+  for (const path of paths.slice(1)) {
+    const end = path.at(-1)!, prev = path.at(-2)!;
+    const dx = end.x - prev.x, dz = end.z - prev.z;
+    expect((dx * Math.cos(heading) + dz * Math.sin(heading)) / Math.hypot(dx, dz)).toBeGreaterThan(.97);
+    const across = (end.x - site.sample.position.x) * Math.sin(heading) - (end.z - site.sample.position.z) * Math.cos(heading);
+    expect(across).toBeCloseTo(-4 * path[0].direction!);
+  }
   const road = new RoadSpine('access', { sample: () => 100 });
   road.segments.push(segment); road.version++;
   const surface = new DrivingSurface({ seed: 'access', options: DEFAULT_OPTIONS, road, garage, connections: [site],
@@ -52,6 +71,61 @@ it.each([0, 0.8, 2.4])('connects both directions to an elevated parking intercha
   expect(surface.ceiling(site.sample.position.x, site.sample.position.z, 100)).toBeCloseTo(112.55);
 });
 
+it.each(['root', 'back'])('only connects with legal traffic on the one-way %s carriageway', routeId => {
+  const terrain = { sample: () => 100 }, start = new RoadGenerator('access', terrain).start;
+  start.heading = 0;
+  const segment = new RoadSegment({ ...start, routeId }, 0, 0, 3000);
+  const samples = Array.from({ length: 1501 }, (_, i) => segment.sample(i / 1500));
+  const garage = new Garage('access', { x: 0, y: 100, z: 0 });
+  const site = placeRoadGarage(garage, samples, terrain, 5, [], [], true)!;
+  const side = routeId === 'back' ? -1 : 1;
+  expect(site.accessWindows?.map(w => w.side)).toEqual([side, side]);
+  const [connector, ...ramps] = garageInterchange(garage, site.sample, samples, 5, true).paths;
+  expect(ramps).toHaveLength(2);
+  const options = { ...DEFAULT_OPTIONS, oneWay: true };
+  const road = new RoadSpine('access', terrain, options);
+  road.segments.push(segment); road.version++;
+  const surface = new DrivingSurface({ seed: 'access', options, road, garage, connections: [site],
+    services: [], bridges: [], tunnels: [], groundHeight: () => 99 });
+  for (const ramp of ramps) {
+    const [a, b] = ramp, end = ramp.at(-1)!;
+    expect(Math.sign((a.z - b.z) * a.direction!)).toBe(side);
+    expect(end.x).toBeCloseTo(connector[0].x);
+    expect(end.z - connector[0].z).toBeCloseTo(a.direction! * 4);
+    surface.level = end.y;
+    expect(surface.constrainWalker({ ...end }, end.x + 3, end.z)).toBe(false);
+  }
+});
+
+it('marks both lanes on the parking bridge and faces the fork sign towards departing drivers', () => {
+  const terrain = { sample: () => 100 }, start = new RoadGenerator('access', terrain).start;
+  start.heading = 0;
+  const segment = new RoadSegment(start, 0, 0, 3000);
+  const samples = Array.from({ length: 1501 }, (_, i) => segment.sample(i / 1500));
+  const garage = new Garage('access', { x: 0, y: 100, z: 0 });
+  const site = placeRoadGarage(garage, samples, terrain, 5, [])!;
+  const scene = new Scene(), mesh = new ServiceMesh(scene, DEFAULT_OPTIONS, terrain), signs = new RoadSigns(scene);
+  mesh.update([site], 1, 0, 0);
+  signs.update(samples, [], [site], 1, 0, 0);
+  const matrix = new Matrix4(), color = new Color(), lines = [];
+  for (let i = 0; i < mesh.markings.count; i++) {
+    mesh.markings.getColorAt(i, color);
+    if (color.getHex() !== 0xf1bd4c) continue;
+    mesh.markings.getMatrixAt(i, matrix);
+    const x = matrix.elements[12] + mesh.markings.position.x - site.sample.position.x;
+    if (Math.abs(x - 150) < 3) lines.push(matrix.elements[14] + mesh.markings.position.z - site.sample.position.z);
+  }
+  expect(lines.sort((a, b) => a - b)).toEqual([expect.closeTo(-.18), expect.closeTo(.18)]);
+  const tiles = signs.boards.geometry.getAttribute('signTile');
+  const fork = Array.from({ length: signs.boards.count }, (_, i) => i).filter(i => signLabels[tiles.getX(i)] === 'FORK');
+  expect(fork).toHaveLength(1);
+  signs.boards.getMatrixAt(fork[0], matrix);
+  expect(matrix.elements[8]).toBeCloseTo(1);
+  expect(matrix.elements[12] + signs.boards.position.x - site.sample.position.x).toBeGreaterThan(84);
+  expect(matrix.elements[14] + signs.boards.position.z - site.sample.position.z).toBeLessThan(-8);
+  mesh.dispose(); signs.dispose();
+});
+
 it.each(['GARAGE-RAMP-55', 'GARAGE-49', 'GARAGE-PRESET'])('finds a safe interchange site in the generated world %s', seed => {
   const terrain = new HeightFunction(seed), road = new RoadSpine(seed, terrain);
   while (!road.update(128, 16, 4500)) { /* generate */ }
@@ -69,6 +143,18 @@ it.each(['GARAGE-RAMP-55', 'GARAGE-49', 'GARAGE-PRESET'])('finds a safe intercha
     if (Math.hypot(a.x - near.position.x, a.z - near.position.z) < 8.5)
       expect(Math.abs(a.y - plane) < 0.2 || a.y - plane > 8, `clearance ${i}`).toBe(true);
   }
+});
+
+it.each(['CLOUD-WILDS', 'CLOUD-CALDERA', 'CLOUD-OASIS', 'CLOUD-RIDGE'])('keeps the garage foundation clear of the railway on %s', seed => {
+  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const terrain = new HeightFunction(seed, options.terrain, options.roadType, options, serviceLayout(DEFAULT_METRO_SETTINGS));
+  const road = new RoadSpine(terrain.mainRoad);
+  while (!road.update(128, 16, 4500)) { /* generate */ }
+  const garage = new Garage(seed, { x: 0, y: 100, z: 0 });
+  const site = placeRoadGarage(garage, road.samples, terrain, roadProfile(options).outerHalfWidth, []);
+  expect(site?.accessWindows).toHaveLength(4);
+  const p = railLocal(garage.position.x, garage.position.z);
+  expect(terrain.metroLine.overlapsTracks(p.x, p.z, GARAGE_APRON, GARAGE_APRON)).toBe(false);
 });
 
 it('opens the tunnel envelope around ramps while preserving the tunnel before and after the interchange', () => {

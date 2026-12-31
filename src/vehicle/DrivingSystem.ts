@@ -1,6 +1,7 @@
 import { Raycaster, Vector2, Vector3, type PerspectiveCamera, type Scene } from 'three';
+import { setAttribute } from '../aviation/hud.js';
 import { DrivingCamera, drivingViews, type DrivingView } from '../camera/DrivingCamera';
-import { element } from '../debug/DebugUI';
+import { element, setDisabled, setText } from '../debug/DebugUI';
 import type { InputManager } from '../input/InputManager';
 import type { World } from '../world/World';
 import { DrivingSurface } from './DrivingSurface';
@@ -20,6 +21,21 @@ import { Autopilot, pilotModes, type AutopilotSettings } from './Autopilot';
 import { transmissionTuning, type TransmissionTuning } from './Transmission';
 import { buildNavigation } from '../road/NavigationMap';
 import type { InstrumentStyle } from './VehicleDisplay';
+
+function updateToggle(id: string, label: string, pressed: boolean, disabled?: boolean, hidden?: boolean): void {
+  const button = element<HTMLButtonElement>(id);
+  if (disabled !== undefined && button.disabled !== disabled) button.disabled = disabled;
+  if (hidden !== undefined && button.hidden !== hidden) button.hidden = hidden;
+  setAttribute(button, 'aria-pressed', pressed);
+  setText(id, label);
+}
+
+function updateIndicator(id: string, side: string, lit: boolean): void {
+  const lamp = element(id);
+  if (lamp.classList.contains('lit') === lit) return;
+  lamp.classList.toggle('lit', lit);
+  lamp.setAttribute('aria-label', side + (lit ? '转灯亮' : '转灯灭'));
+}
 
 const driftTuning = [
   ['road-grip', 'gripScale', 1, 100, '%'], ['handbrake-strength', 'handbrakeStrength', 1, 100, '%'],
@@ -151,6 +167,9 @@ export class DrivingSystem {
       element(`${prefix}-${action}`).addEventListener('click', () => this.operate(action), options);
     element('seat-reset').addEventListener('click', () => { this.cabin.resetAdjustment(); this.cameraRig.reset(); }, options);
     element('cabin-fan').addEventListener('change', () => { this.systems.fan = Number(element<HTMLSelectElement>('cabin-fan').value); }, options);
+    element('vehicle-max-speed').addEventListener('restore-factory', () => {
+      this.car.setSpeedLimit(); this.describeTuning();
+    }, options);
     element('vehicle-max-speed').addEventListener('input', () => {
       this.car.setSpeedLimit(Number(element<HTMLInputElement>('vehicle-max-speed').value)); this.describeTuning();
     }, options);
@@ -502,11 +521,10 @@ export class DrivingSystem {
   }
 
   private describePilot(): void {
-    const pilot = this.autopilot, label = this.input.bindings.label('Autopilot');
-    for (const id of ['autopilot-toggle', 'hud-autopilot']) {
-      const button = element(id); button.setAttribute('aria-pressed', String(pilot.active));
-      button.textContent = `${pilot.active ? '退出' : '开启'}自动驾驶 · ${label}${id === 'hud-autopilot' ? ` · ${pilotModes[pilot.settings.mode]} · ${pilot.active ? `${Math.round(pilot.targetKmh)} km/h · ` : ''}${pilot.status}` : ''}`;
-    }
+    const pilot = this.autopilot, label = `${pilot.active ? '退出' : '开启'}自动驾驶 · ${this.input.bindings.label('Autopilot')}`;
+    const target = pilot.active ? `${Math.round(pilot.targetKmh)} km/h · ` : '';
+    updateToggle('autopilot-toggle', label, pilot.active);
+    updateToggle('hud-autopilot', `${label} · ${pilotModes[pilot.settings.mode]} · ${target}${pilot.status}`, pilot.active);
   }
 
   action(code: string): void {
@@ -625,19 +643,23 @@ export class DrivingSystem {
     this.hudTime += dt;
     if (this.hudTime >= 0.1) {
       this.hudTime = 0;
-      element('vehicle-speed').textContent = String(Math.round(this.car.motionSpeed * 3.6));
-      element('vehicle-gear').textContent = this.car.parked ? 'P' : this.car.reversing ? 'R' : this.car.speed > 0.1 ? 'D' : 'N';
-      element('vehicle-trip').textContent = (this.car.trip / 1000).toFixed(2);
-      element('transmission-status').textContent = this.car.powertrain === 'ev' ? `EV · 单速 · 回收 ${this.car.regeneration}` : `${this.car.transmission.mode === 'auto' ? 'AT' : 'MT'} · ${this.car.transmission.gear} 挡`;
-      element('engine-rpm').textContent = String(Math.round(this.car.engineRpm / 10) * 10);
+      setText('vehicle-speed', String(Math.round(this.car.motionSpeed * 3.6)));
+      setText('vehicle-gear', this.car.parked ? 'P' : this.car.reversing ? 'R' : this.car.speed > 0.1 ? 'D' : 'N');
+      setText('vehicle-trip', (this.car.trip / 1000).toFixed(2));
+      setText('transmission-status', this.car.powertrain === 'ev' ? `EV · 单速 · 回收 ${this.car.regeneration}` : `${this.car.transmission.mode === 'auto' ? 'AT' : 'MT'} · ${this.car.transmission.gear} 挡`);
+      setText('engine-rpm', String(Math.round(this.car.engineRpm / 10) * 10));
       const box = this.car.transmission, meter = element<HTMLMeterElement>('rpm-meter');
-      meter.max = this.car.powertrain === 'ev' ? 14000 : box.redline; meter.high = meter.max * 0.85; meter.optimum = meter.max * 0.5;
-      meter.value = Math.min(meter.max, this.car.engineRpm);
-      element('engine-load-status').textContent = this.car.ignition !== 'running' ? '动力关闭' : box.shifting ? '换挡中 · 扭矩衔接'
+      const max = this.car.powertrain === 'ev' ? 14000 : box.redline;
+      if (meter.max !== max) meter.max = max;
+      if (meter.high !== max * .85) meter.high = max * .85;
+      if (meter.optimum !== max * .5) meter.optimum = max * .5;
+      const rpm = Math.min(max, this.car.engineRpm);
+      if (meter.value !== rpm) meter.value = rpm;
+      setText('engine-load-status', this.car.ignition !== 'running' ? '动力关闭' : box.shifting ? '换挡中 · 扭矩衔接'
         : this.car.regenerating ? '动能回收' : box.load > 0.03 ? `油门负载 ${Math.round(box.load * 100)}%`
-          : box.fuelCut ? '收油断油 · 带挡滑行' : !this.car.parked && box.engineBrake > 0.05 ? '松油门 · 带挡滑行' : '怠速 / 自由滑行';
+          : box.fuelCut ? '收油断油 · 带挡滑行' : !this.car.parked && box.engineBrake > 0.05 ? '松油门 · 带挡滑行' : '怠速 / 自由滑行');
       this.describeEquipment();
-      element('vehicle-status').textContent = frozen ? '已暂停' : waiting ? '等待道路生成' : !focused ? '点击画面继续旅程'
+      const status = frozen ? '已暂停' : waiting ? '等待道路生成' : !focused ? '点击画面继续旅程'
         : this.car.equipment.drinking ? '正在喝水 · 驻车中'
         : this.cabin.standing ? `${this.cabinWalk.layout?.label} · ${this.cabinWalk.floor}F · ${this.cabinWalk.eyeHeight < 1.4 ? '低顶弯腰' : '离座步行'} · 不能驾驶`
         : !this.cabin.driver ? `${this.cabin.selected.label} · P 换座${operator ? ' · O 操作吊车' : ' · 不能驾驶'}`
@@ -651,16 +673,16 @@ export class DrivingSystem {
         : this.car.handbrake > 0.05 ? this.car.motionSpeed > 0.5 ? '手刹 · 转向可甩尾' : '手刹驻车'
         : this.car.trailerBrake ? '挂车独立制动 · 松开后再起步' : this.car.regenerating ? '电动能量回收' : this.car.braking ? '制动' : this.car.parked ? 'W 起步 · S 倒车'
           : this.cameraRig.view === 'chase' ? '跟车视角' : this.cameraRig.view === 'cockpit' ? '驾驶舱' : '引擎盖视角';
-      element('vehicle-status').textContent = this.input.bindings.format(element('vehicle-status').textContent!);
+      setText('vehicle-status', this.input.bindings.format(status));
       this.describePilot();
       const speedRatio = Math.min(1, this.car.motionSpeed / this.car.maxSpeed);
       element('speed-line').style.transform = `scaleX(${speedRatio})`;
       element('dial-progress').style.strokeDasharray = `${speedRatio * 100} 100`;
-      element('dial-needle').setAttribute('transform', `rotate(${speedRatio * 240} 100 83)`);
-      element('hud-mode').textContent = this.cabin.standing ? 'WALK' : operator ? 'CRANE' : this.cabin.driver ? 'DRIVE' : 'PASSENGER';
+      setAttribute(element('dial-needle'), 'transform', `rotate(${speedRatio * 240} 100 83)`);
+      setText('hud-mode', this.cabin.standing ? 'WALK' : operator ? 'CRANE' : this.cabin.driver ? 'DRIVE' : 'PASSENGER');
       element('drive-hud').classList.toggle('braking', this.car.braking);
-      element('suspension-compression').textContent = `轮端压缩 ${this.car.wheels.map(w => Math.round(w.compression * 100)).join(' / ')} cm`
-        + this.car.trailers.map((t, i) => ` · 挂车 ${i + 1} ${t.wheels.map(w => Math.round(w.compression * 100)).join(' / ')} cm`).join('');
+      setText('suspension-compression', `轮端压缩 ${this.car.wheels.map(w => Math.round(w.compression * 100)).join(' / ')} cm`
+        + this.car.trailers.map((t, i) => ` · 挂车 ${i + 1} ${t.wheels.map(w => Math.round(w.compression * 100)).join(' / ')} cm`).join(''));
     }
   }
 
@@ -692,7 +714,7 @@ export class DrivingSystem {
     element<HTMLInputElement>('vehicle-fog-lights').checked = this.systems.fogLights;
     this.car.roofOpen = this.systems.roofOpen;
     this.car.equipment.update(this.active ? this.systemsDt : this.parked ? dt : 0, this.car.ignition === 'running');
-    element<HTMLButtonElement>('drive-toggle').disabled = !this.input.enabled || (!this.active && (!this.getWorld().roadReady || this.getWorld().searching));
+    setDisabled('drive-toggle', !this.input.enabled || (!this.active && (!this.getWorld().roadReady || this.getWorld().searching)));
     if (this.parked) {
       if (this.car.ignition === 'running') this.car.transmission.update(dt, 0, 0);
       this.mesh.illuminateInterior(undefined, this.car, false);
@@ -709,19 +731,18 @@ export class DrivingSystem {
     if (this.active) {
       this.systems.doorOpen = this.operations.doors;
       this.updateSystems(this.systemsDt, night, rain);
-      element<HTMLSelectElement>('vehicle-signals').value = this.systems.signal;
-      element('turn-left').classList.toggle('lit', this.systems.leftSignal);
-      element('turn-right').classList.toggle('lit', this.systems.rightSignal);
-      element('turn-left').setAttribute('aria-label', this.systems.leftSignal ? '左转灯亮' : '左转灯灭');
-      element('turn-right').setAttribute('aria-label', this.systems.rightSignal ? '右转灯亮' : '右转灯灭');
+      const signals = element<HTMLSelectElement>('vehicle-signals');
+      if (signals.value !== this.systems.signal) signals.value = this.systems.signal;
+      updateIndicator('turn-left', '左', this.systems.leftSignal);
+      updateIndicator('turn-right', '右', this.systems.rightSignal);
       this.mesh.root.visible = true; this.mesh.sync(this.car, this.getWorld().origin, this.systems, this.systemsDt, this.crane, this.operations);
       const layout = this.cabin.standing ? this.cabinWalk.layout : this.cabinWalk.layouts.find(l => l.entry === 'cabin');
       this.mesh.illuminateInterior(layout, this.cabin.standing ? this.cabinWalk.person
         : { x: this.cabin.selected.x, y: this.cabin.selected.y - 1.1, z: -this.cabin.selected.along }, this.systems.cabinLight);
       if (this.cabin.standing && layout) this.cabinWalk.camera(this.camera, this.mesh.walkVolume(layout).matrixWorld);
-      element('vehicle-lights-status').textContent = `${this.systems.lights === 'auto' ? '自动 · ' : ''}${lightNames[this.systems.beam]}灯${this.systems.fogLights ? ' · 雾灯' : ''}`;
+      setText('vehicle-lights-status', `${this.systems.lights === 'auto' ? '自动 · ' : ''}${lightNames[this.systems.beam]}灯${this.systems.fogLights ? ' · 雾灯' : ''}`);
       element('vehicle-lights-status').classList.toggle('high-beam', this.systems.beam === 'high');
-      element('vehicle-wipers-status').textContent = this.systems.hasWindshield ? `雨刮 · ${wiperNames[this.systems.wipers]}` : '无雨刮';
+      setText('vehicle-wipers-status', this.systems.hasWindshield ? `雨刮 · ${wiperNames[this.systems.wipers]}` : '无雨刮');
     }
   }
 
@@ -790,7 +811,9 @@ export class DrivingSystem {
     element<HTMLInputElement>('engine-response').value = response; element('engine-response-value').textContent = `${response}%`;
     const kmh = Math.round(this.car.maxSpeed * 3.6);
     element('dial-max').textContent = String(kmh);
-    element<HTMLInputElement>('vehicle-max-speed').value = String(kmh);
+    const limit = element<HTMLInputElement>('vehicle-max-speed');
+    limit.value = String(kmh);
+    limit.dataset.factory = String(this.car.speedLimit === undefined);
     element('vehicle-max-speed-value').textContent = `${kmh} km/h${this.car.speedLimit === undefined ? ' · 车型默认' : ''}`;
     element<HTMLInputElement>('steering-assist').checked = this.car.steeringAssist;
     element<HTMLInputElement>('drift-enabled').checked = this.car.driftEnabled;
@@ -827,86 +850,70 @@ export class DrivingSystem {
     const ignition = this.car.ignition, ev = this.car.powertrain === 'ev', driver = this.active && this.cabin.driver;
     element<HTMLSelectElement>('vehicle-energy').value = this.car.powertrain;
     element<HTMLSelectElement>('ev-regeneration').value = String(this.car.regeneration);
-    element<HTMLSelectElement>('ev-regeneration').disabled = !ev;
-    element<HTMLSelectElement>('transmission-mode').disabled = ev;
-    element<HTMLInputElement>('engine-response').disabled = ev;
-    for (const key of Object.keys(transmissionTuning)) element<HTMLInputElement>(`engine-${key}`).disabled = ev
-      || this.car.transmission.mode === 'manual' && (key === 'shiftPoint' || key === 'coastRpm');
-    element('powertrain-status').textContent = `${ev ? 'EV 单速驱动 · 松电门回收受轮胎抓地力限制' : '燃油动力 · 自动或手动换挡'}。${this.input.bindings.label('Powertrain')} 切换动力，${this.input.bindings.label('Regeneration')} 调回收；切换保留车速，无续航限制。`;
-    element('panel-powertrain').textContent = `${ev ? 'EV → 燃油' : '燃油 → EV'} · ${this.input.bindings.label('Powertrain')}`;
-    element<HTMLButtonElement>('panel-powertrain').disabled = !driver;
-    element('panel-regen').textContent = `能量回收 ${this.car.regeneration} · ${this.input.bindings.label('Regeneration')}`;
-    element<HTMLButtonElement>('panel-regen').disabled = !driver || !ev;
-    for (const id of ['vehicle-trailer-brake', 'panel-trailer-brake']) {
-      const button = element<HTMLButtonElement>(id); button.hidden = !this.car.trailers.length; button.disabled = !driver;
-      button.setAttribute('aria-pressed', String(this.car.trailerBrake));
-      button.textContent = `挂车制动 · ${this.car.trailerBrake ? '松开' : '施加'} · ${this.input.bindings.label('TrailerBrake')}`;
-    }
-    for (const id of ['vehicle-ignition', 'panel-ignition']) {
-      const button = element<HTMLButtonElement>(id); button.disabled = !this.active || !this.cabin.driver;
-      button.textContent = `${ignition === 'off' ? ev ? '上电' : '点火' : ignition === 'starting' ? '取消启动' : ev ? '断电' : '熄火'} · {Ignition}`;
-      button.setAttribute('aria-pressed', String(ignition !== 'off'));
-    }
-    element('ignition-status').textContent = ignition === 'running' ? ev ? 'EV 已就绪' : '发动机运转' : ignition === 'starting' ? ev ? '高压系统自检' : '正在点火' : ev ? 'EV 已断电' : '发动机关闭';
+    setDisabled('ev-regeneration', !ev);
+    setDisabled('transmission-mode', ev);
+    setDisabled('engine-response', ev);
+    for (const key of Object.keys(transmissionTuning)) setDisabled(`engine-${key}`, ev
+      || this.car.transmission.mode === 'manual' && (key === 'shiftPoint' || key === 'coastRpm'));
+    setText('powertrain-status', `${ev ? 'EV 单速驱动 · 松电门回收受轮胎抓地力限制' : '燃油动力 · 自动或手动换挡'}。${this.input.bindings.label('Powertrain')} 切换动力，${this.input.bindings.label('Regeneration')} 调回收；切换保留车速，无续航限制。`);
+    setText('panel-powertrain', `${ev ? 'EV → 燃油' : '燃油 → EV'} · ${this.input.bindings.label('Powertrain')}`);
+    setDisabled('panel-powertrain', !driver);
+    setText('panel-regen', `能量回收 ${this.car.regeneration} · ${this.input.bindings.label('Regeneration')}`);
+    setDisabled('panel-regen', !driver || !ev);
+    for (const id of ['vehicle-trailer-brake', 'panel-trailer-brake'])
+      updateToggle(id, `挂车制动 · ${this.car.trailerBrake ? '松开' : '施加'} · ${this.input.bindings.label('TrailerBrake')}`, this.car.trailerBrake, !driver, !this.car.trailers.length);
+    const ignitionLabel = this.input.bindings.format(`${ignition === 'off' ? ev ? '上电' : '点火' : ignition === 'starting' ? '取消启动' : ev ? '断电' : '熄火'} · {Ignition}`);
+    for (const id of ['vehicle-ignition', 'panel-ignition']) updateToggle(id, ignitionLabel, ignition !== 'off', !driver);
+    setText('ignition-status', ignition === 'running' ? ev ? 'EV 已就绪' : '发动机运转' : ignition === 'starting' ? ev ? '高压系统自检' : '正在点火' : ev ? 'EV 已断电' : '发动机关闭');
     const s = this.systems, glass = this.car.profile.shape !== 'motorcycle', roof = this.car.kind === 'roadster';
-    for (const action of ['doors', 'cargo', 'aux'] as const) for (const prefix of ['vehicle', 'panel']) {
-      const node = element<HTMLButtonElement>(`${prefix}-${action}`), label = this.operations.label(action);
-      node.hidden = !label; node.disabled = !this.active || !this.cabin.driver || this.operations.accessing || action !== 'aux' && this.car.equipment.locked
+    for (const action of ['doors', 'cargo', 'aux'] as const) {
+      const label = this.operations.label(action), pressed = !!this.operations.target[action];
+      const disabled = !driver || this.operations.accessing || action !== 'aux' && this.car.equipment.locked
         || (action !== 'aux' || this.car.profile.shape === 'motorcycle') && this.car.motionSpeed > 0.1;
-      node.textContent = `${label} · ${this.operations.target[action] ? '收起 / 关闭' : '展开 / 开启'} · ${this.input.bindings.label(operationKeys[action])}`;
-      node.setAttribute('aria-pressed', String(!!this.operations.target[action]));
+      const text = `${label} · ${pressed ? '收起 / 关闭' : '展开 / 开启'} · ${this.input.bindings.label(operationKeys[action])}`;
+      for (const prefix of ['vehicle', 'panel']) updateToggle(`${prefix}-${action}`, text, pressed, disabled, !label);
     }
-    element<HTMLButtonElement>('vehicle-reset').disabled = !this.active || !this.cabin.driver || !this.crane.stowed;
+    setDisabled('vehicle-reset', !this.active || !this.cabin.driver || !this.crane.stowed);
     const lockCar = this.lockTarget(), equipment = this.car.equipment;
     for (const prefix of ['vehicle', 'panel']) {
-      const lock = element<HTMLButtonElement>(`${prefix}-lock`);
-      lock.disabled = !lockCar || this.operations.accessing;
-      lock.textContent = `${lockCar?.equipment.locked ? '解锁车辆' : '锁车'} · ${this.input.bindings.label('VehicleLock')}`;
-      lock.setAttribute('aria-pressed', String(!!lockCar?.equipment.locked));
-      const fridge = element(`${prefix}-fridge`);
-      fridge.textContent = `冷藏箱 · ${equipment.fridgeOn ? '开启' : '关闭'} · ${this.input.bindings.label('Fridge')}`;
-      fridge.setAttribute('aria-pressed', String(equipment.fridgeOn));
+      const locked = !!lockCar?.equipment.locked;
+      updateToggle(`${prefix}-lock`, `${locked ? '解锁车辆' : '锁车'} · ${this.input.bindings.label('VehicleLock')}`, locked, !lockCar || this.operations.accessing);
+      updateToggle(`${prefix}-fridge`, `冷藏箱 · ${equipment.fridgeOn ? '开启' : '关闭'} · ${this.input.bindings.label('Fridge')}`, equipment.fridgeOn);
     }
     element<HTMLInputElement>('fridge-temperature').value = String(equipment.fridgeTarget);
-    element('fridge-temperature-value').textContent = `${equipment.fridgeTarget} °C`;
-    element('fridge-status').textContent = `箱内 ${equipment.fridgeTemperature.toFixed(1)} °C · ${!equipment.fridgeOn ? '关闭 · 保温中' : this.car.ignition !== 'running' ? '等待点火供电' : equipment.fridgeCooling ? '制冷中' : '恒温待机'}${glass ? '' : ' · 尾箱式安装'}`;
+    setText('fridge-temperature-value', `${equipment.fridgeTarget} °C`);
+    setText('fridge-status', `箱内 ${equipment.fridgeTemperature.toFixed(1)} °C · ${!equipment.fridgeOn ? '关闭 · 保温中' : this.car.ignition !== 'running' ? '等待点火供电' : equipment.fridgeCooling ? '制冷中' : '恒温待机'}${glass ? '' : ' · 尾箱式安装'}`);
     const canWater = this.active && !this.cabin.standing && !this.operations.accessing && this.car.motionSpeed <= 0.1 && !equipment.drinking;
-    for (const id of ['vehicle-water', 'panel-water']) element<HTMLButtonElement>(id).disabled = !canWater || !equipment.waterBottles || !this.crane.stowed;
-    for (const id of ['water-refill', 'panel-water-refill']) element<HTMLButtonElement>(id).disabled = !canWater;
+    for (const id of ['vehicle-water', 'panel-water']) setDisabled(id, !canWater || !equipment.waterBottles || !this.crane.stowed);
+    for (const id of ['water-refill', 'panel-water-refill']) setDisabled(id, !canWater);
     const waterStatus = equipment.drinking ? `正在喝水 · ${equipment.drinkTemperature.toFixed(1)} °C`
       : `瓶装水 ${equipment.waterBottles} / 6 · ${equipment.waterTemperature.toFixed(1)} °C · 已饮用 ${equipment.waterDrunk} ml`;
-    for (const id of ['water-status', 'panel-water-status']) element(id).textContent = waterStatus;
-    element<HTMLInputElement>('vehicle-windows').disabled = !glass;
-    element<HTMLButtonElement>('vehicle-roof').disabled = !roof || this.car.motionSpeed > 1.4;
-    element<HTMLButtonElement>('washer').disabled = !glass || s.washerFluid <= 0;
-    element<HTMLButtonElement>('washer-refill').disabled = !glass || this.car.motionSpeed > 0.1;
-    element<HTMLButtonElement>('cabin-light').disabled = !glass;
-    element<HTMLButtonElement>('ambient-light').disabled = !glass;
-    element<HTMLSelectElement>('cabin-fan').disabled = !glass;
+    for (const id of ['water-status', 'panel-water-status']) setText(id, waterStatus);
+    setDisabled('vehicle-windows', !glass);
+    setDisabled('washer', !glass || s.washerFluid <= 0);
+    setDisabled('washer-refill', !glass || this.car.motionSpeed > 0.1);
+    setDisabled('cabin-fan', !glass);
     element<HTMLSelectElement>('cabin-fan').value = String(s.fan);
     element<HTMLInputElement>('vehicle-windows').value = String(Math.round(s.windowTarget * 100));
-    element('ambient-light').setAttribute('aria-pressed', String(s.ambientLight));
-    element('ambient-light').textContent = `氛围描边灯 · ${s.ambientLight ? '开启' : '关闭'} · K`;
-    element('vehicle-windows-value').textContent = !glass ? '无车窗' : s.windowTarget === 0 ? '关闭' : `开启 ${Math.round(s.windowTarget * 100)}%`;
-    element('vehicle-roof').textContent = roof ? s.roofTarget > 0.5 ? '关闭敞篷 · T' : '打开敞篷 · T' : '当前车型无敞篷';
-    element('vehicle-roof').setAttribute('aria-pressed', String(roof && s.roofTarget === 0));
-    element('cabin-light').textContent = `阅读灯 · ${s.cabinLight ? '开启' : '关闭'} · U`;
-    element('cabin-light').setAttribute('aria-pressed', String(s.cabinLight));
-    element('washer-status').textContent = glass ? `玻璃水 ${s.washerFluid.toFixed(2)} L / 3 L${s.washerFluid < 0.2 ? ' · 请停车补液' : ''}` : '无挡风玻璃，无需玻璃水';
+    updateToggle('ambient-light', this.input.bindings.format(`氛围描边灯 · ${s.ambientLight ? '开启' : '关闭'} · K`), s.ambientLight, !glass);
+    setText('vehicle-windows-value', !glass ? '无车窗' : s.windowTarget === 0 ? '关闭' : `开启 ${Math.round(s.windowTarget * 100)}%`);
+    updateToggle('vehicle-roof', this.input.bindings.format(roof ? s.roofTarget > 0.5 ? '关闭敞篷 · T' : '打开敞篷 · T' : '当前车型无敞篷'),
+      roof && s.roofTarget === 0, !roof || this.car.motionSpeed > 1.4);
+    updateToggle('cabin-light', this.input.bindings.format(`阅读灯 · ${s.cabinLight ? '开启' : '关闭'} · U`), s.cabinLight, !glass);
+    setText('washer-status', glass ? `玻璃水 ${s.washerFluid.toFixed(2)} L / 3 L${s.washerFluid < 0.2 ? ' · 请停车补液' : ''}` : '无挡风玻璃，无需玻璃水');
     const status = !glass ? '摩托车 · 开放座舱' : `${roof ? s.roofOpen > 0.99 ? '敞篷开启' : s.roofOpen < 0.01 ? '车顶关闭' : '车顶收合中' : '封闭车身'} · 车窗开启 ${Math.round(s.windowOpen * 100)}%${s.doorOpen > 0.001 ? ` · 车门开启 ${Math.round(s.doorOpen * 100)}%` : ''}`;
     const pump = this.car.profile.body === 'sprinkler' ? ` · 洒水泵${this.operations.target.aux ? this.car.ignition === 'running' ? '开启' : '等待点火' : '关闭'}` : '';
-    element('equipment-status').textContent = `${status}${pump}${s.equipmentMoving ? ' · 关闭设置后继续动画' : ''}`;
-    element('cabin-status').textContent = `${status}${glass ? ` · 玻璃水 ${s.washerFluid.toFixed(1)} L` : ''}`;
-    element('seat-reading').textContent = `${this.cabin.selected.label} · ${this.cabin.driver ? '驾驶权限' : '乘坐模式'} · 风速 ${glass ? s.fan : 0} / 6`;
-    element('radio-reading').textContent = `CH ${s.radioChannel} · ${radioStations[s.radioChannel - 1].name}${s.radioPlaying ? '' : ' · 静音'}`;
+    setText('equipment-status', `${status}${pump}${s.equipmentMoving ? ' · 关闭设置后继续动画' : ''}`);
+    setText('cabin-status', `${status}${glass ? ` · 玻璃水 ${s.washerFluid.toFixed(1)} L` : ''}`);
+    setText('seat-reading', `${this.cabin.selected.label} · ${this.cabin.driver ? '驾驶权限' : '乘坐模式'} · 风速 ${glass ? s.fan : 0} / 6`);
+    setText('radio-reading', `CH ${s.radioChannel} · ${radioStations[s.radioChannel - 1].name}${s.radioPlaying ? '' : ' · 静音'}`);
     const a = this.cabin.adjustment;
-    element('seat-adjustment').textContent = `横移 ${Math.round(a.x * 100)} cm · 前后 ${Math.round(a.along * 100)} cm · 高度 ${Math.round(a.height * 100)} cm · 靠背 ${Math.round(a.recline * 180 / Math.PI)}°`;
-    element('crane-controls').hidden = this.car.kind !== 'crane';
-    element<HTMLButtonElement>('crane-power').disabled = !this.active || this.cabin.selected.role !== 'operator' || this.car.motionSpeed > 0.1;
-    element('crane-power').textContent = this.crane.enabled ? '收回吊臂与支腿 · O' : '展开支腿并启动 · O';
-    element('crane-status').textContent = this.crane.stowed ? '收妥 · 可以驾驶' : `${this.crane.enabled ? '操作中' : '自动收车中'} · 支腿 ${Math.round(this.crane.deployment * 100)}% · 仰角 ${Math.round(this.crane.angle * 180 / Math.PI)}° · 伸出 ${this.crane.extension.toFixed(1)} m`;
-    for (const id of ['vehicle-ignition', 'panel-ignition', 'ambient-light', 'vehicle-roof', 'cabin-light', 'crane-power'])
-      element(id).textContent = this.input.bindings.format(element(id).textContent!);
+    setText('seat-adjustment', `横移 ${Math.round(a.x * 100)} cm · 前后 ${Math.round(a.along * 100)} cm · 高度 ${Math.round(a.height * 100)} cm · 靠背 ${Math.round(a.recline * 180 / Math.PI)}°`);
+    const crane = element('crane-controls');
+    if (crane.hidden !== (this.car.kind !== 'crane')) crane.hidden = this.car.kind !== 'crane';
+    setDisabled('crane-power', !this.active || this.cabin.selected.role !== 'operator' || this.car.motionSpeed > 0.1);
+    setText('crane-power', this.input.bindings.format(this.crane.enabled ? '收回吊臂与支腿 · O' : '展开支腿并启动 · O'));
+    setText('crane-status', this.crane.stowed ? '收妥 · 可以驾驶' : `${this.crane.enabled ? '操作中' : '自动收车中'} · 支腿 ${Math.round(this.crane.deployment * 100)}% · 仰角 ${Math.round(this.crane.angle * 180 / Math.PI)}° · 伸出 ${this.crane.extension.toFixed(1)} m`);
   }
 
   selectSeat(id: string): boolean {

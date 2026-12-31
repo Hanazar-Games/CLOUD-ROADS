@@ -11,6 +11,19 @@ const dark = new Color(0x162530);
 type Sign = (text: string, width: number, height: number, background?: string, color?: string) => Mesh | undefined;
 type Face = { x: number; lane: number; direction: 1 | -1; aspect: number };
 
+function stationDistance(line: MetroLine, from: number, to: number, lane: number) {
+  const steps = Math.max(1, Math.ceil(Math.abs(to - from) / 32)), step = (to - from) / steps;
+  let distance = 0, y = line.railY(from, 'main', lane), z = line.centerZ(from, 'main', lane);
+  for (let i = 1; i <= steps; i++) {
+    const x = from + step * i, nextY = line.railY(x, 'main', lane);
+    // The terminal link already measures distance along its return bend.
+    const nextZ = line.centerZ(Math.max(x, line.openStart), 'main', lane);
+    distance += Math.hypot(step, nextY - y, nextZ - z);
+    y = nextY; z = nextZ;
+  }
+  return distance;
+}
+
 function occupancy({ x, lane, direction }: Face, train: MetroPhysics) {
   const half = train.length / 2;
   if (train.mainLane !== lane || Math.abs(train.x - x) > half + 2 * block) return 0;
@@ -69,7 +82,7 @@ function signalMast() {
 }
 
 export function createRailSignals(line: MetroLine, start: number, end: number, trainLength: number, sign: Sign) {
-  const posts: Matrix4[] = [], faces: Face[] = [], plates = new Map<string, Matrix4[]>();
+  const posts: Matrix4[] = [], brackets: Matrix4[] = [], faces: Face[] = [], plates = new Map<string, Matrix4[]>();
   const first = origin + Math.ceil((Math.max(start, line.openStart) - origin) / block) * block;
   const speed = String(line.geometry.speed || '∞');
   for (let x = first; x < end; x += block) {
@@ -86,17 +99,28 @@ export function createRailSignals(line: MetroLine, start: number, end: number, t
       if (!line.mastClearsTracks(sx, sz)) continue;
       const base = new Matrix4().makeRotationY(-point.heading).setPosition(sx - start, point.y, sz);
       posts.push(base);
+      let mounted = false;
       for (const direction of [1, -1] as const) {
         faces.push({ x, lane, direction, aspect: -1 });
-        const plate = (label: string, y: number) => {
+        const plate = (label: string, y: number, lateral = 0) => {
           if (!plates.has(label)) plates.set(label, []);
-          const matrix = base.clone().multiply(new Matrix4().makeTranslation(0, y, direction * .1));
+          const matrix = base.clone().multiply(new Matrix4().makeTranslation(lateral, y, direction * .1));
           if (direction < 0) matrix.multiply(new Matrix4().makeRotationY(Math.PI));
           plates.get(label)!.push(matrix);
         };
         plate(speed, 1.84);
         const ahead = x + block * direction, from = Math.min(x, ahead), to = Math.max(x, ahead);
         const station = line.nextStation(x, direction, lane), depot = line.nextDepot(x, direction);
+        if (station && (lane === 0 || lane === line.trackCount - 1)) {
+          const km = (stationDistance(line, x, station.x, lane) / 1000).toFixed(1);
+          const lateral = Math.sign(offset) * 1.65;
+          if (!mounted) {
+            brackets.push(new Matrix4().makeScale(.16, .48, .14).setPosition(0, 3.64, 0).premultiply(base),
+              new Matrix4().makeScale(3.76, .8, .18).setPosition(lateral, 4.13, 0).premultiply(base));
+            mounted = true;
+          }
+          plate(`${station.name}站  ${km} km`, 4.13, lateral);
+        }
         if (line.tunnelApproach(x, direction) <= block) plate('隧', 1.23);
         else if (line.branchesIn(from, to).next().value || depot && depot.start <= to && depot.end >= from) plate('岔', 1.23);
         else if (station && Math.abs(x - station.x) <= block) plate('站', 1.23);
@@ -115,11 +139,17 @@ export function createRailSignals(line: MetroLine, start: number, end: number, t
     root.add(batch);
   };
   for (const part of signalMast()) instances(part, posts);
+  if (brackets.length) {
+    const bracket = new Mesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x637681, metalness: .48, roughness: .54 }));
+    bracket.name = 'rail-station-brackets';
+    instances(bracket, brackets);
+  }
   for (const [label, positions] of plates) {
-    const limit = label === speed;
-    const board = sign(label, .49, .49, limit ? '#e5f2ee' : '#ffc43b', '#0d2530');
+    const limit = label === speed, distance = label.endsWith(' km');
+    const board = distance ? sign(label, 3.7, .74, '#11465b', '#f1fffa')
+      : sign(label, .49, .49, limit ? '#e5f2ee' : '#ffc43b', '#0d2530');
     if (!board) continue;
-    board.name = limit ? 'rail-line-speed' : 'rail-line-warning';
+    board.name = distance ? 'rail-station-distance' : limit ? 'rail-line-speed' : 'rail-line-warning';
     instances(board, positions);
   }
   const lenses = new InstancedMesh(new CircleGeometry(.132, 16),

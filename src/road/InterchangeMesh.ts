@@ -6,7 +6,7 @@ import type { RoadTerrain } from './RoadGenerator';
 import { createConcreteMaterial } from '../bridge/ConcreteMaterial';
 import { addRetroreflection } from '../render/ReflectiveMaterial';
 import { accessQuads, ribbonHeight, type SurfaceQuad } from './SurfaceRibbon';
-import { appendRibbonSlab } from './RibbonGeometry';
+import { appendPierHaunch, appendRibbonSlab } from './RibbonGeometry';
 import { createPavementMaterial } from './PavementMaterial';
 import type { PavementTextures } from './PavementTextures';
 
@@ -83,6 +83,7 @@ export class InterchangeMesh {
       }
       this.decks.count = this.rails.count = this.markings.count = 0;
       const positions: number[] = [], slabs: number[] = [], exposure: number[] = [];
+      const anchor = { x: this.x, z: this.z };
       let support = 0;
       const exposed = (p: ServicePoint) => Math.round(255 * interchangeExposure(plans, p.x, p.y, p.z));
       for (const plan of plans) {
@@ -95,7 +96,7 @@ export class InterchangeMesh {
           for (const p of [leftA, rightA, leftB, rightA, rightB, leftB]) positions.push(p.x - this.x, p.y + 0.015, p.z - this.z);
           const ra = exposed(rightA), lb = exposed(leftB);
           exposure.push(exposed(leftA), ra, lb, ra, exposed(rightB), lb);
-          appendRibbonSlab(slabs, q, rims[ribbon++], { x: this.x, z: this.z }, 1.4);
+          appendRibbonSlab(slabs, q, rims[ribbon++], anchor, 1.4, i === 1, i === ramp.points.length - 1);
           const currentPaint = paintExposure(q, exposure, exposed);
           const inset = (edge: ServicePoint, p: typeof a) => {
             const t = 0.4 / (p.halfWidth ?? 3.7);
@@ -134,6 +135,7 @@ export class InterchangeMesh {
               this.edge(this.decks, point(0, -1, (base + top) / 2), point(0, 1, (base + top) / 2), width, top - base, 0);
               this.edge(this.decks, point(0, -2, floor + 0.45), point(0, 2, floor + 0.45), width + 2, 0.9, 0);
               this.edge(this.decks, side(a, -cap), side(a, cap), 1.8, 0.7, -1.95);
+              if (detail) appendPierHaunch(slabs, anchor, a, nx, nz, a.slopeX * nx + a.slopeZ * nz, width / 2, cap - .12);
               for (const offset of [-Math.min(2.3, cap - 0.35), Math.min(2.3, cap - 0.35)]) {
                 const p = side(a, offset);
                 const rise = (a.slopeX * tx + a.slopeZ * tz) * 0.325;

@@ -32,6 +32,23 @@ describe('GameLoop', () => {
     loop.stop();
   });
 
+  it('limits idle menus to 30 FPS and immediately resumes the configured cadence', () => {
+    let callback: FrameRequestCallback = () => {}, idle = true;
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { callback = cb; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const update = vi.fn(), loop = new GameLoop(update, () => .05, () => idle);
+    loop.setFrameLimit(120); loop.start();
+    for (let frame = 0; frame <= 240; frame++) callback(frame * 1000 / 240);
+    expect(update).toHaveBeenCalledTimes(31);
+    idle = false;
+    callback(1004);
+    expect(update).toHaveBeenCalledTimes(32);
+    for (let frame = 1; frame <= 240; frame++) callback(1004 + frame * 1000 / 240);
+    expect(update).toHaveBeenCalledTimes(152);
+    expect(update.mock.calls.reduce((sum, [dt]) => sum + dt, 0)).toBeCloseTo(2.004);
+    loop.stop();
+  });
+
   it('starts once, clamps background-tab gaps, and resets timing after restart', () => {
     let callback: FrameRequestCallback = () => {};
     const request = vi.fn((cb: FrameRequestCallback) => { callback = cb; return 1; });

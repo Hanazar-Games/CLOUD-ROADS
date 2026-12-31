@@ -44,6 +44,22 @@ it('grounds roadside rows and utilities, restricts screens to bridges, and relea
   mesh.dispose(); expect(scene.children).toHaveLength(0);
 });
 
+it('keeps the view of a station exit sign clear without losing the opposite row of trees', () => {
+  const options = { ...DEFAULT_OPTIONS, roadType: 'avenue' as const, vegetationDensity: 1 };
+  const terrain = { sample: () => 100, surface: () => 100 };
+  const start = new RoadGenerator('trees', terrain).start;
+  const road = new RoadSegment(start, 0, 0, 64);
+  const samples = Array.from({ length: 33 }, (_, i) => road.sample(i / 32));
+  const mesh = new RoadsideScenery(new Scene(), 'trees', options), corridor = RoadCorridor.fromSamples(samples, [], options);
+  mesh.update(samples, [], [], [], corridor, terrain, 1, 0, 0, true, true,
+    [{ sample: samples[19], side: 1, label: '云海005站出口', km: '0.3' }]);
+  expect(mesh.foliage.count).toBe(3);
+  const matrix = new Matrix4();
+  mesh.foliage.getMatrixAt(0, matrix);
+  expect(matrix.elements[12]).toBeLessThan(0);
+  mesh.dispose();
+});
+
 it('keeps the span between utility wire samples clear of a crossing road', () => {
   const options = { ...DEFAULT_OPTIONS, roadType: 'avenue' as const }, terrain = { sample: () => 100, surface: () => 100 };
   const start = { ...new RoadGenerator('scenery', terrain).start, routeId: 'root', heading: 0, grade: 0, distance: 0,

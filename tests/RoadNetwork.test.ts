@@ -18,7 +18,7 @@ function visit(network: RoadNetwork, distance = 20000): void {
   for (let i = 0; i < 180; i++) network.update(point.x, point.z, point.y + 1, 4000);
 }
 
-it('creates one interchange with three directions at each 20 km milestone without duplicate branches', () => {
+it('creates one interchange with direct left and right branches at each 20 km milestone without duplicate branches', () => {
   const settings = { ...options, routeStyle: 0 as const };
   const road = new RoadSpine('milestones', flat, settings), network = new RoadNetwork('milestones', flat, settings, road);
   for (let i = 0; i < 160; i++) network.update(128, 128, 101, 4000);
@@ -30,11 +30,11 @@ it('creates one interchange with three directions at each 20 km milestone withou
     const junctions = network.junctions.filter(j => j.route === 'root');
     expect(junctions).toHaveLength(1);
     expect(junctions[0].distance).toBeCloseTo(distance, 4);
-    expect(junctions[0].exits).toHaveLength(3);
-    expect(junctions[0].ramps.map(r => r.direction)).toEqual(['left', 'right', 'return']);
+    expect(junctions[0].exits).toHaveLength(2);
+    expect(junctions[0].ramps.map(r => r.direction)).toEqual(['left', 'right']);
     ids.push(junctions[0].exits);
   }
-  expect(new Set(ids.flat()).size).toBe(9);
+  expect(new Set(ids.flat()).size).toBe(6);
   const replay = road.fork();
   while (!replay.advanceToDistance(24000)) { /* Recreate a discarded exit window. */ }
   const p = replay.segments.find(s => s.start.distance <= 20000 && s.end.distance >= 20000)!.atDistance(20000).position;
@@ -96,13 +96,13 @@ it('separates interchange crossings vertically and samples the selected deck', (
   expect(surface.sample(x, z).height).toBeCloseTo(point.position.y, 1);
 });
 
-it('stays on the through lane across all three Harbor exits and retains the deck when returning from a ramp', () => {
+it('stays on the through lane across both Harbor exits and retains the deck when returning from a ramp', () => {
   const seed = 'CLOUD-HARBOR', settings = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
   const height = new HeightFunction(seed, settings.terrain, settings.roadType, settings);
   const road = new RoadSpine(height.mainRoad), network = new RoadNetwork(seed, height, settings, road);
   visit(network);
   const junction = network.junctions[0], lane = roadProfile(settings).lanes.at(-1)!.offset;
-  expect(junction.ramps).toHaveLength(3);
+  expect(junction.ramps).toHaveLength(2);
   const ramps = junction.ramps.map(({ sample, id }) => ({
     entry: sample.distance, branch: network.routes.find(r => r.id === id)!,
   }));

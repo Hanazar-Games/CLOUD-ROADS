@@ -228,7 +228,7 @@ export class MetroPhysics {
   private get brakeRate(): number { return this.serviceDecel * 1.12; }
   get mainLane(): number { return this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane; }
   get outerLane(): boolean { return this.line.trackCount === 1 || this.mainLane === 0 || this.mainLane === this.line.trackCount - 1; }
-  get stoppingLane(): boolean { return this.outerLane || this.line.fourPlatforms; }
+  get stoppingLane(): boolean { return this.line.trackCount === 1 || this.line.platformLanes.includes(this.mainLane); }
   get station() {
     if (!this.stopped || !this.stoppingLane || this.route === 'depot' || this.route === 'airport' && this.x - this.length / 2 < this.line.airportJoin(this.lane)
       || this.route === 'yard' && this.x < this.line.turnout) return;
@@ -259,19 +259,22 @@ export class MetroPhysics {
     return grade * this.direction / points;
   }
 
-  get speedLimit(): number {
+  get speedSource(): 'speed' | 'tunnelSpeed' | 'yardSpeed' | 'airportSpeed' | 'turnoutSpeed' {
     const half = this.length / 2;
-    const { speed, tunnelSpeed, airportSpeed, yardSpeed, turnoutSpeed } = this.line.geometry;
-    if (this.route === 'yard' && this.x - half < this.line.turnout) return railSpeed(yardSpeed);
-    if (this.route === 'airport' && this.x - half < this.line.airportJoin(this.lane)) return railSpeed(airportSpeed);
-    let limit = railSpeed(speed);
-    if (this.line.tunnelOverlaps(this.x - half, this.x + half)) limit = Math.min(limit, railSpeed(tunnelSpeed));
-    if (this.route === 'depot' && this.depot && this.x + half >= this.depot.start && this.x - half <= this.depot.end)
-      return Math.min(limit, railSpeed(yardSpeed));
-    if (this.route === 'siding' && turnoutSpeed && !this.line.branchesIn(this.x - half, this.x + half).next().done)
-      return Math.min(limit, railSpeed(turnoutSpeed));
-    return limit;
+    const geometry = this.line.geometry;
+    if (this.route === 'yard' && this.x - half < this.line.turnout) return 'yardSpeed';
+    if (this.route === 'airport' && this.x - half < this.line.airportJoin(this.lane)) return 'airportSpeed';
+    const source = railSpeed(geometry.tunnelSpeed) < railSpeed(geometry.speed) && this.line.tunnelOverlaps(this.x - half, this.x + half)
+      ? 'tunnelSpeed' : 'speed';
+    const limit = railSpeed(geometry[source]);
+    if (this.route === 'depot' && this.depot && this.x + half >= this.depot.start && this.x - half <= this.depot.end
+      && railSpeed(geometry.yardSpeed) < limit) return 'yardSpeed';
+    if (this.route === 'siding' && railSpeed(geometry.turnoutSpeed) < limit
+      && !this.line.branchesIn(this.x - half, this.x + half).next().done) return 'turnoutSpeed';
+    return source;
   }
+
+  get speedLimit(): number { return railSpeed(this.line.geometry[this.speedSource]); }
 
   get endDistance(): number { return this.direction > 0 ? Infinity : this.x - this.minX; }
 

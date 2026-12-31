@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+export async function nextDebugSample(page: Page): Promise<void> {
+  const time = page.locator('[data-metric="Sample time (ms)"]');
+  await expect(time).not.toHaveText(await time.textContent() ?? '');
+}
+
 export async function ignite(page: Page): Promise<void> {
   if (!await page.locator('#drive-hud').isVisible()) return;
   await closeSettings(page);

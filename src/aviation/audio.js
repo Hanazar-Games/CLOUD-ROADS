@@ -68,8 +68,10 @@ export class AudioEngine {
               const pan = this.context.createStereoPanner(), pass = this.context.createStereoPanner();
               filter.type = 'lowpass'; filter.frequency.value = 18000; filter.Q.value = .45;
               this.sfx.connect(filter).connect(pan).connect(attenuate).connect(this.master);
-              pass.connect(this.master);
-              this.railSpatial = { filter, pan, attenuate, pass };
+              const passLevel = this.context.createGain();
+              passLevel.gain.value = this.volumes.sfx * this.layers.runway;
+              pass.connect(passLevel).connect(this.master);
+              this.railSpatial = { filter, pan, attenuate, pass, passLevel };
             } else this[bus].connect(this.master);
           }
           this.exterior = this.context.createGain();
@@ -187,6 +189,7 @@ export class AudioEngine {
   setLayerVolume(layer, value) {
     if (!Object.hasOwn(this.layers, layer) || !Number.isFinite(value)) return;
     this.layers[layer] = bounded(value);
+    if (layer === 'runway' && this.railSpatial) this.target(this.railSpatial.passLevel.gain, this.volumes.sfx * this.layers.runway, .01);
     if (this.layerBuses[layer]) this.target(this.layerBuses[layer].gain, this.layers[layer], .01);
     if (!this.layers[layer]) this.stopVoices('sfx', layer);
   }
@@ -200,6 +203,7 @@ export class AudioEngine {
   setVolume(bus, value) {
     if (!Object.hasOwn(this.volumes, bus) || !Number.isFinite(value)) return;
     this.volumes[bus] = Math.max(0, Math.min(1, value));
+    if (bus === 'sfx' && this.railSpatial) this.target(this.railSpatial.passLevel.gain, this.volumes.sfx * this.layers.runway, .01);
     if (!this.volumes[bus]) { this.stopVoices(bus); if (bus === 'sfx') this.silenceLayers(); }
     if (bus === 'music') this.mixMusic();
     else if (this[bus]) this.target(this[bus].gain, this.volumes[bus]);
@@ -445,7 +449,7 @@ export class AudioEngine {
     set(layers.portal, 115 + velocity * 2.8 + pressure * 82, pressure * .78);
 
     set(layers.slipstream, 195 + velocity * 6, bounded(velocity / 58) ** 1.6 * (rail.covered ? .33 : .16 + .1 * bridge));
-    const pass = bounded(rail.passing) * (this.railSpatial ? this.volumes.sfx * this.layers.runway : 1);
+    const pass = bounded(rail.passing);
     const shift = bounded(rail.doppler, 1.6) || 1;
     const gap = bounded(rail.passGap);
     set(layers.pass, (615 + gap * 185) * shift, pass * (.43 + gap * .22));

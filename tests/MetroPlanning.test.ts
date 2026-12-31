@@ -1,8 +1,29 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { loadMetroSettings } from '../src/metro/MetroEditor';
+import { railReadout } from '../src/metro/MetroCabDisplay';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, RAIL_CARGO_TYPES, freightCount,
   DEFAULT_METRO_SETTINGS, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout, serviceLayout, stationPlatformLength, type RailCargo } from '../src/metro/MetroConfig';
 import { AIRPORT_PLATFORM_COUNT, MetroLine } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
+
+test('preserves station spacing and valid line settings when filling the minimum stopping and passing tracks', () => {
+  const layout = { firstGap: 900, secondGap: 1500, spacing: 'random', spacingSeed: 152,
+    track: { ...DEFAULT_RAIL_GEOMETRY, tracks: 4, radius: 700, speed: 92, stationExits: 3 } };
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ layout }) });
+  try {
+    expect(loadMetroSettings().layout).toEqual({ ...layout, track: { ...layout.track, tracks: 6, separation: 9.6 } });
+  } finally { vi.unstubAllGlobals(); }
+});
+
+test('identifies the active limit for a buried station and a more restrictive main line', () => {
+  for (const [speed, limit, source] of [[92, 60, '隧道限速'], [52, 52, '正线限速'], [0, 60, '隧道限速']] as const) {
+    const layout = { ...DEFAULT_METRO_SETTINGS.layout, track: { ...DEFAULT_METRO_SETTINGS.layout.track!, speed } };
+    const line = new MetroLine(layout), train = new MetroPhysics(line);
+    train.resetAt(line.stationAt(3).x);
+    expect(railReadout(train)).toMatchObject({ limit, source });
+    expect(train.speedLimit * 3.6).toBeCloseTo(limit);
+  }
+});
 
 test('sizes the level section for the active train and preserves it when sharing a route', () => {
   const settings = DEFAULT_METRO_SETTINGS;

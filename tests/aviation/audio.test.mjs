@@ -202,6 +202,29 @@ test('spatial rail audio separates passing trains, rolls off with distance and l
   for (const n of [attenuate, pan, pass, filter]) assert.equal(n.connections.length, 0);
 });
 
+test('passing trains respect the rail wheel and effects controls even between simulation frames', async () => {
+  const audio = new AudioEngine(() => new Context(), undefined, { railHorn: 1 });
+  audio.setVolume('sfx', .8);
+  audio.setLayerVolume('runway', .5);
+  await audio.unlock();
+  const frame = { ...running, rail: { distanceGain: 0, passing: .75 }, maxSpeed: 56 };
+  audio.update(frame);
+  const { pass } = audio.railSpatial;
+  const output = pass.connections[0];
+  assert.equal(output.connections[0], audio.master);
+  assert.equal(output.gain.value, .4);
+  assert.equal(audio.railLayers.pass.gain.gain.value, .75 * .43);
+  audio.setLayerVolume('runway', 0);
+  assert.equal(output.gain.value, 0);
+  audio.setLayerVolume('runway', .25);
+  audio.setVolume('sfx', .4);
+  assert.equal(output.gain.value, .1);
+  audio.setVolume('sfx', 0);
+  assert.equal(output.gain.value, 0);
+  audio.dispose();
+  assert.equal(output.connections.length, 0);
+});
+
 test('rail frame, aerodynamic pass and brake friction respond to speed and release on pause', async () => {
   const audio = await setup();
   const frame = { ...running, speed: 7, maxSpeed: 56, rail: { rolling: .9, passing: .8, doppler: 1.16, braking: .72 } };

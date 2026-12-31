@@ -1,6 +1,6 @@
 import { CanvasTexture, MeshBasicMaterial, SRGBColorSpace } from 'three';
 import type { MetroPhysics } from './MetroPhysics';
-import { DEFAULT_METRO_MODEL, type MetroModelId } from './MetroConfig';
+import { DEFAULT_METRO_MODEL, railSpeed, type MetroModelId } from './MetroConfig';
 
 const width = 384, height = 192;
 const ink = '#c8e8ec', dim = '#85aeba', green = '#8cf3d2', amber = '#f5c781';
@@ -34,17 +34,20 @@ function label(ctx: CanvasRenderingContext2D, value: string | number, x: number,
   ctx.fillText(String(value), x, y);
 }
 
+const speedLabels = { speed: '正线限速', tunnelSpeed: '隧道限速', yardSpeed: '车辆段限速', airportSpeed: '机场支线限速', turnoutSpeed: '道岔侧线限速' };
+
 export function railReadout(train: MetroPhysics) {
   const kmh = (value: number) => value < 1 ? Number((value * 3.6).toPrecision(3)) : Math.round(value * 3.6);
-  return { speed: kmh(train.speed), limit: kmh(train.speedLimit), permitted: kmh(train.permittedSpeed) };
+  const source = train.speedSource;
+  return { speed: kmh(train.speed), limit: kmh(railSpeed(train.line.geometry[source])), permitted: kmh(train.permittedSpeed), source: speedLabels[source] };
 }
 
 export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void {
   const ctx = display.context;
   if (display.kind === 'speed') {
-    const { speed, limit, permitted } = railReadout(train);
+    const { speed, limit, permitted, source } = railReadout(train);
     const gaugeMax = Math.max(160, Math.ceil(Math.max(speed, Number.isFinite(permitted) ? permitted : 0) / 40) * 40);
-    const key = `${speed}/${limit}/${permitted}`;
+    const key = `${speed}/${limit}/${permitted}/${source}`;
     if (display.key === key) return;
     display.key = key;
     background(ctx, display.style === 'steel' ? 'MECHANICAL · 1975' : display.style === 'vintage' ? 'MECHANICAL · 1990' : display.style === 'express' ? 'TCMS · 2030' : '速度监督');
@@ -86,7 +89,7 @@ export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void
     ctx.stroke();
     label(ctx, speed, speed < 10 ? 87 : 73, 121, 42, ink, true);
     label(ctx, 'km/h', 77, 145, 20, dim);
-    label(ctx, '线路限速', 186, 80, 22, dim);
+    label(ctx, source, 186, 80, Math.min(22, 96 / source.length), dim);
     label(ctx, Number.isFinite(limit) ? limit : '∞', 290, 87, 34, ink, true);
     label(ctx, '允许速度', 186, 139, 22, dim);
     label(ctx, Number.isFinite(permitted) ? permitted : '∞', 290, 146, 34, amber, true);

@@ -26,7 +26,8 @@ interface AviationHost {
 export function createAviationSession(host: AviationHost) {
   const { world, audio } = host, horizon = new FlightHorizon(host.scene, world);
   const sound = new AudioEngine(); sound.enabled = audio.enabled; sound.masterVolume = audio.masterVolume;
-  sound.setVolume('music', audio.musicVolume); sound.setVolume('sfx', audio.sfxVolume);
+  const music = audio.musicMixed ? audio.musicVolume : 0;
+  sound.setVolume('music', music); sound.setVolume('sfx', audio.sfxVolume);
   const saved = { radius: world.chunks.viewRadius, detail: world.detailDistance };
   let distance = 30000, cloudSteps = 12, highDetail = false, disposed = false, worldTime = .1;
   let highAltitude = false, groundRadius = 4;
@@ -100,7 +101,8 @@ export function createAviationSession(host: AviationHost) {
     onExit() {
       if (disposed) return;
       disposed = true;
-      audio.masterVolume = sound.masterVolume; audio.sfxVolume = sound.volumes.sfx; audio.musicVolume = sound.volumes.music;
+      audio.masterVolume = sound.masterVolume; audio.sfxVolume = sound.volumes.sfx;
+      if (sound.volumes.music !== music) audio.musicVolume = sound.volumes.music;
       if (audio.enabled !== sound.enabled) audio.toggle();
       sound.dispose(); horizon.dispose();
       for (const airport of world.airports.roots) airport.visible = true;

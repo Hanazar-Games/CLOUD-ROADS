@@ -33,7 +33,7 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
   root.name = 'airport-rail-underpass';
   root.position.x = start;
   const concrete: number[] = [], fittings: number[] = [], lamps: number[] = [], stripe: number[] = [];
-  const floor = .38 - line.airportDepth - .62, ceiling = TUNNEL_CEILING;
+  const floor = .38 - line.airportDepth - .62, ceiling = TUNNEL_CEILING - line.hallDepth;
   const cuts = [start, end, apron, line.underpass.start, line.airport.tunnelStart];
   const ramps = [];
   const passages = [];
@@ -42,6 +42,7 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
   for (const station of line.stationsIn(start - reach, end + reach)) {
     if (!line.inTunnel(station.x)) continue;
     halls.push(station.x);
+    if (line.hallDepth) cuts.push(station.x - reach, station.x + reach);
     cuts.push(station.x - HALL_HALF, station.x + HALL_HALF);
     const plan = line.hallPlan(station);
     for (const exit of plan.exits.slice(2)) {
@@ -109,18 +110,19 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
     const edge = hall === undefined ? a.south - .2
       : line.hallPlan(line.nearestStation(hall)).right + line.centerZ(x) - line.centerZ(hall);
     const edge2 = hall === undefined ? b.south - .2 : edge + line.centerZ(to) - line.centerZ(x);
+    const cap = line.tunnelRoofY((x + to) / 2);
     const slab = (l: number, r: number, l2: number, r2: number) => {
       if (passage) {
         const z = line.centerZ(x) + passage.dz, z2 = line.centerZ(to) + passage.dz;
         const lo = Math.max(l, Math.min(r, z - 3)), hi = Math.max(l, Math.min(r, z + 3));
         const lo2 = Math.max(l2, Math.min(r2, z2 - 3)), hi2 = Math.max(l2, Math.min(r2, z2 + 3));
-        panel(concrete, x, to, ceiling, TUNNEL_ROOF, l, lo, l2, lo2);
-        panel(concrete, x, to, ceiling, .3, lo, hi, lo2, hi2);
-        return panel(concrete, x, to, ceiling, TUNNEL_ROOF, hi, r, hi2, r2);
+        panel(concrete, x, to, ceiling, cap, l, lo, l2, lo2);
+        panel(concrete, x, to, ceiling, .3 - line.hallDepth, lo, hi, lo2, hi2);
+        return panel(concrete, x, to, ceiling, cap, hi, r, hi2, r2);
       }
-      if (hall === undefined) return panel(concrete, x, to, ceiling, TUNNEL_ROOF, l, r, l2, r2);
+      if (hall === undefined) return panel(concrete, x, to, ceiling, cap, l, r, l2, r2);
       panel(concrete, x, to, ceiling, line.hallY(hall), l, Math.min(r, edge), l2, Math.min(r2, edge2));
-      panel(concrete, x, to, ceiling, TUNNEL_ROOF, Math.max(l, edge), r, Math.max(l2, edge2), r2);
+      panel(concrete, x, to, ceiling, cap, Math.max(l, edge), r, Math.max(l2, edge2), r2);
     };
     let left = a.north, left2 = b.north;
     for (const ramp of ramps) {
@@ -140,7 +142,7 @@ export function airportRailTunnel(line: MetroLine, minX: number, maxX: number): 
         const next = j === steps ? to : x + (to - x) * j / steps;
         const section = j === steps ? b : line.airportTunnelSection(next);
         const l = j === steps ? edge2 : section.south - .2, r = Math.max(l, section.deck);
-        panel(concrete, at, next, ceiling + .26, .3, left, right, l, r);
+        panel(concrete, at, next, ceiling + .26, .3 - (passage ? line.hallDepth : 0), left, right, l, r);
         at = next; left = l; right = r;
       }
     }

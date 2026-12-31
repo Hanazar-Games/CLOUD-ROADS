@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, Shape } from 'three';
-import { TUNNEL_ROOF, type MetroLine, type MetroStation } from './MetroLine';
+import type { MetroLine, MetroStation, MountainTunnel } from './MetroLine';
 import { LINK_RISE, LINK_SPRING } from './TerminalLink';
 
 export const HALL_HALF = 39;
@@ -19,13 +19,16 @@ export function terminalVault(radius: number) {
 }
 
 // The hall slab is separate so the stairs, escalators and lift keep their openings.
-export function railBoreLining(line: MetroLine, station: MetroStation, trainLength: number) {
-  const half = line.geometry.tunnelLength / 2;
+export function railBoreLining(line: MetroLine, section: MetroStation | MountainTunnel, trainLength: number) {
+  const mountain = 'start' in section;
+  const half = mountain ? (section.end - section.start) / 2 : line.geometry.tunnelLength / 2;
+  const center = mountain ? section.start + half : section.x;
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
   const tint = new Color();
   const row = (dx: number, rib: boolean) => {
-    const x = station.x + dx, bore = line.stationBore(station, x, trainLength);
-    const y = line.railY(x), roof = Math.abs(dx) <= HALL_HALF ? line.hallY(x) : TUNNEL_ROOF + line.datum(x);
+    const x = center + dx, bore = mountain ? line.mountainBore(x) : line.stationBore(section, x, trainLength);
+    const y = line.railY(x), roof = mountain ? bore.crown + .65
+      : Math.abs(dx) <= HALL_HALF ? line.hallY(x) : line.tunnelRoofY(x);
     const vertex = (z: number, h: number, color: number, along = dx) => {
       positions.push(along, h, z);
       tint.setHex(color);
@@ -86,7 +89,7 @@ export function railBoreLining(line: MetroLine, station: MetroStation, trainLeng
         join(left[0], a.top[i], right[0], b.top[i]);
       }
       join(a.walls[1][1], a.walls[0][1], b.walls[1][1], b.walls[0][1]);
-      if (a.dx >= HALL_HALF || b.dx <= -HALL_HALF) {
+      if (mountain || a.dx >= HALL_HALF || b.dx <= -HALL_HALF) {
         for (let j = 1; j < a.arc.length; j++) join(a.arc[j - 1], a.arc[j], b.arc[j - 1], b.arc[j]);
         join(a.top[1], a.top[0], b.top[1], b.top[0]);
       }
@@ -98,7 +101,7 @@ export function railBoreLining(line: MetroLine, station: MetroStation, trainLeng
     const dx = Math.max(-half, Math.min(half, i * 4));
     if (dx === -40) { append(dx); append(-HALL_HALF); continue; }
     if (dx === 40) append(HALL_HALF);
-    if (Math.abs(dx) > HALL_HALF && Math.abs(dx) < half - .5 && i % 3 === 0) {
+    if ((mountain || Math.abs(dx) > HALL_HALF) && Math.abs(dx) < half - .5 && i % 3 === 0) {
       append(dx - .22); append(dx - .13, true); append(dx + .13, true); append(dx + .22);
     } else append(dx);
   }

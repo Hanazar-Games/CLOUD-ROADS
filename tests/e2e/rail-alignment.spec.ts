@@ -81,6 +81,25 @@ test('switches from road height to seeded rail elevation without editing the roa
   await expect(page.locator('#altitude-max')).toHaveValue('1500');
 });
 
+test('opens the reception hall above the buried concourse and saves the structure', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-BURIED');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await page.locator('.rail-settings summary').filter({ hasText: '轨道生成' }).click();
+  await expect(page.locator('#rail-radius')).toHaveValue('320');
+  await page.locator('#rail-structure').selectOption('buried');
+  await page.locator('#rail-station-style').selectOption('terminal');
+  await page.locator('#metro-editor-apply').click();
+  await page.locator('#rail-departure').selectOption('station');
+  await page.locator('#metro-departure').selectOption('1');
+  await expect(page.locator('#station-hint')).toContainText('1F 接待厅');
+  await page.reload();
+  await page.locator('#metro-toggle').click();
+  await page.locator('#metro-config').click();
+  await expect(page.locator('#rail-structure')).toHaveValue('buried');
+  await expect(page.locator('#rail-station-style')).toHaveValue('terminal');
+});
+
 test('changes a main-line station from underground to surface and saves its platform and curves', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

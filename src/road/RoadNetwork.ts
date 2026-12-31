@@ -13,7 +13,7 @@ import { crossroadSite } from './CrossroadSite';
 import { junctionProtection } from './JunctionProtection';
 import type { ServiceGround } from '../service/ServiceTerrain';
 
-export interface JunctionRamp { id: string; sample: RoadSample; direction: 'left' | 'right' | 'return' }
+export interface JunctionRamp { id: string; sample: RoadSample; direction: 'left' | 'right' }
 export interface Junction { id: string; route: string; distance: number; sample: RoadSample; kind: 'fork' | 'stack' | 'crossroads'; exits: string[]; ramps: JunctionRamp[]; interchange?: HighwayInterchange; protection?: ServiceGround }
 interface RouteDefinition { id: string; seed: string; origin?: RoadControlPoint; prefix: RoadSegment[]; parent?: RouteDefinition; openings?: RoadSpine['openings']; opposite?: string }
 export interface NetworkRoute {
@@ -175,22 +175,23 @@ export class RoadNetwork {
       }
       if (this.options.roadType === 'highway' && !this.options.oneWay && this.options.interchanges) {
         if (Math.abs(sample.grade) > 0.001) continue;
-        const interchange = highwayInterchange(id, sample, this.options), { stub } = interchange;
-        const exits = stub ? [childId] : [childId, `${childId}-opposite`];
-        for (const [i, direction] of (stub ? [1] : [1, -1]).entries()) {
+        const interchange = highwayInterchange(id, sample, this.options);
+        const offset = Math.max(0, interchange.upperStart);
+        const exits = offset ? [childId] : [childId, `${childId}-opposite`];
+        for (const [i, direction] of (offset ? [1] : [1, -1]).entries()) {
           let start: RoadControlPoint = { ...sample, routeId: exits[i], position: {
-            x: sample.position.x - Math.cos(sample.heading) * stub, z: sample.position.z - Math.sin(sample.heading) * stub, y: interchange.upperHeight },
+            x: sample.position.x + Math.cos(sample.heading) * offset, z: sample.position.z + Math.sin(sample.heading) * offset, y: interchange.upperHeight },
             heading: sample.heading + direction * Math.PI / 2, grade: 0, distance: 0, bank: 0, junction: true, elevated: true,
             mountain: undefined, structure: undefined, structureStep: undefined, nextStructure: undefined, nextLandmark: undefined, climb: undefined };
           const prefix: RoadSegment[] = [];
-          while (start.distance < INTERCHANGE_EXTENT + stub) { const segment = new RoadSegment(start, start.heading, 0); prefix.push(segment); start = segment.end; }
+          while (start.distance < INTERCHANGE_EXTENT - offset) { const segment = new RoadSegment(start, start.heading, 0); prefix.push(segment); start = segment.end; }
           const child = this.add({ id: exits[i], seed: exits[i], origin: { ...start, junction: undefined, elevated: undefined, nextMountain: start.distance + 600 },
             prefix, parent: route.definition, opposite: exits[1 - i] });
           const openings = child.road.openings;
           openings.splice(0, openings.length, ...openings.filter(o => o.interchange !== id));
           for (const ramp of interchange.ramps) for (const port of [ramp.entry, ramp.exit]) if (port.direction % 2) {
-            const start = Math.max(0, stub + (direction > 0 ? port.start : -port.end));
-            const end = stub + (direction > 0 ? port.end : -port.start);
+            const start = Math.max(0, -offset + (direction > 0 ? port.start : -port.end));
+            const end = -offset + (direction > 0 ? port.end : -port.start);
             if (end > start) openings.push({ start, end, side: -Math.sign(port.v) * direction, interchange: id });
           }
           child.road.version++; child.ready = true; this.refresh(child);
@@ -206,7 +207,7 @@ export class RoadNetwork {
         route.road.version++; this.version++; continue;
       }
       let kind: Junction['kind'] = this.options.interchanges && this.options.maxGrade >= 0.025 ? 'stack' : 'fork';
-      const makeRamps = (type: Junction['kind']) => (type === 'stack' ? ['left', 'right', 'return'] as const : ['right'] as const).map((direction, index) => {
+      const makeRamps = (type: Junction['kind']) => (type === 'stack' ? ['left', 'right'] as const : ['right'] as const).map((direction, index) => {
         const d = distance + index * 420;
         const entry = route.road.segments.find(s => s.start.distance <= d && s.end.distance >= d)?.atDistance(d);
         if (!entry) return undefined;
@@ -242,11 +243,10 @@ export class RoadNetwork {
     let start: RoadControlPoint = { ...entry, position: { ...entry.position, y: entry.position.y + 0.015 }, distance: 0, routeId: id,
       mountain: undefined, climb: undefined, structure: undefined, structureStep: undefined, nextLandmark: undefined,
       nextStructure: undefined, opening: undefined, junction: true, bank: 0 };
-    const grade = Math.min(this.options.maxGrade, 0.06);
+    const grade = 0.025;
     const pieces = kind === 'fork' ? [[0.32, 260, 0], [0.85, 300, 0]]
-      : direction === 'left' ? [[0.32, 260, 0], [Math.PI / 2, 360, grade], [Math.PI, 480, grade * 0.8], [Math.PI * 1.5, 480, 0], [Math.PI * 1.5, 600, 0]]
-        : direction === 'right' ? [[0.32, 260, 0], [Math.PI / 2, 520, 0], [Math.PI / 2, 900, 0]]
-          : [[0.32, 260, 0], [Math.PI / 2, 700, grade], [Math.PI, 900, 0], [Math.PI, 1500, 0]];
+      : direction === 'left' ? [[0.32, 260, 0], [0.32, 80, grade], [0.32, 350, grade], [-Math.PI / 2, 390, grade], [-Math.PI / 2, 320, 0]]
+        : [[0.32, 260, 0], [Math.PI / 2, 390, 0], [Math.PI / 2, 440, 0]];
     for (const [i, [turn, length, grade]] of pieces.entries()) {
       const piece = new RoadSegment({ ...start, elevated: kind === 'stack' && direction !== 'right' && i > 0 }, entry.heading + turn, grade, length);
       prefix.push(piece); start = piece.end;

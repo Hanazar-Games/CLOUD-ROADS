@@ -3,9 +3,12 @@ import { translate, type Language } from '../i18n/Localization';
 // Short labels specific to wayfinding boards, indexed by game language.
 const column = { en: 0, ja: 1, ko: 2, es: 3 };
 const labels: Record<string, [string, string, string, string]> = {
+  上客区: ['Pick-up', '乗車場', '승차장', 'Recogida'],
+  下客区: ['Drop-off', '降車場', '하차장', 'Bajada'],
   航站楼: ['Terminal', 'ターミナル', '터미널', 'Terminal'],
   值机大厅: ['Check-in hall', 'チェックインロビー', '체크인 홀', 'Facturación'],
   航站楼换乘: ['Terminal transfer', 'ターミナル乗換', '터미널 환승', 'Conexión con la terminal'],
+  接待厅: ['Reception', '受付', '안내 홀', 'Recepción'],
   进出站大厅: ['Main lobby', '中央ロビー', '중앙 로비', 'Vestíbulo principal'],
   大厅: ['Lobby', 'ロビー', '로비', 'Vestíbulo'],
   候车厅: ['Waiting hall', '待合室', '대합실', 'Sala de espera'],

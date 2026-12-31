@@ -2,7 +2,7 @@ import {
   BoxGeometry, BufferGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D,
 } from 'three';
-import { createRng } from '../world/WorldSeed';
+import { stationColors } from './StationDesign';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { disposeAircraftObject } from '../aviation/aircraft-models.js';
@@ -10,14 +10,6 @@ import { disposeAircraftObject } from '../aviation/aircraft-models.js';
 const stationUrl = new URL('../../assets/metro/station-kit.glb', import.meta.url).href;
 const required = ['bench-seat', 'bench-frame', 'platform-floor', 'platform-edge', 'platform-tactile', 'wall-panel'] as const;
 type Part = Mesh<BufferGeometry, MeshStandardMaterial>;
-const themes = [0x167e85, 0xa76b42, 0x416e9d, 0x6a617f, 0x457354, 0xaf5345];
-
-export function stationDesign(seed: number, id: number) {
-  const random = createRng(seed ^ Math.imul(id + 1, 0x45d9f3b));
-  const theme = Math.floor(random() * themes.length);
-  const roof = Math.floor(random() * 3);
-  return { theme, color: themes[theme], roof, panelWidth: 4.5 + random() * 1.8 };
-}
 
 export function platformSupports(length: number): number[] {
   const posts: number[] = [];
@@ -143,7 +135,7 @@ export class MetroStationKit {
       }
       benches.computeBoundingSphere();
     }
-    const trim = new MeshStandardMaterial({ color: themes[station % themes.length], roughness: .38, metalness: .24 });
+    const trim = new MeshStandardMaterial({ color: stationColors[station % stationColors.length], roughness: .38, metalness: .24 });
     const steel = new MeshStandardMaterial({ color: 0x9ba9ab, roughness: .31, metalness: .73 });
     const dark = new MeshStandardMaterial({ color: 0x29383e, roughness: .69 });
     const joints = new MeshStandardMaterial({ color: 0x2d383c, roughness: .9 });

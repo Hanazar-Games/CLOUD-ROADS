@@ -1,6 +1,8 @@
 import { stationStreetOffset, type MetroLine, type MetroStation } from '../metro/MetroLine';
 import { railLocal, railWorld, RAIL_ORIGIN } from '../metro/RailFrame';
 import type { RoadCorridor } from '../road/RoadCorridor';
+import { accessInterchange, approachGrade } from '../road/AccessInterchange';
+import { exposedBarriers, roadBarrierQuads } from '../road/RampBarrier';
 import { roadFrame } from '../road/RoadFrame';
 import { RoadIndex } from '../road/RoadIndex';
 import type { RoadSample } from '../road/RoadSegment';
@@ -13,8 +15,6 @@ import type { TunnelSpan } from '../tunnel/TunnelDetector';
 const WIDTH = 4;
 const MAX_GRADE = .16;
 const smooth = (t: number) => t * t * (3 - 2 * t);
-// Ease off the grade over the first and last 10% of the road.
-const ramp = (t: number) => t < .1 ? t * t / .18 : t > .9 ? 1 - (1 - t) ** 2 / .18 : (t - .05) / .9;
 const distance = (a: ServicePoint, b: ServicePoint) => Math.hypot(a.x - b.x, a.z - b.z);
 const edges = (points: ServiceAccessPoint[]) => points.slice(1).map((b, i) => ({ a: points[i], b }));
 
@@ -26,19 +26,21 @@ function frontage(line: MetroLine, station: MetroStation, elevation: number) {
       const along = station.x + side * d;
       const t = Math.min(1, (d - 6) / 32);
       const shift = (line.centerZ(along) - center) * t * (2 - t);
-      const p = railWorld(along, plan.path - 1.5 - WIDTH + shift);
-      points.push({ ...p, y: elevation + plan.street, slopeX: 0, slopeZ: 0, halfWidth: WIDTH });
+      const taxi = 3 * smooth(Math.min(1, (d - 6) / 16, (70 - d) / 16));
+      const halfWidth = WIDTH + taxi / 2;
+      const p = railWorld(along, plan.path - 1.5 - halfWidth + shift);
+      points.push({ ...p, y: elevation + plan.street, slopeX: 0, slopeZ: 0, halfWidth, taxi });
     }
     return points;
   });
 }
 
 function approach(sample: RoadSample, side: number, halfWidth: number, end: ServicePoint,
-  blocked: (point: ServiceAccessPoint, joining: boolean) => boolean) {
-  const { right, normal } = roadFrame(sample), offset = side * (halfWidth - .65);
+  compact: boolean, blocked: (point: ServiceAccessPoint, joining: boolean) => boolean) {
+  const { right, normal } = roadFrame(sample), offset = side * (halfWidth - 2.45);
   const start = { x: sample.position.x + right.x * offset, y: sample.position.y + right.y * offset,
     z: sample.position.z + right.z * offset };
-  const length = distance(start, end), handle = Math.min(130, length * .35);
+  const length = distance(start, end), handle = compact ? Math.min(56, length * .32) : Math.min(130, length * .35);
   const sin = Math.sin(sample.heading), cos = Math.cos(sample.heading);
   const direction = Math.sign((end.x - start.x) * sin - (end.z - start.z) * cos) || 1;
   const tangentX = .56 * right.x * side + .83 * direction * sin;
@@ -59,14 +61,18 @@ function approach(sample: RoadSample, side: number, halfWidth: number, end: Serv
   for (let i = 1; i <= count; i++) lengths.push(lengths[i - 1] + distance(points[i - 1], points[i]));
   const total = lengths[count];
   for (const [i, p] of points.entries()) {
-    const blend = ramp(lengths[i] / total);
-    const bank = Math.max(0, 1 - lengths[i] / 20) ** 2;
-    p.halfWidth = WIDTH + 1.6 * Math.max(0, 1 - lengths[i] / 12) ** 2;
+    const d = lengths[i], flat = Math.min(12, total * .18);
+    const blend = approachGrade(Math.max(0, d - flat) / (total - flat));
+    const bank = 1 - smooth(Math.max(0, Math.min(1, (d - flat) / 22)));
+    p.halfWidth = 2.2 + (WIDTH - 2.2) * smooth(Math.min(1, d / 12));
+    p.merge = d < flat;
+    p.side = side;
     p.slopeX = slopeX * bank;
     p.slopeZ = slopeZ * bank;
     p.y = start.y + (end.y - start.y) * blend + (p.x - start.x) * p.slopeX + (p.z - start.z) * p.slopeZ;
     if (i && Math.abs(p.y - points[i - 1].y) > (lengths[i] - lengths[i - 1]) * MAX_GRADE) return;
   }
+  points[count].cutRadius = 22;
   return edges(points);
 }
 
@@ -78,7 +84,7 @@ function linkStreets(line: MetroLine, from: ServiceAccessPoint, to: ServiceAcces
     const t = i / count, z = from.z + (to.z - from.z) * t;
     const gap = stationStreetOffset(70 + Math.min(Math.abs(z - from.z), Math.abs(to.z - z)), t < .5 ? start : end);
     points.push({ x: RAIL_ORIGIN.x + line.centerZ(RAIL_ORIGIN.z - z) - gap, z,
-      y: from.y + (to.y - from.y) * ramp(t), halfWidth: WIDTH, slopeX: 0, slopeZ: 0 });
+      y: from.y + (to.y - from.y) * approachGrade(t), halfWidth: WIDTH, cutRadius: 22, slopeX: 0, slopeZ: 0 });
   }
   points.push(to);
   return edges(points);
@@ -91,9 +97,20 @@ export function stationRoads(height: HeightFunction, samples: readonly RoadSampl
   const stations = [...line.stationsIn(along - 2400, along + 2400)];
   if (!stations.length || !samples.length) return [];
   const streets = new Map<number, ServiceAccessPoint[][]>();
-  const add = (station: MetroStation, sample: RoadSample, access: ServiceGround['access'], side?: number) => {
-    const barriers = accessQuads(access, .2).slice(1, -2).flatMap(q =>
-      [{ a: q.leftA, b: q.leftB }, { a: q.rightA, b: q.rightB }]);
+  const add = (station: MetroStation, sample: RoadSample, access: ServiceGround['access'], side?: number,
+    bridge?: { barriers: ServiceGround['barriers']; windows: NonNullable<ServiceArea['accessWindows']> }) => {
+    let barriers = bridge?.barriers ?? [];
+    const extent = bridge ? 310 : 16;
+    if (!bridge) {
+      const rims = accessQuads(access, .3);
+      barriers = rims.slice(side ? 0 : 1, -2).flatMap(q => [{ a: q.leftA, b: q.leftB }, { a: q.rightA, b: q.rightB }]);
+      if (side) {
+        const main = roadBarrierQuads(samples.filter(s => s.routeId === sample.routeId
+          && Math.abs(s.distance - sample.distance) <= extent + 4), halfWidth + .3);
+        for (const q of main) barriers.push(side < 0 ? { a: q.leftA, b: q.leftB } : { a: q.rightA, b: q.rightB });
+        barriers = exposedBarriers(barriers, [...main, ...rims], .35);
+      }
+    }
     const paths = streets.get(station.id)!;
     const endPoint = access.at(-1)!.b;
     for (const path of paths) access.push(...edges(path.at(-1) === endPoint ? [...path].reverse() : path));
@@ -101,10 +118,10 @@ export function stationRoads(height: HeightFunction, samples: readonly RoadSampl
     const apron = (across: number) => ({ ...railWorld(station.x, across), y: elevation + court.startY,
       slopeX: 0, slopeZ: 0, halfWidth: 6, cutRadius: 22, junction: true });
     access.push({ a: apron(court.startZ), b: apron(court.endZ + .5) });
-    const ground: ServiceGround = { pads: [], access, barriers, elevated: false };
-    const start = sample.distance - 10, end = sample.distance + 10;
-    sites.push({ id: -5 - station.id, stationId: station.id, sample, start, end,
-      accessWindows: side ? [{ start, end, side }] : [], ground });
+    const ground: ServiceGround = { pads: [], access, barriers, elevated: !!bridge };
+    const start = sample.distance - extent, end = sample.distance + extent;
+    sites.push({ id: -5 - station.id, stationId: station.id, stationName: station.name, sample, start, end,
+      accessWindows: bridge?.windows ?? (side ? [{ start, end, side }] : []), ground });
     occupied.push(new RoadIndex(access));
   };
   const blocked = (p: ServiceAccessPoint, joining = false, setback = 25) => {
@@ -139,10 +156,33 @@ export function stationRoads(height: HeightFunction, samples: readonly RoadSampl
       if (dx < halfWidth + 26 || length > 1850 || rise > length * .145) return [];
       const lateral = dx * Math.cos(sample.heading) + dz * Math.sin(sample.heading);
       if (Math.abs(lateral) < halfWidth + 16) return [];
-      return [{ sample, side: Math.sign(lateral), score: length + rise * 3 + .35 * Math.abs(dz) }];
+      return [{ sample, lateral, side: Math.sign(lateral), score: length + rise * 3 + .35 * Math.abs(dz) }];
     }).sort((a, b) => a.score - b.score);
+    if (height.stationInterchanges) {
+      let attempts = 0;
+      for (const { sample, lateral } of candidates) {
+        if (sample.routeId && sample.routeId !== 'root' || Math.abs(sample.heading) > .55 || lateral < 125
+          || Math.abs(sample.grade) > .08 || Math.abs(end.y - sample.position.y - 10) > .143 * Math.hypot(lateral - 72, end.z - sample.position.z)
+          || Math.abs(end.z - sample.position.z) > Math.min(lateral * 1.5, 360)
+          || tunnels.some(t => t.start.routeId === sample.routeId && sample.distance >= t.start.distance - 390 && sample.distance <= t.end.distance + 390)) continue;
+        if (attempts >= 3) break;
+        const road = samples.filter(s => s.routeId === sample.routeId && Math.abs(s.distance - sample.distance) <= 400);
+        if (!road.length || road[0].distance > sample.distance - 310 || road.at(-1)!.distance < sample.distance + 310
+          || road.some((s, i) => s.junction || s.structure || s.opening !== undefined || Math.abs(s.grade) > .085
+            || Math.abs(s.heading - sample.heading) > .36 || i && s.distance - road[i - 1].distance > 10)) continue;
+        attempts++;
+        const plan = accessInterchange(end, sample, road, halfWidth, 'station', (p, merging) => !blocked(p, true, 18)
+          && (merging || !corridor.overlapsFootprint({ minX: p.x, maxX: p.x, minZ: p.z, maxZ: p.z },
+            p.halfWidth ?? WIDTH, p.y - 7, p.y + 7)));
+        if (!plan.ground) continue;
+        add(station, sample, plan.ground.access, undefined, { barriers: plan.ground.barriers, windows: plan.accessWindows });
+        break;
+      }
+      if (sites.at(-1)?.stationId === station.id) continue;
+    }
     for (const { sample, side } of candidates) {
-      const access = approach(sample, side, halfWidth, end, blocked);
+      const access = approach(sample, side, halfWidth, end, true, blocked)
+        ?? approach(sample, side, halfWidth, end, false, blocked);
       if (!access) continue;
       add(station, sample, access, side);
       break;

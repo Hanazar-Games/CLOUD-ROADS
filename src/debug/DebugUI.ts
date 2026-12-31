@@ -8,6 +8,16 @@ export function element<T extends HTMLElement>(id: string): T {
   return node as T;
 }
 
+export function setText(id: string, value: string): void {
+  const node = element(id);
+  if (node.textContent !== value && sourceText(node) !== value) node.textContent = value;
+}
+
+export function setDisabled(id: string, disabled: boolean): void {
+  const field = element<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>(id);
+  if (field.disabled !== disabled) field.disabled = disabled;
+}
+
 export async function copyText(text: string, id: 'world-link' | 'location'): Promise<void> {
   const field = element<HTMLTextAreaElement>(id + '-text'), status = element(id + '-status');
   field.hidden = true;
@@ -94,10 +104,11 @@ export class DebugUI {
       this.fps = Math.round(this.frames * 1000 / elapsed);
       this.frames = 0;
       this.lastUpdate = now;
-      element('fps').textContent = String(this.fps);
+      const fps = element('fps');
+      if (fps.textContent !== String(this.fps)) fps.textContent = String(this.fps);
     } else if (frozen === this.frozen) return;
     this.frozen = frozen;
-    this.metrics = { FPS: this.fps, ...sample() };
+    this.metrics = { FPS: this.fps, 'Sample time (ms)': Math.round(now), ...sample() };
     if (this.visible) element('debug-location').textContent = this.locate();
     this.renderLogs();
     for (const [key, value] of Object.entries(this.metrics)) {
@@ -110,7 +121,7 @@ export class DebugUI {
         this.fields.set(key, field);
         this.values.append(label, field);
       }
-      field.textContent = String(value);
+      if (field.textContent !== String(value)) field.textContent = String(value);
     }
   }
 }

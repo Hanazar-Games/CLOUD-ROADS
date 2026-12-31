@@ -1,4 +1,4 @@
-import { DEFAULT_METRO_LAYOUT } from '../metro/MetroConfig';
+import { DEFAULT_METRO_LAYOUT, readMetroLayout } from '../metro/MetroConfig';
 import { readRoomWorld, type RoomWorld } from '../multiplayer/protocol';
 import { DEFAULT_OPTIONS, type WorldOptions } from './WorldOptions';
 
@@ -8,8 +8,10 @@ export function worldLink(base: string, world: RoomWorld, view?: WorldView): str
   const url = new URL(base);
   url.search = '';
   url.searchParams.set('seed', world.seed);
-  const options = Object.fromEntries(Object.entries(world.options).filter(([k, value]) => value !== DEFAULT_OPTIONS[k as keyof WorldOptions]));
-  url.hash = 'map=' + encodeURIComponent(JSON.stringify({ options, metroLayout: world.metroLayout ?? DEFAULT_METRO_LAYOUT }));
+  const keys = Object.keys(DEFAULT_OPTIONS) as (keyof WorldOptions)[];
+  const options = Object.fromEntries(keys.filter(k => world.options[k] !== DEFAULT_OPTIONS[k]).map(k => [k, world.options[k]]));
+  const metroLayout = readMetroLayout(world.metroLayout ?? DEFAULT_METRO_LAYOUT);
+  url.hash = 'map=' + encodeURIComponent(JSON.stringify({ options, metroLayout }));
   if (view) {
     const { x, y, z, heading, pitch, fov } = view;
     url.hash += '&view=' + [x, y, z, heading, pitch, fov].map((n, i) => Number(n.toFixed(i < 3 ? 3 : 7))).join(',');

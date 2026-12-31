@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closeSettings, control, ignite, openSettings } from './settings';
+import { closeSettings, control, ignite, openSettings, nextDebugSample } from './settings';
 
 test('makes all setting search results reachable by keyboard and clears search before closing', async ({ page }) => {
   await page.goto('/?seed=SEARCH-061'); await openSettings(page);
@@ -61,10 +61,7 @@ test('shows load release, a real RPM drop and gear transitions while the car kee
   await expect.poll(async () => Number(await metric('Engine RPM').textContent())).toBeLessThan(loaded - 700);
   await page.keyboard.press('Slash');
   await expect(page.locator('#vehicle-status')).toHaveText('已暂停');
-  await metric('Engine RPM').evaluate(node => new Promise<void>(resolve => {
-    const observer = new MutationObserver(() => { observer.disconnect(); resolve(); });
-    observer.observe(node, { childList: true });
-  }));
+  await nextDebugSample(page);
   const paused = await metric('Engine RPM').textContent(); await page.waitForTimeout(400);
   await expect(metric('Engine RPM')).toHaveText(paused!);
 });

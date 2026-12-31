@@ -1,4 +1,4 @@
-import { Scene } from 'three';
+import { Matrix4, Raycaster, Scene, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { Garage } from '../src/garage/Garage';
 import { RAIL_ORIGIN } from '../src/metro/RailFrame';
@@ -63,6 +63,71 @@ it('reuses regenerated station roads without uploading geometry, clearing detail
   mesh.update([], 6, 0, 0);
   expect(mesh.pavement.visible).toBe(false);
   expect(mesh.lampPositions).toHaveLength(0);
+  mesh.dispose();
+});
+
+it('supports elevated station ramps with flared pier heads and leaves the travel lanes clear', () => {
+  const scene = new Scene(), mesh = new ServiceMesh(scene, DEFAULT_OPTIONS, terrain);
+  const area = station();
+  area.ground.elevated = true;
+  mesh.update([area], 1, 0, 0);
+  scene.updateMatrixWorld(true);
+  const ray = new Raycaster(new Vector3(), new Vector3(0, 1, 0));
+  for (const [x, z] of [[324, 82.4], [345.6, 104]]) {
+    ray.ray.origin.set(x, 15, z);
+    const underside = ray.intersectObjects([mesh.decks, mesh.structures])[0].point.y;
+    expect(underside).toBeLessThan(27.9);
+    expect(underside).toBeGreaterThan(26);
+    ray.ray.origin.y = 30.05;
+    expect(ray.intersectObjects([mesh.decks, mesh.structures])).toHaveLength(0);
+  }
+  mesh.dispose();
+});
+
+it('tilts both bridge bearings with the grade and bank of the station ramp', () => {
+  const scene = new Scene(), mesh = new ServiceMesh(scene, DEFAULT_OPTIONS, terrain);
+  const area = station();
+  area.ground.elevated = true;
+  for (const { a, b } of area.ground.access) for (const p of [a, b]) {
+    p.slopeX = .1;
+    p.slopeZ = -.04;
+    p.y = 30 + .1 * (p.x - 324) - .04 * (p.z - 80);
+  }
+  mesh.update([area], 1, 0, 0);
+  scene.updateMatrixWorld(true);
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  for (const dx of [-.25, .25]) for (const dz of [-2.4, 2.4]) {
+    ray.ray.origin.set(324 + dx, 32, 80 + dz);
+    expect(ray.intersectObject(mesh.structures)[0].point.y).toBeCloseTo(30 + .1 * dx - .04 * dz - 1.42, 3);
+  }
+  mesh.dispose();
+});
+
+it('keeps pier and arrow spacing independent of the sampling density of a tight station turn', () => {
+  const mesh = new ServiceMesh(new Scene(), DEFAULT_OPTIONS, terrain);
+  const radius = 180 / Math.PI;
+  for (const steps of [30, 120]) {
+    const area = station();
+    const curve = Array.from({ length: steps + 1 }, (_, i) => {
+      const t = Math.PI / 2 * i / steps;
+      return { x: radius * Math.sin(t), z: radius * Math.cos(t), y: 30, direction: 1, slopeX: 0, slopeZ: 0 };
+    });
+    area.ground.elevated = true;
+    area.ground.access = curve.slice(1).map((b, i) => ({ a: curve[i], b }));
+    area.ground.barriers = [];
+    mesh.update([area], steps, 0, 0);
+    const matrix = new Matrix4(), piers: number[] = [], arrows: number[] = [];
+    for (const batch of [mesh.structures, mesh.markings]) for (let i = 0; i < batch.count; i++) {
+      batch.getMatrixAt(i, matrix);
+      const p = new Vector3().setFromMatrixPosition(matrix).add(batch.position);
+      const d = radius * Math.atan2(p.x, p.z);
+      if (batch === mesh.structures && matrix.elements[5] > 10) piers.push(d);
+      if (batch === mesh.markings && Math.abs(new Vector3().setFromMatrixColumn(matrix, 0).length() - .18) < .001
+        && new Vector3().setFromMatrixColumn(matrix, 2).length() > 3.9) arrows.push(d);
+    }
+    expect(piers.map(Math.round)).toEqual([24, 48, 72]);
+    expect(arrows.map(Math.round)).toEqual([18, 54]);
+  }
   mesh.dispose();
 });
 

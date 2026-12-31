@@ -10,7 +10,9 @@ import { crossesLampInterval } from './RoadProtection';
 import { roadProfile } from './RoadProfile';
 import type { RoadSample } from './RoadSegment';
 import { createSignAtlas, SIGN_ROWS, SIGN_GUTTER, SIGN_TILE_WIDTH, SIGN_TILE_HEIGHT, signLabels } from './SignAtlas';
+import { rampApproach } from './HighwayInterchange';
 import type { Junction } from './RoadNetwork';
+import { DestinationBoards, destinationBoards, type Board } from './DestinationBoards';
 
 const CAPACITY = 8192;
 type Panel = [tile: number | string, width: number, height: number];
@@ -18,6 +20,8 @@ const servicePreviewOffset = (site: ServiceArea) => (site.mergeEnd ?? 220) + 500
 
 export class RoadSigns {
   private readonly atlas = createSignAtlas();
+  readonly directions = new DestinationBoards();
+  destinations: readonly Board[] = [];
   readonly boards = new InstancedMesh(new PlaneGeometry(), new MeshStandardMaterial({ map: this.atlas, emissiveMap: this.atlas, emissive: 0xffffff, emissiveIntensity: 0.06, roughness: 0.72 }), CAPACITY);
   readonly posts = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x84918b, metalness: 0.45, roughness: 0.6 }), CAPACITY);
   readonly backs = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x536c65, metalness: 0.35, roughness: 0.65 }), CAPACITY);
@@ -45,7 +49,7 @@ export class RoadSigns {
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(1.0, 22.0, vLaneSignal);');
     };
     this.cameras.name = 'highway-speed-cameras';
-    for (const mesh of [this.boards, this.posts, this.backs, this.cameras]) {
+    for (const mesh of [this.boards, this.posts, this.backs, this.cameras, this.directions]) {
       mesh.count = 0; mesh.visible = false; scene.add(mesh);
     }
   }
@@ -54,13 +58,14 @@ export class RoadSigns {
     originX: number, originZ: number, passes: readonly RoadSample[] = [], junctions: readonly Junction[] = [], bridges: readonly BridgeSpan[] = []): void {
     if (version !== this.version) {
       this.version = version; this.anchorX = samples[0]?.position.x ?? 0; this.anchorZ = samples[0]?.position.z ?? 0;
-      this.boards.count = this.posts.count = this.backs.count = this.cameras.count = 0;
+      this.boards.count = this.posts.count = this.backs.count = this.cameras.count = this.directions.count = 0;
       const lampSites = new Set<RoadSample>();
       const bridgeAt = (p: RoadSample) => bridges.find(b => b.start.routeId === p.routeId
         && p.distance >= b.start.distance && p.distance <= b.end.distance);
       const stacks = new Map<string, { sample: RoadSample; side: number; panels: Panel[]; bottom: number; verge: number }>();
+      const stackKey = (sample: RoadSample, side: number) => `${sample.routeId ?? 'root'}:${sample.distance}:${side}`;
       const stack = (sample: RoadSample, side: number, panels: Panel[], bottom: number, verge: number) => {
-        const key = `${sample.routeId ?? 'root'}:${sample.distance}:${side}`, existing = stacks.get(key);
+        const key = stackKey(sample, side), existing = stacks.get(key);
         if (!existing) stacks.set(key, { sample, side, panels, bottom, verge });
         else {
           existing.panels.push(...panels);
@@ -71,33 +76,39 @@ export class RoadSigns {
       for (const junction of junctions) if (junction.interchange) for (const ramp of junction.interchange.ramps) {
         const heading = junction.sample.heading + ramp.from * Math.PI / 2, point = ramp.points[0];
         const position = { x: point.x + Math.cos(heading) * 5.6, y: point.y + 3.8, z: point.z + Math.sin(heading) * 5.6 };
-        this.add(position, heading, 4.8, 2.25, signLabels.indexOf(ramp.turn === 'left' ? 'LEFT\nLOOP >' : 'RIGHT >'), 4);
-        if (ramp.turn === 'right' && ramp.from % 2 === 0) {
-          const side = ramp.from === 0 ? 1 : -1;
-          const target = junction.distance + ramp.entry.v - side * 500;
-          const p = samples.find(s => (s.routeId ?? 'root') === junction.route && Math.abs(s.distance - target) < 2);
-          if (p && p.opening === undefined) stack(p, side, [[signLabels.indexOf('JUNCTION\n500 M'), 5, 2.4]], 2.8, 3);
+        const label = ramp.turn === 'left' ? 'LEFT >' : 'RIGHT >';
+        this.add(position, heading, 4.8, 2.25, signLabels.indexOf(label), 4);
+        const outside = ramp.turn === 'left' ? 1 : -1;
+        for (let i = ramp.entryEnd + 1, marker = 1; i < ramp.exitStart && marker <= 5; i++) {
+          const a = ramp.points[i - 1], p = ramp.points[i], b = ramp.points[i + 1];
+          const tangent = Math.atan2(b.x - a.x, a.z - b.z);
+          if (outside * Math.sin(heading - tangent) < Math.sin(marker * Math.PI / 12)) continue;
+          const offset = outside * ((p.halfWidth ?? 3.7) + .2);
+          this.add({ x: p.x + offset * Math.cos(tangent), y: p.y + 1.85, z: p.z + offset * Math.sin(tangent) },
+            tangent + outside * .2, 1.28, .74, signLabels.indexOf(outside > 0 ? '<' : '>'), 1.9);
+          marker++;
         }
-        if (junction.interchange.stub && ramp.from === 3 && ramp.turn === 'left') {
-          const end = { ...junction.sample, heading, position: {
-            x: junction.sample.position.x + Math.sin(heading) * (junction.interchange.stub - 1),
-            y: junction.interchange.upperHeight, z: junction.sample.position.z - Math.cos(heading) * (junction.interchange.stub - 1) } };
-          for (const lane of this.profile.lanes) if (lane.direction > 0)
-            this.add(this.position(end, lane.offset, 2.1), heading, 1.5, 1.5, signLabels.indexOf('X'), 2.2);
+        const { route, side, distance } = rampApproach(junction, ramp);
+        const first = ramp.turn === 'left' || !junction.interchange.ramps.some(r => r.from === ramp.from && r.turn === 'left');
+        for (const ahead of first ? [500, 200] : [200]) {
+          const target = distance - side * ahead;
+          const p = samples.find(s => (s.routeId ?? 'root') === route && Math.abs(s.distance - target) < 2);
+          if (!p || p.opening === side || p.opening === 0) continue;
+          stack(p, side, [[signLabels.indexOf(ahead === 500 ? 'JUNCTION\n500 M' : label + '\n200 M'), 5, 2.4]], 2.8, 3);
         }
       }
       for (const junction of junctions.filter(j => !j.interchange && j.kind !== 'crossroads')) for (const [i, ramp] of junction.ramps.entries()) {
         const sample = ramp.sample, offset = this.profile.outerHalfWidth + 3, distance = sample.distance;
-        const direction = signLabels.indexOf(ramp.direction === 'left' ? 'LEFT\nLOOP >' : ramp.direction === 'return' ? 'RETURN >' : 'RIGHT >');
-        const advance = signLabels.indexOf(`${ramp.direction === 'left' ? 'LEFT LOOP >' : ramp.direction === 'return' ? 'RETURN >' : 'RIGHT >'}\n200 M`);
+        const label = ramp.direction === 'left' ? 'LEFT >' : 'RIGHT >';
+        const direction = signLabels.indexOf(label), advance = signLabels.indexOf(`${label}\n200 M`);
         const approaches = i ? [[200, advance]] : [[500, signLabels.indexOf('JUNCTION\n500 M')], [200, advance]];
         for (const [ahead, tile] of approaches) {
-          const approach = samples.find(p => p.distance >= distance - ahead);
+          const approach = samples.find(p => p.routeId === sample.routeId && p.distance >= distance - ahead);
           if (approach && Math.abs(approach.distance - distance + ahead) < 16) stack(approach, 1, [[tile, 5, 2]], 3.2, 3);
         }
         this.add(this.position(sample, offset, 3.5), sample.heading, 4.4, 1.6, direction, 3.7);
         this.add(this.position(sample, -offset, 3.5), sample.heading, 3, 1.6, 30, 3.7);
-        const gantry = samples.find(p => p.distance >= distance - 90);
+        const gantry = samples.find(p => p.routeId === sample.routeId && p.distance >= distance - 90);
         if (gantry && Math.abs(gantry.distance - distance + 90) < 3) {
           const center = this.profile.centers.at(-1)!;
           for (const [offset, tile] of [[center - 1.8, 30], [center + 1.8, direction]]) {
@@ -166,6 +177,14 @@ export class RoadSigns {
         for (const center of this.profile.centers) this.add(this.tunnelPosition(sample, center - this.profile.halfWidth - 0.41, 2.2), sample.heading - Math.PI / 2, 1.2, 0.4, 11);
       }
       for (const site of services) {
+        const fork = site.accessWindows?.length === 4 && site.ground.access.find(({ a, b }) =>
+          a.forkDistance !== undefined && a.forkDistance < 8 && b.forkDistance! >= 8);
+        if (fork) {
+          const { a, b } = fork, heading = Math.atan2(a.x - b.x, b.z - a.z), offset = (b.halfWidth ?? 8) + .18;
+          this.add({ x: b.x + Math.cos(heading) * offset, y: b.y + 4, z: b.z + Math.sin(heading) * offset },
+            heading, 6, 2.45, signLabels.indexOf('FORK'), 4.2);
+        }
+        if (site.id < 0) continue;
         for (const pad of site.ground.pads) {
           const side = pad.side, heading = pad.heading + (side < 0 ? Math.PI : 0);
           if (site.ground.crossover) {
@@ -200,14 +219,24 @@ export class RoadSigns {
         const frame = bridge && this.mountingFrame(sample, bridge, lampSites.has(sample));
         this.roadside(sample, side, frame, panels, bottom, verge);
       }
+      const occupied = (sample: RoadSample, side: number) => stacks.has(stackKey(sample, side));
+      this.destinations = destinationBoards(samples, services, tunnels, bridges, junctions, this.options.oneWay, occupied)
+        .slice(0, this.directions.instanceMatrix.count);
+      for (const board of this.destinations) {
+        const { sample, side } = board, bridge = bridgeAt(sample);
+        const frame = bridge && this.mountingFrame(sample, bridge, lampSites.has(sample));
+        const point = frame ? { x: side * (this.profile.outerHalfWidth + .25), y: 7.1, z: side * .14 }
+          : this.position(sample, side * (this.profile.outerHalfWidth + 4.2), 4.3);
+        this.add(point, (frame ? 0 : sample.heading) + (side < 0 ? Math.PI : 0), 6.2, 2.2, board, point.y - (frame ? 0 : sample.position.y) + .1, frame);
+      }
       this.tiles.needsUpdate = true;
       if (this.cameras.instanceColor) this.cameras.instanceColor.needsUpdate = true;
-      for (const mesh of [this.boards, this.posts, this.backs, this.cameras]) {
+      for (const mesh of [this.boards, this.posts, this.backs, this.cameras, this.directions]) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.count) mesh.computeBoundingSphere();
       }
     }
-    for (const mesh of [this.boards, this.posts, this.backs, this.cameras]) { mesh.position.set(this.anchorX - originX, 0, this.anchorZ - originZ); mesh.visible = mesh.count > 0; }
+    for (const mesh of [this.boards, this.posts, this.backs, this.cameras, this.directions]) { mesh.position.set(this.anchorX - originX, 0, this.anchorZ - originZ); mesh.visible = mesh.count > 0; }
   }
 
   private mountingFrame(sample: RoadSample, bridge: BridgeSpan | undefined, lamp: boolean): Matrix4 {
@@ -273,13 +302,15 @@ export class RoadSigns {
       z: p.z + right.z * offset + normal.z * height };
   }
 
-  private add(point: ServicePoint, heading: number, width: number, height: number, tile: number, post = 0, frame?: Matrix4): void {
-    if (this.boards.count >= CAPACITY) throw new Error('Road sign capacity exceeded');
+  private add(point: ServicePoint, heading: number, width: number, height: number, tile: number | Board, post = 0, frame?: Matrix4): void {
+    if (this.backs.count >= CAPACITY) throw new Error('Road sign capacity exceeded');
     const cos = Math.cos(heading), sin = Math.sin(heading);
     const x = frame ? point.x : point.x - this.anchorX, z = frame ? point.z : point.z - this.anchorZ;
     this.matrix.set(cos * width, 0, -sin, x, 0, height, 0, point.y, sin * width, 0, cos, z, 0, 0, 0, 1);
     if (frame) this.matrix.premultiply(frame);
-    this.boards.setMatrixAt(this.boards.count, this.matrix); this.tiles.setX(this.boards.count++, tile);
+    if (typeof tile === 'number') {
+      this.boards.setMatrixAt(this.boards.count, this.matrix); this.tiles.setX(this.boards.count++, tile);
+    } else this.directions.place(this.matrix, tile);
     this.matrix.set(cos * (width + 0.05), 0, -sin * 0.07, x + sin * 0.04,
       0, height + 0.05, 0, point.y, sin * (width + 0.05), 0, cos * 0.07, z - cos * 0.04, 0, 0, 0, 1);
     if (frame) this.matrix.premultiply(frame);
@@ -293,7 +324,8 @@ export class RoadSigns {
   }
 
   dispose(): void {
-    for (const mesh of [this.boards, this.posts, this.backs, this.cameras]) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
+    this.directions.material.map?.dispose();
+    for (const mesh of [this.boards, this.posts, this.backs, this.cameras, this.directions]) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
     this.atlas.dispose();
   }
 }

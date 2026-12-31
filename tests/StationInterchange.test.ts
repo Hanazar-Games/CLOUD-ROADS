@@ -13,7 +13,10 @@ import { liftDestination, StationTransit } from '../src/metro/StationTransit';
 const layout = serviceLayout(DEFAULT_METRO_SETTINGS);
 test('a new journey has four usable, independently accessible, level platforms', () => {
   const line = new MetroLine(layout), station = line.stationAt(8), plan = line.hallPlan(station);
-  expect(line.platformLanesAt(8)).toEqual([0, 1, 2, 3]);
+  expect(line.platformLanesAt(8)).toEqual([0, 1, 4, 5]);
+  expect(plan.street).toBeGreaterThan(plan.lobby);
+  expect(plan.floors).toMatchObject({ reception: '1F', lobby: 'B1', waiting: 'B2', platform: 'B3' });
+  expect(plan.openings.every(o => o.end <= -10 || o.start >= 10)).toBe(true);
   expect(plan.platformLifts).toHaveLength(4);
   expect(plan.openings).toHaveLength(8);
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
@@ -23,7 +26,7 @@ test('a new journey has four usable, independently accessible, level platforms',
     world.update({ x: 0, z: 0 }, world.platform(station));
     const root = scene.getObjectByName('metro-station-8')!;
     expect(root.getObjectsByProperty('name', 'metro-boarding-marks')).toHaveLength(4);
-    for (const lane of [0, 1, 2, 3]) {
+    for (const lane of line.platformLanesAt(8)) {
       train.lane = lane;
       train.resetAt(station.x);
       expect(train.station?.id).toBe(8);
@@ -33,11 +36,11 @@ test('a new journey has four usable, independently accessible, level platforms',
         const x = station.x + dx, p = line.platform(station, lane, x);
         expect(line.centerZ(x, 'main', lane) - p.z).toBeCloseTo(sign * 4.05);
         expect(line.pedestrianSurface(x, p.z, train.length, p.y + .05)).toBeCloseTo(plan.floor);
-        for (const other of [0, 1, 2, 3]) if (other !== lane)
+        for (const other of line.platformLanesAt(8)) if (other !== lane)
           expect(Math.abs(p.z - line.centerZ(x, 'main', other))).toBeGreaterThan(4.6);
       }
-      expect(plan.platformLifts[lane].side).toBe(sign);
-      if (lane === 1 || lane === 2) {
+      expect(plan.platformLifts.find(l => l.lane === lane)!.side).toBe(sign);
+      if (lane === 1 || lane === 4) {
         expect(train.canSelectSiding).toBe(false);
         expect(new MetroAutopilot(train).directToAirport()).toBeTruthy();
       }
@@ -48,18 +51,39 @@ test('a new journey has four usable, independently accessible, level platforms',
   } finally { world.dispose(); }
 });
 
+test.each([6, 8, 10])('keeps the two central tracks clear across %i-track stations', tracks => {
+  const track = readRailGeometry({ tracks, structure: 'buried' })!;
+  expect(track.separation).toBeGreaterThanOrEqual(9.6);
+  const line = new MetroLine({ ...layout, track }), world = new MetroWorld(new Scene(), 0, line);
+  for (const id of [0, 1, 2, 5, 12]) {
+    const station = line.stationAt(id), plan = line.hallPlan(station);
+    expect(plan.platforms.length).toBe(tracks - 2);
+    for (const lane of [tracks / 2 - 1, tracks / 2]) {
+      world.train.lane = lane;
+      world.train.resetAt(station.x);
+      expect(world.train.stoppingLane).toBe(false);
+      expect(world.train.station).toBeUndefined();
+      expect(world.train.toggleDoors()).toBe(false);
+      expect(new MetroAutopilot(world.train).directTo(id + 2)).toContain('直通线');
+      for (const p of plan.platforms)
+        expect(Math.abs(p.z - line.centerZ(station.x, 'main', lane))).toBeGreaterThan(p.halfWidth + 2);
+    }
+  }
+  world.dispose();
+});
+
 test('hub exits only recognize passengers standing on the actual width of each platform', () => {
   const track = readRailGeometry({ ...layout.track, structure: 'surface', hubInterval: 2 });
   const line = new MetroLine({ ...layout, track }), station = line.stationAt(8);
   const transit = new StationTransit(line, 0), person = new WalkingPhysics();
-  for (const lane of [0, 1, 2, 3]) {
+  for (const lane of line.platformLanesAt(8)) {
     const p = line.platform(station, lane);
     for (const offset of [2.2, 3.2]) {
       const point = railWorld(station.x, p.z + line.platformSide(lane) * offset);
       person.reset(point.x, p.y, point.z, 0);
       transit.reset();
       transit.update(person, .05, () => {});
-      expect(transit.hint.includes('站台')).toBe(offset === 2.2 || lane === 0 || lane === 3);
+      expect(transit.hint.includes('站台')).toBe(offset === 2.2 || lane === 0 || lane === 5);
     }
   }
 });

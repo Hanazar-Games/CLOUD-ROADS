@@ -65,6 +65,37 @@ test('keeps all controls reachable in a short desktop window', async ({ page }) 
   }
 });
 
+test('continues a new world when an old tab can no longer fetch its terrain script', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await expect(page.locator('[data-metric="Active chunks"]')).toHaveText('289', { timeout: 20_000 });
+  let blocked = 0;
+  await page.route('**/TerrainWorker-*.js', route => {
+    blocked++;
+    return route.fulfill({ status: 404, contentType: 'text/html', body: 'Missing worker' });
+  });
+  await (await control(page, page.locator('#seed'))).fill('MISSING-WORKER');
+  await (await control(page, page.getByRole('button', { includeHidden: true, name: '加载种子' }))).click();
+  await expect(page.locator('[data-metric="Seed"]')).toHaveText('MISSING-WORKER');
+  await expect.poll(() => blocked).toBeGreaterThan(0);
+  await expect(page.locator('[data-metric="Pending / queued"]')).toHaveText('0 / 0', { timeout: 35_000 });
+  await expect(page.locator('[data-metric="Active chunks"]')).toHaveText('289');
+  await expect(page.locator('#error')).toBeHidden();
+  await expect(page.locator('#drive-toggle')).toBeEnabled();
+});
+
+test('starts a playable world when the browser denies worker creation', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Worker = new Proxy(window.Worker, {
+      construct() { throw new DOMException('Worker creation blocked', 'SecurityError'); },
+    });
+  });
+  await page.goto('/?seed=LOCAL-TERRAIN');
+  await expect(page.locator('#error')).toBeHidden();
+  await expect(page.locator('[data-metric="Active chunks"]')).toHaveText('289', { timeout: 35_000 });
+  await expect(page.locator('[data-metric="Pending / queued"]')).toHaveText('0 / 0', { timeout: 35_000 });
+  await expect(page.locator('#drive-toggle')).toBeEnabled();
+});
+
 test('recovers from a failed terrain worker without reloading the page', async ({ page }) => {
   await page.addInitScript(() => {
     const NativeWorker = window.Worker;
@@ -79,6 +110,11 @@ test('recovers from a failed terrain worker without reloading the page', async (
   });
   await page.goto('/?seed=CLOUD-ROAD-001');
   await expect(page.locator('#error')).toContainText('Injected worker failure');
+  const download = page.waitForEvent('download');
+  await page.locator('#error-export-log').click();
+  const log = JSON.parse(readFileSync((await (await download).path())!, 'utf8'));
+  expect(log.metrics).toMatchObject({ Seed: 'CLOUD-ROAD-001', 'Active chunks': 0, 'World link': expect.stringContaining('seed=CLOUD-ROAD-001') });
+  expect(log.entries).toContainEqual(expect.objectContaining({ source: 'terrain', message: expect.stringContaining('Injected worker failure') }));
   await (await control(page, page.getByRole('button', { includeHidden: true, name: '重试当前世界' }))).click();
   await expect(page.locator('#error')).toBeHidden();
   await expect(page.locator('[data-metric="Road ready"]')).toHaveText('yes', { timeout: 20_000 });
@@ -264,10 +300,11 @@ test('releases workers through repeated seed changes and keeps display preferenc
   const textureCount = await page.locator('[data-metric="GPU textures"]').textContent();
   await (await control(page, page.locator('#wireframe'))).click();
   await (await control(page, page.locator('#road-debug'))).click();
-  for (let i = 0; i < 10; i++) {
-    await (await control(page, page.locator('#seed'))).fill(`AUDIT-${i}`);
+  // The garage sign atlas is resident only when the garage is visible. Compare the same scene.
+  for (const seed of [...Array.from({ length: 10 }, (_, i) => `AUDIT-${i}`), 'CLOUD-ROAD-001']) {
+    await (await control(page, page.locator('#seed'))).fill(seed);
     await (await control(page, page.getByRole('button', { includeHidden: true, name: '加载种子' }))).click();
-    await expect(page.locator('[data-metric="Seed"]')).toHaveText(`AUDIT-${i}`);
+    await expect(page.locator('[data-metric="Seed"]')).toHaveText(seed);
     expect(await page.evaluate(() => Reflect.get(window, 'activeTerrainWorkers'))).toBe(workerCount);
   }
   await expect(page.locator('[data-metric="Road ready"]')).toHaveText('yes', { timeout: 20_000 });

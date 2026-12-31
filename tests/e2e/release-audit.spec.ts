@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ignite, control, toggleSettings } from './settings';
+import { ignite, control, toggleSettings, nextDebugSample } from './settings';
 
 test('applies muted SFX and BGM channels before the native audio context resumes', async ({ page }) => {
   await page.addInitScript(() => {
@@ -95,10 +95,8 @@ test('updates parked lights and wipers and still freezes them while paused', asy
   await expect.poll(async () => Number(await metric('Wiper sweep').textContent())).toBeGreaterThan(0.2);
   await (await control(page, page.locator('#world'))).focus(); await page.keyboard.press('Slash');
   await expect(page.locator('#pause')).toHaveAttribute('aria-pressed', 'true');
-  const sweep = await metric('Wiper sweep').evaluate(field => new Promise<string>(resolve => {
-    const observer = new MutationObserver(() => { observer.disconnect(); resolve(field.textContent!); });
-    observer.observe(field, { childList: true, characterData: true, subtree: true });
-  }));
+  await nextDebugSample(page);
+  const sweep = await metric('Wiper sweep').textContent();
   await page.waitForTimeout(350);
   await expect(metric('Wiper sweep')).toHaveText(sweep!);
   await expect(metric('Travel mode')).toHaveText('walking');

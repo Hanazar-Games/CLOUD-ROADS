@@ -8,7 +8,7 @@ export const serviceTarget = (seed: string, id: number, options: Readonly<WorldO
   const interval = options.roadType === 'highway' ? junctionInterval(options) : JUNCTION_INTERVAL;
   const junction = Math.round(target / interval) * interval;
   if (options.roadType === 'highway' && !options.oneWay && options.interchanges) {
-    const clearance = INTERCHANGE_EXTENT + 1600;
+    const clearance = Math.max(4500, INTERCHANGE_EXTENT + 1600);
     return Math.abs(target - junction) < clearance ? junction + (target < junction ? -clearance : clearance) : target;
   }
   const clearance = 2400;

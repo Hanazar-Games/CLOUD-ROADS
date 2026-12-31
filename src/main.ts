@@ -8,7 +8,8 @@ import { exportRuntimeLog } from './debug/DebugUI';
 import { LanguageSettings } from './i18n/LanguageSettings';
 
 const stopCapture = runtimeLog.capture(window);
-const exportError = () => exportRuntimeLog();
+let game: Game | undefined;
+const exportError = () => exportRuntimeLog(game?.errorMetrics());
 document.getElementById('error-export-log')!.addEventListener('click', exportError);
 runtimeLog.write('info', 'app', 'Starting CLOUD ROADS.');
 if (import.meta.hot) import.meta.hot.dispose(() => {
@@ -18,8 +19,8 @@ const releases = new ReleaseNotes();
 if (import.meta.hot) import.meta.hot.dispose(() => releases.dispose());
 
 try {
-  const game = new Game();
-  if (import.meta.hot) import.meta.hot.dispose(() => game.dispose());
+  game = new Game();
+  if (import.meta.hot) import.meta.hot.dispose(() => game?.dispose());
 } catch (error) {
   runtimeLog.write('error', 'startup', error);
   const panel = document.getElementById('error');

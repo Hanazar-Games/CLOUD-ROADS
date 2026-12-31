@@ -66,7 +66,7 @@ export interface RailGeometry {
   readonly radius: number; readonly grade: number; readonly curve: number; readonly tunnelLength: number;
   readonly depth: number; readonly speed: number; readonly tunnelSpeed: number; readonly yardOffset: number;
   readonly tracks: number; readonly separation: number; readonly bedWidth: number; readonly supply: RailSupply;
-  readonly structure: 'ground' | 'surface' | 'underground' | 'viaduct'; readonly bridgeHeight: number;
+  readonly structure: 'ground' | 'surface' | 'underground' | 'buried' | 'viaduct'; readonly bridgeHeight: number;
   readonly platformLength: number; readonly stationStyle: 'metro' | 'terminal'; readonly stationExits: number;
   readonly curveDirection: 'alternating' | 'away' | 'toward'; readonly curveCoverage: number;
   readonly curveBends: number; readonly downhillGrade: number; readonly rise: number; readonly fall: number;
@@ -87,12 +87,12 @@ export const RAIL_GEOMETRY_RANGES = {
   altitudeMin: [0, 6000], altitudeMax: [0, 6000], climbMin: [50, 2000], climbMax: [50, 2000],
   airportMergeSpacing: [80, 200], tunnelMargin: [3.6, 7], tunnelLightSpacing: [6, 24],
   tunnelLength: [360, 620], depth: [6, 10], speed: [0, Infinity], tunnelSpeed: [0, Infinity], airportSpeed: [0, Infinity],
-  yardSpeed: [0, Infinity], turnoutSpeed: [0, Infinity], yardOffset: [24, 85], tracks: [1, 4], hubInterval: [0, 20],
+  yardSpeed: [0, Infinity], turnoutSpeed: [0, Infinity], yardOffset: [24, 85], tracks: [1, 10], hubInterval: [0, 20],
   separation: [5.4, 10], bedWidth: [3.8, 6.8], bridgeHeight: [6, 80], platformLength: [0, 650], stationExits: [2, 4], cityDensity: [0, 100],
   sidingInterval: [0, 20], sidingOffset: [5.4, 20], depotInterval: [5, 20], roadOffset: [0, 160], roadVariation: [0, 100], stationCurve: [0, 100],
 } as const;
 export const DEFAULT_RAIL_GEOMETRY: RailGeometry = Object.freeze({
-  radius: 300, grade: 6, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 32,
+  radius: 320, grade: 6, curve: 22, tunnelLength: 530, depth: 8.4, speed: 130, tunnelSpeed: 60, yardOffset: 32,
   tracks: 2, separation: 5.4, bedWidth: 4, supply: 'overhead',
   syncRoadGrade: true, roadRelief: 100, bridgeThreshold: 6, bridgeTransition: 90,
   structure: 'ground', bridgeHeight: 12, roadOffset: 0, roadVariation: 48, roadCrossings: true, stationCurve: 100,
@@ -205,11 +205,11 @@ export const METRO_DOOR_MAX = 5;
 export const METRO_COUPLER_GAP = .8;
 
 export const DEFAULT_METRO_LAYOUT: MetroLayout = Object.freeze({ firstGap: 1359, secondGap: 1425 });
-export const FOUR_PLATFORM_SPACING = 9.6;
-const fourTrackLayout = Object.freeze({ ...DEFAULT_METRO_LAYOUT, track: Object.freeze({ ...DEFAULT_RAIL_GEOMETRY,
-  tracks: 4, separation: FOUR_PLATFORM_SPACING }) });
+export const PLATFORM_TRACK_SPACING = 9.6;
+const stationLayout = Object.freeze({ ...DEFAULT_METRO_LAYOUT, track: Object.freeze({ ...DEFAULT_RAIL_GEOMETRY,
+  structure: 'buried' as const, tracks: 6, separation: PLATFORM_TRACK_SPACING }) });
 export const DEFAULT_METRO_CONSIST: MetroConsist = Object.freeze({ carLength: 18.4, cars: 3, doors: 3 });
-export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: fourTrackLayout, consist: DEFAULT_METRO_CONSIST,
+export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: stationLayout, consist: DEFAULT_METRO_CONSIST,
   model: DEFAULT_METRO_MODEL, kind: 'metro', freight: DEFAULT_RAIL_FREIGHT, controls: 'simulation', npcTraffic: true, traffic: DEFAULT_RAIL_TRAFFIC, tuning: DEFAULT_RAIL_TUNING });
 
 const nonnegative = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
@@ -246,7 +246,7 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
   const supply = raw.supply ?? DEFAULT_RAIL_GEOMETRY.supply;
   if (supply !== 'overhead' && supply !== 'third' && supply !== 'none') return;
   const structure = raw.structure ?? DEFAULT_RAIL_GEOMETRY.structure;
-  if (!['ground', 'surface', 'underground', 'viaduct'].includes(structure)) return;
+  if (!['ground', 'surface', 'underground', 'buried', 'viaduct'].includes(structure)) return;
   const curveDirection = raw.curveDirection ?? DEFAULT_RAIL_GEOMETRY.curveDirection;
   if (curveDirection !== 'alternating' && curveDirection !== 'away' && curveDirection !== 'toward') return;
   const altitudeMode = raw.altitudeMode ?? DEFAULT_RAIL_GEOMETRY.altitudeMode;
@@ -274,6 +274,10 @@ export function readRailGeometry(value: unknown): RailGeometry | undefined {
     if ((key === 'climbMin' || key === 'climbMax') && n % 50 !== 0) return;
     if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max || Math.abs(n * 10 - Math.round(n * 10)) > 1e-7) return;
     geometry[key] = Math.round(n * 10) / 10;
+  }
+  if (geometry.tracks > 4) {
+    if (geometry.tracks % 2) return;
+    geometry.separation = Math.max(geometry.separation, PLATFORM_TRACK_SPACING);
   }
   if (geometry.altitudeMin <= geometry.altitudeMax && geometry.climbMin <= geometry.climbMax) return geometry;
 }

@@ -103,7 +103,7 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
         put(support, concrete, at, 0, -drop, width * .48, 1.3, shaftDepth * .76);
       }
     }
-    put(deck, rubber, at, 0, BRIDGE_DECK_Y - drop, width - .42, .07, .19);
+    put(deck, rubber, at, 0, BRIDGE_DECK_Y - drop - .032, width - .42, .07, .19);
     put(support, concrete, at, 0, -2.57, width - .72, .62, 2.55);
     put(support, steel, at, 0, -2.10, width - 1.15, .23, .92);
     for (const side of [-1, 1]) put(support, rubber, at, side * (width / 2 - .55), -2.35, .65, .2, .86);

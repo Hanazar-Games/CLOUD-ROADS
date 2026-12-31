@@ -1,5 +1,5 @@
-import { element } from '../debug/DebugUI';
-import { sourceText } from '../i18n/DomLocalizer';
+import { setAttribute, setHidden } from '../aviation/hud.js';
+import { element, setText } from '../debug/DebugUI';
 import { signalTuning, type SignalVehicle } from '../traffic/TrafficSignals';
 import { TrafficRules } from '../traffic/TrafficRules';
 import type { World } from '../world/World';
@@ -45,21 +45,21 @@ export class TrafficControlPanel {
     if (this.hudTime < 0.15 && active === this.driving) return;
     this.hudTime = 0; this.driving = active;
     const hint = element('traffic-warning'), warning = this.rules.warning;
-    hint.hidden = !active || !warning || !this.rules.enabled;
+    setHidden(hint, !active || !warning || !this.rules.enabled);
     if (warning) {
-      hint.dataset.kind = warning.kind;
+      setAttribute(hint, 'data-kind', warning.kind);
       const text = warning.kind === 'red' ? '交通提醒：已越过红灯停止线，请注意路口车辆。'
         : `交通提醒：持续超速，当前限速 ${this.rules.speedLimit} km/h。请平稳减速。`;
-      if (sourceText(hint) !== text) hint.textContent = text;
+      setText('traffic-warning', text);
     }
-    const signals = this.getWorld().signals, approach = signals.approach(car), hud = element('signal-guidance');
-    hud.hidden = !active || !approach || approach.distance < 0 || approach.distance > 500;
+    const signals = this.getWorld().signals, approach = active && signals.approach(car), hud = element('signal-guidance');
+    setHidden(hud, !approach || approach.distance < 0 || approach.distance > 500);
     if (!hud.hidden && approach) {
       const phase = signals.phase(approach.junction, approach.axis);
-      hud.dataset.signal = phase.color;
+      setAttribute(hud, 'data-signal', phase.color);
       const text = `${{ red: '红灯停车', yellow: '黄灯谨慎停车', green: '绿灯通行' }[phase.color]} · ${Math.ceil(approach.distance)} m`
         + (element<HTMLInputElement>('signal-countdown').checked ? ` · ${Math.ceil(phase.remaining)} s` : '');
-      if (sourceText(hud) !== text) hud.textContent = text;
+      setText('signal-guidance', text);
     }
   }
   dispose(): void { this.events.abort(); }

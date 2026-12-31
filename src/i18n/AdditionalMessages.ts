@@ -230,7 +230,7 @@ Minimum horn interval · s	최소 경적 간격 · s	Intervalo mínimo de bocina
 Applies immediately. Curves, pedestrians, traffic and braking distance take priority. Disabling lane changes lets active maneuvers finish safely. Drivers have slightly different horn patience.	즉시 적용됩니다. 커브, 보행자, 교통과 제동 거리가 우선합니다. 차선 변경을 꺼도 진행 중 동작은 안전하게 완료합니다. 운전자마다 경적을 기다리는 시간이 조금 다릅니다.	Se aplica al instante. Curvas, peatones, tráfico y frenada tienen prioridad. Al desactivar cambios de carril, los iniciados terminan de forma segura. La paciencia para tocar bocina varía.
 Reset traffic behavior	교통 행동 초기화	Restablecer comportamiento
 Loading, lighting & parked vehicles	로딩, 조명과 주차 차량	Carga, iluminación y vehículos aparcados
-Standalone B1–B5 garages connect through a two-level interchange with four ramps and a cross bridge. Grade and clearance are checked, with open-air tunnel approaches. Some service areas have B1–B3 garages. Floors use two-way switchback ramps up to about 11%. Cars, buses and trailers use suitable spaces. F enters, {Ignition} starts the vehicle.	독립 B1–B5 주차장은 네 램프와 횡단교가 있는 2층 입체교차로로 연결됩니다. 경사와 여유 높이를 검사하며 터널 접근부는 개방됩니다. 일부 휴게소에는 B1–B3가 있습니다. 층간 양방향 지그재그 램프는 약 11%까지입니다. 차종별 공간에 주차합니다. F 탑승, {Ignition} 시동.	Los garajes B1–B5 independientes se conectan por un enlace de dos niveles con cuatro rampas y puente transversal. Se comprueban pendiente y gálibo; accesos a túneles a cielo abierto. Algunas áreas tienen B1–B3. Rampas dobles en zigzag hasta un 11%. Plazas adaptadas a coches, buses y remolques. F entra, {Ignition} arranca.
+Standalone B1–B5 garages have four ramps on two-way roads. On one-way roads, the entrance and exit follow the direction of traffic. Grade and clearance are checked, with open-air tunnel approaches. Some service areas have B1–B3 garages. Floors use two-way switchback ramps up to about 11%. Cars, buses and trailers use suitable spaces. F enters, {Ignition} starts the vehicle.	독립 B1–B5 주차장은 양방향 도로에서 램프 네 개로 연결됩니다. 일방통행 도로에는 진행 방향에 맞는 입구와 출구만 있습니다. 경사와 여유 높이를 검사하며 터널 접근부는 개방됩니다. 일부 휴게소에는 B1–B3가 있습니다. 층간 양방향 지그재그 램프는 약 11%까지입니다. 차종별 공간에 주차합니다. F 탑승, {Ignition} 시동.	Los garajes independientes B1–B5 tienen cuatro ramales en vías de doble sentido. En vías de sentido único, la entrada y la salida siguen el sentido de la circulación. Se comprueban la pendiente y el gálibo. Los accesos a los túneles quedan a cielo abierto. Algunas áreas tienen B1–B3. Rampas dobles en zigzag hasta un 11%. Plazas adaptadas a coches, buses y remolques. F entra, {Ignition} arranca.
 Floor loading mode	층 로딩 방식	Modo de carga de plantas
 Per-floor · preload adjacent floors	층별 · 인접 층 미리 로드	Por planta · precargar adyacentes
 Load every floor	모든 층 로드	Cargar todas las plantas
@@ -1146,7 +1146,7 @@ Pointer lock unavailable · drag to look	포인터 잠금 불가 · 드래그로
 Drag to look · double-click locks the pointer · Esc releases	드래그로 둘러보기 · 더블클릭 잠금 · Esc 해제	Arrastra para mirar · doble clic bloquea puntero · Esc libera
 Locating	탐색 중	Localizando
 Cancel bridge search	교량 탐색 취소	Cancelar búsqueda de puente
-Multi-way interchange · left / right / U-turn	다방향 입체교차로 · 좌 / 우 / 유턴	Enlace multidireccional · izquierda / derecha / cambio de sentido
+Multi-way interchange · left / right	다방향 입체교차로 · 좌 / 우	Enlace multidireccional · izquierda / derecha
 At-grade junction	평면 교차로	Cruce a nivel
 Exits disabled · mainline extends both ways	출구 꺼짐 · 본선 양방향 연장	Salidas desactivadas · vía crece en ambos sentidos
 Road generating; structure views will be available shortly.	도로 생성 중이며 곧 구조물 보기를 사용할 수 있습니다.	Generando vía; las vistas de estructuras estarán disponibles pronto.

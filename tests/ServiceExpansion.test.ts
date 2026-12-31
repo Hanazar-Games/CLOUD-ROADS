@@ -12,8 +12,41 @@ import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { padPoint } from '../src/service/ServiceTerrain';
 import { Scene } from 'three';
 import { GarageMesh } from '../src/garage/GarageMesh';
+import { DEFAULT_METRO_SETTINGS, serviceLayout } from '../src/metro/MetroConfig';
+import { railLocal } from '../src/metro/RailFrame';
+import { HeightFunction } from '../src/terrain/HeightFunction';
+import { RoadSpine } from '../src/road/RoadSpine';
+import { garageOverRail } from '../src/garage/GarageAccess';
+import { SERVICE_SEARCH_RADIUS, serviceTarget } from '../src/service/ServiceSchedule';
 
 const additions = ['coupe', 'rally', 'limousine', 'expedition6', 'schoolbus', 'shuttle', 'mixer', 'garbage', 'refrigerated', 'towtruck'] as const;
+
+it.each([6, 8, 10])('reserves parking on a straight road beside %i tracks without bending the road', tracks => {
+  const seed = 'SERVICE-FLEET', options = { ...DEFAULT_OPTIONS, terrain: 'meadow' as const, routeStyle: 0 as const, maxGrade: 0 };
+  const layout = serviceLayout(DEFAULT_METRO_SETTINGS);
+  const height = new HeightFunction(seed, options.terrain, options.roadType, options, { ...layout, track: { ...layout.track!, tracks } });
+  const road = new RoadSpine(height.mainRoad), target = serviceTarget(seed, 1, options);
+  while (!road.advanceToDistance(target + SERVICE_SEARCH_RADIUS + 4)) { /* build route */ }
+  const [site] = new ServicePlanner(seed, height, options).detect(road.samples);
+  expect(site?.id).toBe(1);
+  expect(site.sample.heading).toBeCloseTo(0);
+  const pad = site.ground.pads[0];
+  const local = railLocal(pad.x, pad.z);
+  expect(height.metroLine.overlapsTracks(local.x, local.z, pad.halfLength, pad.halfWidth)).toBe(false);
+});
+
+it('shifts the service site within its search window to keep both garages clear of the railway', () => {
+  const seed = 'facility-connection', options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, routeStyle: 3 as const,
+    maxGrade: 0, mountainHeight: 'range' as const, mountainMin: 200, mountainMax: 200,
+    elevationMode: 'fixed' as const, altitudeMin: 200, altitudeMax: 200 };
+  const height = new HeightFunction(seed, options.terrain, options.roadType, options, serviceLayout(DEFAULT_METRO_SETTINGS));
+  const road = new RoadSpine(height.mainRoad), target = serviceTarget(seed, 1, options);
+  while (!road.advanceToDistance(target + SERVICE_SEARCH_RADIUS + 4)) { /* build route */ }
+  const [site] = new ServicePlanner(seed, height, options).detect(road.samples);
+  expect(Math.abs(site.sample.distance - target)).toBeLessThanOrEqual(360);
+  expect(site.garages).toHaveLength(2);
+  for (const garage of site.garages!) expect(garageOverRail(garage.position, height.metroLine)).toBe(false);
+});
 
 it('connects grounded service garages to their apron and declines excavation above valleys', () => {
   const seed = 'facility-connection', start = new RoadGenerator(seed, { sample: () => 200 }).start;

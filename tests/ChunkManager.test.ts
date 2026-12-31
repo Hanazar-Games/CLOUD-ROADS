@@ -26,6 +26,19 @@ class DeferredTerrain implements TerrainBackend {
 }
 
 describe('ChunkManager lifecycle', () => {
+  it('reserves fine terrain on approaching railway tiles once the road is ready', () => {
+    const backend = new DeferredTerrain(), rail = vi.fn((x: number, z: number) => x === 0 && z === -4);
+    const manager = new ChunkManager(new Scene(), 'rail', backend, undefined, rail);
+    const forward = { x: 0, z: -1 };
+    manager.update(128, 128, forward, null);
+    expect(backend.jobs).toHaveLength(0);
+    expect(rail).not.toHaveBeenCalled();
+    manager.update(128, 128, forward, emptyCorridor);
+    expect(manager['desired'].get('0,-4')?.cells).toBe(64);
+    expect(manager['desired'].get('1,-4')?.cells).toBe(16);
+    manager.dispose();
+  });
+
   it('samples only uploaded terrain in world coordinates and keeps its revision stable between uploads', async () => {
     const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
     const forward = { x: 0, z: -1 }, before = manager.surfaceRevision;
@@ -85,6 +98,21 @@ describe('ChunkManager lifecycle', () => {
     manager.dispose();
   });
 
+  it('advances past uploaded tiles between batches without losing work after a view change', async () => {
+    const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
+    manager.setViewRadius(3); manager.setPreload(0); manager.uploadBudget = Infinity;
+    manager.update(128, 128, { x: 0, z: -1 }, emptyCorridor);
+    const reads = vi.spyOn(Reflect.get(manager, 'applied') as Map<string, ChunkRequest>, 'get');
+    for (let frame = 0; frame < 20; frame++) { await backend.complete(); manager.pump(); }
+    expect(reads.mock.calls.length).toBeLessThan(120);
+    expect(manager.stats.queued).toBe(9);
+    manager.update(128 + 256, 128, { x: 1, z: 0 }, emptyCorridor);
+    for (let frame = 0; frame < 30; frame++) { await backend.complete(); manager.pump(); }
+    expect(manager.stats.queued).toBe(0);
+    expect(manager.readyAt(384, 128).ready).toBe(true);
+    manager.dispose();
+  });
+
   it('does not scan a settled request queue again until the streaming plan changes', async () => {
     const backend = new DeferredTerrain(), manager = new ChunkManager(new Scene(), 'test', backend);
     manager.setViewRadius(3); manager.setPreload(0); manager.uploadBudget = Infinity;
@@ -95,10 +123,12 @@ describe('ChunkManager lifecycle', () => {
     }
     expect(manager.stats.active).toBe(49);
     expect(backend.jobs).toHaveLength(0);
-    const scans = vi.spyOn(Reflect.get(manager, 'queue') as ChunkRequest[], Symbol.iterator);
+    const scans = vi.spyOn(Reflect.get(manager, 'applied') as Map<string, ChunkRequest>, 'get');
+    expect(manager.streaming).toBe(false);
     for (let frame = 0; frame < 12; frame++) manager.pump();
     expect(scans).not.toHaveBeenCalled();
     manager.update(128 + 6 * 256, 128, forward, emptyCorridor);
+    expect(manager.streaming).toBe(true);
     expect(backend.jobs).toHaveLength(backend.capacity);
     manager.dispose();
   });

@@ -55,7 +55,7 @@ export const DEFAULT_OPTIONS: Readonly<WorldOptions> = { terrain: 'alpine', wate
   elevationMode: 'natural', climbMin: 300, climbMax: 900, altitudeMin: 300, altitudeMax: 1500, elevationDirection: 'up',
   mountainHeight: 'natural', mountainMin: 0, mountainMax: 3500, mountainDensity: 1, vegetationDensity: 1,
   terrainFollow: 0.8, bridgeHeight: 120, landmarkBridges: true, landmarkFirst: 5000, landmarkMin: 100000, landmarkMax: 200000, landmarkLength: 1200, landmarkClearance: 60,
-  junctions: true, interchanges: true, interchangeLayout: 'four', interchangeInterval: 20000, rampCount: 8, rampRadius: 420,
+  junctions: true, interchanges: true, interchangeLayout: 'four', interchangeInterval: 20000, rampCount: 8, rampRadius: 200,
   crossroads: false, crossroadInterval: 3000 };
 export const absoluteElevation = (options: Readonly<WorldOptions>): boolean => options.elevationMode === 'fixed' || options.elevationMode === 'random';
 export const WORLD_TRIPS = new Map<string, Partial<WorldOptions>>([
@@ -94,7 +94,7 @@ export function validWorldOptions(value: unknown): value is WorldOptions {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   if (Object.keys(v).length !== Object.keys(DEFAULT_OPTIONS).length || Object.keys(DEFAULT_OPTIONS).some(key => !Object.hasOwn(v, key))) return false;
-  const ranges = { waterLevel: [-24, -1], waterCoverage: [10, 100], shoreCityDensity: [0, 100], interchangeInterval: [12000, 100000], rampRadius: [260, 420],
+  const ranges = { waterLevel: [-24, -1], waterCoverage: [10, 100], shoreCityDensity: [0, 100], interchangeInterval: [12000, 100000], rampRadius: [180, 420],
     roadWidth: [5, 12], roadLanes: [1, 4], highwayRadius: [50, 2000], maxGrade: [0, 0.4], climbMin: [50, 2000], climbMax: [50, 2000],
     roadNorth: [2400, 6000], roadSwing: [0, 2000], roadPeriod: [3000, 12000], regionSize: [2000, 16000], valleyWidth: [0, 3000], terrainRelief: [.25, 1.75],
     altitudeMin: [0, 6000], altitudeMax: [0, 6000], mountainMin: [0, 6000], mountainMax: [0, 6000], mountainDensity: [0.25, 2], vegetationDensity: [0, 2],

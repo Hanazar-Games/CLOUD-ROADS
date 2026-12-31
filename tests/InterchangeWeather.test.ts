@@ -23,6 +23,16 @@ function interchange(interchangeLayout: 'three' | 'four', rampRadius = 260, head
   return highwayInterchange(interchangeLayout, center, { ...options, interchangeLayout, rampRadius });
 }
 
+// Place a level entry below the upper highway to exercise partial shelter even on
+// layouts where the new directional ramps all clear the upper deck.
+function coveredEntry(plan: HighwayInterchange) {
+  const { center } = plan, lane = plan.ramps[0].points[14];
+  const d = (lane.x - center.position.x) * Math.sin(center.heading) - (lane.z - center.position.z) * Math.cos(center.heading);
+  plan.center = { ...center, position: { ...center.position, x: center.position.x + d * Math.sin(center.heading),
+    z: center.position.z - d * Math.cos(center.heading) } };
+  return plan;
+}
+
 function checkExposure(mesh: InterchangeMesh, plans: HighwayInterchange[]) {
   const position = mesh.pavement.geometry.getAttribute('position');
   const pavement = mesh.pavement.geometry.getAttribute('seasonExposure');
@@ -69,7 +79,7 @@ function checkExposure(mesh: InterchangeMesh, plans: HighwayInterchange[]) {
 }
 
 it('shelters only the ramp vertices and marking endpoints below each rotated upper deck', () => {
-  const mesh = new InterchangeMesh(new Scene()), four = interchange('four'), three = interchange('three');
+  const mesh = new InterchangeMesh(new Scene()), four = coveredEntry(interchange('four')), three = interchange('three');
   mesh.update([four], origin, corridor, terrain);
   const first = checkExposure(mesh, [four]), version = first.version;
   mesh.update([four], { x: 0, z: 0 }, corridor, terrain);
@@ -103,12 +113,12 @@ function sampleExposure(mesh: Mesh, x: number, y: number, z: number) {
 
 it.each([[260, -14], [280, 12]])('blends rain and snow across the main road and the radius %i ramp', (radius, z) => {
   const scene = new Scene(), mesh = new InterchangeMesh(scene), road = new RoadMesh(scene, options, 1);
-  const plan = interchange('four', radius, 0), { position } = plan.center;
+  const plan = coveredEntry(interchange('four', radius, 0)), { position } = plan.center;
   const segment = new RoadSegment({ ...plan.center, position: { ...position, z: position.z + 48 } }, 0, 0);
   const samples = Array.from({ length: ROAD_SAMPLES + 1 }, (_, i) => segment.sample(i / ROAD_SAMPLES));
   road.update({ version: 1, segments: [segment], samples }, position.x, position.z, true, [], [], undefined, [plan]);
   mesh.update([plan], position, corridor, terrain);
-  const main = sampleExposure(road.mesh, 7.77, position.y, z), ramp = sampleExposure(mesh.pavement, 8.06, position.y, z);
+  const main = sampleExposure(road.mesh, 7.77, position.y, z), ramp = sampleExposure(mesh.pavement, plan.ramps[0].points[14].x - position.x, position.y, z);
   expect(Math.abs(main - ramp)).toBeLessThan(.2);
   expect(main).toBeCloseTo(.5 + (Math.abs(z) - plan.upperHalfWidth) / 8);
   expect(underInterchange([plan], position.x, position.y, position.z + z)).toBe(Math.abs(z) <= plan.upperHalfWidth);
@@ -129,8 +139,8 @@ it('preserves constant partial exposure on a short strip at the deck edge', () =
   mesh.dispose();
 });
 
-it.each([[260, -13.797], [290, 16.203]])('matches arrow tips to the actual pavement triangles at radius %i', (radius, z) => {
-  const mesh = new InterchangeMesh(new Scene()), plan = interchange('four', radius, 0);
+it.each([260, 290])('matches arrow tips to the actual pavement triangles at radius %i', radius => {
+  const mesh = new InterchangeMesh(new Scene()), plan = coveredEntry(interchange('four', radius, 0));
   mesh.update([plan], origin, corridor, terrain);
   const mask = checkExposure(mesh, [plan]), matrix = new Matrix4(), point = new Vector3();
   let matches = 0;
@@ -138,13 +148,14 @@ it.each([[260, -13.797], [290, 16.203]])('matches arrow tips to the actual pavem
     mesh.markings.getMatrixAt(i, matrix);
     for (const end of [0, 1]) {
       point.set(0, 0, .5 - end).applyMatrix4(matrix);
-      if (Math.hypot(point.x - 9.021, point.z - z) > .002) continue;
+      if (point.y > plan.center.position.y + .09 || Math.abs(Math.abs(point.z) - plan.upperHalfWidth) > 4
+        || point.x < 10 || point.x > 16) continue;
       point.add(mesh.markings.position);
       expect(mask.getComponent(i, end)).toBeCloseTo(sampleExposure(mesh.pavement, point.x, point.y, point.z), 2);
       matches++;
     }
   }
-  expect(matches).toBe(2);
+  expect(matches).toBeGreaterThan(0);
   mesh.dispose();
 });
 

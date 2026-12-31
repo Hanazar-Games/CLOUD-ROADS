@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { control, closeSettings, sceneShot } from './settings';
+import { control, closeSettings, sceneShot, nextDebugSample } from './settings';
 
 test('flies safely from below clouds through fog to the cloud sea and back', async ({ page }) => {
   const errors: string[] = [];
@@ -90,10 +90,8 @@ test('keeps cloud preferences across seed changes and freezes the image while pa
     });
     await expect(page.locator('#error')).toBeVisible();
     await expect(page.locator('#error')).toBeHidden();
-    const restored = await metric('GPU textures').evaluate(node => new Promise<number>(resolve => {
-      const observer = new MutationObserver(() => { observer.disconnect(); resolve(Number(node.textContent)); });
-      observer.observe(node, { childList: true });
-    }));
+    await nextDebugSample(page);
+    const restored = Number(await metric('GPU textures').textContent());
     expect(restored).toBeGreaterThan(0);
     expect(restored).toBeLessThanOrEqual(textures);
     if (previous !== undefined) expect(restored).toBe(previous);

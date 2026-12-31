@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 import { Raycaster, Scene, Vector3 } from 'three';
+import { HeightFunction } from '../src/terrain/HeightFunction';
 import { ROAD_START } from '../src/road/RoadSegment';
 import { AIRPORT_ACCESS, airportAccessHeight } from '../src/aviation/AirportAccess';
 import { HUB_LAYOUT } from '../src/aviation/airport-layout.js';
-import { DEFAULT_RAIL_FREIGHT, readRailGeometry } from '../src/metro/MetroConfig';
+import { DEFAULT_METRO_SETTINGS, DEFAULT_RAIL_FREIGHT, readRailGeometry } from '../src/metro/MetroConfig';
 import { AIRPORT_PLATFORM_COUNT, MetroLine, TUNNEL_ROOF } from '../src/metro/MetroLine';
 import { MetroAutopilot } from '../src/metro/MetroAutopilot';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
@@ -191,6 +192,15 @@ test.each([100.1, 300, 1600])('airport curves respect a %f m radius and leave ro
     }
     expect(tightest).toBeGreaterThanOrEqual(radius);
     expect(gap).toBeGreaterThan(bedWidth);
+  }
+});
+
+test.each([1, 2, 6, 40])('keeps the airport road below both deep rail corridors at %i percent', grade => {
+  const track = readRailGeometry({ ...DEFAULT_METRO_SETTINGS.layout.track, grade, downhillGrade: grade, syncRoadGrade: false });
+  const line = new HeightFunction('CLOUD-ROAD-001', undefined, undefined, undefined, { ...layout, track }).metroLine;
+  for (const route of ['airport', 'main'] as const) for (const lane of [0, route === 'main' ? line.trackCount - 1 : AIRPORT_PLATFORM_COUNT - 1]) {
+    const p = line.track(railLocal(0, ROAD_START.z).x, route, lane);
+    expect(airportAccessHeight(railPose(p).x - HUB_LAYOUT.worldX) + 10).toBeLessThan(p.y);
   }
 });
 

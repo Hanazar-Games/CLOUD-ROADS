@@ -6,6 +6,7 @@ import { roadFrame } from '../src/road/RoadFrame';
 import { roadProfile } from '../src/road/RoadProfile';
 import { RoadSegment, type RoadSample } from '../src/road/RoadSegment';
 import { RoadSigns } from '../src/road/RoadSigns';
+import { destinationBoards } from '../src/road/DestinationBoards';
 import { RoadSpine } from '../src/road/RoadSpine';
 import { signLabels } from '../src/road/SignAtlas';
 import { HeightFunction } from '../src/terrain/HeightFunction';
@@ -15,6 +16,37 @@ import { DEFAULT_OPTIONS, WORLD_TRIPS, type WorldOptions } from '../src/world/Wo
 
 const highway = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, roadWidth: 12, maxGrade: .24,
   highwayRadius: 50, routeStyle: 5 as const, landmarkBridges: false };
+
+it('marks a nearby garage exit before the first long-range preview fits', () => {
+  const road = new RoadSpine('nearby', { sample: () => 100 }, { ...highway, routeStyle: 0 });
+  while (!road.advanceToDistance(1000)) { /* load */ }
+  const samples = road.samples;
+  const garage = { id: -2, sample: samples[300], start: 100, end: 1100, ground: { pads: [], access: [], barriers: [], elevated: true },
+    accessWindows: [{ start: 180, end: 265, side: 1 }] };
+  const signs = destinationBoards(samples, [garage], [], [], [], false);
+  expect(signs).toHaveLength(1);
+  expect(signs[0]).toMatchObject({ label: '停车场出口', side: 1, km: '0.1' });
+  expect(signs[0].sample.distance).toBeLessThan(130);
+  expect(Math.abs(signs[0].sample.distance - 80)).toBeGreaterThan(15);
+});
+
+it('counts down to station exits and landmarks on the correct carriageway and route', () => {
+  const road = new RoadSpine('signs', { sample: () => 100 }, { ...highway, routeStyle: 0 });
+  while (!road.advanceToDistance(6000)) { /* load both approaches */ }
+  const samples = road.samples, sample = samples[1200];
+  const station = { id: -10, stationId: 5, stationName: '云海006', sample, start: 2000, end: 2800,
+    ground: { pads: [], access: [], barriers: [], elevated: true },
+    accessWindows: [{ start: 2100, end: 2150, side: 1 }, { start: 2650, end: 2700, side: -1 }] };
+  const bridge = { start: samples[2100], end: samples[2300], openStart: false, openEnd: false, samples: [], depth: 80 };
+  const boards = destinationBoards(samples, [station, { ...station, sample: { ...sample, routeId: 'side' }, stationName: '其他' }], [], [bridge], [], false);
+  for (const side of [1, -1]) {
+    const approach = boards.filter(b => b.side === side && b.label.includes('云海006站'));
+    expect(approach.length).toBeGreaterThanOrEqual(2);
+    for (const b of approach) expect(b.km).toBe(((side > 0 ? 2100 - b.sample.distance : b.sample.distance - 2700) / 1000).toFixed(1));
+  }
+  expect(boards.some(b => b.label.includes('其他'))).toBe(false);
+  expect(boards.some(b => b.label.includes('桥'))).toBe(true);
+});
 
 function fixture(seed: string, options: Readonly<WorldOptions>, distance: number, pass = false) {
   const terrain = new HeightFunction(seed, options.terrain, options.roadType, options);

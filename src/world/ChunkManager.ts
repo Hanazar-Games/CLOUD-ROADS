@@ -32,6 +32,7 @@ export class ChunkManager {
   private readonly priority = new Map<string, number>();
   private queue: TerrainRequest[] = [];
   private dispatchNeeded = false;
+  private queueStart = 0;
   private center = '';
   private plannedRoad: RoadCorridor | null = null;
   private direction = NaN;
@@ -53,11 +54,15 @@ export class ChunkManager {
   readonly waterfront = new Waterfront();
 
   constructor(private readonly scene: Scene, private readonly seed: string, private readonly backend: TerrainBackend,
-    private readonly detailedChunks?: ReadonlySet<string>) {
+    private readonly detailedChunks?: ReadonlySet<string>, private readonly railDetail?: (x: number, z: number) => boolean) {
     this.vegetation = new VegetationMesh(scene);
   }
 
   get viewRadius(): number { return this.radius; }
+
+  get streaming(): boolean {
+    return this.dispatchNeeded || this.pending.size > 0 || this.ready.length > 0 || this.vegetation.pending > 0;
+  }
 
   get surfaceRevision(): number { return this.completed; }
 
@@ -117,9 +122,11 @@ export class ChunkManager {
       else if (chunk.cells === 16) medium++;
       else low++;
     }
-    const visiblePending = [...this.pending].filter(([key, request]) => matches(this.desired.get(key), request)).length;
+    let visiblePending = 0, queued = 0;
+    for (const [key, request] of this.pending) if (matches(this.desired.get(key), request)) visiblePending++;
+    for (const request of this.plan) if (!matches(this.applied.get(request.key), request)) queued++;
     return { active: this.active.size, target: (this.viewRadius * 2 + 1) ** 2, allocated: this.allocated.size, pooled: this.allocated.size - this.active.size,
-      pending: visiblePending + this.ready.length, queued: this.plan.filter((request) => !matches(this.applied.get(request.key), request)).length,
+      pending: visiblePending + this.ready.length, queued,
       prefetched: this.prefetched.size, preloading: this.pending.size - visiblePending,
       completed: this.completed, high, medium, low, water };
   }
@@ -142,7 +149,9 @@ export class ChunkManager {
         let surface = surfaces.get(request.key);
         if (!surface) {
           surface = { signature: corridor?.signature(request.x, request.z) ?? '',
-            detailed: this.maxCells === 64 && (nearby && detail.has(request.key) || !!corridor?.needsDetail(request.x, request.z)) };
+            detailed: this.maxCells === 64 && (nearby && detail.has(request.key) || !!corridor?.needsDetail(request.x, request.z)
+              || !!corridor && request.cells !== 64 && Math.max(Math.abs(request.x - cx), Math.abs(request.z - cz)) <= 5
+                && !!this.railDetail?.(request.x, request.z)) };
           surfaces.set(request.key, surface);
         }
         return { ...request, vegetation: this.maxCells === 64, cells: surface.detailed ? 64 : request.cells, signature: surface.signature };
@@ -174,6 +183,7 @@ export class ChunkManager {
         const ahead = [...this.ahead.values()];
         this.queue = [...nearest, ...core, ...ahead.slice(0, 18), ...remaining, ...ahead.slice(18)];
       } else this.queue = [...this.plan, ...this.ahead.values()];
+      this.queueStart = 0;
       this.priority.clear();
       for (const [index, request] of this.queue.entries()) {
         if (matches(this.desired.get(request.key), request)) this.priority.set(request.key, index);
@@ -220,10 +230,16 @@ export class ChunkManager {
     this.dispatchNeeded = false;
     // Generate the next batch while the renderer uploads the previous one.
     const buffered = capacity * 2;
-    for (const request of this.queue) {
+    for (let index = this.queueStart; index < this.queue.length; index++) {
       if (this.pending.size >= capacity || this.pending.size + this.ready.length >= buffered) break;
-      if (matches(this.applied.get(request.key), request) || this.pending.has(request.key) || matches(this.prefetched.get(request.key)?.request, request)
-        || this.ready.some((result) => result.request.key === request.key)) continue;
+      const request = this.queue[index];
+      const cached = matches(this.prefetched.get(request.key)?.request, request);
+      if (cached || matches(this.applied.get(request.key), request)) {
+        // An ahead request can share a tile with a different visible LOD still being uploaded.
+        if (index === this.queueStart && (cached || this.desired.get(request.key) === request)) this.queueStart++;
+        continue;
+      }
+      if (this.pending.has(request.key) || this.ready.some(result => result.request.key === request.key)) continue;
       this.pending.set(request.key, request);
       const chunkRequest: ChunkRequest = { key: request.key, x: request.x, z: request.z, cells: request.cells, vegetation: request.vegetation };
       void this.backend.generate(chunkRequest, this.seed, corridor.forChunk(request.x, request.z), corridor.services.forChunk(request.x, request.z)).then((data) => {

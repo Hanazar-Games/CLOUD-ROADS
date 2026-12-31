@@ -14,8 +14,20 @@ test('randomizes a new trip while reproducing explicit seeds', async ({ page }) 
   await page.reload();
   await expect(metric('Seed')).toHaveText('REPLAY-JOURNEY');
   await expect(page.locator('#altitude')).toHaveText(altitude!);
+  const terrain = page.locator('#terrain-kind'), water = page.locator('#terrain-water');
+  const previous = await terrain.inputValue();
   await (await control(page, page.locator('#random-world'))).click();
   await expect(metric('Seed')).toHaveText(/^ROAD-/);
+  await expect(terrain).not.toHaveValue(previous);
+  const seed = await metric('Seed').innerText(), landscape = await terrain.inputValue(), waterStyle = await water.inputValue();
+  await (await control(page, page.locator('#random-seed'))).click();
+  await expect(metric('Seed')).not.toHaveText(seed);
+  await expect(terrain).toHaveValue(landscape);
+  await expect(water).toHaveValue(waterStyle);
+  await page.goto('/?seed=' + seed);
+  await expect(metric('Seed')).toHaveText(seed);
+  await expect(terrain).toHaveValue(landscape);
+  await expect(water).toHaveValue(waterStyle);
 });
 
 test('reverses across the starting seam and loads the opposite route', async ({ page }) => {

@@ -1,7 +1,7 @@
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 
 export const JUNCTION_INTERVAL = 20000;
-export const INTERCHANGE_EXTENT = 3100;
+export const INTERCHANGE_EXTENT = 1450;
 export const crossroadsEnabled = (options: Readonly<WorldOptions>): boolean => options.crossroads && options.roadType !== 'highway' && !options.oneWay;
 export const junctionInterval = (options: Readonly<WorldOptions>): number => crossroadsEnabled(options) ? options.crossroadInterval
   : options.roadType === 'highway' ? options.interchangeInterval : JUNCTION_INTERVAL;

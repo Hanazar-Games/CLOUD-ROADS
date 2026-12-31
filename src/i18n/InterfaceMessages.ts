@@ -88,6 +88,25 @@ M 候车厅 · 沿两端站台入口下至 1F	M Waiting hall · Platforms at bot
 2F 出站 · 请先出闸	2F · Pass through the exit gates	2F · 出場改札へ	2F · 개찰구로 나가세요	2F · Pasa por los tornos de salida
 2F 检票口 · 下至 M 候车厅或 1F 站台	2F Gates · Down to M waiting hall or 1F platforms	2F 改札 · M 待合室、1F ホームへ	2F 개찰구 · M 대합실 또는 1F 승강장으로	2F Tornos · Baja a la sala de M o al andén de 1F
 2F 检票口 · 下至 1F 候车厅或 B1 站台	2F Gates · Down to 1F waiting hall or B1 platforms	2F 改札 · 1F 待合室、B1 ホームへ	2F 개찰구 · 1F 대합실 또는 B1 승강장으로	2F Tornos · Baja a la sala de 1F o al andén de B1
+B1 大厅 ↔ 街面	B1 Lobby ↔ Street	B1 ロビー ↔ 地上	B1 로비 ↔ 지상	Vestíbulo B1 ↔ Calle
+B1 大厅 · 街面	B1 Lobby · Street level	B1 ロビー · 地上	B1 로비 · 지상	Vestíbulo B1 · Nivel de calle
+乘电梯到B2 候车厅	Lift to B2 · Waiting hall	B2 待合室へ	B2 대합실로 이동	Ascensor a B2 · Sala de espera
+乘电梯到B3 站台	Lift to B3 · Platform	B3 ホームへ	B3 승강장으로 이동	Ascensor a B3 · Andén
+1F 接待厅 · 乘电梯或走两侧扶梯至 B1 安检检票	1F Reception · Take the lift or side escalators to security and ticket gates on B1	1F 受付 · エレベーターか両側のエスカレーターでB1の保安検査・改札へ	1F 안내 홀 · 승강기나 양쪽 에스컬레이터로 B1 보안 검색대와 개찰구로 이동하세요	1F Recepción · Baja en ascensor o por las escaleras mecánicas laterales al control y los tornos de B1
+乘电梯到1F 接待厅	Lift to 1F · Reception	1F 受付へ	1F 안내 홀로 이동	Ascensor a 1F · Recepción
+电梯运行中 · 前往1F 接待厅	Lift in motion · 1F Reception	移動中 · 1F 受付へ	이동 중 · 1F 안내 홀	En movimiento · 1F Recepción
+乘电梯到B1 大厅	Lift to B1 · Lobby	B1 ロビーへ	B1 로비로 이동	Ascensor a B1 · Vestíbulo
+电梯运行中 · 前往B2 候车厅	Lift in motion · B2 Waiting hall	移動中 · B2 待合室	이동 중 · B2 대합실	En movimiento · B2 Sala de espera
+电梯运行中 · 前往B3 站台	Lift in motion · B3 Platform	移動中 · B3 ホームへ	이동 중 · B3 승강장	En movimiento · B3 Andén
+电梯运行中 · 前往B1 大厅	Lift in motion · B1 Lobby	移動中 · B1 ロビーへ	이동 중 · B1 로비	En movimiento · B1 Vestíbulo
+B1 进出站大厅 · 请从安检门通过	B1 Lobby · Walk through security	B1 ロビー · 検査ゲートを通ってください	B1 로비 · 보안 검색대를 통과하세요	B1 Vestíbulo · Pasa por el control
+进站 · 乘直梯或走两侧楼梯到 B1 大厅	Entrance · Take the lift or side stairs to the B1 lobby	入口 · エレベーターか両側の階段でB1ロビーへ	입구 · 승강기나 양쪽 계단으로 B1 로비로 이동하세요	Entrada · Sube al vestíbulo de B1 en ascensor o por las escaleras laterales
+B3 站台 · 出站请上 B1 出闸	B3 Platform · Exit via the gates on B1	B3 ホーム · 出口はB1の改札へ	B3 승강장 · B1 개찰구로 나가세요	B3 Andén · Salida por los tornos de B1
+B2 候车厅 · 请上 B1 出闸	B2 Waiting hall · Go up to the exit gates on B1	B2 待合室 · 出口はB1の改札へ	B2 대합실 · B1 개찰구로 나가세요	B2 Sala de espera · Salida por B1
+B2 候车厅 · 沿两端站台入口下至 B3	B2 Waiting hall · Platforms at both ends, down to B3	B2 待合室 · 両端の入口からB3ホームへ	B2 대합실 · 양쪽 끝에서 B3 승강장으로	B2 Sala de espera · Acceso al andén por ambos extremos
+B1 出站 · 沿绿色指引前往出口	B1 · Follow green signs to the exits	B1 · 緑の案内に従い出口へ	B1 · 녹색 표지판을 따라 출구로	B1 · Sigue las señales verdes
+B1 出站 · 请先出闸	B1 · Pass through the exit gates	B1 · 出場改札へ	B1 · 개찰구로 나가세요	B1 · Pasa por los tornos de salida
+B1 检票口 · 下至 B2 候车厅或 B3 站台	B1 Gates · Down to B2 waiting hall or B3 platforms	B1 改札 · B2 待合室、B3 ホームへ	B1 개찰구 · B2 대합실 또는 B3 승강장으로	B1 Tornos · Baja a la sala de B2 o al andén de B3
 乘电梯到地铁站台	Lift to metro platform	エレベーターで地下鉄ホームへ	승강기로 지하철 승강장 이동	Ascensor al andén
 乘电梯到值机大厅	Lift to check-in hall	エレベーターで出発ロビーへ	승강기로 탑승 수속장 이동	Ascensor a facturación
 请先驶回正线一股道。	Return to main track 1 first.	本線の1番線に戻ってください。	먼저 본선 1번 선로로 돌아가세요.	Vuelve a la vía principal 1.
@@ -108,7 +127,7 @@ M 候车厅 · 沿两端站台入口下至 1F	M Waiting hall · Platforms at bot
 三向互通	Three-way interchange	三方向接続	3방향 분기점	Enlace de tres vías
 三向与四向交替	Alternate three and four ways	三方向と四方向を交互に配置	3방향과 4방향 교대	Alternar tres y cuatro vías
 四向互通匝道数	Ramps per four-way interchange	四方向のランプ数	4방향 분기점 램프 수	Ramales por enlace de cuatro vías
-环道半径 · m	Loop radius · m	ループ半径 · m	루프 반경 · m	Radio del lazo · m
+匝道转弯半径 · m	Ramp radius · m	ランプ半径 · m	진출입로 반경 · m	Radio de la rampa · m
 条匝道	ramps	本のランプ	개 램프	ramales
 雨雪遮挡	Weather shelter	雨雪を遮断	비와 눈 차단	Resguardo de lluvia y nieve
 每 {n} km 寻找互通 · 隧道内顺延	Interchanges every {n} km · tunnels skipped	{n} km ごとに接続 · トンネルは除外	{n} km마다 분기점 · 터널 제외	Enlaces cada {n} km · se omiten los túneles
@@ -199,7 +218,6 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 预设参数不正确。	Invalid preset parameters.	プリセットの値が不正です。	프리셋 매개변수가 올바르지 않습니다.	Los parámetros del preajuste no son válidos.
 操作未完成：	Operation incomplete: 	操作を完了できませんでした：	작업을 완료하지 못했습니다: 	Operación incompleta:
 可使用 JSON 导入导出。	You can use JSON import and export.	JSON の読み込み・書き出しを利用できます。	JSON 가져오기와 내보내기를 사용할 수 있습니다.	Puedes importar y exportar JSON.
-地铁站	Metro station	地下鉄駅	지하철역	Estación de metro
 联机	Multiplayer	マルチプレイ	멀티플레이	Multijugador
 出发站	Departure station	出発駅	출발역	Estación de salida
 编组与站距	Train and station spacing	編成・駅間距離	열차 편성과 역 간 거리	Composición y distancia
@@ -216,6 +234,7 @@ NPC 最大减速度，实际值受轮胎抓地力限制。突然切入且距离�
 交替站距	Alternating station spacing	交互の駅間距離	교대 역 간격	Distancias alternas entre estaciones
 最小站距	Minimum spacing	最小駅間距離	최소 역 간격	Distancia mínima
 最大站距	Maximum spacing	最大駅間距離	최대 역 간격	Distancia máxima
+保留地貌换种子	New seed, same terrain	地形を保ってシード変更	지형 유지 후 시드 변경	Nueva semilla, mismo terreno
 站距随机种子	Station spacing seed	駅間距離のシード	역 간격 시드	Semilla de distancias
 站距至少 700 m；随机种子相同，车站位置保持一致。	Spacing is at least 700 m. The same seed keeps station positions identical.	駅間距離は 700 m 以上。同じシードでは駅の位置も同じです。	역 간격은 최소 700 m입니다. 같은 시드는 같은 역 위치를 생성합니다.	La distancia mínima es de 700 m. La misma semilla mantiene las posiciones de las estaciones.
 站距设置用于正线车站；机场接入段按弯道半径布置。	Spacing settings apply to main-line stations; airport access length follows the curve radius.	駅間距離の設定は本線の駅に適用します。空港接続部の長さは曲線半径に応じて決まります。	역 간격 설정은 본선 역에 적용되며 공항 연결 구간은 곡선 반경에 맞춥니다.	La distancia se aplica a las estaciones de la vía principal; el acceso al aeropuerto se adapta al radio de curva.
@@ -402,6 +421,7 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 按 S 减挡至制动区，停车后按 D 开门。	Press S down into braking notches, then D to open doors when stopped.	S で制動ノッチまで下げ、停止後 D でドアを開きます。	S로 제동 단계까지 내리고 정차 후 D로 문을 여세요.	Pulsa S hasta los puntos de freno y D al detenerte para abrir las puertas.
 遵守线路限速	Enforce line speed limits	路線制限速度に従う	노선 제한 속도 준수	Aplicar los límites de la vía
 无电子限速	No electronic speed cap	電子速度制限なし	전자 속도 제한 없음	Sin límite electrónico
+恢复原设置	Restore settings	設定を戻す	설정 복원	Restaurar ajustes
 最低牵引目标	Minimum traction target	力行時の最低目標速度	견인 최저 목표 속도	Velocidad mínima en tracción
 牵引加速度	Traction acceleration	力行加速度	견인 가속도	Aceleración de tracción
 常用减速度	Service deceleration	常用減速度	상용 감속도	Deceleración de servicio
@@ -450,8 +470,10 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 允许铁路在站间跨越或下穿主路	Allow rail crossings above or below the main road	駅間で幹線道路との立体交差を許可	역 사이에서 주도로와 입체 교차	Permitir cruces a distinto nivel con la carretera
 高架铁路可上跨主路，混合线路和地面线路可下穿主路。选择跟随公路海拔、交替转弯，并将弯道横移和间距变化设为正值。线路会避开净空不足的路段。	Viaducts can cross above the road. Mixed and surface lines can cross below it. Use road-relative elevation, alternating curves and positive bend and spacing variation. Routes require safe clearance.	高架線は道路の上、混合線と地上線は道路の下を通ります。道路追従と交互カーブを選び、横移動と間隔変化を正の値にします。高さに余裕のない区間は避けます。	고가선은 도로 위로, 혼합선과 지상선은 도로 아래로 교차합니다. 도로 고도 추종과 교대 곡선을 선택하고 곡선 이동 및 간격 변화에 양수를 입력하세요. 여유 공간이 필요합니다.	El viaducto pasa por encima de la carretera y las líneas mixtas o de superficie por debajo. Usa la altura de la carretera, curvas alternas y variaciones positivas. Se exige un gálibo seguro.
 中间站台	Inner platform	中間ホーム	중앙 승강장	Andén central
-四站台 · 四股道	Four platforms · Four tracks	4面4線	승강장 4개 · 선로 4개	Cuatro andenes y cuatro vías
-四股道且线间距至少 9.6 米时，中间两条线也可停靠。机场接轨处按净空保留可用站台。	With four tracks at least 9.6 m apart, both inner tracks serve platforms. Airport junctions only use platforms with enough clearance.	4線で間隔が9.6 m以上なら中央2線にも停車できます。空港分岐部は余裕のあるホームのみ使用します。	4개 선로의 간격이 9.6m 이상이면 중앙 두 선로에도 정차합니다. 공항 분기점은 안전한 승강장만 사용합니다.	Con cuatro vías separadas al menos 9,6 m, las dos centrales tienen andén. En el enlace del aeropuerto se usan solo los andenes con espacio suficiente.
+4 条停靠线 + 2 条直通线	4 stopping tracks + 2 through tracks	停車線4線 + 通過線2線	정차선 4개 + 통과선 2개	4 vías de parada + 2 de paso
+6 条停靠线 + 2 条直通线	6 stopping tracks + 2 through tracks	停車線6線 + 通過線2線	정차선 6개 + 통과선 2개	6 vías de parada + 2 de paso
+8 条停靠线 + 2 条直通线	8 stopping tracks + 2 through tracks	停車線8線 + 通過線2線	정차선 8개 + 통과선 2개	8 vías de parada + 2 de paso
+选择 4、6 或 8 条停靠线，中央另设 2 条越站直通线。机场接轨处仅开放净空足够的站台。	Choose 4, 6 or 8 platform tracks, plus 2 central through tracks. Airport junctions only open platforms with sufficient clearance.	停車線4・6・8線と中央の通過線2線を配置。空港分岐部は余裕のあるホームのみ使用します。	정차선 4개, 6개 또는 8개와 중앙 통과선 2개를 배치합니다. 공항 분기점은 안전한 승강장만 사용합니다.	Elige 4, 6 u 8 vías con andén más 2 centrales de paso. En el enlace del aeropuerto solo se usan andenes con espacio suficiente.
 地面站和高架站的站台会沿轨道转弯。将弯曲强度设为 0 可取消站台额外弯曲。选择区间随机站距后，同一个种子能重现相同的车站位置。	Surface and elevated platforms follow the track. Set curvature to 0 to remove extra platform bends. Random spacing reproduces the same stations for the same seed.	地上駅と高架駅のホームは線路に沿います。曲がり具合を 0 にすると追加の曲線はなくなります。ランダム駅間距離は同じシードで再現できます。	지상역과 고가역 승강장은 선로를 따릅니다. 곡률을 0으로 설정하면 추가 곡선이 사라집니다. 무작위 역 간격은 같은 시드로 재현됩니다.	Los andenes de superficie y elevados siguen la vía. Usa 0 para quitar la curvatura adicional. Con separación aleatoria, la misma semilla reproduce las posiciones de las estaciones.
 取消定位	Cancel search	検索を取り消す	검색 취소	Cancelar búsqueda
 前往车站	Go to station	駅へ移動	역으로 이동	Ir a la estación
@@ -542,8 +564,9 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 双饰带	Double stripe	二重帯	두 줄 띠	Dos franjas
 无饰带	No stripe	帯なし	띠 없음	Sin franja
 线路与车站布置	Line and station layout	路線と駅の配置	노선 및 역 배치	Trazado de la línea y las estaciones
-地上地下混合 · 跨谷架桥	Mixed line with valley bridges	地上・地下混在と谷の高架橋	지상·지하 혼합 및 계곡 교량	Línea mixta con viaductos
+地上地下混合 · 遇山穿隧，跨谷架桥	Mixed line · Mountain tunnels and valley bridges	地上・地下混在 · 山岳トンネルと谷の高架橋	지상·지하 혼합 · 산악 터널과 계곡 교량	Línea mixta · Túneles de montaña y viaductos
 地面站	Surface stations	地上駅	지상역	Estaciones en superficie
+四层车站 · 1F 接待 / B1 安检检票 / B2 候车 / B3 站台	Four levels · 1F reception / B1 security & gates / B2 waiting / B3 platforms	4フロア · 1F 受付 / B1 保安検査・改札 / B2 待合室 / B3 ホーム	4개 층 · 1F 안내 / B1 보안 검색 및 개찰 / B2 대합실 / B3 승강장	Cuatro niveles · 1F recepción / B1 seguridad y tornos / B2 espera / B3 andenes
 地下站	Underground stations	地下駅	지하역	Estaciones subterráneas
 高架站	Elevated stations	高架駅	고가역	Estaciones elevadas
 站台目标长度	Target platform length	ホームの目標長	승강장 목표 길이	Longitud objetivo del andén
@@ -656,7 +679,7 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 混音	Mix	ミックス	믹싱	Mezcla
 关闭混音	Close mix	ミックスを閉じる	믹싱 닫기	Cerrar mezcla
 车站样式	Station style	駅の形式	역 형식	Estilo de estación
-三层地铁站	Three-level metro station	3層式の地下鉄駅	3층 지하철역	Estación de metro de tres niveles
+地铁站	Metro station	地下鉄駅	지하철역	Estación de metro
 铁路客运站	Passenger rail terminal	鉄道旅客駅	철도 여객역	Estación de trenes de pasajeros
 车站出入口数量	Station entrances	駅の出入口数	역 출입구 수	Accesos de la estación
 调整列车在站台和隧道中的反射声，设为 0 可关闭。	Adjust train reflections at stations and in tunnels. Set to 0 to disable.	駅やトンネル内の列車の反響を調整します。0 で無効。	승강장과 터널에서 열차 반향을 조절합니다. 0으로 설정하면 꺼집니다.	Ajusta el eco del tren en estaciones y túneles. Ponlo a 0 para desactivarlo.
@@ -778,6 +801,11 @@ ACES 调色风格	ACES color grade	ACES カラースタイル	ACES 색감	Estilo
 拖动分界线或按左右方向键对比画面	Drag the divider or use the left and right arrow keys to compare views	境界線をドラッグするか、左右の矢印キーを押して画面を比較できます	구분선을 드래그하거나 좌우 방향키로 화면을 비교하세요	Arrastra la línea o usa las flechas izquierda y derecha para comparar las imágenes
 恢复此项默认值	Reset this setting to default	この項目を初期値に戻す	이 항목을 기본값으로 복원	Restablecer este ajuste
 恢复展开时的数值	Restore value at opening	開いたときの値に戻す	펼쳤을 때의 값으로 복원	Recuperar el valor al abrir
+受帧率上限限制，实际目标为	The frame-rate limit caps the target at	フレームレート上限により実際の目標は	프레임 제한에 따른 실제 목표	El límite de fotogramas reduce el objetivo a
+下限为 100%，渲染比例已锁定。降低下限可自动调节。	At a 100% minimum the scale is fixed. Lower the minimum to allow adjustment.	下限が 100% のため描画倍率は固定です。下限を下げると自動調整できます。	하한이 100%여서 렌더링 비율이 고정됩니다. 하한을 낮추면 자동 조절됩니다.	El mínimo del 100% fija la escala de renderizado. Redúcelo para permitir el ajuste automático.
+待应用	Pending	未適用	적용 대기	Pendientes
+撤销修改	Undo edits	変更を取り消す	변경 취소	Deshacer
+定位应用按钮，确认后返回起点	Go to Apply. Confirming returns you to the start.	適用ボタンに移動します。確定すると出発点に戻ります。	적용 버튼으로 이동합니다. 확인하면 출발점으로 돌아갑니다.	Ir al botón Aplicar. Al confirmar vuelves al inicio.
 自适应渲染	Adaptive rendering	描画の自動調整	렌더링 자동 조절	Renderizado adaptativo
 色彩与胶片	Color and film	色彩とフィルム	색상 및 필름	Color y película
 `;

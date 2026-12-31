@@ -19,7 +19,7 @@ it('matches bilingual ramp previews to their exit boards and enlarges the distan
     const atlas = createSignAtlas(), { width, data } = atlas.image;
     const panel = (tile: number) => panels[data![(Math.floor(tile / 4) * SIGN_TILE_HEIGHT * width + tile % 4 * SIGN_TILE_WIDTH) * 4] - 1];
     for (const [head, advance, cn, en, distance] of [
-      [45, 51, '右转 ↗', 'RIGHT TURN', '200 m'], [44, 50, '左转环道 ↗', 'LEFT LOOP', '200 m'],
+      [45, 51, '右转 ↗', 'RIGHT TURN', '200 m'], [44, 50, '左转 ↖', 'LEFT TURN', '200 m'],
       [46, 52, '掉头 ↗', 'U-TURN', '200 m'], [11, 31, '出口 ↗', 'EXIT', '500 m'], [11, 32, '出口 ↗', 'EXIT', '200 m'],
     ] as const) {
       expect(panel(head)?.map(line => line.text)).toEqual([cn, en]);

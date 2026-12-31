@@ -79,6 +79,38 @@ it('keeps signs clear of running tracks, lamp poles, turnouts, tunnels and long 
   expect(starts.size).toBeGreaterThan(10);
 });
 
+it('shows the next served station and remaining kilometres on both approaches', () => {
+  const line = lineFor(), labels: string[] = [];
+  const data = createRailSignals(line, 1212, 1213, 100, (label, w, h) => {
+    labels.push(label);
+    return new Mesh(new PlaneGeometry(w, h));
+  })!;
+  for (const direction of [1, -1] as const) {
+    const station = line.nextStation(1212, direction)!;
+    expect(labels).toContain(station.name + '站  ' + (Math.abs(station.x - 1212) / 1000).toFixed(1) + ' km');
+  }
+  expect(data.root.getObjectByName('rail-station-distance')).toBeDefined();
+  const mast = data.root.getObjectByName('rail-signal-masts') as InstancedMesh;
+  const pose = new Matrix4();
+  mast.getMatrixAt(0, pose);
+  data.root.updateMatrixWorld();
+  pose.premultiply(mast.matrixWorld);
+  const ray = new Raycaster(new Vector3(0, 3.63, 1).applyMatrix4(pose), new Vector3(0, 0, -1).transformDirection(pose), 0, 1.2);
+  expect(ray.intersectObject(data.root)[0]?.object.name).toBe('rail-station-brackets');
+});
+
+it('counts the extra running distance around bends before rounding to tenths of a kilometre', () => {
+  const line = new MetroLine({ firstGap: 2400, secondGap: 2400, track: readRailGeometry({
+    tracks: 1, mainOnly: true, radius: 130, curve: 95, curveBends: 2, sidingInterval: 0, structure: 'surface',
+  }) });
+  const x = 9612, station = line.nextStation(x, 1)!, labels: string[] = [];
+  expect(station.x - x).toBeLessThan(950);
+  expect(line.advance(x, 950, 'main', 0)).toBeLessThan(station.x);
+  expect(line.advance(x, 1050, 'main', 0)).toBeGreaterThan(station.x);
+  createRailSignals(line, x, x + 1, 100, text => { labels.push(text); return undefined; });
+  expect(labels).toContain(station.name + '站  1.0 km');
+});
+
 it('posts actual speed and advance warning signs without duplicates at a stream boundary', () => {
   const line = lineFor(1), labels: string[] = [];
   const sign = (label: string, w: number, h: number) => {
