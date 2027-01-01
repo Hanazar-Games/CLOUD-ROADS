@@ -6,8 +6,10 @@ import { rampApproach } from './HighwayInterchange';
 import type { Junction } from './RoadNetwork';
 import { LAMP_SPACING } from './RoadProtection';
 import type { RoadSample } from './RoadSegment';
+import { SIGN_BLUE } from './SignAtlas';
 
-export interface Board { sample: RoadSample; side: number; label: string; km: string }
+export interface Legend { label: string; arrow?: string; subtitle?: string; km?: string }
+export interface Board extends Legend { sample: RoadSample; side: number; km: string }
 
 export function destinationBoards(samples: readonly RoadSample[], services: readonly ServiceArea[], tunnels: readonly TunnelSpan[],
   bridges: readonly BridgeSpan[], junctions: readonly Junction[], oneWay: boolean, occupied?: (sample: RoadSample, side: number) => boolean) {
@@ -17,7 +19,7 @@ export function destinationBoards(samples: readonly RoadSample[], services: read
     if (!routes.has(id)) routes.set(id, []);
     routes.get(id)!.push(sample);
   }
-  const preview = (route: string, side: number, target: number, label: string, exit = false) => {
+  const preview = (route: string, side: number, target: number, label: string, exit = false, arrow?: string) => {
     const road = routes.get(route);
     if (!road || oneWay && side !== (route === 'back' ? -1 : 1)) return;
     for (const ahead of exit ? [100, 300, 1000, 2000] : [500, 1500]) {
@@ -38,7 +40,7 @@ export function destinationBoards(samples: readonly RoadSample[], services: read
             ? s.accessWindows.some(w => w.side === side && d >= w.start - 14 && d <= w.end + 14)
             : d >= s.start && d <= s.end))
           || boards.some(p => p.sample.routeId === sample.routeId && p.side === side && Math.abs(p.sample.distance - d) < 70)) continue;
-        boards.push({ sample, side, label, km: (Math.abs(target - d) / 1000).toFixed(1) });
+        boards.push({ sample, side, label, km: (Math.abs(target - d) / 1000).toFixed(1), arrow });
         break;
       }
     }
@@ -46,12 +48,14 @@ export function destinationBoards(samples: readonly RoadSample[], services: read
   for (const side of [1, -1]) {
     for (const site of services) {
       const route = site.sample.routeId ?? 'root';
-      if (site.stationName || site.id === -2) {
-        const windows = site.accessWindows?.length ? site.accessWindows : services.find(s => s.sample === site.sample && s.accessWindows?.length)?.accessWindows;
-        const entries = windows?.filter(w => w.side === side) ?? [];
+      if (site.stationName || site.id === -2 || site.airport) {
+        const host = site.accessWindows?.length ? site : services.find(s => s.sample === site.sample && s.accessWindows?.length);
+        const entries = host?.accessWindows?.filter(w => w.side === side && (!site.airport || w.terminal)) ?? [];
         if (!entries.length) continue;
         const target = side > 0 ? Math.min(...entries.map(w => w.start)) : Math.max(...entries.map(w => w.end));
-        preview(route, side, target, site.stationName ? site.stationName + '站出口' : '停车场出口', true);
+        const turn = host?.crossroadSide;
+        const label = site.airport ? '机场高速' : site.stationName ? site.stationName + (turn ? '站' : '站出口') : '停车场出口';
+        preview(route, side, target, label, true, turn ? turn === side ? '→' : '←' : '↗');
       } else if (site.id >= 0 && site.ground.pads.some(p => p.side === side)) {
         preview(route, side, site.sample.distance - side * (site.mergeEnd ?? 220), '服务区入口', true);
       }
@@ -101,28 +105,29 @@ export class DestinationBoards extends InstancedMesh<PlaneGeometry, MeshBasicMat
     };
   }
 
-  place(matrix: Matrix4, board: Board) {
+  place(matrix: Matrix4, board: Legend) {
     const index = this.count++;
     this.setMatrixAt(index, matrix);
-    const ctx = this.context, key = board.label + board.km;
+    const sub = board.subtitle ?? board.km + ' km';
+    const ctx = this.context, key = board.label + sub + (board.arrow ?? '');
     if (!ctx || this.labels[index] === key) return;
     this.labels[index] = key;
     this.tiles.setX(index, index);
     this.tiles.needsUpdate = true;
     ctx.save();
     ctx.translate(index % columns * width, Math.floor(index / columns) * height);
-    ctx.fillStyle = '#006347';
+    ctx.fillStyle = SIGN_BLUE;
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = ctx.fillStyle = '#f6fffa';
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.roundRect(8, 8, width - 16, height - 16, 9); ctx.stroke();
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 34px sans-serif';
+    ctx.font = 'bold 35px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(board.label, 21, 37, 235);
     ctx.font = 'bold 44px sans-serif';
-    ctx.fillText(board.label === '互通左转' ? '↖' : /出口|互通|服务区/.test(board.label) ? '↗' : '↑', 259, 52, 40);
+    ctx.fillText(board.arrow ?? (board.label === '互通左转' ? '↖' : /出口|互通|服务区/.test(board.label) ? '↗' : '↑'), 259, 52, 40);
     ctx.font = 'bold 31px sans-serif';
-    ctx.fillText(board.km + ' km', 22, 79);
+    ctx.fillText(sub, 22, 79, 228);
     ctx.restore();
     this.material.map!.needsUpdate = true;
   }

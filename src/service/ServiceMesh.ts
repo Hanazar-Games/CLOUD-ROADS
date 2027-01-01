@@ -1,5 +1,7 @@
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Uint8BufferAttribute, Vector2, type Object3D } from 'three';
 import { RoadIndex } from '../road/RoadIndex';
+import { roadFrame } from '../road/RoadFrame';
+import { accessRoadProfile, roadProfile } from '../road/RoadProfile';
 import type { ServiceArea } from './ServicePlanner';
 import { crossoverShelter, padPoint, type ServiceAccessPoint, type ServicePad, type ServicePoint, type ServiceCrossover } from './ServiceTerrain';
 import type { WorldOptions } from '../world/WorldOptions';
@@ -52,7 +54,7 @@ function sameInputs(next: MeshInputs, previous: MeshInputs) {
     if (used.has(q)) return false;
     paired.set(p, q); used.add(q);
     return samePoint(p, q) && p.halfWidth === q.halfWidth && p.slopeX === q.slopeX && p.slopeZ === q.slopeZ
-      && p.merge === q.merge && p.side === q.side && p.direction === q.direction && p.junction === q.junction && p.forkDistance === q.forkDistance;
+      && p.merge === q.merge && p.side === q.side && p.direction === q.direction && p.widening === q.widening && p.junction === q.junction && p.forkDistance === q.forkDistance;
   };
   return a.access.every((e, i) => matches(e.a, b.access[i].a) && matches(e.b, b.access[i].b))
     && a.barriers.every((e, i) => samePoint(e.a, b.barriers[i].a) && samePoint(e.b, b.barriers[i].b));
@@ -77,7 +79,7 @@ export class ServiceMesh {
   readonly buildings = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ roughness: 0.78 }), 8000);
   readonly windows = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x395764, metalness: 0.3, roughness: 0.22, emissive: 0xffd6a1, emissiveIntensity: 0 }), 2000);
   readonly markings = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xece7ce, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 16000);
-  private readonly markingExposure = new InstancedBufferAttribute(new Uint8Array(this.markings.instanceMatrix.count * 2), 2, true);
+  private markingExposure = new InstancedBufferAttribute(new Uint8Array(this.markings.instanceMatrix.count * 2), 2, true);
   readonly lights = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0xffebc7, emissive: 0xffd39a, emissiveIntensity: 1.6 }), 768);
   readonly roofs = new InstancedMesh(roofGeometry(), new MeshStandardMaterial({ roughness: 0.7, metalness: 0.2 }), 64);
   readonly landscaping = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 1, flatShading: true }), 512);
@@ -111,12 +113,19 @@ export class ServiceMesh {
     for (const mesh of this.batches) mesh.count = 0;
   }
 
+  private columnBlocked(sample: ServiceArea['sample'], corridor?: RoadCorridor) {
+    if (!corridor) return false;
+    if (sample.routeId !== 'airport-access') return corridor.crossesBelow(sample, 12);
+    const { x, z } = sample.position, reach = corridor.roadHalfWidth + 5;
+    return corridor.distance(x, z, reach, true) < reach || corridor.crossesBelow(sample, 6);
+  }
+
   private needsRebuild(sites: readonly ServiceArea[], version: number, corridor?: RoadCorridor) {
     if (this.version === version) return false;
     this.version = version;
     const next = sites.map(meshInputs), previous = this.inputs;
     if (previous && next.length === previous.length && next.every((site, i) => sameInputs(site, previous[i]))
-      && this.clearance.every(({ sample, blocked }) => !!corridor?.crossesBelow(sample, 12) === blocked)) return false;
+      && this.clearance.every(({ sample, blocked }) => this.columnBlocked(sample, corridor) === blocked)) return false;
     this.inputs = next;
     this.clearance.length = 0;
     return true;
@@ -131,14 +140,6 @@ export class ServiceMesh {
       this.lampPositions.length = 0;
       this.markingExposure.array.fill(255);
       for (const mesh of this.batches) mesh.count = 0;
-      let capacity = 0;
-      for (const site of sites) for (const rails of [site.ground.barriers, site.ground.crossover?.barriers ?? []])
-        for (const { a, b } of rails) capacity += 4 + Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4);
-      if (capacity > this.railings.instanceMatrix.count) {
-        this.railings.dispose();
-        this.railings.instanceMatrix = new InstancedBufferAttribute(new Float32Array(capacity * 16), 16);
-        this.railings.instanceColor = null;
-      }
       const data: number[] = [], decks: number[] = [], exposure: number[] = [];
       const pavement: PavementQuad = (a, b, c, d, start = 255, end = 255) => {
         quad(data, a, b, c, d);
@@ -146,6 +147,7 @@ export class ServiceMesh {
       };
       const anchor = { x: this.anchorX, z: this.anchorZ };
       const vertex = (point: ServicePoint, height = 0): Point => [point.x - this.anchorX, point.y + height, point.z - this.anchorZ];
+      const link = accessRoadProfile(this.options);
       let streetLights = 256;
       for (const site of sites) {
         const underpass = new RoadIndex(site.ground.crossover?.kind === 'under' ? site.ground.crossover.access : []);
@@ -184,8 +186,8 @@ export class ServiceMesh {
               pads || ribbons[index + 1]?.leftA !== q.leftB);
             if (pier && (site.ground.elevated || site.stationId !== undefined && a.y - this.terrain.sample(a.x, a.z) > 5)
               && !underpass.nearest(a.x, a.z, 7) && !piers.some(p => (p.x - a.x) ** 2 + (p.z - a.z) ** 2 < 144)) {
-              const sample = { ...site.sample, position: a, routeId: 'service-access', distance };
-              const blocked = !!corridor?.crossesBelow(sample, 12);
+              const sample = { ...site.sample, position: a, routeId: site.airport ? 'airport-access' : 'service-access', distance };
+              const blocked = this.columnBlocked(sample, corridor);
               this.clearance.push({ sample, blocked });
               if (!blocked) {
                 piers.push(a);
@@ -193,7 +195,7 @@ export class ServiceMesh {
                 const raised = site.ground.elevated && a.y - this.terrain.sample(a.x, a.z) > 4;
                 const width = this.column(pad, 0, 0, raised ? -2.22 : -1.45);
                 if (raised) {
-                  const cap = Math.min(5, aw - .32);
+                  const cap = site.airport && aw > 9 ? aw * .72 : Math.min(5, aw - .32);
                   const side = (t: number) => ({ x: a.x + nx * t, y: a.y + ay * t, z: a.z + nz * t });
                   this.edge(this.structures, side(-cap), side(cap), 1.8, .7, -1.95);
                   appendPierHaunch(decks, anchor, a, nx, nz, ay, width / 2, cap - .12);
@@ -208,6 +210,7 @@ export class ServiceMesh {
           if (a.junction || a.merge && site.accessWindows) continue;
           const fork = a.forkDistance;
           if (!insidePad) for (const side of [-1, 1]) {
+            if ((a.opening === side || a.opening === 0) && index % 2) continue;
             if (site.accessWindows?.length === 4 && fork !== undefined && fork < 0 && fork >= -24 && index % 2) continue;
             if (a.merge && side !== a.side && Math.floor(Math.hypot(a.x - site.sample.position.x, a.z - site.sample.position.z) / 4) % 3 !== 0) continue;
             const wa = Math.max(0.05, aw - (a.merge && side === a.side ? 0.7 : 0.08)), wb = Math.max(0.05, bw - (a.merge && side === a.side ? 0.7 : 0.08));
@@ -215,13 +218,37 @@ export class ServiceMesh {
               { x: b.x + nx * side * wb, y: b.y + by * side * wb, z: b.z + nz * side * wb }, 0.14, 0.018, 0.04);
           }
           const curb = Math.sign(nx);
-          const shift = (p: ServiceAccessPoint, offset: number) => ({ x: p.x + nx * offset, y: p.y, z: p.z + nz * offset });
+          const shift = (p: ServiceAccessPoint, offset: number) => ({ x: p.x + nx * offset,
+            y: p.y + (p.slopeX * nx + p.slopeZ * nz) * offset, z: p.z + nz * offset });
           const center = -curb * (a.taxi ?? 0) / 2;
-          if (fork !== undefined) for (const offset of [-.18, .18]) {
-            this.edge(this.markings, shift(a, offset), shift(b, offset), .14, .018, .046, 0, 0xf1bd4c);
+          const trunk = site.airport && !a.direction || a.widening || b.widening;
+          const scale = (p: ServiceAccessPoint, offset: number, narrow = .18) =>
+            narrow + (offset - narrow) * (p.widening ?? (trunk ? 1 : 0));
+          const parking = site.airport && !a.direction && a.x < site.sample.position.x - 480;
+          if (site.airport && trunk && !parking && index % 10 === 0 && Math.abs(a.x - site.sample.position.x) > 140
+            && (link.divided || a.opening === undefined)) {
+            const pole = { ...a, side: 1, halfWidth: aw, halfLength: length / 2, heading: Math.PI / 2, grade: 0 };
+            const reach = link.divided ? 4.5 : 2;
+            if (link.divided) this.box(this.buildings, pole, 0, 0, 4.3, .22, 8.6, .22, 0x526271);
+            for (const side of [-1, 1]) {
+              const x = link.divided ? 0 : -side * aw;
+              if (!link.divided) this.box(this.buildings, pole, x, 0, 4.3, .2, 8.6, .2, 0x526271);
+              this.box(this.buildings, pole, x + side * reach / 2, 0, 8.55, reach, .16, .2, 0x657785);
+              this.box(this.lights, pole, x + side * reach, 0, 8.44, 1.2, .14, .48, 0xffffff);
+              this.lampPositions.push(padPoint(pole, x + side * reach, 0, 8.3));
+            }
+          }
+          if (parking) {
+            if (aw === 19) for (const side of [-1, 1])
+              this.edge(this.markings, shift(a, side * 12.5), shift(a, side * 18.6), .14, .018, .046);
+          } else if (fork !== undefined || trunk) for (const side of [-1, 1]) {
+            const offset = link.divided ? 2.2 : .18;
+            this.edge(this.markings, shift(a, side * scale(a, offset)), shift(b, side * scale(b, offset)), .14, .018, .046, 0, 0xf1bd4c);
+            if (trunk && index % 4 < 2) for (const lane of link.dividers)
+              this.edge(this.markings, shift(a, side * scale(a, lane, 4)), shift(b, side * scale(b, lane, 4)), .15, .018, .046);
           }
           if (site.stationId !== undefined) {
-            if (fork === undefined && !a.direction && index % 2 === 0) this.edge(this.markings, shift(a, center), shift(b, -curb * (b.taxi ?? 0) / 2), .13, .018, .046, 0, 0xf1bd4c);
+            if (!trunk && fork === undefined && !a.direction && index % 2 === 0) this.edge(this.markings, shift(a, center), shift(b, -curb * (b.taxi ?? 0) / 2), .13, .018, .046, 0, 0xf1bd4c);
             if (a.taxi || b.taxi) {
               const near = shift(a, curb * (aw - (a.taxi ?? 0))), far = shift(b, curb * (bw - (b.taxi ?? 0)));
               this.edge(this.markings, near, far, .15, .018, .05, 0, 0xffc340);
@@ -241,9 +268,9 @@ export class ServiceMesh {
               streetLights--;
             }
           }
-          if (site.accessWindows && arrow && (!junction || Math.hypot(a.x - junction.x, a.z - junction.z) > 16)) {
+          if (!parking && site.accessWindows && arrow && (!junction || Math.hypot(a.x - junction.x, a.z - junction.z) > 16)) {
             for (const direction of a.direction ? [a.direction] : [-1, 1]) {
-              const offset = a.direction ? 0 : center + direction * (fork !== undefined ? aw / 2 : site.stationId !== undefined ? 2 : 3);
+              const offset = a.direction ? 0 : center + direction * (trunk ? scale(a, link.lane, 2) : fork !== undefined ? aw / 2 : site.stationId !== undefined ? 2 : 3);
               const p = (along: number, lateral = 0) => ({ x: a.x + (b.x - a.x) / length * along * direction + nx * (offset + lateral),
                 y: a.y + (b.y - a.y) / length * along * direction + ay * (offset + lateral),
                 z: a.z + (b.z - a.z) / length * along * direction + nz * (offset + lateral) });
@@ -256,6 +283,7 @@ export class ServiceMesh {
             }
           }
         }
+        if (site.crossroadSide) this.stationCrossing(site);
         if (site.mergeEnd) for (const side of this.options.oneWay ? [1] : [-1, 1]) for (const distance of [-490, -340, -265, 300, 455, 530]) {
           const direction = this.options.oneWay ? site.sample.routeId === 'back' ? -1 : 1 : side;
           const edge = site.ground.access.find(({ a }) => a.merge && a.side === side
@@ -342,6 +370,26 @@ export class ServiceMesh {
     this.landscaping.visible = this.treeTrunks.visible = sites.length > 0 && vegetation;
   }
 
+  private stationCrossing(site: ServiceArea) {
+    const { position, heading } = site.sample, { normal } = roadFrame(site.sample);
+    const width = roadProfile(this.options).outerHalfWidth;
+    const c = Math.cos(heading), s = Math.sin(heading);
+    const at = (across: number, along: number, flat = false) => {
+      const dx = c * across + s * along, dz = s * across - c * along;
+      return { x: position.x + dx, z: position.z + dz, y: position.y - (flat ? 0 : (normal.x * dx + normal.z * dz) / normal.y) };
+    };
+    for (const side of [-1, 1]) {
+      const x = side * (width + 2.4);
+      for (let d = -3.2; d <= 3.21; d += .8)
+        this.edge(this.markings, at(x - 1, d), at(x + 1, d), .42, .02, .055);
+      this.edge(this.markings, at(x + 2 * side, 0), at(x + 2 * side, side * 3.65), .32, .02, .055);
+      for (let d = 33; d <= 45; d += 3) {
+        const bay = -site.crossroadSide! * (width + d);
+        this.edge(this.markings, at(bay, 4.5 * side, true), at(bay, 9.6 * side, true), .12, .02, .055);
+      }
+    }
+  }
+
   private crossover(cross: ServiceCrossover, pad: ServicePad, pavement: PavementQuad, decks: number[], vertex: (p: ServicePoint, lift?: number) => Point): void {
     const ribbons = accessQuads(cross.access), rims = accessQuads(cross.access, 0.6), roof = cross.roof;
     const exposure = (p: ServicePoint) => Math.round(255 * (1 - crossoverShelter(cross, p.x, p.y, p.z)));
@@ -391,8 +439,28 @@ export class ServiceMesh {
     return width;
   }
 
+  private grow(mesh: InstancedMesh): void {
+    const capacity = mesh.instanceMatrix.count * 2;
+    const matrices = new Float32Array(capacity * 16);
+    matrices.set(mesh.instanceMatrix.array);
+    mesh.dispose();
+    mesh.instanceMatrix = new InstancedBufferAttribute(matrices, 16);
+    if (mesh.instanceColor) {
+      const colors = new Float32Array(capacity * 3);
+      colors.set(mesh.instanceColor.array);
+      mesh.instanceColor = new InstancedBufferAttribute(colors, 3);
+    }
+    if (mesh === this.markings) {
+      const exposure = new Uint8Array(capacity * 2).fill(255);
+      exposure.set(this.markingExposure.array);
+      mesh.geometry.dispose();
+      this.markingExposure = new InstancedBufferAttribute(exposure, 2, true);
+      mesh.geometry.setAttribute('markingExposure', this.markingExposure);
+    }
+  }
+
   private edge(mesh: InstancedMesh, a: ServicePoint, b: ServicePoint, width: number, height: number, lift: number, crossSlope = 0, color = 0xffffff): void {
-    if (mesh.count >= mesh.instanceMatrix.count) throw new Error('Service structure capacity exceeded');
+    if (mesh.count >= mesh.instanceMatrix.count) this.grow(mesh);
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, length = Math.hypot(dx, dz), overlap = 1 + 0.03 / length;
     this.matrix.set(-dz / length * width, 0, -dx * overlap, (a.x + b.x) / 2 - this.anchorX,
       crossSlope * width, height, -dy * overlap, (a.y + b.y) / 2 + lift,
@@ -590,7 +658,7 @@ export class ServiceMesh {
   }
 
   private box(mesh: InstancedMesh, pad: ServicePad, x: number, along: number, y: number, w: number, h: number, l: number, color: number, followGrade = false): void {
-    if (mesh.count >= mesh.instanceMatrix.count) throw new Error('Service area instance capacity exceeded');
+    if (mesh.count >= mesh.instanceMatrix.count) this.grow(mesh);
     const p = padPoint(pad, x, along, y), cos = Math.cos(pad.heading), sin = Math.sin(pad.heading);
     this.matrix.set(cos * w, 0, -sin * l, p.x - this.anchorX, 0, h, followGrade ? -pad.grade * l : 0, p.y,
       sin * w, 0, cos * l, p.z - this.anchorZ, 0, 0, 0, 1);

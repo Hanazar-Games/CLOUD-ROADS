@@ -9,18 +9,22 @@ const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * 
 // Ease off the grade over the first and last 10% of the road.
 export const approachGrade = (t: number) => t < .1 ? t * t / .18 : t > .9 ? 1 - (1 - t) ** 2 / .18 : (t - .05) / .9;
 
-function distancesAlong(path: ServicePoint[]) {
+export function distancesAlong(path: ServicePoint[]) {
   const lengths = [0];
   for (let i = 1; i < path.length; i++) lengths.push(lengths[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
   return lengths;
 }
 
+export function addAccessMedian(ground: ServiceGround, edges: ServiceGround['access'], halfWidth: number) {
+  for (const q of accessQuads(edges, 1.8 - halfWidth))
+    ground.barriers.push({ a: q.leftA, b: q.leftB }, { a: q.rightA, b: q.rightB });
+}
+
 export function accessInterchange(end: ServicePoint, center: RoadSample, samples: readonly RoadSample[], halfWidth: number,
-  layout: 'garage' | 'oneWay' | 'station', allowed?: (point: ServiceAccessPoint, merging: boolean) => boolean) {
-  const station = layout === 'station';
+  layout: 'garage' | 'oneWay') {
   const sides = layout === 'oneWay' ? [center.routeId === 'back' ? -1 : 1] : [-1, 1];
-  const c = Math.cos(center.heading), s = Math.sin(center.heading), upper = center.position.y + (station ? 10 : 14);
-  const reach = station ? 64 : 84, run = station ? 300 : 360;
+  const c = Math.cos(center.heading), s = Math.sin(center.heading), upper = center.position.y + 14;
+  const reach = 84, run = 360;
   const roadEdges = samples.slice(1).map((b, i) => ({ a: samples[i].position, b: b.position })), roadIndex = new RoadIndex(roadEdges);
   const point = (x: number, along: number, y = upper, halfWidth = 8): ServiceAccessPoint => ({
     x: center.position.x + c * x + s * along, z: center.position.z + s * x - c * along, y, slopeX: 0, slopeZ: 0, halfWidth,
@@ -48,25 +52,17 @@ export function accessInterchange(end: ServicePoint, center: RoadSample, samples
   const steps = Math.ceil(Math.hypot(span, endZ) / 5);
   for (let i = 1; i < steps; i++) {
     const t = i / steps, blend = smooth(t);
-    cross.push(point(reach + 8 + span * t, endZ * blend, upper + (end.y - upper) * blend,
-      station ? 8 - 4 * smooth(t * 3) : 8));
+    cross.push(point(reach + 8 + span * t, endZ * blend, upper + (end.y - upper) * blend));
   }
-  cross.push({ ...end, slopeX: 0, slopeZ: 0, halfWidth: station ? 4 : 8 }); paths.push(cross);
+  cross.push({ ...end, slopeX: 0, slopeZ: 0, halfWidth: 8 }); paths.push(cross);
   if (span < 12) return { paths, accessWindows, valid: false };
   const distances = distancesAlong(cross);
   for (const [i, p] of cross.entries()) p.forkDistance = distances[i] - (reach - start);
-  if (station) {
-    const begin = cross.length - steps - 1, total = distances.at(-1)! - distances[begin];
-    for (let i = begin; i < cross.length; i++) {
-      cross[i].y = upper + (end.y - upper) * approachGrade((distances[i] - distances[begin]) / total);
-    }
-  }
-  if (allowed && cross.some(p => !allowed(p, false))) return { paths, accessWindows, valid: false };
   for (const side of sides) for (const flow of [-1, 1]) {
     const startDistance = center.distance + flow * run, offset = side * (halfWidth - 2);
     const far = side < 0, direction = -flow * side;
     const high = far && flow > 0, deck = upper + (high ? 8.4 : 0);
-    const radius = far ? 38 : station ? 26 : 38;
+    const radius = 38;
     const anchor = far ? -40 : reach, lane = high ? -10 : -direction * 4;
     const along = lane + flow * radius;
     const path: ServiceAccessPoint[] = [];
@@ -107,7 +103,6 @@ export function accessInterchange(end: ServicePoint, center: RoadSample, samples
       p.y = plane + (p.y - plane) * blend; p.slopeX = -normal.x / normal.y * (1 - blend); p.slopeZ = -normal.z / normal.y * (1 - blend);
       const merging = i <= release || i <= 80 && Math.hypot(p.x - near.position.x, p.z - near.position.z) < halfWidth + 6;
       if (merging || i >= (far ? 123 : 102)) { p.merge = true; p.side = side; }
-      if (allowed && !allowed(p, merging)) return { paths, accessWindows, valid: false };
     }
     paths.push(path);
     const quads = accessQuads(path.slice(1).map((b, i) => ({ a: path[i], b })));
@@ -121,9 +116,16 @@ export function accessInterchange(end: ServicePoint, center: RoadSample, samples
   }
   const access = paths.flatMap(path => path.slice(1).map((b, i) => ({ a: path[i], b })));
   const valid = accessWindows.length === sides.length * 2 && access.every(({ a, b }) => Number.isFinite(a.y + b.y)
-    && Math.abs(b.y - a.y) / Math.hypot(b.x - a.x, b.z - a.z) < (station ? .16 : .18));
+    && Math.abs(b.y - a.y) / Math.hypot(b.x - a.x, b.z - a.z) < .18);
   if (!valid) return { paths, accessWindows, valid };
-  const ribbons = accessQuads(access), approach = samples.filter(sample => Math.abs(sample.distance - center.distance) < 650);
+  const approach = samples.filter(sample => Math.abs(sample.distance - center.distance) < 650);
+  const ground = rampGround(access, approach, halfWidth, accessWindows);
+  return { paths, accessWindows, ground, valid };
+}
+
+export function rampGround(access: ServiceGround['access'], approach: readonly RoadSample[], halfWidth: number,
+  accessWindows: readonly { start: number; end: number; side: number }[]) {
+  const ribbons = accessQuads(access);
   const main = roadBarrierQuads(approach, halfWidth + 0.3);
   const ground: ServiceGround = { pads: [], elevated: true, access, barriers: [] };
   const rails = ribbons.flatMap(q => [{ a: q.leftA, b: q.leftB }, { a: q.rightA, b: q.rightB }]);
@@ -132,5 +134,5 @@ export function accessInterchange(end: ServicePoint, center: RoadSample, samples
     rails.push(window.side < 0 ? { a: q.leftA, b: q.leftB } : { a: q.rightA, b: q.rightB });
   }
   ground.barriers = exposedBarriers(rails, [...ribbons, ...main]);
-  return { paths, accessWindows, ground, valid };
+  return ground;
 }

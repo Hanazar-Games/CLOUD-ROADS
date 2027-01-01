@@ -78,7 +78,7 @@ export class BiomeSystem {
     if (this.barren) {
       const shade = 0.88 + this.noise.fractal(x / 420, z / 420, 2) * 0.15 + Math.sin(height / 24) * 0.035;
       for (const kind of kinds) target.weights[kind] = kind === 'rock' ? 1 : 0;
-      const palette = this.terrain === 'moon' ? [0.24, 0.245, 0.25] : [0.42, 0.16, 0.075];
+      const palette = this.terrain === 'moon' ? [0.34, 0.35, 0.36] : [0.42, 0.16, 0.075];
       for (let i = 0; i < 3; i++) target.color[i] = palette[i] * shade;
       target.kind = 'rock'; target.humidity = 0; target.snowLine = Infinity;
       target.temperature = this.terrain === 'moon' ? -20 : -55;
@@ -93,6 +93,7 @@ export class BiomeSystem {
     target.temperature = warmth + climate * 1.6 - height * 0.006;
     target.humidity = humidity;
     target.snowLine = warmth / 0.006 + climate * (1.6 / 0.006) + variation * 100 - (humidity - 0.5) * 120;
+    if (this.terrain === 'glacial') target.snowLine = 500 + climate * 95 + variation * 120;
     const altitude = (18 - target.temperature) / 0.006 - (humidity - 0.5) * 220;
     const forest = smooth(450, 950, altitude);
     const treeline = smooth(1450, 2250, altitude);
@@ -138,16 +139,34 @@ export class BiomeSystem {
     }
     if (this.terrain === 'badlands') { target.color[0] *= 1.13; target.color[1] *= 0.78; target.color[2] *= 0.75; }
     if (this.terrain === 'karst') for (let channel = 0; channel < 3; channel++) target.color[channel] += weights.rock * [0.055, 0.065, 0.07][channel];
-    if (this.terrain === 'volcanic') for (let channel = 0; channel < 3; channel++) target.color[channel] *= 1 - weights.rock * [0.64, 0.62, 0.55][channel];
-    if (this.terrain === 'tundra') { target.color[0] += weights.alpine * 0.02; target.color[1] -= weights.alpine * 0.04; }
+    if (this.terrain === 'volcanic') {
+      const scoria = smooth(-.25, .6, meadow + variation * .7 + .25 * Math.sin(height / 13));
+      target.color[0] *= 1 - weights.rock * (.74 - .49 * scoria);
+      target.color[1] *= 1 - weights.rock * (.7 + .07 * scoria);
+      target.color[2] *= 1 - weights.rock * (.61 + .22 * scoria);
+    }
+    if (this.terrain === 'tundra') {
+      const moss = smooth(-.45, .32, variation + meadow * .4) * smooth(.65, 1, normalY) * (1 - snow);
+      target.color[0] += moss * .085;
+      target.color[1] += moss * .035;
+      target.color[2] *= 1 - moss * .58;
+    }
     if (this.terrain === 'glacial') {
-      target.color[0] *= .86;
-      target.color[2] += .05 * (weights.rock + weights.forest);
+      const ice = smooth(.22, .82, normalY) * (1 - snow) * smooth(290, 475, height + variation * 110);
+      target.color[0] *= .82;
+      target.color[1] += .19 * ice;
+      target.color[2] += .32 * ice + .08 * weights.rock;
+    }
+    if (this.autumn) {
+      const litter = soilCover * (.75 + variation * .25);
+      target.color[0] += .14 * litter;
+      target.color[1] += .025 * litter;
+      target.color[2] *= 1 - .38 * litter;
     }
     if (this.terrain === 'terraces') {
-      const grass = soilCover * (.7 + .3 * Math.sin(height * .22 + variation));
-      target.color[0] += .065 * grass;
-      target.color[1] += .075 * grass;
+      const grass = soilCover * (.55 + .45 * Math.sin(height * .35 + variation)) * smooth(.91, 1, normalY);
+      target.color[0] += .15 * grass;
+      target.color[1] += .13 * grass;
     }
     return target;
   }

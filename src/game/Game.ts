@@ -124,11 +124,8 @@ export class Game {
     this.scene.matrixWorldAutoUpdate = false;
     this.world = new World(this.scene, this.initialSeed, this.sharedMap?.options ?? seedOptions(this.initialSeed),
       this.sharedMap?.metroLayout ? { ...this.metroPreference, layout: this.sharedMap.metroLayout } : this.metroPreference);
-    this.worldSettings.write(this.world.options);
+    this.syncWorldControls();
     this.trafficControls = new TrafficControlPanel(() => this.world);
-    this.weather.setSeason(this.world.season);
-    this.sky.sun.setTerrain(this.world.options.terrain);
-    element<HTMLInputElement>('seed').value = this.initialSeed;
     this.driving = new DrivingSystem(this.scene, this.camera, this.input, () => this.world,
       () => this.walking?.active ? this.walking.person : undefined, () => this.settings.show('driving'));
     this.walking = new WalkingSystem(this.camera, this.input, () => this.world, () => this.driving.parked ? this.driving.car : undefined,
@@ -164,7 +161,7 @@ export class Game {
       return { source: { samples: w.road.samples, bridges: w.bridges, tunnels: w.tunnels, services: w.services, passes: w.passes,
         junctions: w.network.junctions.filter(j => j.route === w.network.active.id) }, revision: w.network.version, current,
         heading: this.driving.active ? car.heading + (car.speed < -0.1 ? Math.PI : 0) : this.walking.active ? person.heading : -this.camera.rotation.y,
-        context: `${terrainNames[w.options.terrain]} · ${w.season.extraterrestrial ? '低重力远行' : `${seasonNames[w.season.kind]} · ${weatherNames[this.weather.kind]}`}`,
+        context: `${terrainNames[w.height.landscapeAt(anchor.x, anchor.z)]} · ${w.season.extraterrestrial ? '低重力远行' : `${seasonNames[w.season.kind]} · ${weatherNames[this.weather.kind]}`}`,
         location: nearby ? '当前道路' : '附近主线路线（非匝道或车库内部）' };
     });
     this.cabinDialogs = new CabinDialogs(this.driving, () => this.input.clear(), () => this.setPaused(!this.paused), category => {
@@ -176,7 +173,7 @@ export class Game {
     this.garagePanel = new GaragePanel(() => this.world, point => {
       this.settings.close(); this.stopTravel(); this.walking.start(point); this.setPaused(false); this.canvas.focus();
     });
-    this.world.resetCamera(this.camera);
+    this.startingView();
     element('phase-label').textContent = '/ DRIVE';
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
@@ -510,7 +507,8 @@ export class Game {
       event.preventDefault();
       const seed = element<HTMLInputElement>('seed').value.trim();
       if (!seed) { element<HTMLInputElement>('seed').value = this.world.seed; return; }
-      this.loadSeed(seed, seed === this.world.seed ? this.world.options : seedOptions(seed, this.world.options));
+      const keep = seed === this.world.seed && !WORLD_TRIPS.has(seed);
+      this.loadSeed(seed, keep ? this.world.options : seedOptions(seed, this.world.options));
     }, { signal: this.events.signal });
     element('retry-world').addEventListener('click', () => this.loadSeed(this.world.seed), { signal: this.events.signal });
     element('random-world').addEventListener('click', () => {
@@ -597,6 +595,14 @@ export class Game {
       this.canvas.focus();
     }, { signal: this.events.signal });
     element('home').addEventListener('click', () => { this.settings.close(); this.resetCamera(); }, { signal: this.events.signal });
+    element('airport-interchange-view').addEventListener('click', () => {
+      this.settings.close();
+      this.resetCamera();
+      const { x, y, z } = this.world.road.generator.start.position;
+      this.camera.position.set(x - 235, y + 595, z + 340);
+      this.camera.lookAt(x, y + 10, z);
+      this.flight.reset(-this.camera.rotation.y, this.camera.rotation.x);
+    }, { signal: this.events.signal });
     element('crossing-view').addEventListener('click', () => {
       const view = this.world.inspectCrossing(this.camera);
       if (view) { this.flight.reset(view.heading, view.pitch); this.setPaused(false); }
@@ -748,6 +754,22 @@ export class Game {
     this.debug.show(false);
   }
 
+  private syncWorldControls(): void {
+    const { seed, season, options } = this.world;
+    this.worldSettings.write(options);
+    this.weather.setSeason(season);
+    this.sky.sun.setTerrain(options.terrain);
+    element<HTMLInputElement>('seed').value = seed;
+    const trips = element<HTMLSelectElement>('world-seed-preset');
+    if (WORLD_TRIPS.get(seed)?.terrain === options.terrain && element<HTMLSelectElement>('trip-seed-mode').value === 'preset') {
+      trips.value = seed;
+      trips.dispatchEvent(new Event('change'));
+    }
+    for (const id of ['weather-kind', 'season-kind']) element<HTMLSelectElement | HTMLFieldSetElement>(id).disabled = season.extraterrestrial;
+    element<HTMLInputElement>('fog-density').disabled = options.terrain === 'moon';
+    element<HTMLInputElement>('fog-visibility').disabled = season.extraterrestrial;
+  }
+
   private loadSeed(seed: string, options: Readonly<WorldOptions> = this.world.options, metro = this.currentMetroSettings()): boolean {
     if (this.contextLost) return false;
     const room = this.multiplayer.world;
@@ -768,11 +790,7 @@ export class Game {
       this.reflections.dispose();
       this.world.dispose();
       this.world = world;
-      this.weather.setSeason(world.season);
-      this.sky.sun.setTerrain(world.options.terrain);
-      for (const id of ['weather-kind', 'season-kind']) element<HTMLSelectElement | HTMLFieldSetElement>(id).disabled = world.season.extraterrestrial;
-      element<HTMLInputElement>('fog-density').disabled = world.options.terrain === 'moon';
-      element<HTMLInputElement>('fog-visibility').disabled = world.season.extraterrestrial;
+      this.syncWorldControls();
       this.world.traffic.density = Number(element<HTMLInputElement>('traffic-density').value);
       this.world.traffic.limit = Number(element<HTMLInputElement>('traffic-limit').value);
       this.world.traffic.scenario = element<HTMLSelectElement>('traffic-scenario').value as keyof typeof trafficScenarios;
@@ -785,10 +803,8 @@ export class Game {
       this.world.chunks.vegetation.enabled = element('vegetation-toggle').getAttribute('aria-pressed') === 'true';
       this.world.roadDebug.enabled = element('road-debug').getAttribute('aria-pressed') === 'true';
       this.world.furniture.enabled = element('lights-toggle').getAttribute('aria-pressed') === 'true';
-      element<HTMLInputElement>('seed').value = seed;
       element('world-link-status').textContent = '';
       element('world-link-text').hidden = true;
-      this.worldSettings.write(options);
       const elevation = absoluteElevation(options) ? ` · ${options.elevationMode === 'fixed' ? '固定往返' : '随机升降'} ${options.altitudeMin}–${options.altitudeMax} 米`
         : options.elevationMode === 'cycles' ? ` · 目标爬升 ${options.climbMin}–${options.climbMax} 米` : '';
       element('settings-status').textContent = `当前：${terrainNames[options.terrain]} · ${routeNames[options.routeStyle]} · 最大坡度 ${Math.round(options.maxGrade * 100)}% · ${roadNames[options.roadType]} · ${roadLayout(options)} · 单幅 ${options.roadWidth} 米${options.roadType === 'highway' ? ` · 最小半径 ${options.highwayRadius} 米` : ''}${elevation} · ${options.roadType === 'highway' ? `立交${options.interchanges ? '开启' : '关闭'}` : `岔路${options.junctions ? '开启' : '关闭'}`}`
@@ -845,14 +861,18 @@ export class Game {
     element('cloud-help').textContent = enabled ? '前往穿云起点，按住 Space 上升，Shift 下降。' : '云层已关闭 · 保留远景雾与所选天气。';
   }
 
+  private startingView(): void {
+    this.world.resetCamera(this.camera);
+    this.flight.reset(-this.camera.rotation.y, this.camera.rotation.x);
+  }
+
   private resetCamera(): void {
     this.stopTravel();
-    this.world.resetCamera(this.camera);
+    this.startingView();
     this.camera.fov = 65;
     this.camera.updateProjectionMatrix();
     for (const id of ['drive-toggle', 'walk-toggle', 'road-view', 'hairpin-view', 'bridge-view', 'junction-view', 'crossing-view',
       'tunnel-view', 'lights-view', 'service-view', 'pass-view', 'landmark-view', 'shared-bridge-view']) element<HTMLButtonElement>(id).disabled = true;
-    this.flight.reset();
     this.setPaused(false);
     this.setClouds(this.clouds.enabled);
     this.canvas.focus();

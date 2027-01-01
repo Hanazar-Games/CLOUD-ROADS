@@ -24,6 +24,27 @@ const station = (): ServiceArea => {
     ground: { access, barriers, pads: [], elevated: false } };
 };
 
+it('grows markings, tint and weather data together for overlapping airport and station render windows', () => {
+  const mesh = new ServiceMesh(new Scene(), DEFAULT_OPTIONS, terrain);
+  const airport = { ...station(), airport: true, stationId: undefined };
+  const points = Array.from({ length: 3601 }, (_, i) => ({ x: i * 4, y: 30, z: 90, halfWidth: 10, slopeX: 0, slopeZ: 0 }));
+  airport.ground.access = points.slice(1).map((b, i) => ({ a: points[i], b }));
+  const original = mesh.markings.instanceMatrix.count;
+  mesh.update([station(), airport], 1, 0, 0);
+  const { markings } = mesh;
+  expect(markings.count).toBeGreaterThan(original);
+  expect(markings.instanceColor?.count).toBe(markings.instanceMatrix.count);
+  const mask = markings.geometry.getAttribute('markingExposure');
+  expect(mask.count).toBe(markings.instanceMatrix.count);
+  expect(mask.getX(markings.count - 1)).toBe(1);
+  const matrix = new Matrix4();
+  markings.getMatrixAt(0, matrix);
+  expect(matrix.determinant()).not.toBe(0);
+  mesh.update([station()], 2, 0, 0);
+  expect(markings.count).toBeLessThan(original);
+  mesh.dispose();
+});
+
 it('retains the pavement when the ocean route streams the next 96 m without changing its station approaches', () => {
   const seed = 'CLOUD-OCEAN', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
   const height = new HeightFunction(seed, options.terrain, options.roadType, options);

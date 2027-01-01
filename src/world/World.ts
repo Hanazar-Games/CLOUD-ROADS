@@ -1,10 +1,12 @@
 import { Group, Vector3, type PerspectiveCamera, type Scene } from 'three';
 import { HeightFunction } from '../terrain/HeightFunction';
+import { startingCrater } from '../terrain/Volcanoes';
 import { TerrainWorkers } from '../terrain/TerrainWorkers';
 import { ChunkManager } from './ChunkManager';
 import { CHUNK_SIZE, FAST_FLIGHT_SPEED } from './ChunkPlanner';
 import { FloatingOrigin } from './FloatingOrigin';
 import { RoadSpine } from '../road/RoadSpine';
+import { airportInterchange } from '../aviation/AirportInterchange';
 import { RoadNetwork } from '../road/RoadNetwork';
 import { RoadDebug } from '../road/RoadDebug';
 import type { RoadSample } from '../road/RoadSegment';
@@ -135,6 +137,7 @@ export class World {
   private renderX = Infinity;
   private renderZ = Infinity;
   private garageEntrance?: ServiceArea;
+  private airportLinks: ServiceArea[] = [];
   private garagePlacementVersion = -1;
 
   constructor(scene: Scene, readonly seed: string, readonly options: Readonly<WorldOptions> = DEFAULT_OPTIONS, metro: MetroSettings = DEFAULT_METRO_SETTINGS) {
@@ -164,7 +167,6 @@ export class World {
     });
     const road = new RoadSpine(this.height.mainRoad);
     this.network = new RoadNetwork(seed, this.height, options, road);
-    for (const route of this.network.routes) route.road.openings.push({ start: 0, end: 24, side: 0 });
     this.roadDebug = new RoadDebug(this.groundScenery);
     this.roadMesh = new RoadMesh(this.groundScenery, options, undefined, this.pavementTextures);
     this.bridgeMesh = new BridgeMesh(this.groundScenery, options);
@@ -211,7 +213,31 @@ export class World {
     this.roadReady = false;
     this.origin.reset();
     this.chunks.setOrigin(0, 0);
-    camera.position.set(128, this.height.sample(128, 128) + 450, 128);
+    const { terrain, water, mountainDensity, waterCoverage } = this.options;
+    if (terrain === 'volcanic') {
+      const { x, z } = startingCrater(this.height.noise, mountainDensity);
+      const rim = Math.max(this.height.sample(x + 135, z), this.height.sample(x, z + 135));
+      camera.position.set(x + 585, Math.max(rim + 520, this.height.sample(x + 585, z - 325) + 360), z - 325);
+      camera.lookAt(x, rim - 70, z);
+      return;
+    }
+    const height = this.height.sample(128, 128);
+    const view = (west: number, down: number, altitude = 450) => {
+      camera.position.set(128, height + altitude, 128);
+      camera.rotation.set(-down, west, 0, 'YXZ');
+    };
+    switch (terrain) {
+      case 'alpine': return this.options.routeStyle >= 3 ? view(.52, .53) : view(0, .25);
+      case 'moon': return view(1.34, .74);
+      case 'mars': return view(.62, .83);
+      case 'ocean': return view(waterCoverage === 100 ? .14 : .62, .68);
+      case 'glacial': return view(.57, .56, 630);
+      case 'karst': case 'badlands': case 'desert': return view(1.07, .42);
+      case 'terraces': return view(.85, .5, 365);
+      case 'mixed': return view(.74, .57);
+      case 'autumn': case 'forest': return view(.48, .55, 310);
+      default: return water === 'lakes' ? view(.61, .68) : view(.52, .53);
+    }
   }
 
   private updateGarageLights(viewer: { x: number; y: number; z: number }): void {
@@ -249,12 +275,13 @@ export class World {
     }
     const fastFlight = (flightSpeed ?? 0) >= FAST_FLIGHT_SPEED;
     this.roadReady = this.network.update(position.x, position.z, travelPosition?.y, Math.max(4000, (this.chunks.viewRadius + 2) * 256 + 1600));
+    if (this.roadReady && !this.airportLinks.length) this.airportLinks = airportInterchange(this.network.routes, this.options);
     if (this.roadReady && !this.garageEntrance && this.garagePlacementVersion !== this.network.version) {
       this.garagePlacementVersion = this.network.version;
       for (const route of this.network.routes.filter(route => (route.id === 'root' || route.id === 'back') && route.ready)) {
         const crossings = this.crossingPlanner.plan([route.road.samples], RoadCorridor.fromSamples(route.road.samples, route.bridges, this.options, route.tunnels));
         this.garageEntrance = placeRoadGarage(this.garage, route.road.samples, this.height, roadProfile(this.options).outerHalfWidth,
-          route.services, crossings.flatMap(site => site.samples.map(p => p.position)), this.options.oneWay);
+          [...route.services, ...this.airportLinks], crossings.flatMap(site => site.samples.map(p => p.position)), this.options.oneWay);
         if (this.garageEntrance) break;
       }
       if (this.garageEntrance) this.networkVersion = -1;
@@ -263,6 +290,10 @@ export class World {
     const roadChanged = this.networkVersion !== this.network.version;
     if (this.roadReady && ((!fastFlight && roadChanged) || Math.hypot(position.x - this.renderX, position.z - this.renderZ) > routeRefreshDistance)) {
       const entrance = this.garageEntrance;
+      for (const link of this.airportLinks) {
+        const route = this.network.routes.find(r => r.id === (link.sample.routeId ?? 'root'))!;
+        if (route.road.samples[0]?.distance === 0) route.tunnels = openTunnelAccess(route.tunnels, [link]);
+      }
       if (entrance?.accessWindows) {
         const route = this.network.routes.find(r => r.id === (entrance.sample.routeId ?? 'root'));
         if (route) route.tunnels = openTunnelAccess(route.tunnels, entrance.accessWindows);
@@ -391,15 +422,17 @@ export class World {
       : { id: -3, sample: this.road.samples[0], start: -Infinity, end: -Infinity, ground: garage.ground });
     const protection = this.network.junctions.filter(j => j.protection).map(j => ({ id: -4, sample: j.sample, start: j.distance - 24,
       end: j.ramps.at(-1)!.sample.distance + 304, ground: j.protection! }));
-    this.connections = [...interchanges, ...protection, ...garageAccess];
+    const airport = this.airportLinks.filter(link => this.renderRoutes.some(route =>
+      route.id === (link.sample.routeId ?? 'root') && route.source.samples[0]?.distance === 0));
+    this.connections = [...interchanges, ...protection, ...garageAccess, ...airport];
     const grounds = [...this.renderServices.filter(site => site !== this.garageEntrance).map(site => site.ground), ...this.connections.map(site => site.ground)];
     this.renderServices.push(...garageAccess.filter(site => !this.renderServices.includes(site)));
     this.corridor = new RoadCorridor(corridors.flatMap(corridor => corridor.edges), this.options, grounds);
     const approaches = stationRoads(this.height, this.renderSamples, this.renderTunnels, this.corridor, z);
     this.connections = [...this.connections, ...approaches];
-    this.renderServices.push(...approaches);
+    this.renderServices.push(...airport, ...approaches);
     for (const route of this.renderRoutes) {
-      route.services = [...route.services, ...approaches.filter(site => (site.sample.routeId ?? 'root') === route.id)];
+      route.services = [...route.services, ...airport.concat(approaches).filter(site => (site.sample.routeId ?? 'root') === route.id)];
     }
     const stationAccess = new RoadIndex(approaches.flatMap(road => road.ground.access));
     this.crossings = this.crossingPlanner.plan(this.renderRoutes.map(route => route.source.samples), this.corridor)

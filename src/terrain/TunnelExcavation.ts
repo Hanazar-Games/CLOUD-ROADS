@@ -7,14 +7,14 @@ import { ROAD_START } from '../road/RoadSegment';
 import { CHUNK_SIZE } from '../world/ChunkPlanner';
 import type { CorridorEdge } from '../road/RoadCorridor';
 import { RoadIndex } from '../road/RoadIndex';
-import { roadProfile } from '../road/RoadProfile';
+import { accessRoadProfile, roadProfile } from '../road/RoadProfile';
 import type { WorldOptions } from '../world/WorldOptions';
 import type { TerrainData } from './TerrainGenerator';
 
 type Plane = [number, number, number, number];
 
-function airportRamps(originX: number, originZ: number): Plane[][] {
-  const { west, east, portal, halfWidth } = AIRPORT_ACCESS;
+function airportRamps(originX: number, originZ: number, halfWidth: number): Plane[][] {
+  const { west, east, portal } = AIRPORT_ACCESS;
   const z = ROAD_START.z - originZ;
   if (z < -halfWidth || z > CHUNK_SIZE + halfWidth) return [];
   const cuts: Plane[][] = [];
@@ -50,7 +50,7 @@ export function excavateTunnelMouths(data: TerrainData, topology: Uint16Array, r
       }
     }
   }
-  const ramps = airportRamps(originX, originZ);
+  const ramps = airportRamps(originX, originZ, accessRoadProfile(options).halfWidth);
   if (!edges.length && !ramps.length) return data;
   const index = new RoadIndex(edges), profile = roadProfile(options), reach = profile.outerHalfWidth + 8;
   const volumes = new Map<number, Plane[][]>();

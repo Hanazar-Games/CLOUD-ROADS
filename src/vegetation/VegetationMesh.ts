@@ -12,6 +12,9 @@ interface PlantBatch {
   key: string; layer: number; x: number; z: number; mesh: InstancedMesh; entries: PlantInstance[]; min: number; max: number;
 }
 const KINDS = ['pine', 'cactus', 'broadleaf', 'shrub', 'rock', 'grass', 'pine', 'cactus', 'broadleaf', 'meadow', 'flowers', 'flowerSpikes', 'autumn', 'autumn', 'pine', 'cactus', 'broadleaf', 'autumn', 'shrub', 'rock', 'grass', 'palm', 'palm', 'palm'] as const;
+const stone: Partial<Record<SeasonState['terrain'], string>> = {
+  moon: '#c2c6ce', mars: '#c77d56', volcanic: '#544948', badlands: '#d99772', desert: '#eac195', dunes: '#eed3a5',
+};
 const distantLayer = (layer: number) => layer >= 6 && layer <= 8 || layer === 13 || layer === 23;
 const detailLevel = (layer: number) => distantLayer(layer) ? 'distant' : layer >= 14 && layer !== 21 ? 'middle' : 'near';
 const deciduous = (layer: number) => KINDS[layer] === 'broadleaf' || KINDS[layer] === 'autumn';
@@ -21,7 +24,7 @@ export class VegetationMesh {
   readonly insects = new FlowerInsects();
   private readonly swarm = { x: Infinity, y: 0, z: 0, anchorX: 0, anchorZ: 0 };
   private readonly materials = KINDS.map(() => new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
-  private readonly geometries = KINDS.map((kind, layer) => plantGeometry(kind === 'autumn' ? 'broadleaf' : kind, detailLevel(layer)));
+  private readonly geometries = KINDS.map((kind, layer) => plantGeometry(kind, detailLevel(layer)));
   private readonly bare = KINDS.map((_, layer) => deciduous(layer) ? plantGeometry('bare', detailLevel(layer)) : null);
   private readonly blossom = KINDS.map((_, layer) => deciduous(layer) ? plantGeometry('blossom', detailLevel(layer)) : null);
   private readonly seedheads = plantGeometry('seedheads');
@@ -72,7 +75,7 @@ export class VegetationMesh {
     if (this.season !== season) this.materials.forEach((material, layer) => seasonMaterial(material, season,
       deciduous(layer) ? 'foliage' : KINDS[layer] === 'pine' || KINDS[layer] === 'palm' ? 'evergreen' : ['grass', 'meadow', 'shrub'].includes(KINDS[layer]) ? 'grass' : 'structure'));
     this.season = season;
-    for (const layer of [4, 19]) this.materials[layer].color.set(season.terrain === 'moon' ? '#c2c6ce' : season.terrain === 'mars' ? '#c77d56' : '#ffffff');
+    for (const layer of [4, 19]) this.materials[layer].color.set(stone[season.terrain] ?? '#ffffff');
     for (const batch of this.batches.values()) {
       const geometry = this.geometry(batch.layer);
       if (batch.mesh.geometry !== geometry) { batch.mesh.geometry = geometry; batch.mesh.computeBoundingSphere(); }

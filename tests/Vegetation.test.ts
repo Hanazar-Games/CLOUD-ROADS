@@ -42,8 +42,19 @@ describe('streamed vegetation', () => {
     expect(Array.from({ length: far.length / 7 }, (_, i) => far[i * 7 + 5])).toContain(10);
     mesh.setChunk('0,0', 0, 0, plants); mesh.update(0, 0);
     expect(count(scene, 'autumn')).toBeGreaterThan(50);
+    const checkCrown = (name: string) => {
+      const { geometry } = batches(scene, name)[0];
+      const color = geometry.getAttribute('color'), position = geometry.getAttribute('position');
+      let red = 0, green = 0;
+      for (let i = 0; i < color.count; i++) if (position.getY(i) > 8) {
+        red += color.getX(i); green += color.getY(i);
+      }
+      expect(red).toBeGreaterThan(green * 1.4);
+    };
+    checkCrown('autumn');
     mesh.setViewCenter(6, 0); mesh.update(0, 0);
     expect(count(scene, 'autumn')).toBe(0); expect(count(scene, 'autumn-distant')).toBeGreaterThan(10);
+    checkCrown('autumn-distant');
     mesh.removeChunk('0,0'); mesh.update(0, 0); expect(mesh.count).toBe(0); mesh.dispose();
     expect(scene.children).toHaveLength(0);
   });

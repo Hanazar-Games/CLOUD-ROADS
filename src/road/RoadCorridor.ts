@@ -94,15 +94,19 @@ export class RoadCorridor {
     return nearest ? Math.sqrt(nearest.distanceSquared) : Infinity;
   }
 
-  shoreDistance(x: number, z: number, belowBridge = false): number {
+  shoreDistance(x: number, z: number, belowBridge: boolean, waterLevel: number): number {
     if (belowBridge) {
       this.shoreIndex ??= new RoadIndex(this.edges.filter(({ a, b }) => a.ground || b.ground));
       return Math.sqrt(this.shoreIndex.nearest(x, z, RADIUS)?.distanceSquared ?? Infinity);
     }
     const surface = this.distance(x, z, RADIUS, true);
     if (this.surfaceIndex === this.index) return surface;
-    // Only the bore needs clearance underground. Portals retain the full surface buffer.
-    return Math.min(surface, this.distance(x, z, RADIUS - 20) + 20);
+    const bore = this.index.nearest(x, z, RADIUS - 20);
+    if (!bore) return surface;
+    const { a, b } = this.edges[bore.index];
+    // Let water cross deep bores below the 18 m bed and 12 m tunnel envelope.
+    const depth = waterLevel - (a.y + (b.y - a.y) * bore.t);
+    return Math.min(surface, Math.sqrt(bore.distanceSquared) + 20 + Math.max(0, depth - 30) * 2);
   }
 
   crossesBelow(sample: RoadSample, radius: number, sharedRail = false): boolean {

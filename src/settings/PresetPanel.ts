@@ -7,6 +7,7 @@ import { transmissionTuning } from '../vehicle/Transmission';
 import { steeringTuning } from '../vehicle/VehiclePhysics';
 import { graphicsControls as graphics, graphicsLabel, visualControls } from '../game/GraphicsSettings';
 import { roadNames, terrainNames, type WorldOptions } from '../world/WorldOptions';
+import { seedOptions } from '../world/WorldSeed';
 import { parsePreset, parsePresetFile, presetFilename, PresetStore, PRESET_MAX_BYTES, type PresetFile, type SettingRules, type SettingsPreset } from './SettingsPreset';
 
 const controls = ['vehicle-kind', 'hud-style', 'beginner-mode', 'vehicle-energy', 'ev-regeneration', 'transmission-mode', 'vehicle-max-speed', 'vehicle-power', 'vehicle-brake', 'vehicle-steering',
@@ -129,7 +130,7 @@ export class PresetPanel {
   restoreStartup(seed?: string): boolean {
     try {
       const preset = this.store.startup(); if (!preset) return false;
-      this.apply(seed ? { ...preset, seed } : preset);
+      this.apply(seed ? { ...preset, seed, world: seedOptions(seed, preset.world) } : preset);
       setUserMessage(element('startup-status'), `已恢复「{name}」${seed ? '，使用链接中的世界种子' : ''}。`, { name: preset.name });
       return true;
     } catch (error) { this.error(error); return false; }

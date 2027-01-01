@@ -5,9 +5,34 @@ import { MetroLine } from '../src/metro/MetroLine';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { DEFAULT_OPTIONS, terrainNames, validWorldOptions, WORLD_TRIPS, type TerrainKind } from '../src/world/WorldOptions';
-import { journeyOptions } from '../src/world/WorldSeed';
+import { journeyOptions, seedOptions } from '../src/world/WorldSeed';
 
 const layout = serviceLayout(DEFAULT_METRO_SETTINGS);
+
+test('resolves every named trip from its seed without inheriting the last landscape', () => {
+  const previous = { ...DEFAULT_OPTIONS, terrain: 'moon' as const, roadWidth: 12 };
+  for (const [seed, preset] of WORLD_TRIPS) {
+    expect(seedOptions(seed, previous)).toEqual({ ...DEFAULT_OPTIONS, ...preset });
+    expect(seedOptions(seed)).toEqual(seedOptions(seed, previous));
+  }
+  expect(seedOptions('my own seed', previous)).toEqual(previous);
+});
+
+test('offers a playable trip for each terrain, including deserts and other planets', () => {
+  const terrains = new Set<string>();
+  for (const preset of WORLD_TRIPS.values()) {
+    expect(validWorldOptions({ ...DEFAULT_OPTIONS, ...preset })).toBe(true);
+    terrains.add(preset.terrain!);
+  }
+  expect([...terrains].sort()).toEqual(Object.keys(terrainNames).sort());
+});
+
+test.each(['CLOUD-LUNA', 'CLOUD-MARS'])('keeps rocky outcrops and suppresses plants on %s', seed => {
+  const generator = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
+  const { vegetation } = generator.generate(-1, 0, 16);
+  expect(vegetation.length).toBeGreaterThan(0);
+  for (let i = 5; i < vegetation.length; i += 7) expect(vegetation[i]).toBe(5);
+});
 
 test('new trips vary the landscape and water reproducibly while retaining driver controls', () => {
   const options = { ...DEFAULT_OPTIONS, highwayRadius: 900, valleyWidth: 1700, maxGrade: .09 };
@@ -43,7 +68,8 @@ test.each(Object.keys(terrainNames) as TerrainKind[])('loads the rail corridor o
   const line = generator.height.metroLine, at = line.stationX(9);
   const { x, z } = railWorld(at, line.centerZ(at));
   const tile = generator.generate(Math.floor(x / 256), Math.floor(z / 256), 8);
-  expect(tile.positions.every(Number.isFinite) && tile.normals.every(Number.isFinite)).toBe(true);
+  for (const data of [tile.positions, tile.normals, tile.colors, tile.vegetation]) expect(data.every(Number.isFinite)).toBe(true);
+  expect(tile.positions.length).toBeGreaterThan(0);
 });
 
 test('varies the location of bend apexes between equally spaced stops', () => {

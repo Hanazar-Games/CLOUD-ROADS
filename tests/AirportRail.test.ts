@@ -211,7 +211,7 @@ test.each([1, 4, 40])('the airport tracks clear the road tunnel below at a grade
     for (let lane = 0; lane < AIRPORT_PLATFORM_COUNT; lane++) {
       const point = line.track(x, 'airport', lane);
       const offset = railPose(point).x - HUB_LAYOUT.worldX;
-      expect(offset).toBeGreaterThan(AIRPORT_ACCESS.start);
+      expect(offset).toBeGreaterThan(AIRPORT_ACCESS.west);
       expect(offset).toBeLessThan(AIRPORT_ACCESS.end);
       const roof = line.roofSurface(x, point.z)!;
       expect(airportAccessHeight(offset) + 9).toBeLessThan(point.y - 1);

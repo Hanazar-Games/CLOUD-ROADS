@@ -10,6 +10,7 @@ import { railLocal, railWorld } from '../src/metro/RailFrame';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { RoadNetwork } from '../src/road/RoadNetwork';
 import { hasRoadBarrier } from '../src/road/RoadProtection';
+import { destinationBoards } from '../src/road/DestinationBoards';
 import { RoadSpine } from '../src/road/RoadSpine';
 import { accessQuads, ribbonHeight } from '../src/road/SurfaceRibbon';
 import { DrivingSurface } from '../src/vehicle/DrivingSurface';
@@ -45,9 +46,11 @@ it.each([320, 420])('rejects obstructed ocean approaches and keeps all roads cle
   const distance = corridor.distance.bind(corridor);
   corridor.distance = (...args) => { probes++; return distance(...args); };
   const roads = stationRoads(height, samples, tunnels, corridor, target.z);
-  expect(connections.map(site => site.stationId)).toEqual([12, 13, 14]);
+  expect(connections.map(site => site.stationId).sort()).toEqual([12, 13, 14]);
   expect(roads.map(site => site.stationId)).toEqual([12, 13]);
-  expect(roads[1].sample.distance).not.toBe(connections[1].sample.distance);
+  expect(roads[0].accessWindows).toHaveLength(2);
+  expect(roads[1].sample).toBe(roads[0].sample);
+  expect(roads[1].accessWindows).toEqual([]);
   for (const { ground } of roads) {
     expect(ground.access.every(({ a }) => a.cutRadius !== undefined)).toBe(true);
     expect(ground.access.every(({ b }) => b.cutRadius !== undefined)).toBe(true);
@@ -55,6 +58,32 @@ it.each([320, 420])('rejects obstructed ocean approaches and keeps all roads cle
       expect(corridor.services.overlapsFootprint({ minX: p.x, maxX: p.x, minZ: p.z, maxZ: p.z }, 8, -Infinity, Infinity)).toBe(false);
   }
   expect(probes).toBeLessThan(8000);
+});
+
+it.each([1, 2, 3])('widens highway station links to %i lanes per direction between the crossing and forecourt', roadLanes => {
+  const roadWidth = roadLanes * 3 + 3;
+  const { connections, surface } = setup(2, false, 'CLOUD-ROAD-001', { roadType: 'highway', roadWidth, roadLanes });
+  const site = connections.find(s => s.stationId === 2)!;
+  const wide = site.ground.access.filter(({ a, b }) => a.halfWidth === roadWidth + 4.4 && b.halfWidth === a.halfWidth);
+  expect(wide.length).toBeGreaterThan(5);
+  const { a, b } = wide[Math.floor(wide.length / 2)];
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const at = (offset: number) => ({ x: a.x + (a.z - b.z) * offset / length, z: a.z + (b.x - a.x) * offset / length, y: a.y + .015 });
+  const terrain = new ServiceTerrain([site.ground]);
+  for (const side of [-1, 1]) {
+    const shoulder = at(side * (a.halfWidth! + 5.5));
+    expect(terrain.height(shoulder.x, shoulder.z, a.y + 80, Infinity, 10)).toBeLessThan(a.y);
+    const near = at(side * 4);
+    expect(surface.constrainWalker(at(0), near.x, near.z)).toBe(true);
+    for (let lane = 0; lane < roadLanes; lane++) {
+      const p = at(side * (3.2 + roadWidth / roadLanes * (lane + .5)));
+      surface.level = p.y;
+      expect(surface.sample(p.x, p.z).loose).not.toBe(true);
+      expect(surface.constrainWalker(p, near.x, near.z)).toBe(false);
+    }
+  }
+  expect(site.ground.access.find(e => e.a.merge)?.a.halfWidth).toBe(4);
+  expect(site.ground.access.some(e => e.a.taxi === 3 && e.a.halfWidth === 5.5)).toBe(true);
 });
 
 it.each([[0, false], [1, false], [2, false], [4, false], [14, false], [8, true]] as const)(
@@ -69,13 +98,8 @@ it.each([[0, false], [1, false], [2, false], [4, false], [14, false], [8, true]]
     const context = { seed: route.seed, options, bridges: route.bridges, tunnels: route.tunnels, services: [site] };
     expect(hasRoadBarrier(context, sample, accessWindows![0].side)).toBe(false);
     const ribbons = accessQuads(ground.access);
-    if (accessWindows?.length === 1) {
-      const first = ribbons[0];
-      for (const p of [first.leftA, first.rightA]) {
-        const near = route.road.nearest(p.x, p.z)!;
-        expect(Math.hypot(p.x - near.position.x, p.z - near.position.z)).toBeLessThan(near.width / 2 + 1.2);
-      }
-    }
+    expect(site.crossroadSide).toBeDefined();
+    expect(accessWindows?.map(w => w.side).sort()).toEqual([-1, 1]);
     const level = (x: number, z: number) => ribbons.map(q => ribbonHeight(q, x, z)).find(h => h !== undefined);
     expect(level(target.x, target.z)).toBeCloseTo(elevation + court.startY, 1);
     const plan = line.hallPlan(station);
@@ -95,51 +119,31 @@ it.each([[0, false], [1, false], [2, false], [4, false], [14, false], [8, true]]
       surface.level = a.y + .015;
       expect(surface.sample(a.x, a.z).height).toBeCloseTo(a.y + .015, 2);
     }
-    const a = ground.access[0].a;
+    const { a, b } = ground.access.find(e => e.a.merge)!;
     const body = { x: a.x, z: a.z, y: a.y + .015 };
-    expect(surface.constrainWalker(body, ground.access[0].b.x, ground.access[0].b.z)).toBe(false);
+    expect(surface.constrainWalker(body, b.x, b.z)).toBe(false);
+    if (site.crossroadSide) {
+      const edge = ground.access[0];
+      expect(surface.constrainWalker({ ...edge.a }, edge.b.x, edge.b.z)).toBe(true);
+    }
   });
 
-it('joins the station forecourt to both carriageways with a continuous overpass when space permits', () => {
-  const { connections, samples, target, line, station } = setup(3, true);
+it('uses a level crossroads even when the station has room for a stack', () => {
+  const { connections, target, station } = setup(3, true);
   const site = connections.find(s => s.stationId === station.id)!;
-  expect(site.accessWindows).toHaveLength(4);
-  expect(new Set(site.accessWindows!.map(w => w.side)).size).toBe(2);
+  expect(site.accessWindows?.map(w => w.side).sort()).toEqual([-1, 1]);
+  expect(site.ground.elevated).toBe(false);
   const deck = accessQuads(site.ground.access);
   const at = (x: number, z: number) => deck.flatMap(q => ribbonHeight(q, x, z) ?? []);
-  const center = samples.find(p => p === site.sample)!.position;
-  expect(Math.max(...at(center.x, center.z))).toBeGreaterThan(center.y + 8);
+  const center = site.sample.position;
+  expect(Math.max(...at(center.x, center.z))).toBeCloseTo(center.y);
   expect(at(target.x, target.z).length).toBeGreaterThan(0);
-  for (const { a, b } of site.ground.access) {
-    const local = railLocal(a.x, a.z);
-    expect(local.z).toBeLessThan(line.centerZ(local.x) - 15);
-    expect(Math.abs(a.y - b.y)).toBeLessThan(Math.hypot(a.x - b.x, a.z - b.z) * .161);
-  }
 });
 
-it('allows a sedan to merge onto the station bridge without catching a guardrail', () => {
-  const { connections, surface } = setup(3, true);
-  const site = connections.find(s => s.stationId === 3)!;
-  expect(site.accessWindows).toHaveLength(4);
-  const car = new VehiclePhysics('sedan');
-  let tested = 0;
-  for (const { a, b } of site.ground.access) {
-    if (!a.direction) continue;
-    const [from, to] = a.direction > 0 ? [a, b] : [b, a];
-    surface.level = from.y;
-    car.reset(from.x, from.z, Math.atan2(to.x - from.x, from.z - to.z), surface.sample);
-    car.x = to.x; car.z = to.z;
-    expect(surface.constrain(car, from.x, from.z)).toBe(false);
-    expect(surface.sample(to.x, to.z).height).toBeCloseTo(to.y, 1);
-    tested++;
-  }
-  expect(tested).toBeGreaterThan(500);
-});
-
-it('reroutes a station bridge when another road occupies its deck height', () => {
+it('reroutes a station approach around another road', () => {
   const { connections, height, samples, tunnels, corridor, target, options } = setup(3, true);
   const site = connections.find(s => s.stationId === 3)!;
-  expect(site.accessWindows).toHaveLength(4);
+  expect(site.accessWindows).toHaveLength(2);
   const center = site.sample.position;
   const p = { x: center.x + 55, z: center.z, y: center.y + 10, nx: 0, ny: 1, nz: 0, ground: 0 };
   const obstacle = { a: { ...p, z: p.z - 45 }, b: { ...p, z: p.z + 45 } };
@@ -233,15 +237,37 @@ it('reserves the hillside station entrance before choosing a service area', () =
   expect(connections.some(s => s.stationId === station.id)).toBe(true);
 });
 
-it('peels away from the driving lane on a gradual ramp before turning into the forecourt', () => {
-  const { connections, station } = setup(2);
+it.each(['mountain', 'avenue', 'highway'] as const)('opens both sides of a %s station crossroads with a drivable opposite arm', roadType => {
+  const { connections, station, samples, surface, options, corridor } = setup(2, false, 'CLOUD-ROAD-001', { roadType });
   const road = connections.find(s => s.stationId === station.id)!;
-  const { a, b } = road.ground.access[0];
-  const { heading } = road.sample;
-  const tangent = ((b.x - a.x) * Math.sin(heading) - (b.z - a.z) * Math.cos(heading)) / Math.hypot(b.x - a.x, b.z - a.z);
-  expect(Math.abs(tangent)).toBeGreaterThan(.64);
-  expect(road.end - road.start).toBeGreaterThan(15);
+  const { heading, position } = road.sample;
+  expect(road.accessWindows?.map(w => w.side).sort()).toEqual([-1, 1]);
+  const signs = destinationBoards(samples, [road], [], [], [], false);
+  const car = new VehiclePhysics('sedan');
+  for (const side of [-1, 1]) {
+    expect(hasRoadBarrier({ seed: '', options, bridges: [], tunnels: [], services: [road] }, road.sample, side)).toBe(false);
+    expect(signs.some(b => b.side === side && b.label.includes(station.name))).toBe(true);
+    car.reset(position.x, position.z, heading + side * Math.PI / 2, surface.sample);
+    for (let d = 1; d <= corridor.roadHalfWidth + 10; d++) {
+      const { x, z } = car;
+      car.x = position.x + Math.cos(heading) * side * d;
+      car.z = position.z + Math.sin(heading) * side * d;
+      const contact = surface.sample(car.x, car.z);
+      expect(contact.loose).not.toBe(true);
+      car.y = contact.height;
+      expect(surface.constrain(car, x, z)).toBe(false);
+    }
+  }
   expect(road.ground.access.some(edge => edge.a.junction)).toBe(true);
+});
+
+it.each([false, true])('uses an at-grade highway station junction with one-way traffic set to %s', oneWay => {
+  const { connections, station } = setup(1, false, 'CLOUD-ROAD-001', { roadType: 'highway', roadWidth: 12, oneWay, interchanges: false });
+  const site = connections.find(s => s.stationId === station.id)!;
+  expect(site.ground.elevated).toBe(false);
+  expect(site.crossroadSide).toBeDefined();
+  expect(site.accessWindows?.map(w => w.side).sort()).toEqual([-1, 1]);
+  expect(site.ground.access.some(e => e.a.direction)).toBe(false);
 });
 
 it('keeps street lamps out of the Yunhai 005 entrance and overhead signs', () => {
@@ -255,18 +281,18 @@ it('keeps street lamps out of the Yunhai 005 entrance and overhead signs', () =>
   mesh.dispose();
 });
 
-it('lights a station road and keeps a flared turn open only on the connecting side', () => {
+it('lights a station road and opens a flared turn into the pickup area', () => {
   const { connections, options, height, corridor, surface } = setup(2);
   const road = connections.find(s => s.stationId === 2)!;
-  const { a, b } = road.ground.access[0];
+  const { a, b } = road.ground.access.find(e => e.a.merge)!;
   expect(a.halfWidth).toBeLessThan(b.halfWidth!);
-  expect(road.ground.access.find(e => !e.a.merge)!.a.halfWidth).toBeCloseTo(4);
+  expect(road.ground.access[0].a.halfWidth).toBeCloseTo(10);
   const mesh = new ServiceMesh(new Scene(), options, height);
   mesh.update([road], 1, 0, 0, false, corridor);
   expect(mesh.lampPositions.length).toBeGreaterThan(5);
   const p = road.sample.position;
   for (let t = 0; t <= 1; t += .05) {
-    const x = p.x + (b.x - p.x) * t, z = p.z + (b.z - p.z) * t;
+    const x = p.x + (a.x - p.x) * t, z = p.z + (a.z - p.z) * t;
     expect(surface.sample(x, z).loose).not.toBe(true);
     expect(surface.constrainWalker({ x, z, y: a.y }, p.x, p.z)).toBe(false);
   }
@@ -275,12 +301,12 @@ it('lights a station road and keeps a flared turn open only on the connecting si
 
 it('reaches a road through a neighbouring station when a long tunnel blocks the direct turn', () => {
   const { connections: all, station, line, elevation, height, samples, tunnels, corridor, target } = setup(7);
-  expect(all.find(s => s.stationId === 7)?.accessWindows).toHaveLength(1);
+  expect(all.find(s => s.stationId === 7)?.accessWindows).toHaveLength(2);
   const outside = samples.filter(s => Math.abs(s.position.z - target.z) > 1000);
   const connections = stationRoads(height, outside, tunnels, corridor, target.z);
   const road = connections.find(s => s.stationId === station.id)!;
   const host = connections.find(s => s !== road && s.sample === road.sample)!;
-  expect(host.accessWindows).toHaveLength(1);
+  expect(host.accessWindows).toHaveLength(2);
   expect(road.accessWindows).toEqual([]);
   const a = road.ground.access[0].a;
   expect(host.ground.access.some(edge => edge.b === a)).toBe(true);

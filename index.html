@@ -362,7 +362,11 @@
           <select id="world-seed-preset">
             <option value="CLOUD-MOSAIC">万象山河 · 混合地貌</option>
             <option value="CLOUD-PINES">松林河谷 · 蜿蜒山路</option>
-            <option value="CLOUD-CALDERA">火山高地 · 盘山公路</option>
+            <option value="CLOUD-CALDERA">火山高地 · 环形火山口</option>
+            <option value="CLOUD-CANYON">沙漠峡谷 · 风蚀河谷</option>
+            <option value="CLOUD-DUNES">沙丘旷野 · 沙海高速</option>
+            <option value="CLOUD-LUNA">月球 · 环形山与月海</option>
+            <option value="CLOUD-MARS">火星 · 赤色峡谷</option>
             <option value="CLOUD-STEPPE">苔原湖群 · 高速</option>
             <option value="CLOUD-RIVER">曲流阶地 · 景观大道</option>
             <option value="CLOUD-GLACIER">冰川峡谷 · 山路</option>
@@ -378,10 +382,14 @@
             <option value="CLOUD-COAST">海岸公路 · 高速</option>
             <option value="CLOUD-MESA">红岩台地 · 高速</option>
           </select>
+          <details id="trip-previews" class="world-options">
+            <summary>按实景选地形 · 预设原始种子</summary>
+            <div id="trip-gallery"></div>
+          </details>
           <label for="trip-seed-mode">预设使用的种子</label>
           <select id="trip-seed-mode"><option value="preset">预设原始种子</option><option value="custom">使用上方输入的种子</option><option value="random">每次随机生成</option></select>
           <div class="actions"><button id="load-seed-preset" type="button">载入种子与道路设置</button><button id="copy-world-link" type="button">复制当前地图链接</button></div>
-          <p class="panel-help">可输入文字或数字。地图链接包含已应用的种子、地形、道路和铁路设置，从起点重新生成。</p>
+          <p class="panel-help">输入预设代码会载入对应的地形和道路。地图链接还会保留已应用的自定义设置。</p>
           <textarea id="world-link-text" aria-label="地图链接" readonly hidden></textarea><p id="world-link-status" class="panel-help" role="status"></p>
         </form>
         <details class="world-options" open>
@@ -644,7 +652,7 @@
           <summary>季节与地表</summary>
           <p class="panel-help">月球与火星使用独立天空、裸岩地表与低重力，关闭雨雪和季节植被；切回地球恢复所选天气。道路及燃油动力为驾驶模拟设定。</p>
           <label for="season-kind">季节</label>
-          <select id="season-kind" aria-describedby="season-help"><option value="spring">春 · 新绿花开</option><option value="summer" selected>夏 · 林海繁茂</option><option value="moon">月球 · 环形山与月海</option><option value="mars">火星 · 赤色峡谷</option><option value="autumn">秋 · 金叶山野</option><option value="winter">冬 · 霜雪归途</option></select>
+          <select id="season-kind" aria-describedby="season-help"><option value="spring">春 · 新绿花开</option><option value="summer" selected>夏 · 林海繁茂</option><option value="autumn">秋 · 金叶山野</option><option value="winter">冬 · 霜雪归途</option></select>
           <p id="season-status" class="panel-help">夏季 · 路面正常</p>
           <p id="season-help" class="panel-help">四季即时切换，保留当前位置。树木、花草、路面与建筑积雪随季节变化；低温时雨转雪，雪路抓地力降低。炎热沙漠不会整片积雪。</p>
           </details><details class="world-options" open><summary>天气与能见度</summary>
@@ -904,7 +912,7 @@
         <div class="actions road-actions"><button id="hairpin-view" type="button" disabled>发卡弯视角</button><button id="bridge-view" type="button" disabled>桥梁视角</button></div>
         <div class="actions road-actions"><button id="tunnel-view" type="button" disabled>隧道入口</button><button id="lights-view" type="button" disabled>灯光路段</button></div>
         <div class="actions road-actions"><button id="lights-toggle" type="button" aria-pressed="true">路灯</button></div>
-        <div class="actions road-actions"><button id="junction-view" type="button" disabled>下一匝道</button></div>
+        <div class="actions road-actions"><button id="junction-view" type="button" disabled>下一匝道</button><button id="airport-interchange-view" type="button">机场立交俯瞰</button></div>
         <div class="actions road-actions"><button id="crossing-view" type="button" disabled>桥下交通景观</button></div>
         <p class="panel-help">深谷大桥下可遇到山谷公路或铁路高架，两端连接山体隧道。它们是沿途景观，驾驶路线请沿主路和岔路探索。</p>
         <p class="panel-help">高速按设定间隔寻找互通，隧道等不合适的路段会跳过。山路和单向高速使用分支匝道。点击「下一匝道」定位，再次点击可俯瞰双向高速互通。</p>

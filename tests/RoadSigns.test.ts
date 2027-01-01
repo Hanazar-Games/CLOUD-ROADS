@@ -17,6 +17,22 @@ import { DEFAULT_OPTIONS, WORLD_TRIPS, type WorldOptions } from '../src/world/Wo
 const highway = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, roadWidth: 12, maxGrade: .24,
   highwayRadius: 50, routeStyle: 5 as const, landmarkBridges: false };
 
+it.each(['mountain', 'avenue', 'highway'] as const)('faces one-way %s direction signs towards approaching drivers only', roadType => {
+  const options = { ...DEFAULT_OPTIONS, roadType, oneWay: true };
+  const start = new RoadSpine('one-way', { sample: () => 0 }, options).generator.start;
+  for (const back of [false, true]) {
+    const piece = new RoadSegment({ ...start, distance: 990, routeId: back ? 'back' : undefined }, 0, 0);
+    const samples = [piece.sample(0), piece.sample(.12)];
+    const signs = new RoadSigns(new Scene(), options);
+    signs.update(samples, [], [], 1, 0, 0);
+    expect(signs.posts.count).toBe(1);
+    const matrix = new Matrix4();
+    signs.boards.getMatrixAt(0, matrix);
+    expect(Math.sign(matrix.elements[10])).toBe(back ? -1 : 1);
+    signs.dispose();
+  }
+});
+
 it('marks a nearby garage exit before the first long-range preview fits', () => {
   const road = new RoadSpine('nearby', { sample: () => 100 }, { ...highway, routeStyle: 0 });
   while (!road.advanceToDistance(1000)) { /* load */ }

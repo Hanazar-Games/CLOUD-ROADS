@@ -14,6 +14,7 @@ export class WaterField {
   private readonly tide: number;
   private readonly allowChannel: boolean;
   private readonly islandThreshold: number;
+  private readonly islandDensity: number;
   private readonly shoreReach: number;
   private readonly bends = new Map<number, number>();
   private readonly basins = new Map<string, { x: number; z: number }>();
@@ -22,6 +23,7 @@ export class WaterField {
     this.noise = new Noise(hashSeed(terrain.seed + ':water'));
     this.level = terrain.airports[0].elevation + options.waterLevel;
     this.coverage = options.waterCoverage;
+    this.islandDensity = options.mountainDensity;
     // Approximate the quantiles of the combined reef and beach noise at mean tide.
     const t = this.coverage / 50 - 1;
     this.islandThreshold = .267 * t / Math.sqrt(1 - .63 * t * t);
@@ -93,7 +95,7 @@ export class WaterField {
     if (!corridor) return d;
     if (corridor.services.sites.length) d = Math.max(d, (20 - corridor.services.shoreClearance(x, z)) * 8);
     if (!corridor.edges.length) return d;
-    const distance = corridor.shoreDistance(x, z, belowBridge);
+    const distance = corridor.shoreDistance(x, z, belowBridge, this.level);
     if (distance >= 64) return d;
     const clearance = distance - corridor.roadHalfWidth;
     const bank = this.inland ? (44 - clearance) * 3 : (28 - clearance) * 6;
@@ -103,7 +105,8 @@ export class WaterField {
 
   private ocean(x: number, z: number): number {
     const noise = this.noise;
-    const reef = this.coverage === 100 ? -300 : 420 * (noise.fractal(x / 960, z / 960, 3) * .85
+    const sx = 128 + (x - 128) * this.islandDensity, sz = 128 + (z - 128) * this.islandDensity;
+    const reef = this.coverage === 100 ? -300 : 420 * (noise.fractal((sx - 64) / 480, (sz - 64) / 480, 3) * .85
       + noise.sample(x / 165, z / 165) * .12 - this.islandThreshold);
     const beach = noise.sample(x / 185, z / 185) * 21 - this.tide;
     const peninsula = 132 + noise.sample(z / 590, 73) * 68 - Math.abs(x - 128 + noise.sample(z / 470, 19) * 42)
@@ -214,7 +217,7 @@ export class WaterField {
     const center = first || east ? undefined : this.basin(i, j);
     const u = dx - (first ? 0 : center?.x ?? 355 * n.sample(i + 17, j));
     const v = dz - (first ? 0 : center?.z ?? 180 * n.sample(i, j + 91));
-    const radius = 330 + 80 * n.sample(i + 86, j) + (this.coverage - 50) * 1.65 + this.tide + (center ? this.coverage * 1.25 : 0);
+    const radius = 330 + 80 * n.sample(i + 86, j) + (this.coverage - 50) * 1.65 + this.tide + (center ? this.coverage * 2.85 : 0);
     const bend = n.sample(x / 250, z / 265) * 55 + n.sample(x / 98, z / 125) * 16 + n.sample(x / 38, z / 43) * 4;
     const basin = Math.hypot(u + v * .23 * n.sample(i, j + 7), v * (.92 + .12 * n.sample(i + 54, j))) - radius + bend;
     const d = Math.max(basin, Math.abs(dx) - 1090, Math.abs(dz) - 960);

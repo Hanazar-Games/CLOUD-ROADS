@@ -11,7 +11,7 @@ import { MAX_ROAD_SEGMENTS } from './RoadSpine';
 import { ROAD_SAMPLES } from './RoadSegment';
 import type { ServiceArea } from '../service/ServicePlanner';
 import { BARRIER_RANGE, barrierMatrix, guardrailGeometry, guardrailPostGeometry, roadDistanceSquared, type RoadFocus } from './RoadHardwareGeometry';
-import { crossesLampInterval, hasRoadBarrier } from './RoadProtection';
+import { crossesLampInterval, hasRoadBarrier, stationMedianOpen } from './RoadProtection';
 import { LampGlow } from './LampGlow';
 import { reflectiveMaterial } from '../render/ReflectiveMaterial';
 
@@ -79,7 +79,7 @@ export class RoadFurniture {
           : distance >= span.start.distance - 8 && distance <= span.end.distance + 8))) continue;
         const serviceAccess = routeServices.some(site => distance >= Math.min(site.start, site.sample.distance - (site.mergeEnd ?? 0)) && distance <= Math.max(site.end, site.sample.distance + (site.mergeEnd ?? 0)));
         const onBridge = bridges.some(span => span.start.routeId === sample.routeId && previous.distance >= span.start.distance && distance <= span.end.distance);
-        if (detail && Math.floor(distance / 12) !== Math.floor(previous.distance / 12)) {
+        if (detail && !stationMedianOpen(routeServices, sample) && Math.floor(distance / 12) !== Math.floor(previous.distance / 12)) {
           for (const center of this.profile.centers) for (const side of [-1, 1]) {
             this.box(this.reflectors, sample, center + side * (this.profile.halfWidth - 0.18), 0.055, 0.12, 0.025, 0.19);
             this.reflectors.setColorAt(this.reflectors.count - 1, this.markerColor.setHex(this.profile.centers.length > 1 && Math.sign(center) !== side ? 0xffbf46 : 0xf6f5de));
@@ -89,7 +89,7 @@ export class RoadFurniture {
           const protection = { seed: this.seed, options: this.options, bridges, tunnels, services: routeServices };
           const reflector = detail && !serviceAccess && sample.opening === undefined && Math.floor(distance / 16) !== Math.floor(previous.distance / 16);
           for (const side of [-1, 1]) {
-            if (detail && this.profile.centers.length === 2 && Math.floor(distance / 24) !== Math.floor(previous.distance / 24)) {
+            if (detail && !serviceAccess && this.profile.centers.length === 2 && Math.floor(distance / 24) !== Math.floor(previous.distance / 24)) {
               this.box(this.reflectors, sample, side * 1.89, 0.62, 0.045, 0.13, 0.32);
               this.reflectors.setColorAt(this.reflectors.count - 1, this.markerColor.setHex(0xffb02e));
             }

@@ -349,6 +349,11 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 4px 6px 4px 0; vertica
 #preset-list, #world-seed-preset { width: 100%; padding: 8px; background: #0a1d2d; border: 1px solid #79e5ed35; border-radius: 5px; color: #e7f4f8; }
 #seed-form label[for="world-seed-preset"] { display: block; margin-top: 16px; }
 #world-seed-preset { margin: 8px 0; }
+#trip-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); gap: 8px; }
+#trip-gallery button { display: flex; flex-direction: column; gap: 7px; padding: 4px 4px 9px; border-radius: 7px; border: 1px solid #79e5ed33; color: #daedf1; background: #0a1d2d; text-align: left; text-wrap: balance; overflow-wrap: anywhere; font-size: 12px; line-height: 1.45; }
+#trip-gallery button::before { content: ''; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; background: url('./settings/trips.webp') var(--tile) / var(--atlas-size); }
+#trip-gallery button:hover, #trip-gallery button:focus-visible { border-color: #b6ebed; }
+#trip-gallery button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: #163849; }
 .audio-grid { display: grid; gap: 20px; margin: 20px 0; }
 .audio-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; min-width: 0; margin: 0; padding: 8px 18px 12px; border: 1px solid #79e5ed25; border-radius: 10px; background: linear-gradient(120deg, #10283880, #0b1d2980); }
 .audio-group legend { padding: 0 8px; color: #b7e8f0; font-size: 13px; letter-spacing: .5px; }

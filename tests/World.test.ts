@@ -25,6 +25,71 @@ const load = (world: World, camera: PerspectiveCamera, maxFrames = 1000) => {
   throw new Error('World did not finish its terrain and preloading corridor');
 };
 
+it('frames the caldera rim above its summit when opening the trip and returning home', () => {
+  const seed = 'CLOUD-CALDERA', world = new World(new Scene(), seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) });
+  try {
+    const camera = new PerspectiveCamera(65, 1, .5, 7000);
+    for (let i = 0; i < 2; i++) {
+      world.resetCamera(camera);
+      camera.updateMatrixWorld();
+      const center = new Vector3(-790, 1060, -810);
+      expect(camera.position.y).toBeGreaterThan(center.y + 250);
+      center.project(camera);
+      expect(Math.abs(center.x)).toBeLessThan(.25);
+      expect(Math.abs(center.y)).toBeLessThan(.35);
+      camera.position.set(0, 100, -5000);
+      camera.rotation.y = Math.PI;
+    }
+  } finally { world.dispose(); }
+});
+
+it('keeps station crossings and the garage away from airport turns on a six-lane expressway', () => {
+  const seed = 'CLOUD-MESA';
+  const world = new World(new Scene(), seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed),
+    roadType: 'highway', roadWidth: 12, roadLanes: 3, interchanges: false });
+  try {
+    const camera = new PerspectiveCamera();
+    world.resetCamera(camera);
+    camera.position.set(-107, world.road.generator.start.position.y + 595, 468);
+    load(world, camera);
+    const airport = world.connections.find(site => site.airport && site.ground.access.length)!;
+    const crossings = world.connections.filter(site => site.crossroadSide);
+    expect(airport.ground.access.filter(e => e.a.destination)).toHaveLength(8);
+    const lights = world.serviceMesh.lampPositions.filter(p => Math.abs(p.z - 128) < 6 && p.x >= -300 && p.x <= 554);
+    expect(lights.length).toBeGreaterThan(12);
+    expect(lights.every(p => Math.abs(p.x - 128) > 140)).toBe(true);
+    const { structures } = world.serviceMesh;
+    const matrix = new Matrix4();
+    for (let i = 0; i < structures.count; i++) {
+      structures.getMatrixAt(i, matrix);
+      if (matrix.elements[5] < 4) continue;
+      const p = new Vector3().setFromMatrixPosition(matrix).add(structures.position);
+      if (Math.abs(p.z - 128) > 160) continue;
+      for (const route of world.network.routes) {
+        const sample = route.road.nearest(p.x, p.z);
+        if (!sample || sample.position.y > p.y + matrix.elements[5] / 2) continue;
+        expect(Math.hypot(p.x - sample.position.x, p.z - sample.position.z)).toBeGreaterThan(18);
+      }
+    }
+    expect(crossings.length).toBeGreaterThan(0);
+    for (const site of crossings) {
+      expect(site.sample.distance).toBeGreaterThan(airport.end + 70);
+      expect(site.accessWindows).toHaveLength(2);
+      expect(site.ground.access.some(e => e.a.direction)).toBe(false);
+    }
+    const garage = world.connections.find(site => site.id === -2);
+    if (garage) expect(garage.start).toBeGreaterThan(airport.end);
+    const surface = new DrivingSurface(world);
+    for (const { a } of airport.ground.access) {
+      if (!a.direction) continue;
+      expect(surface.ceiling(a.x, a.z, a.y) - a.y).toBeGreaterThan(6);
+    }
+    const end = airport.ground.access.find(e => e.b.x === 560 && !e.b.direction)!.b;
+    expect(end.halfWidth).toBeCloseTo(16.4);
+    expect(world.airports.surface(end.x, end.z + 15)).toBeCloseTo(end.y + .015);
+  } finally { world.dispose(); }
+}, 30000);
+
 it.each(['ground', 'surface', 'underground', 'viaduct'] as const)('levels the whole auto-extended %s station before generating terrain', structure => {
   const track = readRailGeometry({ structure, grade: 9, downhillGrade: 9, platformLength: 80, stationCurve: 100, tracks: 4 });
   const settings = { ...DEFAULT_METRO_SETTINGS, layout: { firstGap: 1200, secondGap: 1200, track }, consist: { cars: 25, carLength: 25, doors: 4 } };
@@ -343,16 +408,25 @@ it('measures flight clearance to the ocean surface and keeps the seabed separate
 it('drives through the buried airport link without snapping to terrain or the railway above', () => {
   const world = new World(new Scene(), 'CLOUD-ROAD-001');
   const surface = new DrivingSurface(world), z = 128;
-  const initial = world.airports.surface(640, z)!;
-  expect(surface.ceiling(640, z, initial) - initial).toBeGreaterThan(6);
+  const initial = world.airports.surface(960, z)!;
+  expect(surface.ceiling(960, z, initial) - initial).toBeGreaterThan(6);
   const camera = new PerspectiveCamera();
   world.resetCamera(camera);
   load(world, camera);
-  for (let x = 180; x <= 3980; x += 4) {
+  const links = world.connections.filter(s => s.airport);
+  expect(links).toHaveLength(2);
+  for (const link of links) expect(link.accessWindows?.map(w => w.side).sort()).toEqual([-1, -1, 1, 1]);
+  const ramps = links.flatMap(s => s.ground.access);
+  expect(ramps.some(({ b }) => b.x === 560 && b.z === z && b.halfWidth === 10)).toBe(true);
+  for (const { a } of ramps) {
+    surface.level = a.y + .015;
+    expect(surface.sample(a.x, a.z).height).toBeCloseTo(a.y + .015, 2);
+  }
+  for (let x = 560; x <= 3980; x += 4) {
     const road = world.airports.surface(x, z)!;
     expect(surface.sample(x, z, road + .5).height).toBeCloseTo(road);
     expect(world.groundHeight(x, z, road + 2)).toBeCloseTo(road);
-    if (x < 460 || x > 3456) continue;
+    if (x < 764 || x > 3456) continue;
     surface.level = road;
     expect(surface.sample(x, z).height).toBeCloseTo(road);
     expect(surface.inTunnel(x, z)).toBe(true);

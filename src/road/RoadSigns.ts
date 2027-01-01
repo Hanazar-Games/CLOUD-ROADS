@@ -1,5 +1,7 @@
 import { BoxGeometry, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, PlaneGeometry, type Object3D } from 'three';
 import type { BridgeSpan } from '../bridge/BridgeDetector';
+import { AIRPORT_ACCESS, airportAccessHeight } from '../aviation/AirportAccess';
+import { HUB_LAYOUT } from '../aviation/airport-layout.js';
 import type { ServiceArea } from '../service/ServicePlanner';
 import { padPoint, type ServicePoint } from '../service/ServiceTerrain';
 import type { TunnelSpan } from '../tunnel/TunnelDetector';
@@ -7,12 +9,12 @@ import { tunnelSignalSamples } from '../tunnel/TunnelLayout';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
 import { roadFrame } from './RoadFrame';
 import { crossesLampInterval } from './RoadProtection';
-import { roadProfile } from './RoadProfile';
+import { accessRoadProfile, roadProfile } from './RoadProfile';
 import type { RoadSample } from './RoadSegment';
 import { createSignAtlas, SIGN_ROWS, SIGN_GUTTER, SIGN_TILE_WIDTH, SIGN_TILE_HEIGHT, signLabels } from './SignAtlas';
 import { rampApproach } from './HighwayInterchange';
 import type { Junction } from './RoadNetwork';
-import { DestinationBoards, destinationBoards, type Board } from './DestinationBoards';
+import { DestinationBoards, destinationBoards, type Board, type Legend } from './DestinationBoards';
 
 const CAPACITY = 8192;
 type Panel = [tile: number | string, width: number, height: number];
@@ -24,7 +26,7 @@ export class RoadSigns {
   destinations: readonly Board[] = [];
   readonly boards = new InstancedMesh(new PlaneGeometry(), new MeshStandardMaterial({ map: this.atlas, emissiveMap: this.atlas, emissive: 0xffffff, emissiveIntensity: 0.06, roughness: 0.72 }), CAPACITY);
   readonly posts = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x84918b, metalness: 0.45, roughness: 0.6 }), CAPACITY);
-  readonly backs = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x536c65, metalness: 0.35, roughness: 0.65 }), CAPACITY);
+  readonly backs = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ color: 0x697684, metalness: 0.35, roughness: 0.65 }), CAPACITY);
   readonly cameras = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ metalness: .36, roughness: .44 }), 1024);
   private readonly color = new Color();
   private readonly tiles = new InstancedBufferAttribute(new Float32Array(CAPACITY), 1);
@@ -60,6 +62,7 @@ export class RoadSigns {
       this.version = version; this.anchorX = samples[0]?.position.x ?? 0; this.anchorZ = samples[0]?.position.z ?? 0;
       this.boards.count = this.posts.count = this.backs.count = this.cameras.count = this.directions.count = 0;
       const lampSites = new Set<RoadSample>();
+      const directions = (p: RoadSample) => this.options.oneWay ? [p.routeId === 'back' ? -1 : 1] : [-1, 1];
       const bridgeAt = (p: RoadSample) => bridges.find(b => b.start.routeId === p.routeId
         && p.distance >= b.start.distance && p.distance <= b.end.distance);
       const stacks = new Map<string, { sample: RoadSample; side: number; panels: Panel[]; bottom: number; verge: number }>();
@@ -138,7 +141,7 @@ export class RoadSigns {
         const steep = Math.abs(sample.grade) > .1 && Math.floor(sample.distance / 384) !== Math.floor(previous.distance / 384);
         const bend = Math.abs(sample.curvature) > .004 && Math.floor(sample.distance / 48) !== Math.floor(previous.distance / 48);
         if (!marker && !warning && !steep && !bend) continue;
-        for (const side of [-1, 1]) {
+        for (const side of directions(sample)) {
           const panels: Panel[] = [];
           if (marker) panels.push([String(km), .43, .52], [8, 1.35, .6]);
           if (marker && km % 2 === 0)
@@ -150,7 +153,8 @@ export class RoadSigns {
         }
       }
       for (const span of tunnels) for (const [sample, flip] of [[span.start, false], [span.end, true]] as const) for (const center of this.profile.centers) {
-        if (flip ? span.openEnd : span.openStart) continue;
+        if ((flip ? span.openEnd : span.openStart) || !directions(sample).includes(flip ? -1 : 1)
+          || center && (center < 0) !== flip) continue;
         const p = this.tunnelPosition(sample, center, 9.75), sign = flip ? 1 : -1, heading = sample.heading + (flip ? Math.PI : 0);
         p.x += sample.tangent.x * sign * 2.8; p.y += sample.tangent.y * sign * 2.8; p.z += sample.tangent.z * sign * 2.8;
         this.add(p, heading, 6, 0.55, 5);
@@ -165,10 +169,11 @@ export class RoadSigns {
         this.add({ x: p.x + Math.cos(heading) * (width / 2 - 0.5), y: p.y - 0.65, z: p.z + Math.sin(heading) * (width / 2 - 0.5) }, heading, 0.9, 0.48, 8);
       }
       for (const span of tunnels) for (const sample of tunnelSignalSamples(span)) {
-        for (const direction of this.options.oneWay ? [1] : [1, -1]) for (const lane of this.profile.lanes) {
+        for (const direction of directions(sample)) for (const lane of this.profile.lanes) {
+          if (this.profile.centers.length > 1 && lane.direction !== direction) continue;
           const p = this.tunnelPosition(sample, lane.offset, 6.1);
           p.x -= sample.tangent.x * direction * 0.3; p.y -= sample.tangent.y * direction * 0.3; p.z -= sample.tangent.z * direction * 0.3;
-          this.add(p, sample.heading + (direction < 0 ? Math.PI : 0), 0.8, 0.8, signLabels.indexOf(lane.direction === direction ? '↓' : 'X'));
+          this.add(p, sample.heading + (direction < 0 ? Math.PI : 0), 0.8, 0.8, signLabels.indexOf(this.options.oneWay || lane.direction === direction ? '↓' : 'X'));
         }
       }
       for (const span of tunnels) for (let i = 1; i < span.samples.length; i++) {
@@ -177,7 +182,26 @@ export class RoadSigns {
         for (const center of this.profile.centers) this.add(this.tunnelPosition(sample, center - this.profile.halfWidth - 0.41, 2.2), sample.heading - Math.PI / 2, 1.2, 0.4, 11);
       }
       for (const site of services) {
-        const fork = site.accessWindows?.length === 4 && site.ground.access.find(({ a, b }) =>
+        if (site.airport && site.ground.access.length) this.airportSigns(site);
+        if (site.airport) for (const { a, b } of site.ground.access) {
+          if (!a.destination) continue;
+          const heading = Math.atan2(b.x - a.x, a.z - b.z), offset = (a.halfWidth ?? 3.7) + .22;
+          this.add({ x: a.x + Math.cos(heading) * offset, y: a.y + 4, z: a.z + Math.sin(heading) * offset },
+            heading, 4.5, 1.9, { label: a.destination, subtitle: '机场高速', arrow: '↗' }, 4.3);
+        }
+        if (site.crossroadSide) {
+          for (const side of directions(site.sample)) {
+            const heading = site.sample.heading + (side < 0 ? Math.PI : 0);
+            const p = this.position(site.sample, side * (this.profile.outerHalfWidth + 3.6), 3.6);
+            const { tangent } = site.sample;
+            p.x += tangent.x * side * 11;
+            p.y += tangent.y * side * 11;
+            p.z += tangent.z * side * 11;
+            this.add(p, heading, 5.5, 2, { label: site.stationName + '站', subtitle: '接送区 · 出租车',
+              arrow: side === site.crossroadSide ? '→' : '←' }, 4.1);
+          }
+        }
+        const fork = !site.airport && site.accessWindows?.length === 4 && site.ground.access.find(({ a, b }) =>
           a.forkDistance !== undefined && a.forkDistance < 8 && b.forkDistance! >= 8);
         if (fork) {
           const { a, b } = fork, heading = Math.atan2(a.x - b.x, b.z - a.z), offset = (b.halfWidth ?? 8) + .18;
@@ -206,12 +230,12 @@ export class RoadSigns {
             this.add(padPoint(pad, side * x, along, height), pad.heading + side * Math.PI / 2, 3.2, 0.9, signLabels.indexOf(label));
           const target = site.sample.distance - side * servicePreviewOffset(site);
           const sample = samples.find(p => p.routeId === site.sample.routeId && Math.abs(p.distance - target) < 2);
-          if (sample && sample.opening === undefined && !tunnels.some(span => span.start.routeId === sample.routeId
+          if (sample && directions(sample).includes(side) && sample.opening === undefined && !tunnels.some(span => span.start.routeId === sample.routeId
             && sample.distance >= span.start.distance - 10 && sample.distance <= span.end.distance + 10))
             stack(sample, side, [[0, 4, 2.2]], 3.4, 3);
         }
       }
-      for (const sample of passes) for (const side of [-1, 1]) {
+      for (const sample of passes) for (const side of directions(sample)) {
         stack(sample, side, [[String(Math.round(sample.position.y)), .43, .52], [22, 2.5, 1.1]], 2.3, 2.5);
       }
       for (const { sample, side, panels, bottom, verge } of stacks.values()) {
@@ -221,7 +245,7 @@ export class RoadSigns {
       }
       const occupied = (sample: RoadSample, side: number) => stacks.has(stackKey(sample, side));
       this.destinations = destinationBoards(samples, services, tunnels, bridges, junctions, this.options.oneWay, occupied)
-        .slice(0, this.directions.instanceMatrix.count);
+        .slice(0, this.directions.instanceMatrix.count - this.directions.count);
       for (const board of this.destinations) {
         const { sample, side } = board, bridge = bridgeAt(sample);
         const frame = bridge && this.mountingFrame(sample, bridge, lampSites.has(sample));
@@ -237,6 +261,17 @@ export class RoadSigns {
       }
     }
     for (const mesh of [this.boards, this.posts, this.backs, this.cameras, this.directions]) { mesh.position.set(this.anchorX - originX, 0, this.anchorZ - originZ); mesh.visible = mesh.count > 0; }
+  }
+
+  private airportSigns(site: ServiceArea) {
+    const { z, y } = site.sample.position;
+    const { lane } = accessRoadProfile(this.options);
+    for (const x of [1030, 1650, 2620, 3350]) for (const side of [-1, 1]) {
+      const local = x - HUB_LAYOUT.worldX, floor = y - 1 + airportAccessHeight(local);
+      const distance = side > 0 ? AIRPORT_ACCESS.end - local : x - site.sample.position.x;
+      this.add({ x, y: floor + 6.37, z: z + side * lane }, side * Math.PI / 2, 5.4, 1.8,
+        { label: side > 0 ? '机场航站楼' : '主路互通', km: (distance / 1000).toFixed(1), arrow: '↑' }, 6.37 - AIRPORT_ACCESS.clearance - .1);
+    }
   }
 
   private mountingFrame(sample: RoadSample, bridge: BridgeSpan | undefined, lamp: boolean): Matrix4 {
@@ -302,7 +337,7 @@ export class RoadSigns {
       z: p.z + right.z * offset + normal.z * height };
   }
 
-  private add(point: ServicePoint, heading: number, width: number, height: number, tile: number | Board, post = 0, frame?: Matrix4): void {
+  private add(point: ServicePoint, heading: number, width: number, height: number, tile: number | Legend, post = 0, frame?: Matrix4): void {
     if (this.backs.count >= CAPACITY) throw new Error('Road sign capacity exceeded');
     const cos = Math.cos(heading), sin = Math.sin(heading);
     const x = frame ? point.x : point.x - this.anchorX, z = frame ? point.z : point.z - this.anchorZ;
@@ -317,7 +352,7 @@ export class RoadSigns {
     this.backs.setMatrixAt(this.backs.count++, this.matrix);
     if (post) {
       this.matrix.set(cos * .14, 0, -sin * .14, x + sin * .13,
-        0, post, 0, point.y - post / 2, sin * .14, 0, cos * .14, z - cos * .13, 0, 0, 0, 1);
+        0, Math.abs(post), 0, point.y - post / 2, sin * .14, 0, cos * .14, z - cos * .13, 0, 0, 0, 1);
       if (frame) this.matrix.premultiply(frame);
       this.posts.setMatrixAt(this.posts.count++, this.matrix);
     }

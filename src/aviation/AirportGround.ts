@@ -1,8 +1,10 @@
+import type { accessRoadProfile } from '../road/RoadProfile';
 import { inHall, lift, isMainTerminal, terminalFixtures } from './terminal-hall.js';
 import { constrainObstacle } from '../service/ServiceCollision';
 import { AIRPORT_ACCESS, airportAccessHeight, overAirportAccess } from './AirportAccess';
 
 export interface AirportGroundSite {
+  accessRoad: ReturnType<typeof accessRoadProfile>;
   id: string; worldX: number; worldZ: number; elevation: number;
   runways: readonly { x: number; width: number; start: number; end: number; surfaceHeight: number }[];
   bounds: { x: number; z: number };
@@ -20,7 +22,7 @@ export function airportPavementHeight(site: AirportGroundSite, x: number, z: num
   for (const pad of site.pavements) if (Math.abs(x - pad.x) <= pad.width / 2 && Math.abs(z - pad.z) <= pad.depth / 2)
     surface = Math.max(surface ?? -Infinity, pad.surfaceHeight);
   const access = AIRPORT_ACCESS;
-  if (site.id === 'coast' && x >= access.start && x <= access.end && Math.abs(z - access.z) <= access.halfWidth)
+  if (site.id === 'coast' && x >= access.west && x <= access.end && Math.abs(z - access.z) <= site.accessRoad.halfWidth)
     surface = Math.max(surface ?? -Infinity, airportAccessHeight(x));
   return surface === undefined ? undefined : site.elevation + surface;
 }
@@ -32,11 +34,15 @@ export function airportSpawn(site: AirportGroundSite) {
 export function constrainAirport(site: AirportGroundSite, body: { x: number; z: number }, previousX: number, previousZ: number,
   radius: number, feet: number, height: number): boolean {
   let hit = false;
-  if (site.id === 'coast' && overAirportAccess(body.x, body.z, radius + 1 + Math.hypot(body.x - previousX, body.z - previousZ))) {
-    const { west, east, z, halfWidth, portal, clearance } = AIRPORT_ACCESS;
+  if (site.id === 'coast' && overAirportAccess(body.x, body.z, radius + 1 + Math.hypot(body.x - previousX, body.z - previousZ), site.accessRoad.halfWidth)) {
+    const { west, east, z, portal, clearance } = AIRPORT_ACCESS;
+    const { halfWidth, divided } = site.accessRoad;
     const x = body.x - site.worldX, floor = site.elevation + airportAccessHeight(x);
     const top = x < west + portal || x > east - portal ? site.elevation + 1 : floor + clearance;
     if (feet < top && feet + height > floor) {
+      if (divided && feet < floor + 1.4) hit = constrainObstacle(body, previousX, previousZ, radius, {
+        x: site.worldX, z: site.worldZ + z, heading: Math.PI / 2, width: 3.6, front: east, rear: west,
+      }) || hit;
       for (const side of [-1, 1]) hit = constrainObstacle(body, previousX, previousZ, radius, {
         x: site.worldX, z: site.worldZ + z + side * (halfWidth + .25), heading: Math.PI / 2,
         width: .5, front: east, rear: west,

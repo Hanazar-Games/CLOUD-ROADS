@@ -3,7 +3,7 @@ import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { BiomeSystem } from '../src/biome/BiomeSystem';
 import { TerrainRegions } from '../src/terrain/TerrainRegions';
-import { DEFAULT_OPTIONS, validWorldOptions } from '../src/world/WorldOptions';
+import { DEFAULT_OPTIONS, validWorldOptions, WORLD_TRIPS } from '../src/world/WorldOptions';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { railWorld } from '../src/metro/RailFrame';
 import { RoadSpine } from '../src/road/RoadSpine';
@@ -11,6 +11,145 @@ import { RoadNetwork } from '../src/road/RoadNetwork';
 import { BridgeDetector } from '../src/bridge/BridgeDetector';
 import { TunnelDetector } from '../src/tunnel/TunnelDetector';
 import { TerrainSurface } from '../src/terrain/TerrainSurface';
+import { volcanicRelief } from '../src/terrain/Volcanoes';
+
+it.each(['CLOUD-WILDS', 'CLOUD-MOSAIC', 'CLOUD-OASIS'])('exposes all twelve landforms along the starting road on %s', seed => {
+  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const regions = new TerrainRegions(seed, options.regionSize);
+  const height = new HeightFunction(seed, 'mixed', options.roadType, options);
+  const road = height.mainRoad;
+  const start = [...regions.at(128, 128).keys()][0];
+  const foothills = regions.at(-770, -420);
+  expect(foothills.get(start) ?? 0).toBeLessThan(.4);
+  const visited = new Set<string>();
+  let point = road.start;
+  for (let i = 0; i < 12; i++) {
+    const z = 128 - i * options.regionSize;
+    while (point.position.z > z) point = road.next(point).end;
+    const weights = regions.at(point.position.x, point.position.z);
+    for (const [kind, weight] of weights) if (weight > .75) {
+      expect(height.landscapeAt(point.position.x, point.position.z)).toBe(kind);
+      visited.add(kind);
+    }
+  }
+  expect(visited.size).toBe(12);
+});
+
+it('keeps visible ice on glacier shelves and exposed stone on vertical faces', () => {
+  const glacier = new BiomeSystem('CLOUD-GLACIER', 'glacial');
+  const shelf = glacier.sample(-530, -600, 750, .94);
+  expect(shelf.weights.snow).toBeGreaterThan(.6);
+  expect(shelf.color[2]).toBeGreaterThan(shelf.color[0]);
+  expect(glacier.sample(-530, -600, 750, .27).weights.rock).toBe(1);
+});
+
+it('brings dry island interiors close to the starting coast and keeps the open sea clear', () => {
+  const land = (seed: string) => {
+    const h = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) }).height;
+    let dry = 0, sea = 0;
+    for (let x = -840; x <= -160; x += 16) for (let z = -720; z <= -190; z += 16) {
+      const shore = h.water!.distance(x, z);
+      if (shore > 40) dry++;
+      if (shore < -40) sea++;
+    }
+    expect(sea).toBeGreaterThan(500);
+    return dry;
+  };
+  expect(land('CLOUD-OCEAN')).toBe(0);
+  expect(land('CLOUD-ISLES')).toBeGreaterThan(100);
+});
+
+it.each([
+  ['CLOUD-PINES', 85], ['CLOUD-KARST', 200], ['CLOUD-MESA', 165], ['CLOUD-AUTUMN', 55],
+  ['CLOUD-RIVER', 65], ['CLOUD-STEPPE', 45], ['CLOUD-LAKE', 40], ['CLOUD-MARS', 160],
+] as const)('shows relief on the visible slopes within a kilometre of the %s start', (seed, rise) => {
+  const h = new TerrainGenerator(seed, { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) }).height;
+  const heights: number[] = [];
+  for (let z = -960; z < 0; z += 32) for (let x = -960; x < 0; x += 32) {
+    if (Math.hypot(x - 128, z - 128) < 1000) heights.push(h.surface(x, z, undefined));
+  }
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(rise);
+});
+
+it('varies volcanic fields between young cones and low eroded plains without repeating every 2.2 km', () => {
+  const { noise } = new HeightFunction('CLOUD-CALDERA', 'volcanic');
+  const peaks: number[] = [];
+  for (let j = -6; j < 6; j++) for (let i = -6; i < 6; i++) {
+    let peak = 0;
+    for (let dx = 600; dx <= 1600; dx += 100) for (let dz = 600; dz <= 1600; dz += 100) {
+      peak = Math.max(peak, volcanicRelief(noise, 128 + i * 2200 + dx, 128 + j * 2200 + dz, 1));
+    }
+    peaks.push(peak);
+  }
+  expect(peaks.filter(p => p < 150).length).toBeGreaterThan(20);
+  expect(peaks.filter(p => p > 480).length).toBeGreaterThan(20);
+});
+
+it('builds a visible cone with a closed crater rim near the volcanic starting road', () => {
+  const options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-CALDERA') };
+  const h = new TerrainGenerator('CLOUD-CALDERA', options).height;
+  const start = h.mainRoad.start.position;
+  let depth = 0;
+  for (let x = -1150; x < -550; x += 24) for (let z = -1150; z < -550; z += 24) {
+    const floor = h.sample(x, z);
+    let rim = Infinity;
+    for (let i = 0; i < 12; i++) {
+      const angle = i * Math.PI / 6;
+      let high = -Infinity;
+      for (let r = 80; r <= 260; r += 20) high = Math.max(high, h.sample(x + r * Math.cos(angle), z + r * Math.sin(angle)));
+      rim = Math.min(rim, high);
+    }
+    if (rim > start.y + 380) depth = Math.max(depth, rim - floor);
+  }
+  expect(depth).toBeGreaterThan(100);
+});
+
+it('keeps the crater floor and upper slopes rocky while allowing vegetation in the foothills', () => {
+  const generator = new TerrainGenerator('CLOUD-CALDERA', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-CALDERA') });
+  let stones = 0, plants = 0;
+  for (const [cx, cz] of [[-4, -4], [-4, -3], [-3, -4], [-3, -3], [-1, -1]]) {
+    const data = generator.generate(cx, cz, 16).vegetation;
+    for (let i = 0; i < data.length; i += 7) {
+      if (Math.hypot(cx * 256 + data[i] + 790, cz * 256 + data[i + 2] + 810) < 225) {
+        expect(data[i + 5]).toBe(5);
+        stones++;
+      } else if (data[i + 5] !== 5) plants++;
+    }
+  }
+  expect(stones).toBeGreaterThan(0);
+  expect(plants).toBeGreaterThan(0);
+});
+
+it('retains the local valley profile inside each distinct region of a mixed trip', () => {
+  const seed = 'CLOUD-WILDS', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const regions = new TerrainRegions(seed, options.regionSize);
+  const mixed = new HeightFunction(seed, 'mixed', options.roadType, options);
+  const checked = new Set<string>();
+  for (let z = -70000; z <= 70000; z += 120) for (const dx of [-1020, -830, -650, 650, 830, 1020]) {
+    const x = mixed.ranges.sample(z).x + dx, weights = regions.at(x, z);
+    for (const [kind, w] of weights) {
+      if (w !== 1 || checked.has(kind) || kind === 'alpine') continue;
+      const local = new HeightFunction(seed, kind, options.roadType, { ...options, terrain: kind });
+      expect(mixed.naturalSample(x, z)).toBeCloseTo(local.naturalSample(x, z), 6);
+      checked.add(kind);
+    }
+  }
+  expect(checked.size).toBe(11);
+});
+
+it('keeps distinct wind-shaped sand crests near the desert highway', () => {
+  const { height } = new TerrainGenerator('CLOUD-DUNES', { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-DUNES') });
+  let crossings = 0;
+  for (let z = 0; z >= -1440; z -= 240) {
+    const center = height.ranges.sample(z).x;
+    for (let d = 280; d < 880; d += 16) {
+      const x = center - d;
+      const rise = height.naturalSample(x, z) - Math.max(height.naturalSample(x - 96, z), height.naturalSample(x + 96, z));
+      if (rise > 20) { crossings++; break; }
+    }
+  }
+  expect(crossings).toBeGreaterThanOrEqual(4);
+});
 
 it('keeps island beaches and inland relief together when changing absolute road altitude', () => {
   const options = { ...DEFAULT_OPTIONS, terrain: 'ocean' as const, waterCoverage: 50 };

@@ -26,7 +26,12 @@ function garageSite(pad: ServicePad) {
     z: entry.z - Math.sin(heading) * 64 + Math.cos(heading) * 80 } };
 }
 
-export interface ServiceArea { id: number; stationId?: number; stationName?: string; sample: RoadSample; start: number; end: number; ground: ServiceGround; facility?: ServiceFacility; garages?: Garage[]; mergeEnd?: number; accessSide?: number; accessWindows?: { start: number; end: number; side: number }[] }
+export interface ServiceArea {
+  id: number; stationId?: number; stationName?: string; airport?: boolean; crossroadSide?: number;
+  sample: RoadSample; start: number; end: number; ground: ServiceGround;
+  facility?: ServiceFacility; garages?: Garage[]; mergeEnd?: number; accessSide?: number;
+  accessWindows?: { start: number; end: number; side: number; terminal?: boolean }[];
+}
 
 export class ServicePlanner {
   private readonly profile;

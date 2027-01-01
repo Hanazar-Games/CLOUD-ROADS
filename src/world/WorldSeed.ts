@@ -1,4 +1,4 @@
-import { DEFAULT_OPTIONS, isAridTerrain, isExtraterrestrial, terrainNames, type TerrainKind, type WorldOptions } from './WorldOptions';
+import { DEFAULT_OPTIONS, isAridTerrain, isExtraterrestrial, terrainNames, WORLD_TRIPS, type TerrainKind, type WorldOptions } from './WorldOptions';
 
 export const DEFAULT_SEED = 'CLOUD-ROAD-001';
 export const randomSeed = (): string => `ROAD-${crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, '0').toUpperCase()}`;
@@ -15,6 +15,8 @@ export function journeyOptions(seed: string, controls: Readonly<WorldOptions> = 
 }
 
 export function seedOptions(seed: string, controls: Readonly<WorldOptions> = DEFAULT_OPTIONS) {
+  const trip = WORLD_TRIPS.get(seed);
+  if (trip) return { ...DEFAULT_OPTIONS, ...trip };
   return /^ROAD-[0-9A-F]{8}$/.test(seed) ? journeyOptions(seed, controls) : controls;
 }
 

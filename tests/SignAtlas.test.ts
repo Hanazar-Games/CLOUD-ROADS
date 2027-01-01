@@ -38,6 +38,10 @@ it('draws smooth high-resolution labels inside padded tiles and reuses immutable
     const tx = tile % 4 * SIGN_TILE_WIDTH, ty = Math.floor(tile / 4) * SIGN_TILE_HEIGHT;
     const read = (x: number, y: number) => data![((ty + y) * width + tx + x) * 4];
     const background = read(0, 0), shades = new Set<number>();
+    if (tile < signLabels.indexOf('↓')) {
+      const i = (ty * width + tx) * 4;
+      expect(data![i + 2]).toBeGreaterThan(data![i + 1] + 60);
+    }
     for (let y = 0; y < SIGN_TILE_HEIGHT; y++) {
       expect(read(0, y)).toBe(background); expect(read(SIGN_GUTTER - 1, y)).toBe(background);
       for (let x = SIGN_GUTTER + 25; x < SIGN_TILE_WIDTH - SIGN_GUTTER - 25; x++) shades.add(read(x, y));

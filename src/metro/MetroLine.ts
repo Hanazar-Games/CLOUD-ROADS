@@ -1,6 +1,6 @@
+import { accessRoadProfile } from '../road/RoadProfile';
 import { TerminalLink } from './TerminalLink';
 import { METRO_GAP_MAX, PLATFORM_TRACK_SPACING, railGradeFromRoad, platformLevelHalf, stationPlatformLength, AIRPORT_METRO_MODELS, AIRPORT_FREIGHT_MODELS, RAIL_GEOMETRY_RANGES, DEFAULT_METRO_LAYOUT, DEFAULT_RAIL_GEOMETRY, type MetroLayout, type RailDeparture, type RailRoute } from './MetroConfig';
-import { AIRPORT_ACCESS } from '../aviation/AirportAccess';
 import { RAIL_ORIGIN } from './RailFrame';
 import { createRng, hashSeed } from '../world/WorldSeed';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
@@ -263,7 +263,7 @@ export class MetroLine {
     const retreat = underground || wideYard ? 0 : clearance;
     const exclusions: { start: number; end: number }[] = [];
     for (const x of [ACCESS_CROSSING, this.airport.tunnelStart, this.airport.tunnelEnd]) {
-      const room = clearance + (x === ACCESS_CROSSING ? AIRPORT_ACCESS.halfWidth : 0);
+      const room = clearance + (x === ACCESS_CROSSING ? accessRoadProfile(road).halfWidth : 0);
       const id = this.previousBaseStationId(x + room + retreat);
       if (id < 0 || x !== ACCESS_CROSSING && this.isCoveredStation(id)) continue;
       const offset = x - this.baseStationX(id);

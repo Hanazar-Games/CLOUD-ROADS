@@ -41,7 +41,7 @@ export function placeRoadGarage(garage: Garage, samples: readonly RoadSample[], 
   for (let i = 80; i < samples.length - 80; i += 48) {
     const sample = samples[i];
     if (sample.structure || sample.junction || Math.abs(sample.grade) > 0.12) continue;
-    if (sample.distance < samples[0].distance + 520 || sample.distance > samples.at(-1)!.distance - 520) continue;
+    if (sample.distance < Math.max(580, samples[0].distance + 520) || sample.distance > samples.at(-1)!.distance - 520) continue;
     const c = Math.cos(sample.heading), s = Math.sin(sample.heading);
     const corridor = samples.filter(p => Math.abs(p.distance - sample.distance) < 520);
     if (corridor.some(p => p.structure || p.junction || Math.abs(p.grade) > 0.08 || Math.abs(p.bank) > 0.14

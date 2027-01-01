@@ -3,7 +3,7 @@ import { CHUNK_SIZE } from '../world/ChunkPlanner';
 import { accessQuads, ribbonHeight, type SurfaceQuad } from '../road/SurfaceRibbon';
 
 export interface ServicePoint { x: number; y: number; z: number }
-export interface ServiceAccessPoint extends ServicePoint { slopeX: number; slopeZ: number; halfWidth?: number; cutRadius?: number; junction?: boolean; taxi?: number; merge?: boolean; side?: number; direction?: number; forkDistance?: number }
+export interface ServiceAccessPoint extends ServicePoint { slopeX: number; slopeZ: number; halfWidth?: number; cutRadius?: number; junction?: boolean; taxi?: number; merge?: boolean; side?: number; direction?: number; opening?: number; widening?: number; destination?: string; forkDistance?: number }
 export interface ServicePad extends ServicePoint { heading: number; grade: number; side: number; halfWidth: number; halfLength: number }
 export interface ServiceBarrier extends RoadEdge<ServicePoint> { height?: number }
 export interface ServiceCrossover { kind: 'over' | 'under'; access: RoadEdge<ServiceAccessPoint>[]; barriers: ServiceBarrier[]; supports: ServicePoint[]; deck: number; roof?: number }
@@ -109,11 +109,13 @@ export class ServiceTerrain {
       const target = a.y + (b.y - a.y) * t - (elevated ? 2 : 0.38)
         + (a.slopeX + (b.slopeX - a.slopeX) * t) * (x - a.x - (b.x - a.x) * t)
         + (a.slopeZ + (b.slopeZ - a.slopeZ) * t) * (z - a.z - (b.z - a.z) * t);
+      // Clear a whole terrain cell beyond both shoulders of widened station links.
+      const shoulder = 6 + (a.widening ? a.halfWidth! * (1 - t) : 0) + (b.widening ? b.halfWidth! * t : 0);
       const radius = (a.cutRadius ?? 22) * (1 - t) + (b.cutRadius ?? 22) * t;
       // Keep station fill under the shoulder so it cannot rise into a buried concourse.
       const blend = a.cutRadius !== undefined && ground < target ? 1.5
-        : Math.min(radius - 6, 16 + Math.max(0, ground - target) * .8);
-      ground += (Math.min(elevated || a.junction ? ground : foundation + 5, target) - ground) * (1 - smooth((Math.sqrt(nearest.distanceSquared) - 6) / blend)) * roadBlend;
+        : Math.min(radius - shoulder, 16 + Math.max(0, ground - target) * .8);
+      ground += (Math.min(elevated || a.junction ? ground : foundation + 5, target) - ground) * (1 - smooth((Math.sqrt(nearest.distanceSquared) - shoulder) / blend)) * roadBlend;
     }
     for (const i of this.index.within(x - this.accessReach, z - this.accessReach, x + this.accessReach, z + this.accessReach)) {
       const height = ribbonHeight(this.ribbons[i], x, z);

@@ -13,6 +13,11 @@ interface ProtectionContext {
   services: readonly Access[];
 }
 
+export function stationMedianOpen(services: readonly ServiceArea[], sample: RoadSample): boolean {
+  return services.some(site => site.crossroadSide && site.sample.routeId === sample.routeId
+    && site.accessWindows?.some(w => sample.distance >= w.start && sample.distance <= w.end));
+}
+
 export const LAMP_SPACING = 40;
 export function crossesLampInterval(previous: RoadSample, sample: RoadSample): boolean {
   return Math.floor(sample.distance / LAMP_SPACING) !== Math.floor(previous.distance / LAMP_SPACING);

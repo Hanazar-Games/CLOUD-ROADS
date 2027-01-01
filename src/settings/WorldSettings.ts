@@ -41,6 +41,26 @@ export class WorldSettings {
   });
   constructor() {
     const options = { signal: this.events.signal };
+    const trips = element<HTMLSelectElement>('world-seed-preset');
+    const gallery = element('trip-gallery'), keys = [...trips.options].map(option => option.value).sort();
+    const rows = Math.ceil(keys.length / 3);
+    gallery.style.setProperty('--atlas-size', `300% ${rows * 100}%`);
+    const cards = [...trips.options].map(option => {
+      const card = document.createElement('button'), i = keys.indexOf(option.value);
+      card.type = 'button'; card.value = option.value; card.textContent = option.text;
+      card.style.setProperty('--tile', `${i % 3 * 50}% ${Math.floor(i / 3) * 100 / Math.max(1, rows - 1)}%`);
+      card.addEventListener('click', () => {
+        trips.value = option.value;
+        trips.dispatchEvent(new Event('change', { bubbles: true }));
+        element<HTMLDetailsElement>('trip-previews').open = false;
+        element('load-seed-preset').focus();
+      }, options);
+      return card;
+    });
+    gallery.replaceChildren(...cards);
+    const markTrip = () => cards.forEach(card => card.setAttribute('aria-pressed', String(card.value === trips.value)));
+    trips.addEventListener('change', markTrip, options);
+    markTrip();
     for (const control of this.controls) {
       const { node } = control;
       node.addEventListener('input', () => {

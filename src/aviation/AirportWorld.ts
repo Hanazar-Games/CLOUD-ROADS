@@ -34,7 +34,7 @@ export class AirportWorld {
     this.accessMaterial = createPavementMaterial(new Vector2(), textures);
     const biomes = new BiomeSystem(height.seed, height.terrain, height.regionSize);
     this.sites = height.airports.map((placement, i) => {
-      const site = { ...AIRPORTS[i], name: ['云海国际机场', '远山高原机场', '天际货运机场'][i],
+      const site = { ...AIRPORTS[i], accessRoad: height.accessRoad, name: ['云海国际机场', '远山高原机场', '天际货运机场'][i],
         description: i === 0 ? 'Cloud Roads 双跑道枢纽 · 两条 5 km 跑道、中央航站区与公路接驳' : '当前 Cloud Roads 世界 · 地形整平与三档机场模型',
         elevation: placement.elevation, worldX: placement.x, worldZ: placement.z,
         airfieldColor: [...biomes.sample(placement.x, placement.z, placement.elevation, 1).color],
@@ -56,7 +56,7 @@ export class AirportWorld {
       model.autoUpdate = false;
       this.models.push(model);
       root.add(model, createRunway(site)); scene.add(root);
-      if (site.id === 'coast') root.add(createAirportAccess(site.elevation, this.accessMaterial));
+      if (site.id === 'coast') root.add(createAirportAccess(site.elevation, this.accessMaterial, site.accessRoad));
       return root;
     });
     this.update({ x: 0, z: 0 });
@@ -124,7 +124,7 @@ export class AirportWorld {
   }
 
   underpass(x: number, z: number) {
-    return airportUnderpass(x, z, this.sites[0].elevation);
+    return airportUnderpass(x, z, this.sites[0].elevation, this.sites[0].accessRoad.halfWidth);
   }
 
   surface(x: number, z: number, ceiling = Infinity): number | undefined {

@@ -3,6 +3,7 @@ import { graphicsHelpMessages } from './GraphicsHelpMessages';
 
 export const interfaceMessages = `${graphicsHelpMessages}
 ${parameterHelpMessages}
+机场立交俯瞰	Airport interchange view	空港インターチェンジ俯瞰	공항 나들목 조감도	Vista del enlace del aeropuerto
 声音与混音	Sound and mixing	サウンドとミキシング	사운드 및 믹싱	Sonido y mezcla
 背景音乐风格	Music style	BGM スタイル	배경 음악 스타일	Estilo de música
 随机型	By aircraft	機種に合わせる	기종별	Según el avión
@@ -135,14 +136,17 @@ B1 检票口 · 下至 B2 候车厅或 B3 站台	B1 Gates · Down to B2 waiting 
 高速按设定间隔寻找互通，隧道等不合适的路段会跳过。山路和单向高速使用分支匝道。点击「下一匝道」定位，再次点击可俯瞰双向高速互通。	Highways use the chosen spacing and skip unsuitable sites such as tunnels. Mountain and one-way roads use branches. Select Next ramp to locate it and again for an overhead view on two-way highways.	高速では設定間隔でトンネルなどを避けて接続します。山道と一方通行は支道を使用。「次のランプ」で移動し、双方向高速では再度押すと俯瞰できます。	설정한 간격을 따르며 터널은 건너뜁니다. 산길과 일방통행은 분기를 사용합니다. 다음 램프를 눌러 이동하고 양방향 고속도로에서는 다시 눌러 내려다보세요.	Las autopistas usan el intervalo elegido y omiten túneles y lugares inadecuados. Las vías de montaña y de sentido único usan desvíos. Pulsa Siguiente ramal para localizarlo y de nuevo para verlo desde arriba en autopistas de doble sentido.
 预设旅程	Featured journeys	おすすめの旅	추천 여행	Viajes destacados
 松林河谷 · 蜿蜒山路	Pine valley · Winding road	松林の谷 · 曲がりくねった山道	솔숲 계곡 · 굽은 산길	Valle de pinos · Carretera sinuosa
-火山高地 · 盘山公路	Volcanic uplands · Switchbacks	火山高地 · つづら折り	화산 고원 · 구불구불한 산길	Tierras volcánicas · Curvas cerradas
+火山高地 · 环形火山口	Volcanic uplands · Crater rims	火山高地 · 火口壁	화산 고원 · 분화구 능선	Tierras volcánicas · Bordes de cráteres
+沙漠峡谷 · 风蚀河谷	Desert canyon · Windswept valley	砂漠の峡谷 · 風食の谷	사막 협곡 · 바람이 깎은 계곡	Cañón desértico · Valle erosionado por el viento
+沙丘旷野 · 沙海高速	Dune fields · Desert highway	砂丘地帯 · 砂漠の高速道路	사구 지대 · 사막 고속도로	Campos de dunas · Autopista del desierto
 苔原湖群 · 高速	Tundra lakes · Highway	ツンドラ湖群 · 高速道路	툰드라 호수 · 고속도로	Lagos de la tundra · Autopista
 预设使用的种子	Seed for this journey	旅に使うシード	여정에 사용할 시드	Semilla para este viaje
 预设原始种子	Original seed	元のシード	기본 시드	Semilla original
 使用上方输入的种子	Use the seed entered above	上に入力したシード	위에 입력한 시드 사용	Usar la semilla de arriba
 每次随机生成	New random seed each time	毎回ランダム	매번 무작위로 생성	Nueva semilla aleatoria cada vez
 复制当前地图链接	Copy current map link	現在のマップのリンクをコピー	현재 지도 링크 복사	Copiar enlace del mapa actual
-可输入文字或数字。地图链接包含已应用的种子、地形、道路和铁路设置，从起点重新生成。	Enter text or numbers. Map links rebuild the world from the start using the active seed, terrain, roads and railway.	文字や数字を入力できます。リンクを開くと現在のシード、地形、道路、鉄道の設定で出発点から再生成します。	문자나 숫자를 입력하세요. 지도 링크는 적용된 시드, 지형, 도로, 철도 설정으로 출발점부터 세계를 다시 만듭니다.	Usa texto o números. El enlace recrea el mundo desde el inicio con la semilla, el terreno, las carreteras y las vías actuales.
+按实景选地形 · 预设原始种子	Choose by landscape · Original seeds	風景から選ぶ · 元のシード	풍경으로 선택 · 기본 시드	Elige por paisaje · Semillas originales
+输入预设代码会载入对应的地形和道路。地图链接还会保留已应用的自定义设置。	Enter a journey code to load its terrain and roads. Map links also preserve applied custom settings.	プリセットコードで地形と道路を読み込みます。マップリンクには適用済みのカスタム設定も含まれます。	프리셋 코드를 입력하면 해당 지형과 도로를 불러옵니다. 지도 링크에는 적용된 사용자 설정도 포함됩니다.	Introduce el código de un viaje para cargar su terreno y carreteras. Los enlaces también conservan los ajustes personalizados aplicados.
 地图链接	Map link	マップのリンク	지도 링크	Enlace del mapa
 问题定位	Issue location	問題の場所	문제 위치	Ubicación del problema
 将圆点对准地形。XYZ 是相机坐标，Terrain XYZ 是地形交点。定位链接会以自由视角打开此处。	Aim at the terrain. XYZ locates the camera and Terrain XYZ its target. The location link opens this free view.	地形に点を合わせます。XYZ はカメラ座標、Terrain XYZ は地形との交点です。位置リンクでこの自由視点を開けます。	지형에 점을 맞추세요. XYZ는 카메라 위치, Terrain XYZ는 지형과의 교점입니다. 위치 링크는 이곳을 자유 시점으로 엽니다.	Apunta al terreno. XYZ indica la posición de la cámara y Terrain XYZ el punto de intersección. El enlace abre aquí la cámara libre.

@@ -22,13 +22,13 @@ describe('starting airport ground access', () => {
     expect(site.worldZ).toBe(228);
     expect(site.runway.length).toBeGreaterThanOrEqual(4000);
     expect(height.sample(128, 128)).toBe(site.elevation);
-    expect(airportPavementHeight(site, 128, 128)).toBeCloseTo(site.elevation + 1);
-    let previous = site.elevation + 1;
-    for (let x = 128; x <= site.worldX - 610; x += 5) {
+    expect(airportPavementHeight(site, 128, 128)).toBeUndefined();
+    let previous = site.elevation + .3;
+    for (let x = 560; x <= site.worldX - 610; x += 5) {
       const surface = airportPavementHeight(site, x, 128);
       expect(surface).toBeDefined();
       expect(Math.abs(surface! - previous)).toBeLessThan(.5);
-      if (x >= 450 && x <= 3456) expect(surface!).toBeLessThan(site.elevation - 10);
+      if (x >= 754 && x <= 3456) expect(surface!).toBeLessThan(site.elevation - 10);
       previous = surface!;
       const body = { x, y: surface!, z: 128 };
       expect(airports.constrain(body, x - 5, 128, 1, surface!, 2)).toBe(false);
@@ -38,7 +38,7 @@ describe('starting airport ground access', () => {
 
   it.each([8, 16, 64] as const)('cuts only the two access ramps into the %i-cell terrain', cells => {
     const generator = new TerrainGenerator('STARTING-AIRPORT');
-    for (const [cx, open, covered] of [[1, 350, 473], [13, 3490, 3392]]) {
+    for (const [cx, open, covered] of [[2, 670, 762], [13, 3490, 3392]]) {
       const data = generator.generate(cx, 0, cells);
       const mesh = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(data.positions, 3)));
       mesh.geometry.setIndex(new BufferAttribute(data.indices!, 1));
@@ -66,18 +66,30 @@ describe('starting airport ground access', () => {
     expect(airports.constrain({ x, z: 144 }, x, 128, 1, site.elevation, 2)).toBe(false);
   });
 
-  it('keeps the airport approach above the highway verge and paint out of the junction', () => {
+  it.each([1, 2, 3])('keeps the airport expressway at %i lanes each way through the tunnel', roadLanes => {
+    const options = { ...DEFAULT_OPTIONS, roadType: 'highway' as const, roadWidth: roadLanes * 3 + 3, roadLanes };
+    const h = new HeightFunction('AIRPORT-HIGHWAY', options.terrain, options.roadType, options);
+    const world = new AirportWorld(new Scene(), h, () => 0);
+    const x = 2004, edge = options.roadWidth + 4.4, floor = world.surface(x, 132)!;
+    expect(world.underpass(x, 128 + edge - .1)?.floor).toBeCloseTo(floor);
+    expect(world.underpass(x, 128 + edge + .1)).toBeUndefined();
+    expect(world.constrain({ x, z: 127 }, x, 133, 1, floor, 2)).toBe(true);
+    expect(world.constrain({ x, z: 133 }, x - 4, 133, 1, floor, 2)).toBe(false);
+    world.dispose();
+  });
+
+  it('marks two lanes in each direction without a second ground road beneath the bridge', () => {
     const asphalt = new MeshStandardMaterial();
     const approach = createAirportAccess(site.elevation, asphalt);
     approach.updateMatrixWorld(true);
-    for (const distance of [6, 14, 18, 27, 32, 72, 100, 116]) {
-      const x = 128 + distance, z = 118.6;
+    expect(airportPavementHeight(site, 192, 128)).toBeUndefined();
+    for (const offset of [-9.4, -4.7, -.18, 0, .18, 4.7, 9.4]) {
+      const x = 2004, z = 128 + offset;
       const pavement = airportPavementHeight(site, x, z)!;
-      if (distance <= 27) expect(pavement - site.elevation).toBeGreaterThan(.94);
-      const ray = new Raycaster(new Vector3(x - site.worldX, site.elevation + 10, z - site.worldZ), new Vector3(0, -1, 0));
+      const ray = new Raycaster(new Vector3(x - site.worldX, pavement + 2, z - site.worldZ), new Vector3(0, -1, 0));
       const hits = ray.intersectObject(approach);
       expect(hits.find(hit => Math.abs(hit.point.y - pavement) < .001)?.object).toHaveProperty('material', asphalt);
-      expect(hits[0].point.y - pavement).toBeCloseTo(distance < 18 ? 0 : .015, 3);
+      expect(hits[0].point.y - pavement).toBeCloseTo(offset ? .015 : 0, 3);
     }
   });
 
@@ -89,7 +101,7 @@ describe('starting airport ground access', () => {
     expect(batches).toHaveLength(1);
     const mesh = batches[0], exposure = mesh.geometry.getAttribute('seasonExposure');
     expect(exposure?.count).toBe(mesh.geometry.getAttribute('position').count);
-    for (const [x, expected] of [[320, 1], [448, 1], [452, .5], [456, 0], [2000, 0], [3448, 0], [3452, .5], [3456, 1], [3600, 1]]) {
+    for (const [x, expected] of [[624, 1], [752, 1], [756, .5], [760, 0], [2000, 0], [3448, 0], [3452, .5], [3456, 1], [3600, 1]]) {
       const eye = new Vector3(x - site.worldX, site.elevation + 2, 128 - site.worldZ);
       const { face, barycoord } = new Raycaster(eye, new Vector3(0, -1, 0)).intersectObject(mesh)[0];
       const values = new Vector3(exposure.getX(face!.a), exposure.getX(face!.b), exposure.getX(face!.c));
@@ -139,7 +151,7 @@ describe('starting airport ground access', () => {
       const terrain = new HeightFunction('AIRPORT-ALTITUDE', 'alpine', 'mountain', options);
       const road = new RoadGenerator('AIRPORT-ALTITUDE', terrain, options);
       const airport = new AirportWorld(new Scene(), terrain, (x, z) => terrain.sample(x, z));
-      expect(airport.surface(128, 128)).toBeCloseTo(road.start.position.y);
+      expect(airport.surface(560, 128)).toBeCloseTo(road.start.position.y - .7);
       airport.dispose();
     }
   });

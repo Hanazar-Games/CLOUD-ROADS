@@ -5,7 +5,7 @@ import { RoadIndex } from '../road/RoadIndex';
 import { roadProfile } from '../road/RoadProfile';
 import type { World } from '../world/World';
 import type { SurfaceContact, VehiclePhysics } from './VehiclePhysics';
-import { hasBridgeScreen, hasRoadBarrier } from '../road/RoadProtection';
+import { hasBridgeScreen, hasRoadBarrier, stationMedianOpen } from '../road/RoadProtection';
 import { vehicleOffset, vehicleProfiles, type VehicleProfile } from './VehicleConfig';
 import { padPoint, crossoverShelter } from '../service/ServiceTerrain';
 import { constrainObstacle, constrainVehicle } from '../service/ServiceCollision';
@@ -18,33 +18,38 @@ import { collideVehicles } from './VehicleContact';
 type DrivingWorld = Pick<World, 'seed' | 'road' | 'options' | 'bridges' | 'services' | 'tunnels' | 'groundHeight'> & Partial<Pick<World, 'network' | 'season' | 'garage' | 'garages' | 'connections' | 'interchanges' | 'metro' | 'constrainShore'>>
   & { parkedVehicles?: Pick<World['parkedVehicles'], 'fleet'>; traffic?: World['traffic']; airports?: World['airports'] };
 
+function accessGeometry(world: DrivingWorld) {
+  const sites = [...world.services, ...world.connections ?? []];
+  const edges = sites.flatMap(({ ground }) => [...ground.access, ...ground.crossover?.access ?? []]);
+  const barriers = sites.flatMap(({ ground }) => [...ground.barriers, ...ground.crossover?.barriers ?? []]);
+  const elevated = new Uint8Array(edges.length);
+  let first = 0;
+  for (const { ground } of sites) {
+    const end = first + ground.access.length + (ground.crossover?.access.length ?? 0);
+    elevated.fill(1, ground.elevated ? first : first + ground.access.length, end);
+    first = end;
+  }
+  const ribbons = accessQuads(edges);
+  const index = new RoadIndex(ribbons.map(({ leftA: a, rightA: b, leftB: c, rightB: d }) => ({
+    a: { x: Math.min(a.x, b.x, c.x, d.x), z: Math.min(a.z, b.z, c.z, d.z) },
+    b: { x: Math.max(a.x, b.x, c.x, d.x), z: Math.max(a.z, b.z, c.z, d.z) },
+  })));
+  return { sites, ribbons, index, elevated, barriers, barrierIndex: new RoadIndex(barriers),
+    services: world.services, connections: world.connections };
+}
+
 export class DrivingSurface {
   wet = 0;
   level: number | undefined;
   parkedVehicle?: VehiclePhysics;
   walking = false;
   private readonly profile;
-  private sites;
   private access;
-  private accessIndex;
-  private accessRibbons;
-  private accessReach = 8;
-  private barriers;
-  private barrierIndex;
-  private serviceSource;
-  private connectionSource;
   private readonly decks = new WeakMap<DrivingWorld['road'], { version: number; bridges: DrivingWorld['bridges']; surface: RoadDeckSurface }>();
 
   constructor(private readonly world: DrivingWorld) {
     this.profile = roadProfile(world.options);
-    this.serviceSource = world.services; this.connectionSource = world.connections;
-    this.sites = [...world.services, ...world.connections ?? []];
-    this.access = this.sites.flatMap(site => [...site.ground.access, ...site.ground.crossover?.access ?? []]);
-    this.accessIndex = new RoadIndex(this.access);
-    this.accessRibbons = accessQuads(this.access);
-    this.accessReach = Math.max(8, ...this.access.map(e => Math.max(e.a.halfWidth ?? 3.5, e.b.halfWidth ?? 3.5) * 2));
-    this.barriers = this.sites.flatMap(site => [...site.ground.barriers, ...site.ground.crossover?.barriers ?? []]);
-    this.barrierIndex = new RoadIndex(this.barriers);
+    this.access = accessGeometry(world);
   }
 
   readonly sample = (x: number, z: number, ceiling = Infinity, level = this.level): SurfaceContact => {
@@ -102,15 +107,15 @@ export class DrivingSurface {
       }
     }
     this.refreshServices();
-    for (const site of this.sites) for (const pad of site.ground.pads) {
+    for (const site of this.access.sites) for (const pad of site.ground.pads) {
       const dx = x - pad.x, dz = z - pad.z;
       const lateral = dx * Math.cos(pad.heading) + dz * Math.sin(pad.heading);
       const along = dx * Math.sin(pad.heading) - dz * Math.cos(pad.heading);
       const height = pad.y + pad.grade * along;
       if (Math.abs(lateral) <= pad.halfWidth && Math.abs(along) <= pad.halfLength) add(height);
     }
-    for (const i of this.accessIndex.within(x - this.accessReach, z - this.accessReach, x + this.accessReach, z + this.accessReach)) {
-      const height = ribbonHeight(this.accessRibbons[i], x, z);
+    for (const i of this.access.index.within(x - 1e-6, z - 1e-6, x + 1e-6, z + 1e-6)) {
+      const height = ribbonHeight(this.access.ribbons[i], x, z);
       if (height !== undefined) add(height + 0.015);
     }
     const height = this.world.groundHeight(x, z, reference === undefined ? ceiling : Math.min(ceiling, reference + 9));
@@ -302,12 +307,13 @@ export class DrivingSurface {
     for (const center of this.profile.centers) for (const side of [-1, 1]) {
       const inner = center !== 0 && side * center < 0;
       if (sample.opening !== undefined && this.connectedSurface(body.x, body.z, feet, radius)) continue;
+      if (inner && stationMedianOpen(this.world.connections ?? [], sample)) continue;
       if (!inner && !hasRoadBarrier({ ...route, options: this.world.options,
         services: [...route.services, ...(this.world.connections ?? []).filter(site => (site.accessSide !== undefined || site.accessWindows) && site.sample.routeId === sample.routeId)] }, sample, side)) continue;
       const offset = center + side * (this.profile.halfWidth + (inner ? 0.2 : tunnel ? 0.65 : bridge ? 0.25 : 0.3));
       const railHeight = y + right.y * offset;
       const screen = bridge && hasBridgeScreen(this.world.seed, sample, this.world.options)
-        && !this.sites.some(site => sample.distance >= site.start - 20 && sample.distance <= site.end + 20);
+        && !this.access.sites.some(site => sample.distance >= site.start - 20 && sample.distance <= site.end + 20);
       if (feet > railHeight + (inner ? 0.85 : tunnel ? 7 : bridge ? screen ? 4 : 1.55 : 1.02) || feet + height < railHeight - 0.2) continue;
       const rail = offset * Math.cos(sample.bank), clearance = radius + (inner || bridge ? 0.175 : 0.08);
       const before = previous - rail, after = lateral - rail;
@@ -330,18 +336,18 @@ export class DrivingSurface {
     const tube = metro?.line.link.interior(rail.x, rail.z, metro.line.linkRadius);
     const inside = tube?.ceiling ?? metro?.line.boreCeiling(rail.x, rail.z, metro.train.length);
     if (metro && inside !== undefined && feet < metro.elevation + inside) ceiling = Math.min(ceiling, metro.elevation + inside);
-    for (const site of this.sites) if (site.ground.elevated) for (const pad of site.ground.pads) {
+    for (const site of this.access.sites) if (site.ground.elevated) for (const pad of site.ground.pads) {
       const dx = x - pad.x, dz = z - pad.z;
       const along = dx * Math.sin(pad.heading) - dz * Math.cos(pad.heading), height = pad.y + pad.grade * along;
       if (feet < height - 0.15 && Math.abs(along) <= pad.halfLength
         && Math.abs(dx * Math.cos(pad.heading) + dz * Math.sin(pad.heading)) <= pad.halfWidth) ceiling = Math.min(ceiling, height - 1.45);
     }
-    for (const i of this.accessIndex.within(x - this.accessReach, z - this.accessReach, x + this.accessReach, z + this.accessReach)) {
-      if (!this.sites.some(site => site.ground.elevated && site.ground.access.includes(this.access[i]) || site.ground.crossover?.access.includes(this.access[i]))) continue;
-      const height = ribbonHeight(this.accessRibbons[i], x, z);
+    for (const i of this.access.index.within(x - 1e-6, z - 1e-6, x + 1e-6, z + 1e-6)) {
+      if (!this.access.elevated[i]) continue;
+      const height = ribbonHeight(this.access.ribbons[i], x, z);
       if (height !== undefined && feet < height - 0.15) ceiling = Math.min(ceiling, height - 1.45);
     }
-    for (const site of this.sites) {
+    for (const site of this.access.sites) {
       const cross = site.ground.crossover;
       if (cross?.roof === undefined || feet >= cross.roof) continue;
       if (cross.access.some(({ a, b }) => Math.abs(a.y - cross.deck) < 0.01 && Math.abs(b.y - cross.deck) < 0.01
@@ -382,15 +388,8 @@ export class DrivingSurface {
   private get garages() { return this.world.garages ?? (this.world.garage ? [this.world.garage] : []); }
 
   private refreshServices(): void {
-    if (this.serviceSource === this.world.services && this.connectionSource === this.world.connections) return;
-    this.serviceSource = this.world.services; this.connectionSource = this.world.connections;
-    this.sites = [...this.world.services, ...this.world.connections ?? []];
-    this.access = this.sites.flatMap(site => [...site.ground.access, ...site.ground.crossover?.access ?? []]);
-    this.accessIndex = new RoadIndex(this.access);
-    this.accessRibbons = accessQuads(this.access);
-    this.accessReach = Math.max(8, ...this.access.map(e => Math.max(e.a.halfWidth ?? 3.5, e.b.halfWidth ?? 3.5) * 2));
-    this.barriers = this.sites.flatMap(site => [...site.ground.barriers, ...site.ground.crossover?.barriers ?? []]);
-    this.barrierIndex = new RoadIndex(this.barriers);
+    if (this.access.services !== this.world.services || this.access.connections !== this.world.connections)
+      this.access = accessGeometry(this.world);
   }
 
   private constrainService(body: { x: number; y: number; z: number }, previousX: number, previousZ: number, radius: number, feet: number, height = 1.75, vehicles = true): boolean {
@@ -399,7 +398,7 @@ export class DrivingSurface {
     hit = this.world.airports?.constrain(body, previousX, previousZ, radius, feet, height) || hit;
     for (const garage of this.garages) hit = garage.constrain(body, previousX, previousZ, radius, feet, height) || hit;
     hit = vehicles && (this.world.traffic?.constrain(body, previousX, previousZ, radius, feet, height) ?? false) || hit;
-    for (const site of this.sites) for (const pad of site.ground.pads) {
+    for (const site of this.access.sites) for (const pad of site.ground.pads) {
       if (pad.x < Math.min(body.x, previousX) - 150 || pad.x > Math.max(body.x, previousX) + 150
         || pad.z < Math.min(body.z, previousZ) - 150 || pad.z > Math.max(body.z, previousZ) + 150) continue;
       for (const [x, along, width, length, obstacleHeight] of serviceObstacles) {
@@ -410,13 +409,13 @@ export class DrivingSurface {
       }
     }
     const reach = radius + 0.08;
-    for (const index of this.barrierIndex.within(Math.min(body.x, previousX) - reach, Math.min(body.z, previousZ) - reach,
+    for (const index of this.access.barrierIndex.within(Math.min(body.x, previousX) - reach, Math.min(body.z, previousZ) - reach,
       Math.max(body.x, previousX) + reach, Math.max(body.z, previousZ) + reach)) {
-      const { a, b } = this.barriers[index], dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+      const { a, b } = this.access.barriers[index], dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
       if (length < 1e-8) continue;
       const t = ((body.x - a.x) * dx + (body.z - a.z) * dz) / (length * length);
       const floor = a.y + (b.y - a.y) * Math.max(0, Math.min(1, t));
-      if (feet + height < floor || feet > floor + (this.barriers[index].height ?? 1.5)) continue;
+      if (feet + height < floor || feet > floor + (this.access.barriers[index].height ?? 1.5)) continue;
       hit = constrainObstacle(body, previousX, previousZ, radius, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2,
         heading: Math.atan2(dx, -dz), width: 0.16, front: length / 2, rear: -length / 2 }) || hit;
     }

@@ -4,6 +4,7 @@ import { railLocal } from '../metro/RailFrame';
 import { HeightFunction } from './HeightFunction';
 import { createTerrainLayout } from './TerrainTopology';
 import { TerrainSurface } from './TerrainSurface';
+import { volcanicRelief } from './Volcanoes';
 import { RoadCorridor, type CorridorEdge } from '../road/RoadCorridor';
 import { BiomeSystem, createBiomeSample } from '../biome/BiomeSystem';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
@@ -111,6 +112,12 @@ export class TerrainGenerator {
     let count = 0;
     for (let i = 0; i < plants.length; i += 7) {
       const x = cx * CHUNK_SIZE + plants[i], z = cz * CHUNK_SIZE + plants[i + 2];
+      const volcanic = this.height.volcanicWeight(x, z);
+      if (volcanic) {
+        if (plants[i + 5] !== 5) {
+          if (volcanic * volcanicRelief(this.height.noise, x, z, this.options.mountainDensity) > 200) continue;
+        } else if (this.options.terrain === 'mixed') plants[i + 6] *= 1 - volcanic * .92;
+      }
       if (field && field.distance(x, z, corridor) < 6) continue;
       if (field && waterMesh && plants[i + 1] < field.level + .25 && waterMesh.sample(plants[i], plants[i + 2]).height > -.2) continue;
       if (buildings?.length) {
