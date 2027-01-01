@@ -189,11 +189,11 @@ export function createRailBridge(line: MetroLine, route: RailRoute, lane: number
 export function createFlyoverTracks(line: MetroLine, x: number, y: number): Group {
   const root = new Group();
   root.name = 'rail-flyover-crossing';
-  root.position.set(x, y, line.centerZ(x) + line.extraWidth / 2);
+  root.position.set(x, y, line.centerZ(x) + line.trackSpan(x) / 2);
   const steel = new MeshStandardMaterial({ color: 0x7c8e97, roughness: .37, metalness: .45 });
   const concrete = new MeshStandardMaterial({ color: 0x636e6e, roughness: .86 });
   const ballast = new MeshStandardMaterial({ color: 0x555c58, roughness: 1 });
-  const length = line.extraWidth + 62;
+  const length = line.trackSpan(x) + 62;
   const box = (material: Material, across: number, height: number, z: number, width: number, thickness: number, run: number) => {
     const mesh = new Mesh(new BoxGeometry(width, thickness, run), material);
     mesh.position.set(across, height, z); root.add(mesh);
@@ -208,11 +208,11 @@ export function createFlyoverTracks(line: MetroLine, x: number, y: number): Grou
 }
 
 export function createRailTurnout(line: MetroLine, x: number, lane: number, branch: { id: number; start: number; end: number },
-  route: 'siding' | 'depot' | 'airport' = 'siding'): Group {
+  route: 'siding' | 'depot' | 'airport' | 'station' = 'siding'): Group {
   const root = new Group(), body = new Group(), blades = new Group(), point = line.track(x, 'main', lane);
   root.name = route === 'siding' ? 'rail-turnout' : `rail-${route}-turnout`;
   root.userData.railPoints = { ...branch, lane, route };
-  root.position.set(point.x, point.y, point.z); root.rotation.set(point.pitch, -point.heading, 0, 'YXZ');
+  root.position.set(point.x, point.y, point.z); root.rotation.set(point.pitch, -point.heading, point.bank, 'YXZ');
   const steel = new MeshStandardMaterial({ color: 0x394d54, metalness: .5, roughness: .52 });
   const rail = new MeshStandardMaterial({ color: 0x77848a, metalness: .58, roughness: .42 });
   const direction = x < (branch.start + branch.end) / 2 ? -1 : 1;

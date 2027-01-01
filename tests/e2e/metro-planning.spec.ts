@@ -13,8 +13,9 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   await page.locator('#metro-spacing-seed').fill('73');
   await page.locator('#metro-cars').fill('25');
   await page.locator('#metro-car-length').fill('25');
-  await expect(page.locator('#metro-editor-preview')).toContainText('随机站距 700–1600 m');
+  await expect(page.locator('#metro-editor-preview')).toContainText('随机站距 1173–1600 m');
   await expect(page.locator('#metro-editor-preview')).toContainText('水平站台 650 m');
+  await expect(page.locator('#metro-editor-preview')).toContainText('道岔所需最小站距 1173 m');
   await page.locator('#metro-editor-apply').click();
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
@@ -41,15 +42,17 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   await page.locator('#metro-config').click();
   await page.locator('#metro-cars').fill('4');
   await expect(page.locator('#metro-editor-preview')).toContainText('水平站台 127 m');
+  await expect(page.locator('#metro-editor-preview')).toContainText('随机站距 700–1600 m');
   await page.locator('#metro-editor-apply').click();
-  await expect.poll(async () => (await position.textContent())!.split(',')[2]).toBe(z);
+  await expect.poll(async () => (await position.textContent())!.split(',')[2]).not.toBe(z);
+  await expect(page.locator('#metro-departure')).toHaveValue('11');
   await page.locator('#metro-config').click();
   await expect(page.locator('#rail-platformLength')).toHaveValue('0');
   await expect(page.locator('#metro-cars')).toHaveValue('4');
   expect(errors).toEqual([]);
 });
 
-test('validates the 102-vehicle freight limit and applies fixed 700 m spacing', async ({ page }, info) => {
+test('validates the 102-vehicle freight limit and reserves enough space for both station throats', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?seed=CLOUD-FREIGHT-HALF-LENGTH');
   await page.locator('#metro-toggle').click();
@@ -70,6 +73,8 @@ test('validates the 102-vehicle freight limit and applies fixed 700 m spacing', 
   await page.locator('#metro-editor-apply').click();
   await expect(page.locator('#metro-editor')).toBeVisible();
   await page.locator('#rail-cargo-coal').fill('0');
+  await expect(page.locator('#metro-editor-preview')).toContainText('固定站距 1173 m');
+  await expect(page.locator('#metro-first-gap')).toHaveValue('700');
   await page.locator('#metro-editor-apply').click();
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
@@ -83,5 +88,5 @@ test('validates the 102-vehicle freight limit and applies fixed 700 m spacing', 
   await expect.poll(position).not.toBe(airport);
   const first = await position();
   await page.locator('#rail-station-number').fill('3'); await page.locator('#rail-jump button').click();
-  await expect.poll(async () => first - (await position())).toBe(700);
+  await expect.poll(async () => first - (await position())).toBe(1173);
 });

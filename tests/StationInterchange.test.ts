@@ -121,7 +121,7 @@ test('viaducts cross above the road repeatedly with clear approaches and respect
       for (let i = 0; i < 12; i++) {
         const { x, y, z } = segment.sample(i / 12).position, at = railLocal(x, z).x;
         if (at < start || at > end) continue;
-        const side = railPose(line.track(at)).x + line.extraWidth / 2 - x;
+        const side = railPose(line.track(at)).x + line.trackSpan(at) / 2 - x;
         if (last * side < 0) crossings++;
         if (Math.abs(side) < 24) {
           const rail = world.airports[0].elevation + line.railY(at);

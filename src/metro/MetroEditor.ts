@@ -3,7 +3,7 @@ import { translate, type Language } from '../i18n/Localization';
 import {
   DEFAULT_METRO_SETTINGS, PLATFORM_TRACK_SPACING, METRO_CAR_COUNT_MAX, METRO_CAR_MAX, METRO_CAR_MIN, METRO_DOOR_MAX, METRO_GAP_MAX, METRO_GAP_MIN,
   railGradeFromRoad, DEFAULT_RAIL_GEOMETRY, FREIGHT_MODELS, FREIGHT_VEHICLE_MAX, RAIL_LIVERIES, readRailTraffic, METRO_MODELS, RAIL_CARGO, RAIL_CARGO_TYPES, RAIL_GEOMETRY_RANGES,
-  carDoors, inwardDoors, consistLength, serviceLayout, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings, type RailAppearance,
+  carDoors, inwardDoors, consistLength, serviceLayout, stationThroat, freightCount, freightForSupply, freightLength, freightModel, integerRailGeometry, readMetroConsist, readMetroLayout, readMetroModel, readRailFreight, readRailTuning, type MetroSettings, type RailAppearance,
 } from './MetroConfig';
 
 const storageKey = 'cloud-roads.metro.v1';
@@ -330,7 +330,6 @@ export class MetroEditor {
     this.bodyColor.disabled = !this.customBody.checked;
     this.roofColor.disabled = !this.customRoof.checked;
     const { firstGap, secondGap } = this.fields;
-    const total = firstGap.valueAsNumber + secondGap.valueAsNumber;
     const invalidRange = random && firstGap.valueAsNumber > secondGap.valueAsNumber;
     const language = document.documentElement.lang as Language;
     secondGap.setCustomValidity(invalidRange ? translate('最大站距不能小于最小站距。', language) : '');
@@ -382,8 +381,13 @@ export class MetroEditor {
     const count = freightCount(freight);
     this.preview.textContent = kind === 'freight'
       ? `整列 ${freightLength(freight).toFixed(1)} m · ${count} 节货车 · 载货 ${count * freight.load} t · ${freight.locomotives ?? 1} 台机车`
-      : `整列 ${consistLength(consist).toFixed(1)} m · 每侧共 ${consist.cars * consist.doors} 组车门 · ${random ? `随机站距 ${firstGap.value}–${secondGap.value} m` : fixed ? `固定站距 ${firstGap.value} m` : `站间共 ${total} m`}`;
-    this.preview.textContent += ` · 水平站台 ${serviceLayout(settings).platformReserve} m`;
+      : `整列 ${consistLength(consist).toFixed(1)} m · 每侧共 ${consist.cars * consist.doors} 组车门`;
+    const service = serviceLayout(settings), throat = stationThroat(service);
+    const spacing = random ? `随机站距 ${throat.firstGap}–${throat.secondGap} m`
+      : fixed ? `固定站距 ${throat.firstGap} m` : `站间共 ${throat.firstGap + throat.secondGap} m`;
+    this.preview.textContent += ` · ${spacing} · 水平站台 ${service.platformReserve} m`;
+    if (throat.firstGap > service.firstGap || !fixed && throat.secondGap > service.secondGap)
+      this.preview.textContent += ` · 道岔所需最小站距 ${Math.min(throat.firstGap, throat.secondGap)} m`;
     if (kind === 'freight' && freightModel(freight).supply === 'diesel') this.preview.textContent += ' · 内燃机车 · 无需接触网';
     if (settings.layout.track?.structure === 'viaduct') this.preview.textContent += ` · 高架 ${settings.layout.track.bridgeHeight} m`;
     if (this.mainOnly.checked) this.preview.textContent += ' · 仅正线';

@@ -148,6 +148,8 @@ export class StationTransit {
       return true;
     }
     const { lobby, level, left, right } = plan;
+    if (height >= plan.floor - 1.69 && height < plan.eaves)
+      for (const p of plan.columns) if (solid(p.x, p.z, .94, .94)) return true;
     if (height >= Math.min(plan.floor, plan.street) - 1.1 && height <= lobby + 4.8) {
       for (const along of [-36, -12, 12, 36]) for (const z of [left + 1, right - 1])
         if (solid(along, z, .61, .64)) return true;

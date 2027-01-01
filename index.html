@@ -536,10 +536,10 @@
           <details class="rail-settings"><summary>轨道生成</summary>
             <label class="rail-npc-choice"><input id="rail-mainOnly" type="checkbox" /> 仅生成正线与机场接轨线</label>
             <p class="panel-help">开启后取消站间侧线、会车线、车辆段及沿线车场，保留正线车站和机场总站。</p>
-            <p class="panel-help">选择 4、6 或 8 条停靠线，中央另设 2 条越站直通线。机场接轨处仅开放净空足够的站台。</p>
+            <p class="panel-help">车站设 4、6 或 8 条停靠线，中央两条直通线贯穿全站。出站后逐级并回双线。站台较长或转弯半径较大时，系统会延长过短的站距。</p>
             <fieldset aria-label="轨道生成">
               <label for="rail-profile-preset">套用铁路走向</label><select id="rail-profile-preset"><option value="">手动设置</option><option value="four">4 条停靠线 + 2 条直通线</option><option value="six">6 条停靠线 + 2 条直通线</option><option value="eight">8 条停靠线 + 2 条直通线</option><option value="straight">站间直线</option><option value="gentle">舒缓铁路</option><option value="winding">蜿蜒铁路</option><option value="mountain">山地铁路</option></select>
-              <label for="rail-tracks">正线平行轨道数 <span></span></label><input id="rail-tracks" type="number" required />
+              <label for="rail-tracks">站内股道总数 <span></span></label><input id="rail-tracks" type="number" required />
               <label for="rail-separation">平行线间距 <span>m</span></label><input id="rail-separation" type="number" required />
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
               <label for="rail-roadOffset">铁路与主路横向间距 <span>m</span></label><input id="rail-roadOffset" type="number" required />

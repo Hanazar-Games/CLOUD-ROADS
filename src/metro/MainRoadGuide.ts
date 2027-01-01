@@ -14,9 +14,13 @@ const CACHE_SIZE = 8192;
 const HEIGHT_WINDOW = LOOKAHEAD / CELL - 4;
 
 // Ease changes of pitch over several bogie spans, including the ends of long trains.
-const easeRun = (track: RailGeometry) => Math.min(36, (METRO_GAP_MIN - 2 * platformLevelHalf(track.platformLength)) / 4);
+const easeRun = (track: RailGeometry) => track.tracks >= 6 ? 60 : Math.min(36, (METRO_GAP_MIN - 2 * platformLevelHalf(track.platformLength)) / 4);
 const PLATFORM_HALF = RAIL_GEOMETRY_RANGES.platformLength[1] / 2;
-const ramp = (d: number, run: number) => d <= -run ? 0 : d >= run ? d : (d + run) ** 2 / (4 * run);
+function ramp(d: number, run: number) {
+  if (d <= -run || d >= run) return Math.max(0, d);
+  const t = (d + run) / (2 * run);
+  return run * t ** 3 * (2 - t);
+}
 
 interface GradeCell {
   from: number; to: number; up: number; down: number; y?: number;
@@ -53,7 +57,7 @@ function gradeBudget(x: number, track: RailGeometry, lift: (x: number) => number
   const to = b >= start ? Math.max(from, Math.min(x, b - half)) : x;
   if (from === to) return { from, to, up: 0, down: 0 };
   const approach = Math.min(Math.abs(a - start), Math.abs(b - x)) < PLATFORM_HALF + ease;
-  const limit = approach ? 5 : Infinity;
+  const limit = track.tracks >= 6 && track.syncRoadGrade && track.altitudeMode === 'relative' ? 3.2 : approach ? 5 : Infinity;
   const levelCrossing = track.structure === 'underground' && track.roadCrossings && track.tracks >= 6;
   let up = levelCrossing ? 0 : -Infinity, down = up;
   const startX = from - ease - 2, endX = to + ease + 2;
@@ -159,6 +163,7 @@ export class MainRoadGuide {
   private readonly home = 173;
   readonly minimumRadius: number;
   readonly radius: number;
+  readonly curvature: number;
   readonly inwardLimit: number;
   private readonly shoulder: number;
   private readonly meander: Noise;
@@ -167,7 +172,7 @@ export class MainRoadGuide {
     readonly start: number, private readonly heightStart: number, seed: number,
     private readonly elevation: number, private readonly lift: (x: number) => number,
     private readonly station: (x: number) => number,
-    private readonly rolling: (x: number, margin: number) => RollingProfile | undefined) {
+    private readonly rolling: (x: number, margin: number) => RollingProfile | undefined, turnoutCurvature: number) {
     this.cursor = { point: road.start, cells: new Map() };
     this.meander = new Noise(seed ^ 0x24ad8e19);
     this.straight = !options.routeStyle;
@@ -177,9 +182,11 @@ export class MainRoadGuide {
     // Leave room for the station forecourt and road shoulder on the inside of a bend.
     this.inwardLimit = this.offset - shoulder - 56;
     const radius = this.minimumRadius = options.roadType === 'highway' ? Math.max(track.radius, options.highwayRadius) : track.radius;
-    this.step = Math.max(320, Math.ceil(radius / CELL) * CELL);
-    // Reserve curvature for the guide before adding local rail bends.
-    this.radius = 1 / (1 / radius - 2 * SLOPE / this.step);
+    // Keep room for the station arc even where a turnout bends in the same direction.
+    const minStep = 2 * SLOPE / (.94 / track.radius - turnoutCurvature);
+    this.step = Math.max(320, Math.ceil(Math.max(radius, minStep) / CELL) * CELL);
+    this.curvature = 2 * SLOPE / this.step;
+    this.radius = 1 / (1 / radius - this.curvature);
   }
 
   private gradeBudget(x: number) {

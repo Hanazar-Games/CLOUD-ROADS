@@ -345,6 +345,20 @@ export const platformLevelHalf = (length: number) => Math.max(52, length / 2 + 5
 export const stationPlatformLength = (trainLength: number, requestedLength = 0): number =>
   Math.min(650, Math.max(72, requestedLength || 102, trainLength + 24));
 
+export function stationThroat(layout: MetroLayout) {
+  const track = layout.track ?? DEFAULT_RAIL_GEOMETRY;
+  const branches = track.tracks >= 6 ? track.tracks / 2 - 1 : 0;
+  const length = Math.max(layout.platformReserve ?? (track.platformLength || 102), track.hubInterval ? 250 : 0);
+  const flat = Math.max(100, length / 2 + 12);
+  // The quintic's second derivative peaks below 6. Reserve a third of the curvature for the main line.
+  const sweep = 6 * branches * track.separation;
+  const minGap = branches ? Math.ceil(2 * (flat + Math.sqrt(1.5 * sweep * track.radius) + 14)) : 0;
+  const firstGap = Math.max(layout.firstGap, minGap);
+  const secondGap = layout.spacing === 'fixed' ? firstGap : Math.max(layout.secondGap, minGap);
+  const run = Math.min(Math.min(firstGap, secondGap) / 2 - flat - 14, Math.max(260, Math.sqrt(sweep * track.radius) * 2.15));
+  return { flat, branches, firstGap, secondGap, run, curvature: branches ? sweep / run ** 2 : 0 };
+}
+
 export function serviceLayout({ layout, consist, freight, kind }: MetroSettings): MetroLayout {
   if (layout.platformReserve !== undefined) return layout;
   const length = kind === 'freight' ? freightLength(freight) : consistLength(consist);

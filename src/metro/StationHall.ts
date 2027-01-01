@@ -180,6 +180,18 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   };
 
   const joint = metal(0x899399, .88);
+  for (const { x, z } of plan.columns) {
+    const base = floor - 1.69;
+    box(stone, x, (base + eaves) / 2, z, .76, eaves - base, .76);
+    for (const [bottom, top] of [[base, plan.tunnel ? line.stationBore(station, station.x, trainLength).crown : level - .4],
+      [level, lobby - .4], [lobby, eaves]]) {
+      box(frame, x, bottom + .23, z, .94, .46, .94);
+      box(trim, x, bottom + 1.34, z, .79, .19, .79);
+      box(silver, x, top - .38, z, 1.06, .25, 1.06);
+      box(stone, x, top - .13, z, 1.72, .26, 1.72);
+      box(light, x, top - .52, z, 1.04, .035, 1.04);
+    }
+  }
   line.hallSlabs(station, 39, left, right, (a, b, l, r) => {
     box(stone, (a + b) / 2, level - .19, (l + r) / 2, b - a, .43, r - l);
     for (let x = Math.ceil(a / 2) * 2; x < b; x += 2)

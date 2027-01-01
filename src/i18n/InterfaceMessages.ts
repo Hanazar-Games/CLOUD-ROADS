@@ -477,13 +477,14 @@ Q 切换简易模式，按住 W 加速、S 制动；Space 紧急制动，A 自�
 4 条停靠线 + 2 条直通线	4 stopping tracks + 2 through tracks	停車線4線 + 通過線2線	정차선 4개 + 통과선 2개	4 vías de parada + 2 de paso
 6 条停靠线 + 2 条直通线	6 stopping tracks + 2 through tracks	停車線6線 + 通過線2線	정차선 6개 + 통과선 2개	6 vías de parada + 2 de paso
 8 条停靠线 + 2 条直通线	8 stopping tracks + 2 through tracks	停車線8線 + 通過線2線	정차선 8개 + 통과선 2개	8 vías de parada + 2 de paso
-选择 4、6 或 8 条停靠线，中央另设 2 条越站直通线。机场接轨处仅开放净空足够的站台。	Choose 4, 6 or 8 platform tracks, plus 2 central through tracks. Airport junctions only open platforms with sufficient clearance.	停車線4・6・8線と中央の通過線2線を配置。空港分岐部は余裕のあるホームのみ使用します。	정차선 4개, 6개 또는 8개와 중앙 통과선 2개를 배치합니다. 공항 분기점은 안전한 승강장만 사용합니다.	Elige 4, 6 u 8 vías con andén más 2 centrales de paso. En el enlace del aeropuerto solo se usan andenes con espacio suficiente.
+车站设 4、6 或 8 条停靠线，中央两条直通线贯穿全站。出站后逐级并回双线。站台较长或转弯半径较大时，系统会延长过短的站距。	Choose 4, 6 or 8 platform tracks around two through tracks. They merge back into two tracks outside the station. Long platforms or wide turns may require longer station spacing.	停車線は4・6・8線、中央の通過線は2線です。駅を出ると順に複線に合流します。長いホームや大きな曲線半径には駅間を延長します。	승강장 선로 4개, 6개 또는 8개와 중앙 통과선 2개를 배치합니다. 역을 지나면 차례로 복선에 합류합니다. 긴 승강장이나 큰 곡선 반경에 맞춰 역 간격이 늘어날 수 있습니다.	Elige 4, 6 u 8 vías con andén y dos centrales de paso. Al salir se unen de forma escalonada en dos vías. Los andenes largos y las curvas amplias pueden requerir más distancia entre estaciones.
 地面站和高架站的站台会沿轨道转弯。将弯曲强度设为 0 可取消站台额外弯曲。选择区间随机站距后，同一个种子能重现相同的车站位置。	Surface and elevated platforms follow the track. Set curvature to 0 to remove extra platform bends. Random spacing reproduces the same stations for the same seed.	地上駅と高架駅のホームは線路に沿います。曲がり具合を 0 にすると追加の曲線はなくなります。ランダム駅間距離は同じシードで再現できます。	지상역과 고가역 승강장은 선로를 따릅니다. 곡률을 0으로 설정하면 추가 곡선이 사라집니다. 무작위 역 간격은 같은 시드로 재현됩니다.	Los andenes de superficie y elevados siguen la vía. Usa 0 para quitar la curvatura adicional. Con separación aleatoria, la misma semilla reproduce las posiciones de las estaciones.
 取消定位	Cancel search	検索を取り消す	검색 취소	Cancelar búsqueda
 前往车站	Go to station	駅へ移動	역으로 이동	Ir a la estación
 奇数站至偶数站	Odd to even station	奇数駅から偶数駅	홀수 역에서 짝수 역	De estación impar a par
 偶数站至下一站	Even to next station	偶数駅から次の駅	짝수 역에서 다음 역	De estación par a la siguiente
-正线平行轨道数	Parallel main-line tracks	並行本線の数	본선 평행 선로 수	Vías principales paralelas
+站内股道总数	Total station tracks	駅構内の線路数	역 구내 총 선로 수	Total de vías en la estación
+道岔所需最小站距	Minimum spacing for turnouts	分岐に必要な最小駅間距離	분기기에 필요한 최소 역 간격	Distancia mínima para los desvíos
 1975 · 银城钢厢型	1975 · Silver City	1975 · 銀城鋼製車	1975 · 은성 강철차	1975 · Ciudad de Plata
 2002 · 青岚通勤型	2002 · Jade Commuter	2002 · 青嵐通勤形	2002 · 청람 통근형	2002 · Cercanías Jade
 2024 · 晴川观光型	2024 · River Vista	2024 · 晴川展望形	2024 · 청천 관광형	2024 · Vista del Río

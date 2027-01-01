@@ -26,8 +26,8 @@ function stationDistance(line: MetroLine, from: number, to: number, lane: number
 
 function occupancy({ x, lane, direction }: Face, train: MetroPhysics) {
   const half = train.length / 2;
-  if (train.mainLane !== lane || Math.abs(train.x - x) > half + 2 * block) return 0;
   const { line } = train;
+  if (line.throughLane(train.mainLane) !== line.throughLane(lane) || Math.abs(train.x - x) > half + 2 * block) return 0;
   const rear = Math.max(train.trackAtOffset(-half).s, train.mainEntryX - half);
   const front = train.trackAtOffset(half).s;
   if (rear > front) return 0;
@@ -92,9 +92,12 @@ export function createRailSignals(line: MetroLine, start: number, end: number, t
       || line.branchesIn(x - 12, x + 12).next().value || line.depotAt(x - 12) || line.depotAt(x + 12)
       || !line.geometry.mainOnly && x >= line.yardStart - 12 && x <= line.turnout + 12
       || passing && x >= passing.start - 12 && x <= passing.end + 12) continue;
+    const outside = line.onMainTrack(x, 0) ? 0 : line.throughLane(0);
     for (let lane = 0; lane < line.trackCount; lane++) {
+      if (!line.onMainTrack(x, lane)) continue;
       const point = line.track(x, 'main', lane);
-      const offset = lane === 0 ? -2.48 : lane === line.trackCount - 1 ? 2.48 : line.geometry.separation / 2;
+      const first = lane === outside, last = lane === line.trackCount - 1 - outside;
+      const offset = first ? -2.48 : last ? 2.48 : line.geometry.separation / 2;
       const sx = x + offset * Math.cos(point.heading), sz = point.z + offset * Math.sin(point.heading);
       if (!line.mastClearsTracks(sx, sz)) continue;
       const base = new Matrix4().makeRotationY(-point.heading).setPosition(sx - start, point.y, sz);
@@ -111,7 +114,7 @@ export function createRailSignals(line: MetroLine, start: number, end: number, t
         plate(speed, 1.84);
         const ahead = x + block * direction, from = Math.min(x, ahead), to = Math.max(x, ahead);
         const station = line.nextStation(x, direction, lane), depot = line.nextDepot(x, direction);
-        if (station && (lane === 0 || lane === line.trackCount - 1)) {
+        if (station && (first || last)) {
           const km = (stationDistance(line, x, station.x, lane) / 1000).toFixed(1);
           const lateral = Math.sign(offset) * 1.65;
           if (!mounted) {

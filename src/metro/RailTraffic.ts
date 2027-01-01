@@ -110,7 +110,7 @@ export class RailTraffic {
     const train = new MetroPhysics(line, consist, cargo, { ...DEFAULT_RAIL_TUNING, ...paint,
       metroSpeeds: tuning.metroSpeeds, freightSpeed: tuning.freightSpeed }, model, !!cargo && player.direction > 0);
     train.direction = player.direction > 0 ? -1 : 1;
-    train.lane = line.trackCount === 1 ? 1 : player.mainLane === 0 ? line.trackCount - 1 : 0;
+    train.lane = line.trackCount === 1 ? 1 : line.throughLane(player.mainLane) === line.throughLane(0) ? line.trackCount - 1 : 0;
     return train;
   }
 
@@ -124,7 +124,8 @@ export class RailTraffic {
       return;
     }
     const queue = this.services;
-    if (queue.length && (queue[0].train.direction === direction || queue[0].train.lane === player.mainLane)) this.reset();
+    if (queue.length && (queue[0].train.direction === direction
+      || line.throughLane(queue[0].train.lane) === line.throughLane(player.mainLane))) this.reset();
     this.focus = x;
     while (queue.length && ((x - queue[0].train.x) * direction > RETIRE_DISTANCE + queue[0].train.length / 2
       || !single && queue[0].train.endDistance < 25)) queue.shift();

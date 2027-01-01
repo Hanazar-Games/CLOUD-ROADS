@@ -54,7 +54,9 @@ test.each([6, 8, 10])('keeps the first highway bridge above the %i-track line be
   expect(bridge).toBeDefined();
   for (let x = bridge.start; x <= bridge.end; x += 16) {
     expect(line.inTunnel(x)).toBe(false);
-    expect(line.centerZ(x) + line.extraWidth / 2).toBeCloseTo(bridge.z, 3);
+    const west = line.centerZ(x), east = line.centerZ(x, 'main', tracks - 1);
+    expect(east - west).toBeCloseTo(line.geometry.separation, 3);
+    expect((west + east) / 2).toBeCloseTo(bridge.z, 3);
     expect(height.mainRoad.firstBridge!.position.y - height.airports[0].elevation - line.railY(x)).toBeCloseTo(14, 3);
   }
   for (let x = line.airport.tunnelEnd; x < bridge.end + bridge.exitRun; x += 4) {
