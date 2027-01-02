@@ -1,6 +1,6 @@
 import { accessRoadProfile } from '../road/RoadProfile';
 import { TerminalLink } from './TerminalLink';
-import { METRO_GAP_MAX, PLATFORM_TRACK_SPACING, railGradeFromRoad, platformLevelHalf, stationPlatformLength, stationThroat, AIRPORT_METRO_MODELS, AIRPORT_FREIGHT_MODELS, RAIL_GEOMETRY_RANGES, DEFAULT_METRO_LAYOUT, DEFAULT_RAIL_GEOMETRY, type MetroLayout, type RailDeparture, type RailRoute } from './MetroConfig';
+import { DEFAULT_METRO_CONSIST, consistLength, METRO_GAP_MAX, PLATFORM_TRACK_SPACING, railGradeFromRoad, platformLevelHalf, stationPlatformLength, stationThroat, AIRPORT_METRO_MODELS, AIRPORT_FREIGHT_MODELS, RAIL_GEOMETRY_RANGES, DEFAULT_METRO_LAYOUT, DEFAULT_RAIL_GEOMETRY, type MetroLayout, type RailDeparture, type RailRoute } from './MetroConfig';
 import { RAIL_ORIGIN } from './RailFrame';
 import { createRng, hashSeed } from '../world/WorldSeed';
 import { DEFAULT_OPTIONS, type WorldOptions } from '../world/WorldOptions';
@@ -8,6 +8,8 @@ import { ROAD_START } from '../road/RoadSegment';
 import type { RoadGenerator } from '../road/RoadGenerator';
 import { MainRoadGuide, RailElevation } from './MainRoadGuide';
 import { skylightRise, stationDesign } from './StationDesign';
+import { RAMP_EXTENT, RAMP_X, rampSurface } from './StationRamp';
+import { parkingFloor, stationPlaza } from './StationPlaza';
 
 const smooth = (t: number) => {
   const n = Math.min(1, Math.max(0, t));
@@ -126,9 +128,11 @@ export class MetroLine {
   readonly link: TerminalLink;
   readonly terminal: MetroStation;
   readonly railStart: number;
-  readonly yardStart = 480;
-  readonly yardSpawn = 625;
-  private readonly yardAccess = this.yardSpawn + 100;
+  readonly bayLength: number;
+  readonly yardStart: number;
+  readonly yardSpawn: number;
+  readonly yardEnd = 650;
+  private readonly yardAccess = 725;
   readonly turnout: number;
   readonly parallelStart: number;
   readonly airport;
@@ -197,7 +201,10 @@ export class MetroLine {
     });
     const alongRoad = mainRoad && !mainRoad.course;
     const grade = railGradeFromRoad(road.maxGrade);
-    const levels = Math.max(layout.platformReserve ?? configured.platformLength, configured.hubInterval ? 250 : 0);
+    this.bayLength = layout.bayLength ?? consistLength(DEFAULT_METRO_CONSIST);
+    this.yardSpawn = this.yardEnd - this.bayLength / 2;
+    this.yardStart = this.yardEnd - this.bayLength - 12;
+    const levels = layout.platformReserve ?? configured.platformLength;
     const geometry = { ...configured, platformLength: levels };
     this.hallDepth = configured.structure === 'buried' ? 10.2 : 0;
     if (this.hallDepth) geometry.structure = 'underground';
@@ -235,7 +242,9 @@ export class MetroLine {
     this.airportSweepRun = shift / this.airportSlope + this.airportTransition;
     const firstJoin = Math.max(tunnelStart + 1880, platformEnd + this.airportSweepRun + this.airportTurnoutRun / 2);
     const join = firstJoin + lastLane * geometry.airportMergeSpacing;
-    this.airport = Object.freeze({ start: platformEnd - 2050, freightLane: AIRPORT_METRO_MODELS.length, platformStart: platformEnd - 700, platformEnd,
+    const stop = platformEnd - 26, platformStart = stop - this.bayLength;
+    this.airport = Object.freeze({ start: platformEnd - 2050, freightLane: AIRPORT_METRO_MODELS.length, platformStart, stop, platformEnd,
+      approachStart: Math.min(platformEnd - 700, platformStart),
       trenchStart: platformEnd + 22, firstJoin, join, tunnelStart,
       tunnelEnd: Math.max(tunnelStart + 3105, join + 400) });
     const viaductRun = raised ? (this.airportDepth + geometry.bridgeHeight) / this.rampGrade : 0;
@@ -298,6 +307,7 @@ export class MetroLine {
     this.depotMargin = Math.max(PLATFORM_CLEARANCE + 8, throat.branches ? throat.flat + throat.run + 20 : 0, PASSING_STRAIGHT_HALF + this.passingRamp + 24,
       this.geometry.tunnelLength / 2 + Math.max(350, this.tunnelRampRun + 16));
     this.depotRun = Math.ceil(Math.sqrt(6 * this.depotLateralOffset(0) * geometry.radius));
+    // Keep station mileages fixed when the active consist changes. Only the occupied siding shrinks.
     this.depotPadding = geometry.mainOnly ? 0 : Math.max(0, Math.ceil(2 * (this.depotMargin + this.depotRun) + 2048 - shortestGap));
     const bridge = mainRoad?.firstBridge;
     if (bridge && geometry.altitudeMode === 'relative' && (!underground || this.hallDepth) && !raised
@@ -373,6 +383,8 @@ export class MetroLine {
   get extraWidth(): number { return (Math.max(2, this.trackCount) - 1) * this.geometry.separation; }
 
   throughLane(lane: number) { return this.leads[lane]?.through ?? lane; }
+
+  get stationLead() { return this.throat.branches ? this.throat.flat + this.throat.run : 0; }
 
   private laneOffset(x: number, lane: number) {
     const lead = this.leads[lane];
@@ -571,7 +583,10 @@ export class MetroLine {
       return { x: -1.55, z: z - side * 1.12, side, top: lobby, middle: level, bottom: floor, kind: 'platform' as const, lane, floors };
     });
     const streetLift = { x: 0, z: left - 1.06, side: this.hallDepth ? 1 : -1, top: lobby, bottom: street, kind: 'street' as const, floors };
-    const lifts = [...platformLifts, streetLift];
+    const publicArea = stationPlaza(left, right, street, lobby, floor);
+    const parkingLifts = [-6, 6].map(x => ({ x, z: left - 1.06, side: -1, kind: 'parking' as const, floors,
+      top: publicArea.plaza.y, ticket: lobby, middle: publicArea.parking[0].y, bottom: publicArea.parking[1].y }));
+    const lifts = [...platformLifts, streetLift, ...parkingLifts];
     const shaft = (lift: typeof lifts[number]) => ({ start: lift.x - 1.1, end: lift.x + 1.1, z: lift.z, halfWidth: 1.04 });
     const holes = [...openings, ...platformLifts.map(shaft)];
     const upperHoles = [...transfers.map(t => ({ start: Math.min(t.from, t.to), end: Math.max(t.from, t.to),
@@ -600,14 +615,14 @@ export class MetroLine {
     const design = stationDesign(this.bendSeed, station.id);
     const eaves = lobby + (!reception && this.geometry.stationStyle === 'terminal' ? 7.8 : 4.85);
     const roofBase = reception ? street + 5.2 : eaves;
-    return { left, right, reception, design, eaves, roofBase, planters, trackSpan, floors, kiosk, restroom, benches, partitions, fixtures, columns, platforms, openings, holes, upperHoles, lifts, platformLifts, streetLift, tunnel,
+    return { ...publicArea, parkingLifts, left, right, reception, design, eaves, roofBase, planters, trackSpan, floors, kiosk, restroom, benches, partitions, fixtures, columns, platforms, openings, holes, upperHoles, lifts, platformLifts, streetLift, tunnel,
       securityZ: left + 6.4, gateZ: left + 10, exits, transfers, street, lobby, level, floor, path, exitLow, exitHigh, court, bollard, canopyPosts };
   }
 
   hallSlabs(station: MetroStation, half: number, left: number, right: number, add: (a: number, b: number, l: number, r: number) => void, upper = false) {
     const plan = this.hallPlan(station);
     const holes = (upper ? plan.upperHoles : plan.holes).filter(h => h.z + h.halfWidth > left && h.z - h.halfWidth < right);
-    const cuts = [...new Set([-half, half, ...holes.flatMap(h => [h.start, h.end])])].sort((a, b) => a - b);
+    const cuts = [...new Set([-half, half, ...holes.flatMap(h => [h.start, h.end]).filter(x => Math.abs(x) < half)])].sort((a, b) => a - b);
     for (let i = 1; i < cuts.length; i++) {
       const a = cuts[i - 1], b = cuts[i];
       let edge = left;
@@ -631,6 +646,15 @@ export class MetroLine {
     const id = this.nearestStationId(x), dx = x - this.stationX(id);
     if (Math.abs(dx) > 325) return;
     const station = this.stationAt(id);
+    if (Math.abs(dx) <= RAMP_EXTENT) {
+      const plan = this.hallPlan(station);
+      const across = z - this.centerZ(x) + this.centerZ(station.x);
+      const ramp = rampSurface(plan.ramp, dx, across, y + .5);
+      if (ramp !== undefined && ramp < plan.street - 3.8) return ramp + plan.garage.clearance;
+      const parking = parkingFloor(plan, dx, across, y);
+      if (parking) return parking.y + plan.garage.clearance;
+      if (plan.plaza.elevated && across >= plan.plaza.front && across < plan.left && y < plan.plaza.y - .4) return plan.plaza.y - .4;
+    }
     if (Math.abs(dx) <= this.platformLength(station, trainLength) / 2) {
       for (const lane of this.platformLanesAt(id)) {
         const platform = this.platform(station, lane, x);
@@ -670,6 +694,14 @@ export class MetroLine {
     if (distance > 97) return;
     const station = this.stationAt(id), plan = this.hallPlan(station);
     const across = z - this.centerZ(x) + this.centerZ(station.x);
+    const ramp = rampSurface(plan.ramp, dx, across, ceiling);
+    if (ramp !== undefined) return ramp;
+    const parking = parkingFloor(plan, dx, across, ceiling);
+    if (parking) return parking.y;
+    if (distance <= plan.garage.half && across >= plan.plaza.front && across < plan.left) {
+      if (Number.isFinite(ceiling) && ceiling >= plan.plaza.y) return plan.plaza.y + (across > plan.plaza.curb ? .04 : 0);
+      if (ceiling >= plan.street) return plan.street + (across > plan.plaza.curb ? .04 : 0);
+    }
     if (across < plan.path - 1.65 || across > plan.right) return;
     const { lobby, level, street } = plan;
     if (this.hallDepth && distance <= 68 && across >= plan.left && street + .04 <= ceiling &&
@@ -717,7 +749,7 @@ export class MetroLine {
     if (y <= ceiling) return y;
   }
 
-  private get rampFoot() { return this.trackCount >= 6 ? 11 : 3; }
+  private get rampFoot() { return Math.min(this.trackCount >= 6 ? 11 : 3, (this.layout.platformReserve ?? 72) / 2 - 2.5); }
 
   stationRamp(station: MetroStation, x = station.x, lane = 0) {
     const platform = this.platform(station, lane, x), side = x < station.x ? -1 : 1;
@@ -836,7 +868,7 @@ export class MetroLine {
 
   private stationBend(id: number, center: number): number {
     if (center - PLATFORM_CLEARANCE < this.turnout
-      || center + PLATFORM_CLEARANCE > this.airport.platformStart && center - PLATFORM_CLEARANCE < this.airport.tunnelEnd + 400
+      || center + PLATFORM_CLEARANCE > this.airport.approachStart && center - PLATFORM_CLEARANCE < this.airport.tunnelEnd + 400
       || this.isCoveredStation(id) || this.passingSidingAt(id)) return 0;
     const { stationCurve, curve, curveDirection } = this.geometry;
     const seed = this.bendSeed ^ Math.imul(id + 1, 0x85ebca6b);
@@ -996,7 +1028,7 @@ export class MetroLine {
     const along = route === 'airport' ? Math.max(x, this.airport.tunnelStart) : x;
     const initial = this.curveOffset ? this.curveOffset * smooth((along - this.initialCurveStart) / (this.initialCurveEnd - this.initialCurveStart)) : 0;
     let sweep = 0;
-    if (this.geometry.curve && (x > this.airport.tunnelEnd + 400 || x > this.turnout && x < this.airport.platformStart && route !== 'airport')) {
+    if (this.geometry.curve && (x > this.airport.tunnelEnd + 400 || x > this.turnout && x < this.airport.approachStart && route !== 'airport')) {
       const id = this.previousStationId(x);
       const from = this.stationX(id), to = this.stationX(id + 1);
       const crossing = this.railCrossing(id);
@@ -1066,10 +1098,12 @@ export class MetroLine {
     return !this.geometry.mainOnly && id >= this.firstDepot && (id - this.firstDepot) % this.geometry.depotInterval === 0;
   }
 
+  private get depotLength() { return this.depotRun * 2 + this.bayLength + 24; }
+
   private depotBetween(id: number): RailDepot | undefined {
     if (!this.isDepotGap(id)) return;
-    const start = this.stationX(id) + this.depotMargin, end = this.stationX(id + 1) - this.depotMargin;
-    return { id, start, end, center: (start + end) / 2 };
+    const center = (this.stationX(id) + this.stationX(id + 1)) / 2;
+    return { id, start: center - this.depotLength / 2, end: center + this.depotLength / 2, center };
   }
 
   depotAt(x: number): RailDepot | undefined {
@@ -1490,11 +1524,12 @@ export class MetroLine {
     return (point.s < this.openStart ? 1 : Math.sin(point.heading)) * Math.cos(point.pitch);
   }
 
-  advance(x: number, distance: number, route: RailRoute, lane: number): number {
+  advance(x: number, distance: number, route: RailRoute, lane: number, sample?: (s: number) => ReturnType<MetroLine['track']>): number {
     const steps = Math.max(1, Math.ceil(Math.abs(distance) / 16)), step = distance / steps;
     for (let index = 0; index < steps; index++) {
-      const first = this.track(x + step / 2, route, lane);
-      const middle = this.track(x + step * this.mileageFactor(first) / 2, route, lane);
+      const first = sample ? sample(x + step / 2) : this.track(x + step / 2, route, lane);
+      const mid = x + step * this.mileageFactor(first) / 2;
+      const middle = sample ? sample(mid) : this.track(mid, route, lane);
       x += step * this.mileageFactor(middle);
     }
     return x;
@@ -1509,7 +1544,7 @@ export class MetroLine {
       return { x, y: track.y - .65, z: track.z - 2.8, route: 'airport' as const, heading: Math.PI, direction: -1 as const, accessX: x };
     }
     if (place === 'airport') {
-      const stop = this.airport.platformEnd - 26, x = stop - length / 2;
+      const { stop } = this.airport, x = stop - length / 2;
       return { x, y: .35, z: this.centerZ(stop, 'airport', lane) - 4.45, route: 'airport' as const, heading: Math.PI, direction, accessX: stop };
     }
     if (place === 'station') {
@@ -1668,6 +1703,12 @@ export class MetroLine {
     if (delta >= 90) return ground;
     const station = this.stationAt(id);
     const across = z - this.centerZ(x);
+    if (across < -24 && across > -100 && Math.abs(x - station.x - RAMP_X) < 44) {
+      const { ramp, street } = this.hallPlan(station);
+      const edge = Math.hypot(x - station.x - ramp.x, across + this.centerZ(station.x) - ramp.z) - ramp.outer;
+      // Lower a full cell around the excavation so the retaining wall meets the hillside.
+      ground -= Math.max(0, ground - elevation - street + .3) * (1 - smooth((edge - 6) / 20));
+    }
     const width = this.stationTrackSpan(station.x);
     const plan = Math.abs(across) <= width + 32 ? this.hallPlan(station) : undefined;
     const uphill = plan && plan.lobby < plan.street;
@@ -1729,7 +1770,7 @@ export class MetroLine {
   yardSurface(x: number): number { return this.railY(x, 'yard') - .16; }
 
   roadSurface(x: number, z: number): number | undefined {
-    if (!this.geometry.mainOnly && x >= this.yardStart + 10 && x <= this.yardSpawn + 49) {
+    if (!this.geometry.mainOnly && x >= this.yardStart + 10 && x <= this.yardEnd + 24) {
       const offset = this.centerZ(x, 'yard') - z;
       if (offset >= 5 && offset <= 18) return this.yardSurface(x);
     }
@@ -1832,8 +1873,8 @@ export class MetroLine {
     return this.isHub(station) && (lane === 0 || lane === this.trackCount - 1 && this.platformSide(lane, station.id) < 0) ? 8.4 : PLATFORM_WIDTH;
   }
 
-  platformLength(station: MetroStation, trainLength: number): number {
-    return Math.max(this.isHub(station) ? 250 : 0, this.layout.platformReserve ?? stationPlatformLength(trainLength, this.geometry.platformLength));
+  platformLength(_station: MetroStation, trainLength: number): number {
+    return this.layout.platformReserve ?? stationPlatformLength(trainLength || this.bayLength, this.geometry.platformLength);
   }
 
   platform(station: MetroStation, lane = 0, x = station.x) {
@@ -1901,6 +1942,10 @@ export class MetroLine {
     const id = this.nearestStationId(x), distance = Math.abs(x - this.stationX(id));
     if (distance <= 100 && z >= main - 29 && z <= main + this.stationTrackSpan(this.stationX(id)) + 26) return true;
     if (distance <= 84 && z >= main - 43 && z <= main - 20) return true;
+    if (distance <= RAMP_EXTENT + 3 && z < main - 43 && z > main - 90) {
+      const ramp = this.hallPlan(this.stationAt(id)).ramp;
+      if (Math.hypot(x - this.stationX(id) - ramp.x, z - main + this.centerZ(this.stationX(id)) - ramp.z) < ramp.outer + 3) return true;
+    }
     if (distance >= 55 && distance <= 85 && this.hasDistrict(id)) {
       const edge = this.centerZ(this.stationX(id)) + this.extraWidth;
       if (z >= edge + 12 && z <= edge + 74) return true;

@@ -37,10 +37,12 @@ function indexSettings(content: HTMLElement) {
     const slider = target.closest('.rail-value')?.querySelector('input[type=range]');
     const id = slider?.id ?? target.id;
     const name = title.toLowerCase(), key = target.id.toLowerCase();
+    const options = target instanceof HTMLSelectElement ? target.textContent : '';
+    const preset = id === 'world-seed-preset';
     const direct = [name, key, slider?.id, path, target.closest('.binding-row')?.textContent,
-      target.closest('fieldset')?.querySelector('legend')?.textContent, target instanceof HTMLSelectElement ? target.textContent : ''].join(' ').toLowerCase();
+      target.closest('fieldset')?.querySelector('legend')?.textContent, preset ? '' : options].join(' ').toLowerCase();
     const choices = target.hasAttribute('data-discrete') ? document.getElementById(id + '-choices')?.textContent : '';
-    const extra = [graphicsKeywords[id], choices, document.getElementById(id + '-parameter-help')?.textContent].join(' ').toLowerCase();
+    const extra = [graphicsKeywords[id], choices, preset ? options : '', document.getElementById(id + '-parameter-help')?.textContent].join(' ').toLowerCase();
     return { target, label, title, path, name, key, direct, extra, output: label.querySelector('output') };
   });
 }

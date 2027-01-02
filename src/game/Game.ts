@@ -330,8 +330,8 @@ export class Game {
     for (const id of ['aircraft-toggle', 'aircraft-settings']) element(id).addEventListener('click', () => this.teleportAirport(), { signal: this.events.signal });
     element('metro-toggle').addEventListener('click', () => this.teleportMetro(), { signal: this.events.signal });
     const departures = element<HTMLDetailsElement>('metro-dock');
-    departures.addEventListener('toggle', () => {
-      if (!departures.open && this.walking.active) this.canvas.focus();
+    departures.querySelector('summary')!.addEventListener('click', () => {
+      if (departures.open && this.walking.active) this.canvas.focus();
     }, { signal: this.events.signal });
     element('metro-board').addEventListener('click', () => this.boardMetro(), { signal: this.events.signal });
     const metroModel = element<HTMLSelectElement>('metro-model');
@@ -410,9 +410,8 @@ export class Game {
       const available = this.railDeparture === 'station' ? line.platformLanesAt(this.railDepartureStation).includes(lane)
         : this.railDeparture === 'mainline' && Number.isInteger(lane) && lane >= 0 && lane < line.trackCount;
       if (this.metro || !this.input.enabled || !available) return;
-      this.world.metro.train.lane = lane;
       this.stopTravel();
-      this.placeAtRailDeparture(this.nearestMetroStation());
+      this.placeAtRailDeparture(this.nearestMetroStation(), lane);
     }, { signal: this.events.signal });
     metroDeparture.addEventListener('change', () => {
       const id = Number(metroDeparture.value);
@@ -901,7 +900,10 @@ export class Game {
   private currentMetroSettings(): MetroSettings {
     const { metro } = this.world;
     const layout = { ...metro.line.layout };
-    if (!this.multiplayer.world) delete layout.platformReserve;
+    if (!this.multiplayer.world) {
+      delete layout.platformReserve;
+      delete layout.bayLength;
+    }
     return { layout, consist: metro.train.consist, model: metro.model,
       kind: metro.kind, freight: metro.freight, controls: metro.train.controls, npcTraffic: metro.npcTraffic, traffic: metro.trafficSettings, tuning: metro.train.tuning };
   }
@@ -948,7 +950,8 @@ export class Game {
       tracks.replaceChildren(...lanes.map(lane => new Option(`${station ? metro.line.platformNumber(lane) : lane + 1} · ${lane === 0 ? '入口侧站台'
         : lane === metro.line.trackCount - 1 ? '外侧站台' : metro.line.platformLanes.includes(lane) ? '中间站台' : '直通线'}`, String(lane))));
     }
-    if (tracks.value !== String(metro.train.lane) && lanes.includes(metro.train.lane)) tracks.value = String(metro.train.lane);
+    const activeLane = metro.train.mainLane;
+    if (tracks.value !== String(activeLane) && lanes.includes(activeLane)) tracks.value = String(activeLane);
     const freight = element<HTMLSelectElement>('rail-freight-model'), model = metro.freight.model ?? 'atlas';
     const platform = element<HTMLSelectElement>('rail-platform'), lane = String(metro.train.route === 'airport' ? metro.train.lane : metro.train.airportLane);
     if (freight.value !== model) freight.value = model;
@@ -980,16 +983,16 @@ export class Game {
 
   private placeAtMetroStation(station: MetroStation, onPlatform = false): void {
     const subway = this.world.metro;
-    this.placeAtRailPoint(onPlatform ? subway.platform(station, subway.train.lane) : subway.entrance(station));
+    this.placeAtRailPoint(onPlatform ? subway.platform(station, subway.train.mainLane) : subway.entrance(station));
   }
 
-  private placeAtRailDeparture(station: MetroStation, airportLane = this.world.metro.train.airportLane): void {
+  private placeAtRailDeparture(station: MetroStation, selectedLane?: number): void {
     const { line, train, elevation } = this.world.metro;
     if (this.world.network.active.id !== 'root') this.world.network.reset();
     if (this.railDeparture === 'yard' && !this.fitsRailYard()) this.railDeparture = 'airport';
     this.railDepartureStation = station.id;
-    const lane = train.mainLane;
-    train.lane = this.atAirportDeparture ? airportLane
+    const lane = selectedLane ?? train.mainLane;
+    train.lane = this.atAirportDeparture ? selectedLane ?? train.airportLane
       : this.railDeparture === 'station' && line.platformLanesAt(station.id).includes(lane)
         || this.railDeparture === 'mainline' && lane < line.trackCount ? lane : 0;
     const departure = line.departure(this.railDeparture, station, 1, train.lane, train.length);
@@ -1052,7 +1055,7 @@ export class Game {
     if (this.railDeparture === 'station' && !station) return false;
     const point = subway.line.departure(this.railDeparture, subway.line.stationAt(this.railDepartureStation), 1, subway.train.lane, subway.train.length);
     const spawns = this.railDeparture === 'station' && station
-      ? [subway.entrance(station), subway.platform(station, train.lane)]
+      ? [subway.entrance(station), subway.platform(station, train.mainLane)]
       : [railPose({ ...point, x: point.accessX, y: point.y + subway.elevation })];
     return spawns.some(spawn => Math.abs(position.y - spawn.y - 1.65) < 3
       && Math.hypot(position.x + origin.x - spawn.x, position.z + origin.z - spawn.z) < 25);
@@ -1104,7 +1107,9 @@ export class Game {
     this.railDepartureStation = station.id;
     this.railDeparture = 'station';
     if (!onPlatform) {
-      train.lane = line.platformLanesAt(station.id).includes(train.mainLane) ? train.mainLane : 0;
+      const lanes = line.platformLanesAt(station.id);
+      train.lane = lanes.includes(train.mainLane) ? train.mainLane : lanes.includes(train.serviceLane) ? train.serviceLane
+        : lanes.find(lane => line.throughLane(lane) === line.throughLane(train.serviceLane)) ?? 0;
       train.resetAt(station.x, 'main');
       this.world.metro.resetTraffic();
     }

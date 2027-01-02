@@ -29,7 +29,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .header-actions button, #release-notes button, #error button { min-height: 34px; padding: 7px 12px; border: 1px solid #79e5ed55; border-radius: 4px; background: var(--panel); color: #e7f4f8; font-size: 11px; box-shadow: inset 0 1px #c8f4ff12; }
 .eyebrow { font-size: 10px; letter-spacing: 3px; color: #d6e6c1; margin: 0 0 12px; }
 #walk-hud { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; width: min(330px, calc(100vw - 32px)); padding: 12px 16px; background: #14232acc; border-top: 1px solid #d6e6c180; border-radius: 3px; pointer-events: none; font-size: 12px; }
-#station-lift, #station-lift-alt { pointer-events: auto; width: 100%; min-height: 44px; background: #d3efc3; color: #102921; border-radius: 6px; font-weight: 700; }
+#station-lift-panel { display: flex; width: 100%; gap: 5px; }
+#walk-hud:has(#station-lift-exit:not([hidden])) > :is(strong, #walking-speed, small) { display: none; }
+#walk-hud:has(#station-lift-exit:not([hidden])) { border: 1px solid #609b9d; background: #0e222ef5; border-radius: 12px; }
+#station-lift-panel button:is(:hover, :focus-visible):enabled { outline: 2px solid #ffd585; outline-offset: -3px; }
+@media (min-width: 900px) {
+  #walk-hud:has(#station-lift-exit:not([hidden])) { left: 16px; transform: none; width: min(374px, 32vw); }
+}
+#station-lift-panel:has(#station-lift-third:not([hidden])) { display: grid; grid-template-columns: repeat(2, 1fr); }
+#station-lift-panel button { pointer-events: auto; flex: 1; min-width: 0; min-height: 44px; padding: 5px; background: #d3efc3; color: #102921; border-radius: 6px; font-size: 12px; font-weight: 700; }
+#station-lift-panel #station-lift-exit { background: #2a434e; color: #f0fbff; border: 1px solid #76929d; flex: .7; }
 #station-hint { width: 100%; text-align: center; color: #d3efc3; }
 #station-departures { display: flex; width: 100%; gap: 6px; justify-content: space-evenly; padding: 5px; background: #051923c9; border-radius: 6px; }
 #station-departures div:has(dd:empty) { display: none; }
@@ -42,7 +51,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 @media (max-width: 559px) and (max-height: 360px) {
   #metro-dock[open]:not([hidden]) ~ #walk-hud #station-departures { display: none; }
 }
-#walk-hud:has(#station-lift-alt:not([hidden])) button { flex: 1 1 0; min-width: 0; font-size: 12px; }
 #walk-hud small { width: 100%; text-align: center; font-size: 10px; color: #d0d9d8; }
 .walking #notice { display: none; }
 label { display: block; font-size: 10px; }
@@ -127,6 +135,10 @@ dt { opacity: .55; } dd { margin: 0; text-align: right; overflow-wrap: anywhere;
 .trip-reading { margin-left: auto; white-space: nowrap; font-size: 9px; }
 .trip-reading small { display: block; font-size: 8px; letter-spacing: 2px; opacity: .65; margin-bottom: 4px; }
 .trip-reading b { font-size: 14px; font-weight: 400; }
+#station-car-lift { display: flex; flex-wrap: wrap; gap: 4px; pointer-events: auto; }
+#station-car-lift strong { width: 100%; text-align: center; font-size: 12px; }
+#station-car-lift button { flex: 1; min-height: 42px; padding: 4px; font-size: 12px; background: #d3efc3; color: #102921; border-radius: 6px; }
+#station-car-lift button:disabled { background: #294858; color: white; }
 #vehicle-status { text-align: center; font-size: 10px; letter-spacing: 1px; margin: 8px 0 0; min-height: 14px; color: #e1e9df; }
 #drive-condition { margin: 5px 0 0; text-align: center; font-size: 10px; color: #bfced7; }
 #drive-condition[data-snow="true"] { color: #ffd69b; }

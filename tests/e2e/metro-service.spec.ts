@@ -40,6 +40,20 @@ test('starts a direct airport return, disables sidings and saves the narrowed tu
   expect(errors).toEqual([]);
 });
 
+test('shows the remaining distance after calling at a platform from a through track', async ({ page }) => {
+  await page.goto('/?seed=METRO-SERVICE-1323');
+  await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('mainline');
+  await page.locator('#rail-station-track').selectOption('2');
+  await page.locator('#metro-board').click();
+  const distance = page.locator('[data-metro-value="distance"]');
+  await expect(distance).toHaveText('3 号股道');
+  await page.keyboard.press('Digit2');
+  await expect(distance).toHaveText(/^\d+ m$/);
+  await page.keyboard.press('KeyY');
+  await expect(distance).toHaveText('3 号股道');
+});
+
 test('rail weather shares the world setting and leaves the driving keys available', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -232,9 +246,24 @@ test('boards from the outer platform, changes metro model and queues a skipped s
   const hud = page.locator('#metro-hud'), skip = hud.locator('[data-metro-action="skip"]');
   await expect(hud).toHaveAttribute('data-rail-lane', '6');
   await expect(hud.locator('.metro-stock-name')).toContainText('市域快线型');
+  const enter = hud.locator('[data-metro-action="enter"]');
+  const platform = (n: number) => hud.locator(`[data-metro-action="platform-${n}"]`);
+  await expect(platform(1)).toBeHidden();
+  await expect(platform(4)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Digit3');
+  await expect(platform(3)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('KeyY');
+  await expect(skip).toHaveAttribute('aria-pressed', 'true');
+  await enter.click();
+  await expect(platform(3)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Numpad4');
+  await expect(platform(4)).toHaveAttribute('aria-pressed', 'true');
+  await skip.click();
+  await page.keyboard.press('Enter');
+  await expect(enter).toHaveAttribute('aria-pressed', 'true');
   await skip.click();
   await expect(skip).toHaveAttribute('aria-pressed', 'true');
-  await expect(hud.locator('[data-metro-value="skip"]')).toContainText('云海002');
+  await expect(hud.locator('[data-metro-value="route-stop"]')).toContainText('云海002');
   await page.keyboard.press('KeyY');
   await expect(skip).toHaveAttribute('aria-pressed', 'false');
   await hud.locator('[data-metro-action="return"]').click();

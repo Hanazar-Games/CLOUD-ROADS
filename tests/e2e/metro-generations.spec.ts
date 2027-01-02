@@ -90,10 +90,12 @@ test('both new streamlined models board, open five doors and run in their short 
   await page.locator('#metro-toggle').click();
   await page.locator('#metro-config').click();
   await page.locator('#metro-cars').fill('1');
-  await page.locator('#metro-car-length').fill('14');
+  await page.locator('#metro-car-length').fill('18');
   await page.locator('#metro-doors').fill('5');
+  await expect(page.locator('#metro-door-size')).toHaveText('1.68 × 1.93 m');
+  await page.locator('#metro-car-length').fill('14');
   await expect(page.locator('#metro-door-diagram i')).toHaveCount(5);
-  await expect(page.locator('#metro-door-size')).toHaveText('1.20 × 1.93 m');
+  await expect(page.locator('#metro-door-size')).toHaveText('1.52 × 1.93 m');
   await expect(page.locator('#metro-door-action')).toHaveText('向内对开');
   await page.getByText('轨道生成', { exact: true }).click();
   await page.locator('#rail-structure').selectOption('surface');

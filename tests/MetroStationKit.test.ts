@@ -86,7 +86,7 @@ test('holds the full curved platform, furniture and edge lighting level when a l
     expect(platforms).toHaveLength(2);
     for (const deck of platforms) {
       const bounds = new Box3().setFromObject(deck.getObjectByName('metro-platform-floor')!);
-      expect(bounds.max.x - bounds.min.x).toBeCloseTo(650, 2);
+      expect(bounds.max.x - bounds.min.x).toBeCloseTo(644.2, 2);
       expect(bounds.max.z - bounds.min.z).toBeGreaterThan(10);
       expect(bounds.max.y).toBeCloseTo(floor, 2);
       expect(bounds.max.y - bounds.min.y).toBeLessThan(.041);
@@ -126,10 +126,12 @@ test('aligns the boarding marks with the actual doors on both sides of a curved 
       for (let car = 0; car < consist.cars; car++) {
         placeRailVehicle(body, world.train, world.train.carFrame(car).body);
         body.updateMatrix();
-        const { centers } = carDoors(consist, 'express', car === 0 ? [1] : car === consist.cars - 1 ? [-1] : []);
+        const { centers, width } = carDoors(consist, 'express', car === 0 ? [1] : car === consist.cars - 1 ? [-1] : []);
         for (const z of centers) {
           const door = new Vector3(lane ? 1.555 : -1.555, 1.1395, z).applyMatrix4(body.matrix);
           mesh.getMatrixAt(index++, matrix);
+          mesh.geometry.computeBoundingBox();
+          expect(mesh.geometry.boundingBox!.getSize(new Vector3()).x * matrix.elements[0]).toBeCloseTo(width, 2);
           expect(station.x + matrix.elements[12]).toBeCloseTo(door.x, 3);
           expect(matrix.elements[13] + mesh.position.y).toBeCloseTo(line.platform(station).y + .02, 2);
         }
@@ -144,7 +146,7 @@ test('refreshes boarding marks after a cab change without rebuilding the station
   const root = scene.getObjectByName('metro-station-0')!;
   const door = () => {
     const mesh = root.getObjectByName('metro-boarding-marks') as InstancedMesh, matrix = new Matrix4();
-    mesh.getMatrixAt(0, matrix);
+    mesh.getMatrixAt(world.train.consist.doors - 1, matrix);
     return matrix.elements[12];
   };
   const x = door();

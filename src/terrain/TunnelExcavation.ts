@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { railLocal, railWorld } from '../metro/RailFrame';
-import type { TerminalLink } from '../metro/TerminalLink';
+import { RAMP_EXTENT } from '../metro/StationRamp';
+import type { MetroLine } from '../metro/MetroLine';
 import { AIRPORT_ACCESS } from '../aviation/AirportAccess';
 import { HUB_LAYOUT } from '../aviation/airport-layout.js';
 import { ROAD_START } from '../road/RoadSegment';
@@ -27,9 +28,34 @@ function airportRamps(originX: number, originZ: number, halfWidth: number): Plan
   return cuts;
 }
 
+function stationRamps(line: MetroLine, originX: number, originZ: number): Plane[][] {
+  const local = railLocal(originX, originZ);
+  const cuts: Plane[][] = [];
+  for (const station of line.stationsIn(local.x - CHUNK_SIZE, local.x + RAMP_EXTENT + 1)) {
+    if (station.roadEnd < local.z || station.roadEnd > local.z + CHUNK_SIZE + 90) continue;
+    const { ramp } = line.hallPlan(station), center = line.centerZ(station.x);
+    const point = (dx: number, dz: number) => {
+      const along = station.x + ramp.x + dx;
+      return { x: ramp.z + dz + line.centerZ(along) - center - local.z, z: local.x - along };
+    };
+    const middle = point(0, 0);
+    if (middle.x < -26 || middle.x > CHUNK_SIZE + 26) continue;
+    const cut = (points: { x: number; z: number }[]) => cuts.push(points.map((a, i) => {
+      const b = points[(i + 1) % points.length], x = a.z - b.z, z = b.x - a.x;
+      return [x, 0, z, x * a.x + z * a.z];
+    }));
+    const radius = ramp.outer + .3;
+    cut(Array.from({ length: 24 }, (_, i) => point(radius * Math.sin(i * Math.PI / 12), radius * Math.cos(i * Math.PI / 12))));
+    const w = ramp.half + .08, end = ramp.front - ramp.z + .2;
+    cut([point(-w, end), point(w, end), point(w, 12), point(-w, 12)]);
+  }
+  return cuts;
+}
+
 // Subtract only the bore from surface triangles at its mouths; the mountain stays intact.
 export function excavateTunnelMouths(data: TerrainData, topology: Uint16Array, road: readonly CorridorEdge[],
-  options: Readonly<WorldOptions>, originX: number, originZ: number, link?: TerminalLink, elevation = 0): TerrainData {
+  options: Readonly<WorldOptions>, originX: number, originZ: number, line: MetroLine, elevation: number): TerrainData {
+  const { link } = line;
   const edges = road.filter(({ a, b }) => a.tunnel && b.tunnel);
   const railIndex = edges.length;
   if (link) {
@@ -51,6 +77,7 @@ export function excavateTunnelMouths(data: TerrainData, topology: Uint16Array, r
     }
   }
   const ramps = airportRamps(originX, originZ, accessRoadProfile(options).halfWidth);
+  ramps.push(...stationRamps(line, originX, originZ));
   if (!edges.length && !ramps.length) return data;
   const index = new RoadIndex(edges), profile = roadProfile(options), reach = profile.outerHalfWidth + 8;
   const volumes = new Map<number, Plane[][]>();

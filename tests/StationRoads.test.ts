@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Group, Scene } from 'three';
 import { RailDistricts } from '../src/world/RailDistricts';
-import { readRailGeometry } from '../src/metro/MetroConfig';
+import { DEFAULT_METRO_SETTINGS, readRailGeometry, serviceLayout } from '../src/metro/MetroConfig';
 import { ServiceMesh } from '../src/service/ServiceMesh';
 import { ServiceTerrain } from '../src/service/ServiceTerrain';
 import { HeightFunction } from '../src/terrain/HeightFunction';
@@ -23,6 +23,10 @@ function setup(id: number, straight = false, seed = 'CLOUD-ROAD-001', preset = W
     : { ...DEFAULT_OPTIONS, ...preset };
   const height = new HeightFunction(seed, options.terrain, options.roadType, options, buried
     ? { firstGap: 1359, secondGap: 1425, track: readRailGeometry({ structure: 'buried', tracks: 4, cityDensity: 100 }) } : undefined);
+  return stationSetup(height, seed, options, id);
+}
+
+function stationSetup(height: HeightFunction, seed: string, options: typeof DEFAULT_OPTIONS, id: number) {
   const line = height.metroLine, station = line.stationAt(id), court = line.stationForecourt(station);
   const target = railWorld(station.x, court.startZ), elevation = height.airports[0].elevation;
   const road = new RoadSpine(height.mainRoad), network = new RoadNetwork(seed, height, options, road);
@@ -36,6 +40,21 @@ function setup(id: number, straight = false, seed = 'CLOUD-ROAD-001', preset = W
     groundHeight: () => -1000 });
   return { height, samples, target, elevation, line, station, court, corridor, connections, surface, tunnels, options, routes, network };
 }
+
+it('keeps the first station feeder clear of the spiral garage wall', () => {
+  const seed = 'CLOUD-ROAD-001', options = { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get(seed) };
+  const height = new HeightFunction(seed, options.terrain, options.roadType, options, serviceLayout(DEFAULT_METRO_SETTINGS));
+  const { line, station, connections } = stationSetup(height, seed, options, 0);
+  const { ramp } = line.hallPlan(station);
+  const access = connections.find(s => s.stationId === 0)!.ground.access;
+  for (const { a } of access) {
+    if (a.taxi) continue;
+    const p = railLocal(a.x, a.z), x = p.x - station.x - ramp.x;
+    if (Math.abs(x) > 30) continue;
+    const z = p.z - line.centerZ(p.x) + line.centerZ(station.x) - ramp.z;
+    expect(Math.hypot(x, z) - a.halfWidth!).toBeGreaterThan(ramp.outer + .55);
+  }
+});
 
 it.each([320, 420])('rejects obstructed ocean approaches and keeps all roads clear of %i m ramps', rampRadius => {
   const { height, samples, tunnels, corridor: base, target, options, network, connections } =

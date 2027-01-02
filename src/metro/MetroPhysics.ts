@@ -52,6 +52,7 @@ export class MetroPhysics {
   depot?: RailDepot;
   destination?: MetroStation;
   lane = 0;
+  private readonly paths = new Map<number, { station: MetroStation; lane: number; skippedLane?: number }>();
   controls: RailControls = 'simulation';
   pipePressure = 500;
   airNotch = 0;
@@ -129,7 +130,7 @@ export class MetroPhysics {
   }
 
   get airportStop(): MetroStation {
-    const x = this.line.airport.platformEnd - 26 - this.length / 2;
+    const x = this.line.airport.stop - this.length / 2;
     return { id: -1, name: '机场总站', x, roadEnd: this.line.centerZ(x, 'airport', this.lane) - 4.45 };
   }
 
@@ -144,18 +145,60 @@ export class MetroPhysics {
     return this.freight?.wagonStyle === 'reinforced' || this.freight?.wagonStyle === 'alternating' && this.cargoIndex(index) % 2 === 1;
   }
 
+  get serviceLane() { return this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane; }
+
+  stationLane(station: MetroStation) {
+    return this.paths.get(station.id)?.lane ?? this.serviceLane;
+  }
+
+  skippedLane(station: MetroStation) { return this.paths.get(station.id)?.skippedLane; }
+
+  canRouteTo(station: MetroStation) {
+    const lead = this.line.stationLead;
+    return !this.derailed && station.id >= 0 && !this.destination
+      && (station.x - this.x) * this.direction > lead + this.length / 2 + 5
+      && station.x - lead - 3 > this.mainEntryX - this.length / 2;
+  }
+
+  routeTo(station: MetroStation, platformLane: number, bypass = false) {
+    const through = this.line.throughLane(platformLane);
+    if (!this.canRouteTo(station) || through !== this.line.throughLane(this.serviceLane)
+      || !this.line.platformLanesAt(station.id).includes(platformLane)) return false;
+    if (!bypass && platformLane === this.serviceLane) this.paths.delete(station.id);
+    else this.paths.set(station.id, bypass ? { station, lane: through, skippedLane: platformLane } : { station, lane: platformLane });
+    this.pathX = this.curvatureCell = this.previewCell = NaN;
+    return true;
+  }
+
+  // The head and tail may occupy different station throats at the same time.
+  laneAt(s: number) {
+    if (this.paths.size) for (const { station, lane } of this.paths.values())
+      if (Math.abs(s - station.x) <= this.line.stationLead + 3) return lane;
+    return this.route === 'airport' && s >= this.line.airportJoin(this.lane) ? this.serviceLane : this.lane;
+  }
+
+  routeAt(s: number) {
+    return this.route === 'airport' && s >= this.line.airportJoin(this.lane) ? 'main' : this.route;
+  }
+
+  readonly trackAt = (s: number) => this.line.track(s, this.routeAt(s), this.laneAt(s));
+
+  private advance(x: number, distance: number) {
+    return this.line.advance(x, distance, this.route, this.lane, this.paths.size ? this.trackAt : undefined);
+  }
+
   trackAtOffset(offset: number): ReturnType<MetroLine['track']> {
     if (this.pathX !== this.x || this.pathRoute !== this.route || this.pathLane !== this.lane) {
       this.pathX = this.x; this.pathRoute = this.route; this.pathLane = this.lane;
-      this.path.clear(); this.path.set(0, this.line.track(this.x, this.route, this.lane));
+      this.path.clear(); this.path.set(0, this.trackAt(this.x));
       this.carBodies.clear();
       const center = this.pathOffsets.indexOf(0);
       for (const side of [-1, 1]) {
         let x = this.x, previous = 0;
         for (let index = center + side; index >= 0 && index < this.pathOffsets.length; index += side) {
           const current = this.pathOffsets[index];
-          x = this.line.advance(x, current - previous, this.route, this.lane);
-          this.path.set(current, this.line.track(x, this.route, this.lane)); previous = current;
+          x = this.advance(x, current - previous);
+          this.path.set(current, this.trackAt(x)); previous = current;
         }
       }
     }
@@ -163,8 +206,8 @@ export class MetroPhysics {
     if (cached) return cached;
     let nearest = 0;
     for (const candidate of this.pathOffsets) if (Math.abs(candidate - offset) < Math.abs(nearest - offset)) nearest = candidate;
-    const x = this.line.advance(this.path.get(nearest)!.s, offset - nearest, this.route, this.lane);
-    const point = this.line.track(x, this.route, this.lane); this.path.set(offset, point);
+    const x = this.advance(this.path.get(nearest)!.s, offset - nearest);
+    const point = this.trackAt(x); this.path.set(offset, point);
     return point;
   }
 
@@ -175,7 +218,7 @@ export class MetroPhysics {
     let frame = this.carBodies.get(index);
     if (!frame) {
       const half = this.vehicleLengths[index] * RAIL_BOGIE_FRACTION;
-      const point = (distance: number) => this.line.track(this.line.advance(center.s, distance, this.route, this.lane), this.route, this.lane);
+      const point = (distance: number) => this.trackAt(this.advance(center.s, distance));
       const a = point(-half), b = point(half), dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const body = { s: center.s, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
         heading: Math.atan2(dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), bank: (a.bank + b.bank) / 2 };
@@ -226,9 +269,10 @@ export class MetroPhysics {
   }
   get serviceDecel(): number { return this.tuning.deceleration || this.modelDecel; }
   private get brakeRate(): number { return this.serviceDecel * 1.12; }
-  get mainLane(): number { return this.route === 'airport' ? this.line.airportMainLane(this.lane) : this.lane; }
+  get mainLane(): number { return this.route === 'airport' ? this.serviceLane : this.laneAt(this.x); }
   get outerLane(): boolean { return this.line.trackCount === 1 || this.mainLane === 0 || this.mainLane === this.line.trackCount - 1; }
-  get stoppingLane(): boolean { return this.line.trackCount === 1 || this.line.platformLanes.includes(this.mainLane); }
+  get stoppingLane(): boolean { return this.line.trackCount === 1 || this.line.platformLanes.includes(this.serviceLane)
+    || this.line.platformLanes.includes(this.mainLane); }
   get station() {
     if (!this.stopped || !this.stoppingLane || this.route === 'depot' || this.route === 'airport' && this.x - this.length / 2 < this.line.airportJoin(this.lane)
       || this.route === 'yard' && this.x < this.line.turnout) return;
@@ -248,14 +292,17 @@ export class MetroPhysics {
       return this.x > stop.x + 4 ? stop : undefined;
     }
     const entry = this.mainEntryX;
-    const next = this.line.nextStation(this.direction > 0 ? Math.max(this.x, entry) : this.x, this.direction, this.mainLane);
+    const next = this.line.nextStation(this.direction > 0 ? Math.max(this.x, entry) : this.x, this.direction, this.serviceLane);
     if (next && next.x >= entry) return next;
   }
 
   get grade(): number {
     let grade = 0;
     const length = this.offsets.length, points = Math.min(length, 9);
-    for (let index = 0; index < points; index++) grade += this.line.grade(this.x + this.offsets[Math.floor(index * length / points)], this.route, this.lane);
+    for (let index = 0; index < points; index++) {
+      const s = this.x + this.offsets[Math.floor(index * length / points)];
+      grade += this.line.grade(s, this.routeAt(s), this.laneAt(s));
+    }
     return grade * this.direction / points;
   }
 
@@ -309,7 +356,8 @@ export class MetroPhysics {
     const front = this.x + this.direction * this.length / 2;
     let squared = Infinity;
     for (const distance of curvePreviewDistances) {
-      const curvature = Math.abs(this.line.curvature(front + this.direction * distance, this.route, this.lane));
+      const s = front + this.direction * distance;
+      const curvature = Math.abs(this.line.curvature(s, this.routeAt(s), this.laneAt(s)));
       if (curvature > 1e-5) squared = Math.min(squared, (this.freight ? 1.67 : 1.91) / curvature + 2 * approachDeceleration * distance);
     }
     this.curveLimit = Math.sqrt(squared);
@@ -337,6 +385,8 @@ export class MetroPhysics {
   }
 
   resetAt(x: number, route: RailRoute = this.route): void {
+    this.paths.clear();
+    this.pathX = NaN;
     this.destination = undefined;
     this.sidingSelected = route === 'siding';
     this.depot = route === 'depot' ? this.line.depotAt(x) : undefined;
@@ -391,6 +441,9 @@ export class MetroPhysics {
     if (!this.stopped || this.locked || this.notch !== 0 || this.emergency) return false;
     this.speed = 0;
     this.direction = this.direction > 0 ? -1 : 1;
+    for (const [id, { station }] of this.paths) {
+      if (Math.abs(this.x - station.x) > this.line.stationLead + this.length / 2 + 5) this.paths.delete(id);
+    }
     if (this.route !== 'depot') this.depot = undefined;
     return true;
   }
@@ -462,6 +515,9 @@ export class MetroPhysics {
   }
 
   private updatePoints(): void {
+    if (this.paths.size) for (const [id, { station }] of this.paths) {
+      if ((this.x - station.x) * this.direction > this.line.stationLead + this.length / 2 + 5) this.paths.delete(id);
+    }
     if (this.route === 'depot' && this.depot) {
       const half = this.length / 2;
       if (this.direction > 0 ? this.x - half > this.depot.end + 3 : this.x + half < this.depot.start - 3) {
@@ -537,7 +593,7 @@ export class MetroPhysics {
     this.traction += clamp(request - this.traction, -Math.max(1.85, this.traction * 4) * STEP, Math.min(MAX_EFFORT_CHANGE, ramp * STEP));
     const net = this.traction - this.brake;
     const next = this.locked || (speed <= STOPPED && (request <= 0 || net <= grade + resistance)) ? 0 : Math.max(0, speed + (net - grade - resistance) * STEP);
-    const rail = this.line.track(this.x, this.route, this.lane);
+    const rail = this.trackAt(this.x);
     const axisFactor = this.line.mileageFactor(rail);
     this.x = Math.max(this.minX, this.x + this.direction * (next + speed) * .5 * STEP * axisFactor);
     this.speed = this.endDistance <= 0 ? 0 : next;
@@ -552,7 +608,8 @@ export class MetroPhysics {
       this.curvatureCell = cell;
       let greatest = 0;
       for (const offset of [-this.length * .46, -this.length * .23, 0, this.length * .23, this.length * .46]) {
-        const curvature = this.line.curvature(this.x + offset, this.route, this.lane);
+        const s = this.x + offset;
+        const curvature = this.line.curvature(s, this.routeAt(s), this.laneAt(s));
         if (Math.abs(curvature) > Math.abs(greatest)) greatest = curvature;
       }
       this.lateralCurvature = greatest;

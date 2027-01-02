@@ -53,8 +53,8 @@ export function addRailCatenary(root: Group, line: MetroLine, route: RailRoute, 
     let ceiling = line.boreCeiling(p.x, p.z, trainLength);
     if (route === 'main' && s < line.openStart) ceiling = p.y + line.link.headroom(s, 0, line.linkRadius)!;
     else if (station && Math.abs(station.x - s) < HALL_HALF && ceiling === undefined) ceiling = line.hallY(station.x) - .4;
-    else if (depot && Math.abs(s - depot.center) < 72) ceiling = p.y + 7.08;
-    else if (route === 'yard' && Math.abs(s - 562) < 50) ceiling = 6.04;
+    else if (depot && Math.abs(s - depot.center) < line.bayLength / 2) ceiling = p.y + 7.08;
+    else if (route === 'yard' && Math.abs(s - line.yardSpawn) < line.bayLength / 2) ceiling = p.y + 5.66;
     if (ceiling !== undefined) {
       const gap = ceiling - contact.y;
       if (gap > .06) {
@@ -66,7 +66,7 @@ export function addRailCatenary(root: Group, line: MetroLine, route: RailRoute, 
     }
     const offset = (side: number) => new Vector3(p.x - start + side * Math.cos(p.heading), p.y, p.z + side * Math.sin(p.heading));
     const crown = contact.y + RISE;
-    if (route === 'airport' && s > line.airport.platformStart + 2 && s < line.airport.platformEnd - 31) {
+    if (route === 'airport' && s > line.airport.platformStart && s < line.airport.stop) {
       const edge = offset(-2.2);
       box(fittings, edge, (5.7 + crown) / 2, .14, 5.7 - crown, .14);
       beam(fittings, edge.setY(crown), contact.clone().setY(crown), .12, .09, 0xe7eff4);
@@ -109,7 +109,7 @@ export function addRailCatenary(root: Group, line: MetroLine, route: RailRoute, 
         open = route === 'airport' ? bay + BAY < line.airport.tunnelStart
           : bay >= line.openStart && !line.tunnelOverlaps(bay, bay + BAY);
         const depot = route === 'depot' ? line.depotAt(s) : undefined;
-        if (depot && Math.abs(bay + BAY / 2 - depot.center) < 72 + BAY / 2) open = false;
+        if (depot && Math.abs(bay + BAY / 2 - depot.center) < (line.bayLength + BAY) / 2) open = false;
       }
       const at = Math.min(to, bay + (Math.floor((s - bay) / DROP) + 1) * DROP);
       next.lerpVectors(a, b, (at - from) / (to - from));

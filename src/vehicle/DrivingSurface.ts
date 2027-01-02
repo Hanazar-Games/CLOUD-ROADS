@@ -1,4 +1,6 @@
 import { railLocal } from '../metro/RailFrame';
+import { constrainRamp, GARAGE_HEIGHT_LIMIT, rampSurface } from '../metro/StationRamp';
+import { parkingFloor, plazaPosition } from '../metro/StationPlaza';
 import { underInterchange } from '../road/HighwayInterchange';
 import { roadFrame } from '../road/RoadFrame';
 import { RoadIndex } from '../road/RoadIndex';
@@ -62,6 +64,20 @@ export class DrivingSurface {
   };
 
   private ground(x: number, z: number, ceiling: number, reference?: number): SurfaceContact {
+    const station = this.world.metro;
+    if (station && reference !== undefined) {
+      const location = plazaPosition(station.line, x, z, 2);
+      if (location) {
+        const { plan, dx, across } = location;
+        const max = Math.min(ceiling, reference + 1) - station.elevation;
+        const ramp = rampSurface(plan.ramp, dx, across, max);
+        if (ramp !== undefined) return { height: station.elevation + ramp, grip: 1 };
+        const floor = parkingFloor(plan, dx, across, max, 2);
+        if (floor) return { height: station.elevation + floor.y, grip: 1 };
+        if (Math.abs(dx) <= plan.garage.half && across >= plan.plaza.front && across < plan.left)
+          ceiling = Math.min(ceiling, reference + 1);
+      }
+    }
     const surfaces: SurfaceContact[] = [];
     const add = (height: number, sheltered = false) => {
       if (height <= ceiling && (reference === undefined || height < reference + 9)) {
@@ -181,7 +197,40 @@ export class DrivingSurface {
     return this.level !== undefined && !!this.world.interchanges && underInterchange(this.world.interchanges, x, this.level, z);
   }
 
+  stationLift(car: VehiclePhysics) {
+    const metro = this.world.metro;
+    if (!metro || car.motionSpeed > .1 || car.trailers.length || car.profile.height > GARAGE_HEIGHT_LIMIT) return;
+    const location = plazaPosition(metro.line, car.x, car.z);
+    if (!location) return;
+    const { plan: { carLift, carStops }, dx, across } = location;
+    const s = Math.abs(Math.sin(car.heading)), c = Math.abs(Math.cos(car.heading));
+    const { length, width } = car.profile;
+    if (2 * Math.abs(dx - carLift.x) + c * length + s * width > carLift.w
+      || 2 * Math.abs(across - carLift.z) + s * length + c * width > carLift.d) return;
+    const feet = car.y - car.profile.radius - car.profile.rest - metro.elevation;
+    const current = carStops.findIndex(y => y !== undefined && Math.abs(y - feet) < .35);
+    if (current >= 0) return { current, carStops };
+  }
+
+  useStationLift(car: VehiclePhysics, stop: number) {
+    const lift = this.stationLift(car), destination = lift?.carStops[stop];
+    if (!lift || destination === undefined || stop === lift.current) return false;
+    car.y += destination - lift.carStops[lift.current]!;
+    car.park();
+    this.level = this.world.metro!.elevation + destination;
+    return true;
+  }
+
   inTunnel(x: number, z: number, margin = 0): boolean {
+    const station = this.world.metro;
+    if (station && this.level !== undefined) {
+      const location = plazaPosition(station.line, x, z);
+      if (location) {
+        const { plan, dx, across } = location, feet = this.level - station.elevation;
+        if (parkingFloor(plan, dx, across, feet + 1) ||
+          feet < plan.street - 3.8 && rampSurface(plan.ramp, dx, across, feet + 1) !== undefined) return true;
+      }
+    }
     const access = this.world.airports?.underpass(x, z);
     if (access && (this.level ?? Infinity) < access.ceiling && Number.isFinite(access.ceiling)) return true;
     if (this.garages.some(g => g.shelter(x, (this.level ?? Infinity) + 1.5, z))) return true;
@@ -223,7 +272,11 @@ export class DrivingSurface {
     const points: { x: number; y: number; z: number; heading: number }[] = [];
     const clearance = car.y + offset.y - floor;
     if (clearance < -0.3 || clearance > car.profile.radius + car.profile.rest + car.profile.travel + 0.5) return points;
-    for (const side of car.profile.bus ? [1] : [-1, 1]) {
+    const metro = this.world.metro;
+    const position = metro && plazaPosition(metro.line, cabX, cabZ);
+    const atCurb = metro && position && Math.abs(floor - metro.elevation - position.plan.plaza.y) < .3
+      && Math.abs(position.across - position.plan.plaza.taxis[0].z) < 1.5;
+    for (const side of car.profile.bus ? [1] : atCurb && cos > 0 ? [1, -1] : [-1, 1]) {
       const lateral = side * (car.profile.width / 2 + 0.65);
       const x = cabX + cos * lateral, z = cabZ + sin * lateral;
       const y = this.sample(x, z, floor + 0.45).height, point = { x, y, z, heading: car.heading };
@@ -272,7 +325,43 @@ export class DrivingSurface {
     return hit || vehicleHit;
   };
 
+  private constrainStation(car: { x: number; y: number; z: number }, previousX: number, previousZ: number, width: number, ride: number, height: number) {
+    const station = this.world.metro;
+    if (!station) return;
+    const location = plazaPosition(station.line, car.x, car.z, width + .5);
+    if (!location) return;
+    const { dx, across, plan } = location;
+    const feet = car.y - ride - station.elevation;
+    const floor = parkingFloor(plan, dx, across, feet + .5, width + .5);
+    const upper = Math.abs(feet - plan.plaza.y) < 1;
+    const point = { x: dx, z: across };
+    const hit = ({ x, z, w, d }: { x: number; z: number; w: number; d: number }) =>
+      constrainObstacle(point, dx + car.z - previousZ, across + previousX - car.x, width + .05,
+        { x, z, width: w, front: d / 2, rear: -d / 2, heading: 0 });
+    const ramp = height > GARAGE_HEIGHT_LIMIT && plan.ramp.stops.some(s => Math.abs(feet - s.y) < 1)
+      && hit({ x: plan.ramp.x, z: plan.ramp.gate, w: 2 * plan.ramp.half, d: .2 })
+      || constrainRamp(plan.ramp, point, feet, width + .16);
+    if (ramp !== undefined) {
+      car.z -= point.x - dx;
+      car.x += point.z - across;
+      return ramp;
+    }
+    if (!floor && !upper && Math.abs(feet - plan.street) >= 1) return;
+    const blocked = floor ? plan.walls.some(hit) || floor.obstacles.some(hit) ||
+      plan.parkingLifts.some(lift => hit({ ...lift, w: 2.08, d: 2.08 })) :
+      hit({ x: 0, z: plan.plaza.curb, w: 2 * plan.garage.half, d: .14 }) ||
+      upper && (plan.plaza.taxis.some(hit) || plan.plaza.barriers.some(hit));
+    if (blocked) {
+      car.z -= point.x - dx;
+      car.x += point.z - across;
+      return true;
+    }
+    if (floor) return false;
+  }
+
   private constrainBody(car: { x: number; y: number; z: number }, previousX: number, previousZ: number, width: number, ride: number, height: number): boolean {
+    const station = this.constrainStation(car, previousX, previousZ, width, ride, height);
+    if (station !== undefined) return station;
     if (this.world.constrainShore?.(car, previousX, previousZ, width + .08)) return true;
     if (this.constrainService(car, previousX, previousZ, width + 0.08, car.y - ride, height, false)) return true;
     return this.constrainRoad(car, previousX, previousZ, width + 0.06, car.y - ride, height);

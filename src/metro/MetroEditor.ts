@@ -385,7 +385,7 @@ export class MetroEditor {
     const service = serviceLayout(settings), throat = stationThroat(service);
     const spacing = random ? `随机站距 ${throat.firstGap}–${throat.secondGap} m`
       : fixed ? `固定站距 ${throat.firstGap} m` : `站间共 ${throat.firstGap + throat.secondGap} m`;
-    this.preview.textContent += ` · ${spacing} · 水平站台 ${service.platformReserve} m`;
+    this.preview.textContent += ` · ${spacing} · 水平站台 ${service.platformReserve} m · 检修库 ${service.bayLength} m`;
     if (throat.firstGap > service.firstGap || !fixed && throat.secondGap > service.secondGap)
       this.preview.textContent += ` · 道岔所需最小站距 ${Math.min(throat.firstGap, throat.secondGap)} m`;
     if (kind === 'freight' && freightModel(freight).supply === 'diesel') this.preview.textContent += ' · 内燃机车 · 无需接触网';

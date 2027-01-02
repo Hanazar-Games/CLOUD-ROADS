@@ -57,7 +57,7 @@ test('door seals travel with the moving leaves and cover seams on both sides whe
       mesh.computeBoundingSphere();
     }
     for (const side of [-1, 1]) for (const z of doors.centers) {
-      for (const y of [1.37, 2.33, 2.9705, 3.02]) for (const offset of [-.28, 0, .28]) {
+      for (const y of [1.37, 2.33, 2.9705, 3.02]) for (const offset of [-.78, -.28, 0, .28, .78]) {
         const distance = hit(side * 1.22, y, z + offset, side, 0);
         if (open && side < 0) expect(distance).toBe(Infinity);
         else expect(distance).toBeLessThan(.3);

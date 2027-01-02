@@ -27,17 +27,19 @@ test('identifies the active limit for a buried station and a more restrictive ma
 
 test('sizes the level section for the active train and preserves it when sharing a route', () => {
   const settings = DEFAULT_METRO_SETTINGS;
-  expect(serviceLayout(settings).platformReserve).toBe(102);
+  expect(serviceLayout(settings).platformReserve).toBe(56.8);
   const layout = { ...settings.layout, track: { ...DEFAULT_RAIL_GEOMETRY, platformLength: 180 } };
   expect(serviceLayout({ ...settings, layout }).platformReserve).toBe(180);
+  expect(serviceLayout({ ...settings, layout }).bayLength).toBe(56.8);
   const longer = serviceLayout({ ...settings, layout, consist: { cars: 12, carLength: 20, doors: 3 } });
-  expect(longer.platformReserve).toBe(273);
+  expect(longer.platformReserve).toBe(248.8);
   expect(longer.track!.platformLength).toBe(180);
   expect(sameMetroLayout(longer, serviceLayout({ ...settings, layout }))).toBe(false);
   const shared = readMetroLayout(JSON.parse(JSON.stringify(longer)))!;
   expect(serviceLayout({ ...settings, layout: shared })).toEqual(longer);
   expect(serviceLayout({ ...settings, kind: 'freight', freight: { ...settings.freight, wagons: 60 } }).platformReserve).toBe(650);
-  for (const platformReserve of [0, 179, 300.1, 651]) expect(readMetroLayout({ ...layout, platformReserve })).toBeUndefined();
+  for (const platformReserve of [0, 179, 300.12, 651]) expect(readMetroLayout({ ...layout, platformReserve })).toBeUndefined();
+  for (const bayLength of [0, 14.01, 1916.9]) expect(readMetroLayout({ ...layout, bayLength })).toBeUndefined();
 });
 
 test('fixed station spacing accepts 700 m and supports 25 full-size metro cars', () => {
@@ -55,8 +57,9 @@ test('fixed station spacing accepts 700 m and supports 25 full-size metro cars',
   expect(readMetroConsist(consist)).toEqual(consist);
   expect(readMetroConsist({ ...consist, cars: 26 })).toBeUndefined();
   const train = new MetroPhysics(line, consist);
-  expect(stationPlatformLength(train.length)).toBeGreaterThanOrEqual(train.length + 24);
-  expect(line.airport.platformEnd - line.airport.platformStart).toBeGreaterThan(train.length + 24);
+  expect(stationPlatformLength(train.length)).toBeCloseTo(train.length, 6);
+  const service = new MetroLine(serviceLayout({ ...DEFAULT_METRO_SETTINGS, layout, consist }));
+  expect(service.airport.stop - service.airport.platformStart).toBeCloseTo(train.length, 6);
   const constrained = new MetroLine({ ...layout, track: { ...DEFAULT_RAIL_GEOMETRY, grade: 3, tunnelLength: 620 } });
   for (let x = constrained.tunnelStart; x <= constrained.tunnelEnd; x += 4) {
     expect(constrained.railY(x) + 4).toBeLessThan(-.905);

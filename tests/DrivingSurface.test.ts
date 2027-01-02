@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Scene } from 'three';
+import { MetroWorld } from '../src/metro/MetroWorld';
+import { MetroLine } from '../src/metro/MetroLine';
+import { readRailGeometry } from '../src/metro/MetroConfig';
+import { railWorld } from '../src/metro/RailFrame';
 import { RoadCorridor } from '../src/road/RoadCorridor';
 import { RoadSpine } from '../src/road/RoadSpine';
 import { RoadSegment } from '../src/road/RoadSegment';
@@ -23,6 +28,99 @@ function world(highway = false, roadWidth = DEFAULT_OPTIONS.roadWidth, roadLanes
 }
 
 describe('DrivingSurface', () => {
+  it('lets a sedan pass the garage gate but stops a tall van before the clearance bar', () => {
+    const line = new MetroLine(), metro = new MetroWorld(new Scene(), 200, line);
+    const station = line.stationAt(0), { street, ramp } = line.hallPlan(station);
+    const x = station.x + ramp.x - 3.35;
+    const gate = railWorld(x, ramp.gate + line.centerZ(x) - line.centerZ(station.x));
+    const deck = new DrivingSurface({ ...world(), metro, groundHeight: () => 200 + street });
+    deck.level = 200 + street;
+    for (const kind of ['sedan', 'van'] as const) {
+      const car = new VehiclePhysics(kind);
+      car.reset(gate.x + car.profile.length / 2 + .12, gate.z, -Math.PI / 2, deck.sample);
+      expect(deck.constrain(car, car.x + .2, car.z)).toBe(kind === 'van');
+    }
+    metro.dispose();
+  });
+
+  it.each(['buried', 'viaduct', 'surface', 'underground'])('drives the %s spiral both ways without jumping to another turn', structure => {
+    const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track: readRailGeometry({ structure }) });
+    const metro = new MetroWorld(new Scene(), 200, line);
+    const station = line.stationAt(1), plan = line.hallPlan(station);
+    const { ramp, parking } = plan;
+    const point = (dx: number, across: number) => railWorld(station.x + dx, across + line.centerZ(station.x + dx) - line.centerZ(station.x));
+    const deck = new DrivingSurface({ ...world(), metro, groundHeight: () => 200 + plan.street });
+    const count = (ramp.turns + 1) * 128;
+    deck.level = 200 + plan.street;
+    for (let i = 0; i <= count * 2; i++) {
+      const step = Math.min(i, 2 * count - i), angle = step * Math.PI / 64;
+      const p = point(ramp.x + 11 * Math.sin(angle), ramp.z + 11 * Math.cos(angle));
+      const height = deck.sample(p.x, p.z).height;
+      expect(Math.abs(height - deck.level)).toBeLessThan(.16);
+      if (step === 0) expect(height).toBeCloseTo(200 + plan.street);
+      if (step === count - 128) expect(height).toBeCloseTo(200 + parking[0].y);
+      if (step === count) expect(height).toBeCloseTo(200 + parking[1].y);
+      deck.level = height;
+    }
+    const car = new VehiclePhysics('sedan');
+    for (const { y } of parking) {
+      deck.level = 200 + y;
+      for (let z = ramp.z + 11; z < plan.garage.front + 3; z += .5) {
+        const p = point(ramp.x, z);
+        expect(deck.sample(p.x, p.z).height).toBeCloseTo(deck.level);
+        car.reset(p.x, p.z, Math.PI / 2, deck.sample);
+        expect(deck.constrain(car, car.x, car.z)).toBe(false);
+      }
+    }
+    metro.dispose();
+  });
+
+  it.each(['buried', 'viaduct', 'surface', 'underground'])('carries a stopped car between station parking levels and the %s taxi plaza', structure => {
+    const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track: readRailGeometry({ structure, tracks: 6 }) });
+    const metro = new MetroWorld(new Scene(), 200, line);
+    const station = line.stationAt(1), plan = line.hallPlan(station);
+    const { carLift, parking, street, plaza } = plan;
+    const point = (dx: number, across: number) => railWorld(station.x + dx, across + line.centerZ(station.x + dx) - line.centerZ(station.x));
+    const { x, z } = point(carLift.x, carLift.z);
+    const deck = new DrivingSurface({ ...world(), metro, groundHeight: () => 200 + street });
+    const car = new VehiclePhysics('sedan');
+    deck.level = 200 + street;
+    car.reset(x, z, 0, deck.sample);
+    expect(deck.sample(x, z).height).toBeCloseTo(deck.level);
+    car.speed = 2;
+    expect(deck.useStationLift(car, 2)).toBe(false);
+    car.speed = 0;
+    car.heading = Math.PI / 2;
+    expect(deck.useStationLift(car, 2)).toBe(false);
+    car.heading = 0;
+    for (const [stop, y] of [[2, parking[0].y], [3, parking[1].y], [0, plaza.y], [1, street]]) {
+      if (stop === 1 && !plaza.elevated) continue;
+      expect(deck.useStationLift(car, stop)).toBe(true);
+      expect(deck.level).toBeCloseTo(y + 200);
+      expect(deck.sample(x, z).height).toBeCloseTo(y + 200);
+      expect(deck.useStationLift(car, stop)).toBe(false);
+      if (stop >= 2) {
+        expect(deck.inTunnel(x, z)).toBe(true);
+        const exit = deck.exit(car);
+        expect(exit?.y).toBeCloseTo(y + 200);
+      }
+    }
+    for (const taxi of plaza.taxis) {
+      const bay = point(Math.sign(taxi.x) * 10.8, taxi.z);
+      deck.level = 200 + plaza.y;
+      car.reset(bay.x, bay.z, 0, deck.sample);
+      expect(deck.constrain(car, car.x, car.z)).toBe(false);
+      expect(deck.exit(car)!.x).toBeGreaterThan(car.x);
+      expect(deck.exit(car)!.y).toBeCloseTo(deck.level, 1);
+    }
+    const position = point(0, plan.garage.back - .4);
+    deck.level = 200 + parking[0].y;
+    car.reset(position.x, position.z, Math.PI / 2, deck.sample);
+    expect(deck.constrain(car, car.x - 3, car.z)).toBe(true);
+    expect(deck.useStationLift(car, 0)).toBe(false);
+    metro.dispose();
+  });
+
   it('transfers a player rear impact to moving traffic instead of treating it as a wall', () => {
     const scene = world(), traffic = new TrafficSystem('contact', scene.options);
     const surface = new DrivingSurface({ ...scene, groundHeight: () => 100, traffic });

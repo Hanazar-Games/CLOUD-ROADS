@@ -61,7 +61,7 @@ export function railListener(observer: { x: number; y: number; z: number }, righ
 }
 
 export function passingTrain(train: MetroPhysics, traffic: readonly MetroPhysics[], s: number, listener?: Listener, mix = 1) {
-  const observer = listener ?? train.line.track(s, train.route, train.lane);
+  const observer = listener ?? train.trackAt(s);
   const listenerSpeed = listener?.free ? 0 : train.speed;
   let other: MetroPhysics | undefined, range = 210, passPan = 0, offset = 0;
   for (const candidate of traffic) {
@@ -212,22 +212,22 @@ export class MetroAudio {
     const frame = train.carFrame(index);
     const railPosition = train.direction > 0 ? frame.front.s : frame.rear.s;
     const wheels = !train.maglev && !train.derailed;
-    const curve = wheels && speed > .5 ? (Math.abs(train.line.curvature(frame.front.s, train.route, train.lane))
-      + Math.abs(train.line.curvature(frame.rear.s, train.route, train.lane))) / 2 : 0;
+    const curve = wheels && speed > .5 ? (Math.abs(train.line.curvature(frame.front.s, train.routeAt(frame.front.s), train.laneAt(frame.front.s)))
+      + Math.abs(train.line.curvature(frame.rear.s, train.routeAt(frame.rear.s), train.laneAt(frame.rear.s)))) / 2 : 0;
     const squeal = clamp((curve - .00014) * 190) ** .65 * clamp(speed / 10) * (.6 + .4 * clamp(speed / 32));
     const pressureError = (train.emergency ? 180 : 500 - train.airNotch * 44) - train.pipePressure;
     const doorMotion = train.doorMoving ? Math.sin(Math.PI * train.doorPosition) ** .42 : 0;
     const link = railPosition < train.line.openStart;
     const station = link ? train.line.terminal : train.line.nearestStation(railPosition);
-    const clearance = covered || link ? 0 : train.line.bridgeClearance(railPosition, train.route, train.lane);
+    const clearance = covered || link ? 0 : train.line.bridgeClearance(railPosition, train.routeAt(railPosition), train.laneAt(railPosition));
     const bridge = Math.sqrt(clamp((clearance - BRIDGE_MIN_LIFT) / 42));
     const distance = train.line.portalDistance(railPosition);
     const portal = clamp(1 - distance / 48);
     const pressure = portal ** 2 * clamp(speed / 42) ** 1.5 * (inside ? .62 : 1);
     const old = !train.freight && (train.model === 'steel' || train.model === 'vintage');
     const rolling = train.maglev || train.derailed ? 0 : train.freight ? 1 : old ? .91 : .61;
-    const platform = train.route === 'airport' ? railPosition <= train.line.airport.platformEnd
-      : Math.abs(station.x - railPosition) < (link ? 325 : train.line.platformLength(station, train.length) / 2);
+    const platform = train.route === 'airport' ? railPosition >= train.line.airport.platformStart && railPosition <= train.line.airport.stop
+      : Math.abs(station.x - railPosition) < train.line.platformLength(station, train.length) / 2;
     const reflection = covered ? .91 - .42 * portal : platform ? .44 : .07 + .42 * portal;
     const bore = covered && !link ? train.line.railBore(railPosition, train.length) : undefined;
     const reflectionDelay = bore ? Math.min(.13, (bore.south - bore.north + 2 * bore.margin) / 343)
@@ -255,7 +255,7 @@ export class MetroAudio {
         || [...train.line.branchesIn(lo - 2, hi + 2)].some(branch => train.line.branchTrackExtent(branch).some(crossed));
       const joint = old ? 18 : 24;
       const seam = Math.floor(hi / BRIDGE_SPAN) * BRIDGE_SPAN;
-      const expansion = bridge > 0 && crossed(seam) && train.line.bridgeClearance(seam, train.route, train.lane) >= 4.2;
+      const expansion = bridge > 0 && crossed(seam) && train.line.bridgeClearance(seam, train.routeAt(seam), train.laneAt(seam)) >= 4.2;
       const trackJoint = Math.floor(lo / joint) !== Math.floor(hi / joint);
       const delay = Math.max(.036, Math.min(.18, 1.55 / speed));
       if (expansion) {

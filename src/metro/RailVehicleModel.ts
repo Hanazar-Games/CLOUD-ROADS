@@ -344,9 +344,10 @@ export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist,
   const frame = metal(0x26363f), steel = metal(0x899395, .52, .41), window = metal(0x294456, .22, .37);
   for (const material of [paint, lower, stripe]) detailSurface(material, model === 'steel' ? 'steel' : 'paint');
   detailSurface(steel, 'steel');
-  const { width, centers } = carDoors(consist, model, [cabEnd]);
+  const cabs = consist.cars === 1 ? [-1, 1] : cabEnd ? [cabEnd] : [];
+  const { width, centers } = carDoors(consist, model, cabs);
   const half = length / 2, rake = METRO_NOSE_DEPTH[model];
-  const start = -half + (cabEnd === -1 ? rake : 0), end = half - (cabEnd === 1 ? rake : 0);
+  const start = -half + (cabs.includes(-1) ? rake : 0), end = half - (cabs.includes(1) ? rake : 0);
   underframe(root, frame, start, end);
   if (model !== 'maglev') bogies(root, length, frame, steel, false);
   const height = roof - .22;
@@ -378,14 +379,14 @@ export function createStagedMetroCar(model: MetroModelId, consist: MetroConsist,
         box(root, window, side * 1.482, y, z, .022, profile.windowTop - profile.sill, pitch - .26);
       }
     }
-    if (side !== cabEnd) box(root, frame, 0, 2.23, side * (half + .025), 1.55, 2.23, .16);
+    if (!cabs.includes(side)) box(root, frame, 0, 2.23, side * (half + .025), 1.55, 2.23, .16);
   }
   for (const z of [-length * .23, length * .24]) box(root, steel, 0, roof + .11, z, model === 'airport' ? 1.70 : 1.36, .25, 2.26);
   if (powered && model !== 'maglev') addRailPantograph(root, 0, roof + .062);
   batchMeshes(root);
   if (model === 'maglev') root.add(maglevSuspension(start, end, lower, stripe, false));
-  if (cabEnd) {
-    const nose = createMetroNose(model, cabEnd * half, cabEnd, paint, frame, stripe, { interior: false, lower });
+  for (const side of cabs) {
+    const nose = createMetroNose(model, side * half, side, paint, frame, stripe, { interior: false, lower });
     root.add(nose.root, nose.glazing);
     setMetroLampDirection([nose.lamps], 0);
   }

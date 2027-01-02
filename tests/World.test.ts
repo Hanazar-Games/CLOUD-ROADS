@@ -100,7 +100,7 @@ it.each(['ground', 'surface', 'underground', 'viaduct'] as const)('levels the wh
     let deviation = 0, climb = 0;
     for (const id of [0, 1, 2, 3, 5, 6, 9, 10, 11, 12, 21, 22]) {
       const station = line.stationAt(id), half = line.platformLength(station, train.length) / 2;
-      expect(half).toBe(325);
+      expect(half).toBeCloseTo(train.length / 2, 6);
       const y = line.railY(station.x), floor = line.platform(station).y, lane = line.platformLanesAt(id).at(-1)!;
       climb += Math.abs(y - line.railY(line.stationX(id + 1)));
       for (const end of [station.x - half, station.x + half]) {

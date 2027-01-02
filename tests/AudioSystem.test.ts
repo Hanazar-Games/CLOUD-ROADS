@@ -31,6 +31,36 @@ class AudioContextStub {
 }
 afterEach(() => vi.unstubAllGlobals());
 
+it('gives station cues space in the music mix without ducking for silent or cancelled cues', async () => {
+  const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
+  const audio = new AudioSystem();
+  audio.musicVolume = .6;
+  audio.unlock(); await Promise.resolve();
+  audio.stationEffect('lift');
+  audio.update(.2, idle);
+  expect(audio['musicDuck']).toBeLessThan(.95);
+  context.currentTime += 1;
+  audio.update(4, idle);
+  expect(audio['musicDuck']).toBeCloseTo(1);
+  audio.stationEffect('security');
+  audio.setActive(false);
+  audio.setActive(true);
+  audio.update(.1, idle);
+  expect(audio['musicDuck']).toBeCloseTo(1);
+  const ducking = audio.musicDucking;
+  audio.musicDucking = 0;
+  audio.stationEffect('gate');
+  audio.update(.2, idle);
+  expect(audio['musicDuck']).toBeCloseTo(1);
+  audio.musicDucking = ducking;
+  context.currentTime += 1;
+  audio.effectsVolume = 0;
+  audio.stationEffect('gate');
+  audio.update(.2, idle);
+  expect(audio['musicDuck']).toBeCloseTo(1);
+  audio.dispose();
+});
+
 it('plays distinct station cues through the effects bus and respects mute and pause', async () => {
   const context = new AudioContextStub(); vi.stubGlobal('AudioContext', function () { return context; });
   const audio = new AudioSystem();
@@ -52,7 +82,11 @@ it.each(['pause', 'effectsVolume', 'sfxVolume', 'masterVolume', 'dispose'] as co
   const audio = new AudioSystem();
   audio.unlock(); await Promise.resolve();
   audio.stationEffect('security');
-  const tones = context.oscillators.slice(-2);
+  audio.stationEffect('liftClose');
+  const tones = context.oscillators.slice(-3);
+  const slide = audio['liftSlide']!.gain;
+  expect(slide.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, .47);
+  context.currentTime += .1;
   if (action === 'pause') audio.setActive(false);
   else if (action === 'dispose') audio.dispose();
   else {
@@ -60,6 +94,8 @@ it.each(['pause', 'effectsVolume', 'sfxVolume', 'masterVolume', 'dispose'] as co
     audio.update(.01, idle);
   }
   for (const tone of tones) expect(tone.stop).toHaveBeenLastCalledWith(context.currentTime);
+  expect(slide.cancelScheduledValues).toHaveBeenLastCalledWith(context.currentTime);
+  expect(slide.value).toBe(0);
   audio.dispose();
 });
 

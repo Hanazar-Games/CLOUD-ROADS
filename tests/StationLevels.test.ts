@@ -146,13 +146,12 @@ it.each([[800, 1], [930, -1]])('guards the full level walkway above the tracks a
   }
 });
 
-it('marks both platform lift destinations and points uphill to street level', () => {
+it('marks landings with the current floor and directions instead of destination buttons', () => {
   const line = new TerrainGenerator('CLOUD-METRO-CUSTOM', undefined, { firstGap: 800, secondGap: 1600 }).height.metroLine;
   const labels: string[] = [];
   stationHall(new Group(), line, line.stationAt(2), text => { labels.push(text); return undefined; }, 197.6);
   expect(labels).toEqual(expect.arrayContaining([
-    '↓  1F 站台  ·  ↓  M 候车厅', '↓  1F 站台  ·  ↑  2F 大厅', '↑  2F 大厅  ·  ↑  M 候车厅',
-    '↑  街面', '↓  2F 大厅',
+    '2F 大厅  ·  ↓', 'M 候车厅  ·  ↑ ↓', '1F 站台  ·  ↑', '街面  ·  ↓', '2F 大厅  ·  ↑',
   ]));
 });
 
@@ -172,9 +171,9 @@ it.each([800, 930])('keeps rising exits clear and accessible in both directions 
   expect(transit.constrain(person, person.x)).toBe(true);
   const lift = plan.streetLift!;
   move(lift.x, lift.z - 2.36, plan.street);
-  expect(transit.destination).toBe('2F 大厅');
+  expect(transit.choices).toEqual(['↓ 下行']);
   move(lift.x, lift.z + 2.36, plan.lobby);
-  expect(transit.destination).toBe('街面');
+  expect(transit.choices).toEqual(['↑ 上行']);
 });
 
 it.each([6, 12, 80])('connects each exit of a %i m viaduct to the pavement via alternating flights', bridgeHeight => {

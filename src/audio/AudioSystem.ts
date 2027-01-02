@@ -147,6 +147,8 @@ export class AudioSystem {
   private readonly voices: OscillatorNode[] = [];
   private readonly sources: AudioScheduledSourceNode[] = [];
   private readonly stationTones = new Set<OscillatorNode>();
+  private stationCueUntil = 0;
+  private liftSlide?: GainNode;
   private active = true;
   private transitioning = false;
   private activationBlocked = false;
@@ -410,6 +412,7 @@ export class AudioSystem {
     this.testPan = context.createStereoPanner(); this.testPan.connect(this.master);
     this.testGain = gain(this.testPan);
     const test = oscillator('sine', this.testGain); test.frequency.value = 660;
+    this.liftSlide = noiseChannel(740, 'bandpass').level;
   }
 
   update(dt: number, state: SoundState): void {
@@ -473,8 +476,9 @@ export class AudioSystem {
     const engineDemand = this.engineVolume > 0 && state.ignition !== 'off' ? this.load : 0;
     const impact = Math.max(state.driving ? state.impact : 0, (state.nearbyImpact ?? 0) * state.atmosphere);
     const impactDemand = this.collisionVolume > 0 ? Math.max(0, Math.min(1, impact / 8)) : 0;
+    const cue = now < this.stationCueUntil ? Math.min(1, this.effectsVolume * this.sfxVolume * 2) : 0;
     const duck = Math.min(1 - priority * 0.95, 1 - Math.max(0, Math.min(0.8, this.musicDucking))
-      * Math.max(state.driving ? engineDemand : 0, impactDemand));
+      * Math.max(state.driving ? engineDemand : 0, impactDemand, cue));
     this.ambienceDuck += (1 - priority * 0.65 - this.ambienceDuck) * (1 - Math.exp(-Math.max(0, dt) * (priority ? 15 : 3)));
     this.musicDuck += (duck - this.musicDuck) * (1 - Math.exp(-Math.max(0, dt) * (duck < this.musicDuck ? 8 : 1 / Math.max(0.1, this.musicRecovery))));
     const ev = state.powertrain === 'ev';
@@ -595,6 +599,9 @@ export class AudioSystem {
   }
 
   private stopStationTones(): void {
+    this.stationCueUntil = 0;
+    if (this.liftSlide && this.context && this.targets.get(this.liftSlide.gain))
+      this.silence([this.liftSlide], this.context.currentTime);
     for (const tone of this.stationTones) {
       tone.stop(this.context!.currentTime);
       tone.disconnect();
@@ -618,6 +625,19 @@ export class AudioSystem {
       osc.onended = () => { this.stationTones.delete(osc); osc.disconnect(); gain.disconnect(); };
       osc.start(start); osc.stop(start + duration);
     };
+    if (event === 'liftOpen' || event === 'liftClose') {
+      const start = context.currentTime, gain = this.liftSlide!.gain, closing = event === 'liftClose';
+      const level = (closing ? .054 : .046) * this.effectsVolume;
+      this.targets.set(gain, level);
+      gain.cancelScheduledValues(start);
+      gain.setValueAtTime(0, start);
+      gain.linearRampToValueAtTime(level, start + .09);
+      gain.linearRampToValueAtTime(level * .78, start + .34);
+      gain.linearRampToValueAtTime(0, start + .47);
+      beep(closing ? 152 : 203, closing ? .42 : 0, .105, .055);
+      return;
+    }
+    this.stationCueUntil = context.currentTime + (event === 'lift' ? .46 : .26);
     if (event === 'security') { beep(1650, 0, .082, .13); beep(1650, .11, .082, .11); }
     else if (event === 'gate') { this.pulse(this.clickGain!, .12 * this.effectsVolume, .04); beep(1170, .025, .18, .14); }
     else { beep(775, 0, .46, .14); beep(1554, 0, .21, .044); }
@@ -646,6 +666,7 @@ export class AudioSystem {
     this.railPass = undefined;
     this.playerHorn = undefined;
     this.stopStationTones();
+    this.liftSlide = undefined;
     for (const source of this.sources) { source.stop(); source.disconnect(); }
     this.sources.length = this.voices.length = this.pads.length = 0;
     this.master?.disconnect(); this.master = undefined;

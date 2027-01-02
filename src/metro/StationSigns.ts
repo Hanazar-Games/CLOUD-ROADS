@@ -3,6 +3,17 @@ import { translate, type Language } from '../i18n/Localization';
 // Short labels specific to wayfinding boards, indexed by game language.
 const column = { en: 0, ja: 1, ko: 2, es: 3 };
 const labels: Record<string, [string, string, string, string]> = {
+  站前广场: ['Station plaza', '駅前広場', '역 광장', 'Plaza de la estación'],
+  车库: ['Garage', '駐車場', '주차장', 'Garaje'],
+  车站: ['Station', '駅', '역', 'Estación'],
+  盘旋车道: ['Spiral ramp', '螺旋スロープ', '나선형 경사로', 'Rampa en espiral'],
+  检票后换乘: ['Beyond gates', '改札内で乗換', '개찰 후 환승', 'Tras los tornos'],
+  当前层: ['You are here', '現在階', '현재 층', 'Planta actual'],
+  公共电梯: ['Public lift', '一般用エレベーター', '공용 승강기', 'Ascensor público'],
+  售票口: ['Tickets', 'きっぷ売り場', '매표소', 'Taquilla'],
+  限高: ['Clearance', '高さ制限', '높이 제한', 'Altura máx.'],
+  停车场: ['Parking', '駐車場', '주차장', 'Aparcamiento'],
+  汽车升降台: ['Car lift', '自動車用リフト', '차량 리프트', 'Elevador de coches'],
   上客区: ['Pick-up', '乗車場', '승차장', 'Recogida'],
   下客区: ['Drop-off', '降車場', '하차장', 'Bajada'],
   航站楼: ['Terminal', 'ターミナル', '터미널', 'Terminal'],

@@ -134,7 +134,7 @@ export class TerrainGenerator {
     }
     const vegetation = count === plants.length ? plants : plants.slice(0, count);
     const data = excavateTunnelMouths({ positions, normals, colors, vegetation }, layouts[cells].indices, road, this.options,
-      cx * CHUNK_SIZE, cz * CHUNK_SIZE, railway.link, this.height.airports[0].elevation);
+      cx * CHUNK_SIZE, cz * CHUNK_SIZE, railway, this.height.airports[0].elevation);
     if (buildings?.length) data.buildings = buildings;
     if (wet && field && water) data.water = { level: field.level, positions: water };
     return data;

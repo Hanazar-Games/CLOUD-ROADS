@@ -25,16 +25,20 @@ export class WalkingSystem {
   private readonly speedLabel = element('walking-speed');
   private readonly statusLabel = element('walking-status');
 
-  private readonly lifts = ['station-lift', 'station-lift-alt'].map(id => element<HTMLButtonElement>(id));
+  private readonly liftPanel = element('station-lift-panel');
+  private readonly lifts = ['station-lift', 'station-lift-alt', 'station-lift-third', 'station-lift-exit'].map(id => element<HTMLButtonElement>(id));
   private readonly hint = element('station-hint');
   private readonly departures = element('station-departures');
   private readonly times = (['departure', 'standing', 'next'] as const).map(key => ({ key, node: element('station-' + key) }));
-  private readonly callLift = (event: Event) => { this.canvas.focus(); this.action(event.currentTarget === this.lifts[0] ? 'Digit1' : 'Digit2'); };
+  private readonly callLift = (event: Event) => {
+    this.canvas.focus();
+    this.action((event.currentTarget as HTMLButtonElement).dataset.shortcut!);
+  };
 
   private readonly pressLift = (event: MouseEvent) => {
     if (!this.active || !this.input.enabled || this.lifts[0].disabled || event.button !== 0) return;
     const { metro } = this.getWorld();
-    if (!metro.transit.destination || metro.transit.riding) return;
+    if (!metro.transit.choices.length) return;
     const rect = this.canvas.getBoundingClientRect(), pointer = new Vector2();
     if (document.pointerLockElement !== this.canvas)
       pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
@@ -91,8 +95,11 @@ export class WalkingSystem {
   action(code: string): void {
     if (!this.active || !this.surface) return;
     const world = this.getWorld(), transit = world.metro.transit;
+    if (/^Digit[1234]$/.test(code)) {
+      if (transit.activate(Number(code[5]) - 1)) this.hudTime = 1;
+      return;
+    }
     if (transit.riding) return;
-    if (code === 'Digit1' || code === 'Digit2') { transit.call(code === 'Digit2'); return; }
     if (!world.roadReady && !this.railWalk) return;
     if (code === 'Space') this.jumpRequested = true;
     if (code !== 'KeyR' || !world.roadReady) return;
@@ -123,7 +130,9 @@ export class WalkingSystem {
         run: this.input.down('ShiftLeft') || this.input.down('ShiftRight'),
         sprint: this.input.down('KeyE'), jump: this.jumpRequested || this.input.down('Space'),
       }, this.surface);
+      const choosing = transit.choosing;
       transit.update(person, dt, this.sound);
+      if (transit.choosing && !choosing) this.pitch = 0;
       if (this.railWalk && metro.npcTraffic && metro.train.station) {
         const { x, z } = railLocal(person.x, person.z);
         railTraffic = Math.abs(x - metro.train.x) < 450 && Math.abs(z - metro.line.centerZ(x)) < 110;
@@ -141,17 +150,21 @@ export class WalkingSystem {
     this.hudTime += dt;
     if (this.hudTime >= 0.1) {
       this.hudTime = 0;
-      const destination = transit.destination;
+      const { choices, choosing, destination } = transit;
+      this.liftPanel.hidden = !choices.length;
       for (const [i, lift] of this.lifts.entries()) {
-        const to = i ? transit.alternative : destination;
-        lift.hidden = !to || transit.riding;
+        const exit = i === 3, to = exit && choosing ? '原层离开' : choices[i];
+        lift.hidden = !to;
         lift.disabled = frozen || !ready;
         if (!lift.hidden) {
-          const label = this.input.bindings.label(i ? 'Digit2' : 'Digit1') + '  乘电梯到' + to;
+          const shortcut = 'Digit' + (exit ? Math.max(3, choices.length + 1) : i + 1);
+          if (lift.dataset.shortcut !== shortcut) lift.dataset.shortcut = shortcut;
+          const label = this.input.bindings.label(shortcut) + '  ' + (choosing && !exit ? '乘电梯到' : '') + to;
           if (sourceText(lift) !== label) lift.textContent = label;
         }
       }
-      const hint = transit.riding ? '电梯运行中 · 前往' + destination : transit.hint;
+      const hint = choosing ? '轿厢内 · 请选择楼层' : destination ? '电梯运行中 · 前往' + destination
+        : transit.riding ? '已呼叫电梯 · 正在进厢' : transit.hint;
       this.hint.hidden = !hint;
       if (sourceText(this.hint) !== hint) this.hint.textContent = hint;
       const schedule = transit.station && !transit.riding && hint ? metro.departureInfo(transit.station) : undefined;

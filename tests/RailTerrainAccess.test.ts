@@ -59,8 +59,11 @@ it('takes the street lift to B1 and back without granting access to the paid are
     transit.update(person, .05, () => {});
   };
   const ride = (destination: string, y: number) => {
-    expect(transit.destination).toBe(destination);
+    expect(transit.destination).toBeUndefined();
     expect(transit.call()).toBe(true);
+    for (let i = 0; i < 400 && !transit.choosing; i++) transit.update(person, .05, () => {});
+    expect(transit.choices).toEqual([destination]);
+    expect(transit.activate(0)).toBe(true);
     for (let i = 0; i < 400 && transit.riding; i++) transit.update(person, .05, () => {});
     expect(transit.riding).toBe(false);
     expect(person.y).toBeCloseTo(y);

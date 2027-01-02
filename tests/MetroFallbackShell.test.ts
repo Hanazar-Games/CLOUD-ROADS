@@ -19,7 +19,7 @@ test.each([
     const aisle = new Raycaster(new Vector3(x, 2.4, -end), new Vector3(0, 0, 1), 0, 2 * end);
     expect(aisle.intersectObject(root)).toHaveLength(0);
   }
-  for (const z of doors.centers) for (const offset of [-.59, 0, .59]) {
+  for (const z of doors.centers) for (const offset of [-doors.halfWidth + .01, 0, doors.halfWidth - .01]) {
     const opening = new Raycaster(new Vector3(-1.3, 2.1, z + offset), new Vector3(1, 0, 0), 0, 2.6);
     expect(opening.intersectObject(root)).toHaveLength(0);
   }
@@ -67,15 +67,15 @@ test.each(['standard', 'vintage', 'express', 'maglev'] as const)('%s low detail 
   const leaves = car.getObjectByName('metro-sliding-doors') as InstancedMesh;
   const matrix = new Matrix4();
   leaves.getMatrixAt(0, matrix);
-  const center = matrix.elements[14] + .3;
+  const center = matrix.elements[14] + .42;
   const cast = (x: number, y: number, z: number, dx: number, dz = 0) =>
     new Raycaster(new Vector3(x, y, z), new Vector3(dx, 0, dz).normalize(), 0, .5).intersectObject(car);
   for (const side of [-1, 1]) {
-    const pane = cast(side * 1.24, 2.52, center - .3, side);
+    const pane = cast(side * 1.24, 2.52, center - .42, side);
     expect(pane.length).toBeGreaterThan(0);
     for (const hit of pane) expect(((hit.object as Mesh).material as Material).transparent).toBe(true);
     for (const y of [1.32, 2.47, 3.02, 3.13]) {
-      for (const offset of [-.598, 0, .598]) expect(cast(side * 1.24, y, center + offset, side).length).toBeGreaterThan(0);
+      for (const offset of [-.838, 0, .838]) expect(cast(side * 1.24, y, center + offset, side).length).toBeGreaterThan(0);
     }
     expect(cast(side * .72, 2.5, -9.75, 0, -1).length).toBeGreaterThan(0);
     expect(cast(side * .64, 2.5, -9.75, 0, -1)).toHaveLength(0);

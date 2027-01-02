@@ -18,7 +18,7 @@ async function interior(carLength: number, doors: number) {
   const floor = body.children.find(m => m instanceof Mesh && m.material.name === 'Cabin floor') as Mesh;
   expect(body.children).toHaveLength(9);
   expect(root.getObjectByName('metro-passenger-fittings')!.children.length).toBeLessThanOrEqual(3);
-  return { root, centers, floor };
+  return { root, centers, width, floor };
 }
 
 test('moulded seat centres curve below the edges while retaining the shared seat batch and priority colours', async () => {
@@ -50,7 +50,7 @@ test('saloon fill follows the priority seat and floor colours even when surface 
 });
 
 test.each([[14, 5], [20, 3], [25, 1]])('keeps the %i m floor level and marks only its %i doorways', async (length, doors) => {
-  const { root, centers, floor } = await interior(length, doors);
+  const { root, centers, width, floor } = await interior(length, doors);
   expect(floor.material).toBeInstanceOf(MeshStandardMaterial);
   expect(floor.material).toMatchObject({ vertexColors: true });
   const sample = (x: number, z: number) => {
@@ -62,7 +62,7 @@ test.each([[14, 5], [20, 3], [25, 1]])('keeps the %i m floor level and marks onl
   };
   for (const z of centers) for (const side of [-1, 1]) {
     expect(sample(side * 1.20, z)).toBeGreaterThan(sample(side * .32, z));
-    expect(sample(side * 1.20, z + .7)).toBeLessThanOrEqual(sample(side * .32, z));
+    expect(sample(side * 1.20, z + width / 2 + .025)).toBeLessThanOrEqual(sample(side * .32, z));
   }
   if (length === 20) expect(sample(1.1, 3)).toBeLessThan(.65 * sample(.32, 3));
   disposeAircraftObject(root);

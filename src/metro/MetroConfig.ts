@@ -2,6 +2,7 @@ export interface MetroLayout {
   readonly firstGap: number; readonly secondGap: number; readonly track?: RailGeometry;
   readonly spacing?: 'alternating' | 'fixed' | 'random'; readonly spacingSeed?: number;
   readonly platformReserve?: number;
+  readonly bayLength?: number;
 }
 export interface MetroConsist { readonly carLength: number; readonly cars: number; readonly doors: number }
 export interface MetroSettings {
@@ -199,7 +200,7 @@ export const METRO_GAP_MIN = 700;
 export const METRO_GAP_MAX = 5000;
 export const METRO_CAR_MIN = 14;
 export const METRO_CAR_MAX = 25;
-export const METRO_DOOR_WIDTH = 1.2;
+export const METRO_DOOR_WIDTH = 1.68;
 export const METRO_CAR_COUNT_MAX = 25;
 export const METRO_DOOR_MAX = 5;
 export const METRO_COUPLER_GAP = .8;
@@ -226,14 +227,16 @@ export function readRailTraffic(value: unknown): RailTrafficSettings | undefined
 
 export function readMetroLayout(value: unknown): MetroLayout | undefined {
   if (!value || typeof value !== 'object') return;
-  const { firstGap, secondGap, track, spacing, spacingSeed, platformReserve } = value as Partial<MetroLayout>;
-  if (platformReserve !== undefined && !integer(platformReserve, 72, 650)) return;
+  const { firstGap, secondGap, track, spacing, spacingSeed, platformReserve, bayLength } = value as Partial<MetroLayout>;
+  const validLength = (n: number, max: number) => Number.isFinite(n) && n >= METRO_CAR_MIN && n <= max && Number.isInteger(n * 10);
+  if (platformReserve !== undefined && !validLength(platformReserve, 650)) return;
+  if (bayLength !== undefined && !validLength(bayLength, FREIGHT_VEHICLE_MAX * (FREIGHT_LOCOMOTIVE_LENGTH + METRO_COUPLER_GAP) - METRO_COUPLER_GAP)) return;
   if (spacing !== undefined && spacing !== 'alternating' && spacing !== 'fixed' && spacing !== 'random') return;
   if (spacingSeed !== undefined && !integer(spacingSeed, 0, 4294967295)) return;
   if (spacing === 'random' && firstGap! > secondGap!) return;
   if (integer(firstGap, METRO_GAP_MIN, METRO_GAP_MAX) && integer(secondGap, METRO_GAP_MIN, METRO_GAP_MAX)) {
     const layout: MetroLayout = { firstGap, secondGap, ...(spacing === undefined ? {} : { spacing }), ...(spacingSeed === undefined ? {} : { spacingSeed }),
-      ...(platformReserve === undefined ? {} : { platformReserve }) };
+      ...(platformReserve === undefined ? {} : { platformReserve }), ...(bayLength === undefined ? {} : { bayLength }) };
     if (track === undefined) return layout;
     const geometry = readRailGeometry(track);
     if (geometry && (platformReserve === undefined || platformReserve >= geometry.platformLength)) return { ...layout, track: geometry };
@@ -337,18 +340,19 @@ export function readMetroConsist(value: unknown): MetroConsist | undefined {
 }
 
 export const sameMetroLayout = (a: MetroLayout, b: MetroLayout): boolean => a.firstGap === b.firstGap && a.secondGap === b.secondGap
-  && a.platformReserve === b.platformReserve && (a.spacing ?? 'alternating') === (b.spacing ?? 'alternating') && (a.spacingSeed ?? 1) === (b.spacingSeed ?? 1)
+  && a.platformReserve === b.platformReserve && a.bayLength === b.bayLength
+  && (a.spacing ?? 'alternating') === (b.spacing ?? 'alternating') && (a.spacingSeed ?? 1) === (b.spacingSeed ?? 1)
   && (Object.keys(DEFAULT_RAIL_GEOMETRY) as (keyof RailGeometry)[]).every(key => (a.track?.[key] ?? DEFAULT_RAIL_GEOMETRY[key]) === (b.track?.[key] ?? DEFAULT_RAIL_GEOMETRY[key]));
 export const consistLength = ({ carLength, cars }: MetroConsist): number => cars * carLength + (cars - 1) * METRO_COUPLER_GAP;
 // Keep the last 5 m rail segment and both pitch samples inside the level section.
 export const platformLevelHalf = (length: number) => Math.max(52, length / 2 + 5.5);
 export const stationPlatformLength = (trainLength: number, requestedLength = 0): number =>
-  Math.min(650, Math.max(72, requestedLength || 102, trainLength + 24));
+  Math.min(650, Math.max(requestedLength, Math.round(trainLength * 10) / 10));
 
 export function stationThroat(layout: MetroLayout) {
   const track = layout.track ?? DEFAULT_RAIL_GEOMETRY;
   const branches = track.tracks >= 6 ? track.tracks / 2 - 1 : 0;
-  const length = Math.max(layout.platformReserve ?? (track.platformLength || 102), track.hubInterval ? 250 : 0);
+  const length = layout.platformReserve ?? track.platformLength;
   const flat = Math.max(100, length / 2 + 12);
   // The quintic's second derivative peaks below 6. Reserve a third of the curvature for the main line.
   const sweep = 6 * branches * track.separation;
@@ -360,9 +364,10 @@ export function stationThroat(layout: MetroLayout) {
 }
 
 export function serviceLayout({ layout, consist, freight, kind }: MetroSettings): MetroLayout {
-  if (layout.platformReserve !== undefined) return layout;
+  if (layout.platformReserve !== undefined && layout.bayLength !== undefined) return layout;
   const length = kind === 'freight' ? freightLength(freight) : consistLength(consist);
-  return { ...layout, platformReserve: Math.ceil(stationPlatformLength(length, layout.track?.platformLength)) };
+  return { ...layout, bayLength: Math.round(length * 10) / 10,
+    platformReserve: layout.platformReserve ?? stationPlatformLength(length, layout.track?.platformLength) };
 }
 
 export const carOffset = ({ carLength, cars }: MetroConsist, index: number): number =>
@@ -376,7 +381,8 @@ export const inwardDoors = (centers: readonly number[]) =>
 export function carDoors({ carLength, doors }: MetroConsist, model: MetroModelId = DEFAULT_METRO_MODEL, cabEnds: readonly number[] = []) {
   const clearance = cabPartitionDepth(model) + .08;
   const start = cabEnds.includes(-1) ? clearance : .9, end = cabEnds.includes(1) ? clearance : .9;
-  const width = METRO_DOOR_WIDTH;
+  // Reserve a shared doorpost in short, double-cab cars.
+  const width = Math.min(METRO_DOOR_WIDTH, (carLength - start - end - .07 * (doors - 1)) / doors);
   const spacing = doors === 1 ? 0 : Math.min((carLength + METRO_COUPLER_GAP) / doors,
     (carLength - start - end - width) / (doors - 1));
   const margin = (carLength - width - (doors - 1) * spacing) / 2;

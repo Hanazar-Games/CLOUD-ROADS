@@ -28,8 +28,17 @@ test.each([14, 24])('fits detailed passenger fittings into a %i m car and batche
   expect(Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z))).toBeLessThan(length / 2);
   expect(details.doors.panels[0].mesh.count).toBe(10);
   expect(root.getObjectsByProperty('name', 'metro-cab-partition')).toHaveLength(2);
-  expect(root.getObjectByName('metro-door-lights')).toBeDefined();
-  expect(root.getObjectByName('metro-saloon-lighting')).toBeDefined();
+  const indicators = root.getObjectByName('metro-door-lights')!;
+  expect(indicators.children).toHaveLength(1);
+  root.updateMatrixWorld(true);
+  const lampAt = (offset: number) => new Raycaster(new Vector3(-2, 3.2, centers[0] + offset), new Vector3(1, 0, 0), 0, .6)
+    .intersectObject(indicators).length > 0;
+  expect(lampAt(0)).toBe(true);
+  expect(lampAt(.09)).toBe(false);
+  const lights = root.getObjectByName('metro-saloon-lighting')!;
+  const positions = (lights.children.find(m => m instanceof Mesh && m.material.emissiveIntensity > 1) as Mesh).geometry.attributes.position;
+  const zs = Array.from({ length: positions.count }, (_, i) => positions.getZ(i)).sort((a, b) => a - b);
+  expect(zs.some((z, i) => i > 0 && z - zs[i - 1] > .7)).toBe(true);
   disposeAircraftObject(root);
 });
 

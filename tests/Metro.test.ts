@@ -2,8 +2,9 @@ import { railPose, railWorld } from '../src/metro/RailFrame';
 import { expect, test } from 'vitest';
 import { Box3, Group, Matrix4, Raycaster, Scene, Vector3, type InstancedMesh, type Mesh, type MeshBasicMaterial, type PointLight } from 'three';
 import { readFile } from 'node:fs/promises';
+import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 import { DEFAULT_METRO_CONSIST, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_GEOMETRY, DEFAULT_RAIL_TUNING, METRO_GAP_MAX,
-  METRO_MODELS, cabPartitionDepth, type MetroModelId, RAIL_CARGO_TYPES, carDoors, freightCount, freightLength, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout,
+  METRO_MODELS, inwardDoors, cabPartitionDepth, type MetroModelId, RAIL_CARGO_TYPES, carDoors, freightCount, freightLength, readMetroConsist, readMetroLayout, readRailFreight, sameMetroLayout,
   type RailCargo } from '../src/metro/MetroConfig';
 import { MetroLine, ROAD_EDGE } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
@@ -299,7 +300,9 @@ test('spaces uniform doorways clear of each cab, even for short double-ended car
   for (const model of Object.keys(METRO_MODELS) as MetroModelId[]) for (const carLength of [14, 18.4, 25])
     for (const ends of [[], [-1], [1], [-1, 1]]) for (let doors = 1; doors <= 5; doors++) {
       const { centers, width } = carDoors({ carLength, cars: 1, doors }, model, ends);
-      expect(width).toBe(1.2);
+      expect(width).toBeLessThanOrEqual(1.68);
+      expect(width).toBeGreaterThanOrEqual(1.1999);
+      if (carLength >= 18 || ends.length < 2 || doors <= 3) expect(width).toBe(1.68);
       expect(centers).toHaveLength(doors);
       const halfSpan = (centers[doors - 1] - centers[0] + width) / 2;
       if (carLength / 2 - halfSpan >= cabPartitionDepth(model) + .08)
@@ -321,8 +324,11 @@ test('configuration protects the road corridor and leaves room for adjacent door
   const shortest = { carLength: 14, cars: 1, doors: 5 };
   expect(readMetroConsist(shortest)).toEqual(shortest);
   const { width, centers } = carDoors(shortest);
-  expect(2 * width).toBeLessThan(centers[1] - centers[0]);
-  expect(centers[4] + width).toBeLessThan(shortest.carLength / 2);
+  expect(inwardDoors(centers)).toBe(true);
+  expect(centers[4] + width / 2).toBeLessThan(shortest.carLength / 2);
+  const roomy = carDoors({ ...shortest, carLength: 25 });
+  expect(inwardDoors(roomy.centers)).toBe(false);
+  expect(roomy.centers[4] + roomy.width).toBeLessThan(12.5);
 });
 
 test('custom track geometry shapes the shared terrain and the depot route joins the main line', () => {
@@ -598,12 +604,34 @@ test('electrification gates electric traction and derailments require an explici
   expect(train.derailed).toBe(false);
 });
 
+test('a short airport platform fits a single double-ended train and leaves no overhanging freight engines', () => {
+  const consist = { cars: 1, doors: 3, carLength: 14 };
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, bayLength: 14, platformReserve: 14 });
+  const world = new MetroWorld(new Scene(), 0, line, consist);
+  const terminal = world['createAirportPlatforms']();
+  try {
+    const train = terminal.getObjectByName('airport-parked-train-1')!;
+    expect(train.children).toHaveLength(1);
+    expect(train.getObjectsByProperty('name', 'metro-nose-glazing')).toHaveLength(2);
+    expect(terminal.getObjectByName('airport-parked-train-8')).toBeUndefined();
+  } finally {
+    disposeAircraftObject(terminal);
+    world.dispose();
+  }
+});
+
 test('the airport station and ten parked trains share the railway terrain and electrification', () => {
   const line = new MetroLine({ firstGap: 1359, secondGap: 1425, track: { ...DEFAULT_RAIL_GEOMETRY, supply: 'third' } });
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const departure = line.departure('airport', line.stations[0], 1, 9, world.train.length);
   world.update({ x: departure.accessX, z: 0 }, { ...railWorld(departure.accessX, departure.z), y: departure.y + 2 });
-  expect(Array.from({ length: 10 }, (_, i) => scene.getObjectByName(`airport-parked-train-${i + 1}`)?.children.length)).toEqual(Array(10).fill(4));
+  const terminal = scene.getObjectByName('airport-rail-terminal')!;
+  for (let i = 1; i <= 10; i++) {
+    const parked = terminal.getObjectByName(`airport-parked-train-${i}`)!;
+    expect(parked.children).toHaveLength(3);
+    const last = parked.children.at(-1)!;
+    expect(terminal.position.x + last.position.x - last.userData.halfLength + .4).toBeGreaterThanOrEqual(line.airport.platformStart - .001);
+  }
   const express = scene.getObjectByName('airport-parked-train-3');
   expect(express?.getObjectByName('rail-staged-metro-express')).toBeDefined();
   const freight = scene.getObjectByName('airport-parked-train-8');

@@ -61,6 +61,8 @@ test('one live timetable texture feeds both entrances, every platform and the wa
   const outside = boards.filter(board => board.position.z < left);
   expect(outside.map(board => Math.sign(board.position.x))).toEqual([-1, 1]);
   for (const face of outside) {
+    for (const shaft of line.hallPlan(station).parkingLifts)
+      expect(Math.abs(face.position.x - shaft.x)).toBeGreaterThan(face.geometry.parameters.width * face.scale.x / 2 + 1.1);
     expect(Math.cos(face.rotation.y)).toBeLessThan(-.95);
     expect(face.position.y - face.geometry.parameters.height * face.scale.y / 2 - street).toBeGreaterThan(2.1);
   }

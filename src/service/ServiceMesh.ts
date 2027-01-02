@@ -1,5 +1,6 @@
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Uint8BufferAttribute, Vector2, type Object3D } from 'three';
 import { RoadIndex } from '../road/RoadIndex';
+import { RAMP_HALF, RAMP_X } from '../metro/StationRamp';
 import { roadFrame } from '../road/RoadFrame';
 import { accessRoadProfile, roadProfile } from '../road/RoadProfile';
 import type { ServiceArea } from './ServicePlanner';
@@ -255,7 +256,8 @@ export class ServiceMesh {
               if (a.taxi === 3 && b.taxi === 3 && index % 2 === 0)
                 this.edge(this.markings, near, shift(a, curb * (aw - .18)), .12, .018, .05, 0, 0xffc340);
             }
-            if (!a.direction && index % 8 === 4 && streetLights > 0 && (!junction || Math.max(Math.abs(a.x - junction.x), Math.abs(a.z - junction.z)) > 16)) {
+            const rampMouth = junction && a.taxi && Math.abs(a.z - junction.z + RAMP_X) < RAMP_HALF + 2;
+            if (!rampMouth && !a.direction && index % 8 === 4 && streetLights > 0 && (!junction || Math.max(Math.abs(a.x - junction.x), Math.abs(a.z - junction.z)) > 16)) {
               // Keep the poles on the outer curb, clear of the station canopy.
               const flip = junction && Math.abs(a.z - junction.z) <= 70 && Math.abs(a.x - junction.x) < 14 && nx > 0;
               const rim = flip ? rims[index].leftA : rims[index].rightA;

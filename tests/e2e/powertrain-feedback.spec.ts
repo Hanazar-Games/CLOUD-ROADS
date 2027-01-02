@@ -34,7 +34,11 @@ test('finds controls directly, keeps tuning across models and fits a small setti
   await search.fill('unmatched-setting'); await expect(page.locator('#settings-search-status')).toContainText('没有匹配项');
   await page.locator('#settings-search-clear').click(); await expect(search).toBeFocused(); await expect(results).toBeHidden();
   await page.setViewportSize({ width: 390, height: 450 }); await search.fill('月球');
+  await expect(results.locator('strong').first()).toHaveText('地貌');
+  await expect(results.locator('strong')).toContainText(['地貌', '预设旅程']);
   await results.getByRole('button').first().click(); await expect(page.locator('#terrain-kind')).toBeFocused();
+  await search.fill('预设旅程'); await search.press('Enter');
+  await expect(page.locator('#world-seed-preset')).toBeFocused();
   expect(await page.locator('#explorer').evaluate(n => n.scrollWidth <= n.clientWidth)).toBe(true);
   await page.locator('#settings-close').click(); await expect(page.locator('#world')).toBeFocused();
   expect(errors).toEqual([]);

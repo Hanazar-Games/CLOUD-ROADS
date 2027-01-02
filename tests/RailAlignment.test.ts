@@ -89,7 +89,7 @@ test('flyovers have clearance for the crossing tracks and do not share a siding 
   expect(line.branchBetween(crossing.id)).toBeUndefined();
   const station = line.stationAt(crossing.id);
   expect(line.platformWidth(station)).toBe(8.4);
-  expect(line.platformLength(station, 100)).toBe(250);
+  expect(line.platformLength(station, 100)).toBe(100);
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   world.update({ x: crossing.x, z: 0 }, railPose(line.track(crossing.x)));
   expect(scene.getObjectByName('rail-flyover-crossing')).toBeDefined();
@@ -134,7 +134,7 @@ test('places regular platforms on the selected level and honors the requested le
     const line = new MetroLine({ ...layout, track });
     const station = line.stationAt(1), end = station.x + 206, deck = line.platform(station, 0, end);
     expect(line.platformLength(station, 90)).toBe(415);
-    expect(line.platformLength(station, 620)).toBe(644);
+    expect(line.platformLength(station, 620)).toBe(620);
     expect(line.pedestrianSurface(end, deck.z, 90, deck.y + .1)).toBeCloseTo(deck.y, 5);
     expect(line.inTunnel(station.x)).toBe(structure === 'underground');
     expect(line.bridgeLift(station.x) > 5).toBe(structure === 'viaduct');

@@ -61,6 +61,8 @@ export class DrivingSystem {
   private mesh;
   private readonly events = new AbortController();
   private surface: DrivingSurface | undefined;
+  private readonly carLift = element('station-car-lift');
+  private readonly liftButtons = Array.from(this.carLift.querySelectorAll('button'));
   private boardingSurface: { world: World; surface: DrivingSurface } | undefined;
   private collisionTime = 0;
   private exitBlockedTime = 0;
@@ -78,6 +80,14 @@ export class DrivingSystem {
     this.cameraRig = new DrivingCamera(camera);
     const options = { signal: this.events.signal };
     const canvas = element<HTMLCanvasElement>('world'), ray = new Raycaster(), pointer = new Vector2();
+    this.liftButtons.forEach((button, index) => button.addEventListener('click', () => {
+      if (!this.active || !this.input.enabled || !this.cabin.driver || !this.operations.driveReady
+        || !this.surface?.useStationLift(this.car, index)) return;
+      this.autopilot.cancel();
+      this.input.clear();
+      this.cameraRig.reset();
+      canvas.focus();
+    }, options));
     let press: { x: number; y: number; time: number } | undefined;
     canvas.addEventListener('pointerdown', event => {
       press = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : undefined;
@@ -674,6 +684,12 @@ export class DrivingSystem {
         : this.car.trailerBrake ? '挂车独立制动 · 松开后再起步' : this.car.regenerating ? '电动能量回收' : this.car.braking ? '制动' : this.car.parked ? 'W 起步 · S 倒车'
           : this.cameraRig.view === 'chase' ? '跟车视角' : this.cameraRig.view === 'cockpit' ? '驾驶舱' : '引擎盖视角';
       setText('vehicle-status', this.input.bindings.format(status));
+      const lift = !frozen && !waiting && this.cabin.driver && this.operations.driveReady && this.surface.stationLift(this.car);
+      this.carLift.hidden = !lift;
+      if (lift) this.liftButtons.forEach((button, i) => {
+        button.hidden = lift.carStops[i] === undefined;
+        button.disabled = i === lift.current;
+      });
       this.describePilot();
       const speedRatio = Math.min(1, this.car.motionSpeed / this.car.maxSpeed);
       element('speed-line').style.transform = `scaleX(${speedRatio})`;

@@ -22,7 +22,7 @@ it('shares a diagnostic viewpoint separately from the map, and discards invalid 
 it('recreates a custom seed, terrain, road and railway without including unrelated URL data', () => {
   const world = { seed: '山谷 + / # -00023', options: { ...DEFAULT_OPTIONS, ...WORLD_TRIPS.get('CLOUD-PINES'), maxGrade: .13 },
     metroLayout: { firstGap: 760, secondGap: 1650, spacing: 'random' as const, spacingSeed: 12345,
-      track: readRailGeometry({ grade: 17, downhillGrade: 4, roadOffset: 145, tracks: 6 }), platformReserve: 180 } };
+      track: readRailGeometry({ grade: 17, downhillGrade: 4, roadOffset: 145, tracks: 6 }), platformReserve: 180, bayLength: 56.8 } };
   const url = new URL(worldLink('https://example.org/game/?room=ABC&seed=old#private', world));
   expect(url.searchParams.get('seed')).toBe(world.seed);
   expect(url.href).not.toMatch(/ABC|private/);

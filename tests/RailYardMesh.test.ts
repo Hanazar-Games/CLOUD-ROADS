@@ -29,18 +29,20 @@ it.each(['viaduct', 'ground', 'flat'] as const)('seats the %s maintenance yard o
   try {
     expect(survey.mock.calls.length).toBe(new Set(survey.mock.calls.map(([x]) => x)).size);
     let error = 0;
-    for (let x = 490; x <= 674; x++) {
+    for (let x = Math.ceil(line.yardStart + 10); x <= line.yardEnd + 24; x++) {
       for (const offset of [-17.95, -11.5, -5.05]) error = Math.max(error, Math.abs(hit(x, offset, .5) + .16));
     }
     expect.soft(error).toBeLessThan(.01);
-    for (const x of [515, 562, 608]) {
+    for (const fraction of [-.3, 0, .3]) {
+      const x = line.yardSpawn + line.bayLength * fraction;
       expect.soft(hit(x, -11.5, -1, 1)).toBeLessThanOrEqual(-.65);
       expect.soft(hit(x, 9.2, -1, 1)).toBeLessThanOrEqual(-.65);
       expect.soft(hit(x, 3.6, -1, 1)).toBeLessThanOrEqual(-.65);
       expect.soft(hit(x, 0, 7)).toBeCloseTo(5.985, 2);
       expect.soft(hit(x, 3.6, .5)).toBeCloseTo(.06, 2);
     }
-    expect.soft(hit(562, 3.1, 4, 1)).toBeCloseTo(5.11, 2);
+    const baySpan = line.bayLength / Math.ceil(line.bayLength / 12);
+    expect.soft(hit(line.yardEnd - baySpan / 2, 3.1, 4, 1)).toBeCloseTo(5.11, 2);
     expect.soft(hit(655, -14.6, 6)).toBeCloseTo(4.675, 2);
     expect.soft(hit(line.yardStart + 1.3, 0, 2)).toBeCloseTo(.92, 2);
     expect.soft(board.position.y).toBeCloseTo(line.railY(673, 'yard') + 2.38, 4);

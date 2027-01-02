@@ -46,11 +46,12 @@ it('keeps indoor lamps independent of daylight and outdoor spill continuous acro
 
 it.each([
   ['rail-siding-branch', 842, 4, 41],
-  ['rail-depot-track', 870, 1, 36],
-] as const)('%s reuses main-line programs with one unlit texture per section', (name, gap, tracks, id) => {
+  ['rail-depot-track', 870, 1, undefined],
+] as const)('%s reuses main-line programs with one unlit texture per section', (name, gap, tracks, branchId) => {
   const track = readRailGeometry({ structure: 'surface', radius: 100.1, tracks, sidingInterval: 1, depotInterval: 5,
     yardOffset: 24, tunnelLength: 620, tunnelLightSpacing: 6 });
   const line = new MetroLine({ firstGap: gap, secondGap: gap, spacing: 'fixed', track });
+  const id = branchId ?? Math.floor((line.nextDepot(0, 1)!.center - line.openStart) / 768);
   const scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const shader = (group: Object3D, part: string) => {
     const material = (group.getObjectByName(part) as Mesh).material as MeshStandardMaterial;

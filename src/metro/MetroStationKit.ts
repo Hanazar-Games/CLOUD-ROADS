@@ -41,26 +41,29 @@ export function bendPlatformMeshes(group: Group, bend: (x: number) => number, ri
   });
 }
 
-export function boardingMarks(doors: readonly number[], side: number, bend?: (x: number) => number) {
+export function boardingMarks(doors: readonly { x: number; width: number }[], side: number, bend?: (x: number) => number) {
   const shape = new BufferGeometry();
   // The centre arrow points away from the train, the smaller arrows towards it.
   shape.setAttribute('position', new Float32BufferAttribute([
-    -.59, 0, -.10, .59, 0, -.10, .59, 0, .10, -.59, 0, .10,
+    -.5, 0, -.10, .5, 0, -.10, .5, 0, .10, -.5, 0, .10,
     -.13, .002, .065, .13, .002, .065, 0, .002, -.073,
-    -.5, .002, -.06, -.32, .002, -.06, -.41, .002, .055,
-    .32, .002, -.06, .5, .002, -.06, .41, .002, .055,
+    -.43, .002, -.06, -.27, .002, -.06, -.35, .002, .055,
+    .27, .002, -.06, .43, .002, -.06, .35, .002, .055,
+    -.5, .003, .11, .5, .003, .11, .5, .003, .15, -.5, .003, .15,
   ], 3));
   shape.setAttribute('color', new Float32BufferAttribute([
-    ...Array(4).fill([.01, .12, .17]).flat(), ...Array(27).fill(1),
+    ...Array(4).fill([.01, .12, .17]).flat(), ...Array(27).fill(1), ...Array(4).fill([.31, 1.55, 1.18]).flat(),
   ], 3));
-  shape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  shape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 13, 15, 16]);
   const mesh = new InstancedMesh(shape, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }), doors.length);
   mesh.name = 'metro-boarding-marks';
   const matrix = new Matrix4();
   mesh.scale.z = side;
-  for (const [i, x] of doors.entries()) {
+  for (const [i, { x, width }] of doors.entries()) {
     const slope = bend ? bend(x + .5) - bend(x - .5) : 0;
-    matrix.makeShear(0, side * slope, 0, 0, 0, 0).setPosition(x, 0, side * (bend?.(x) ?? 0));
+    matrix.makeScale(width, 1, 1);
+    matrix.elements[2] = side * slope * width;
+    matrix.setPosition(x, 0, side * (bend?.(x) ?? 0));
     mesh.setMatrixAt(i, matrix);
   }
   mesh.computeBoundingSphere();
@@ -144,7 +147,7 @@ export class MetroStationKit {
       const mesh = new Mesh(new BoxGeometry(w, h, l, bend ? Math.ceil(w / 4) : 1), material);
       mesh.position.set(x, y, z); fixtures.add(mesh); return mesh;
     };
-    if (!partialPosts) for (const side of [-1, 1]) {
+    if (!partialPosts && length >= 68) for (const side of [-1, 1]) {
       const x = side * (length / 2 - .28);
       for (const z of [-width / 2 + .24, -.35, width / 2 - .94]) add(steel, x, .58, z, .085, 1.16, .085);
       for (const y of [.52, 1.13]) add(steel, x, y, -.35, .085, .08, width - 1.1);

@@ -1,5 +1,6 @@
 import { CanvasTexture, MeshBasicMaterial, SRGBColorSpace } from 'three';
 import type { MetroPhysics } from './MetroPhysics';
+import type { MetroAutopilot } from './MetroAutopilot';
 import { DEFAULT_METRO_MODEL, railSpeed, type MetroModelId } from './MetroConfig';
 
 const width = 384, height = 192;
@@ -42,7 +43,7 @@ export function railReadout(train: MetroPhysics) {
   return { speed: kmh(train.speed), limit: kmh(railSpeed(train.line.geometry[source])), permitted: kmh(train.permittedSpeed), source: speedLabels[source] };
 }
 
-export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void {
+export function updateCabDisplay(display: CabDisplay, train: MetroPhysics, driver?: MetroAutopilot): void {
   const ctx = display.context;
   if (display.kind === 'speed') {
     const { speed, limit, permitted, source } = railReadout(train);
@@ -96,17 +97,20 @@ export function updateCabDisplay(display: CabDisplay, train: MetroPhysics): void
   } else {
     const notch = train.notch < 0 ? `制动 B${-train.notch}` : train.notch > 0 ? `牵引 P${train.notch}` : '滑行 N';
     const status = train.emergency ? '紧急制动' : train.locked ? '车门联锁' : train.protectionBrake ? '限速制动' : '联锁正常';
-    const station = train.station ?? train.destination ?? train.nextStation;
-    const distance = train.station ? '已停靠' : `${Math.round(station ? Math.abs(station.x - train.x) : train.endDistance)} m`;
+    const here = train.station;
+    const station = here ?? (driver ? driver.nextStop : train.destination ?? train.nextStation);
+    const platform = station && station.id >= 0 ? train.line.platformNumber(train.stationLane(station)) : 0;
+    const distance = here ? '已停靠' : `${Math.round(station ? Math.abs(station.x - train.x) : train.endDistance)} m`;
     const grade = `${(train.grade * 100).toFixed(1)}%`;
     const air = `${Math.round(train.pipePressure)} kPa`;
-    const key = `${notch}/${status}/${station?.id}/${distance}/${grade}/${air}`;
+    const key = `${notch}/${status}/${station?.id}/${platform}/${distance}/${grade}/${air}`;
     if (display.key === key) return;
     display.key = key;
     background(ctx, '列车状态');
+    if (platform) label(ctx, `${platform} 号站台`, 118, 26, 20, green, true);
     label(ctx, notch, 17, 83, 28, green, true);
     label(ctx, status, 207, 83, 26, train.locked || train.protectionBrake || train.emergency ? amber : dim, true);
-    label(ctx, station?.name ?? '线路终点', 17, 133, 25, ink, true);
+    label(ctx, station?.name ?? (train.stoppingLane ? '线路终点' : '直通线'), 17, 133, 25, ink, true);
     label(ctx, distance, 207, 133, 25, ink, true);
     label(ctx, '当前坡度', 17, 171, 20, dim);
     label(ctx, grade, 112, 171, 20, dim);

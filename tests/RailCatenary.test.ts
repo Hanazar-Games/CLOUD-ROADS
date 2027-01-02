@@ -94,9 +94,9 @@ it('uses ceiling hangers in the airport tunnel and curved terminal vault', () =>
 
 it('uses overhead brackets rather than freestanding poles under station and maintenance roofs', () => {
   const line = new MetroLine(), depot = line.nextDepot(0, 1)!;
-  for (const [route, x, lane] of [['main', line.stationX(0), 0], ['airport', line.airport.platformStart + 150, 2],
-    ['depot', depot.center, line.trackCount - 1], ['yard', 562, 0]] as const) {
-    const root = section(line, x - 34, x + 34, route, lane);
+  for (const [route, x, lane] of [['main', line.stationX(0), 0], ['airport', line.airport.platformStart + line.bayLength / 2, 2],
+    ['depot', depot.center, line.trackCount - 1], ['yard', line.yardSpawn, 0]] as const) {
+    const root = section(line, x - 28, x + 28, route, lane);
     expect(root.getObjectByName('rail-catenary-poles'), route).toBeUndefined();
     expect(root.getObjectByName('rail-catenary-hangers'), route).toBeDefined();
   }

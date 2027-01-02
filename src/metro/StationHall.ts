@@ -1,9 +1,10 @@
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material } from 'three';
+import { BoxGeometry, CircleGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material } from 'three';
 import { translate, type Language } from '../i18n/Localization';
 import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { batchMeshes } from '../aviation/model-utils.js';
+import { stationPlazaModel } from './StationPlazaModel';
 import { bendPlatformMeshes } from './MetroStationKit';
-import { GATE_LANES, GATE_OPEN, liftDestination, liftDoorSide, type StationTransit } from './StationTransit';
+import { GATE_LANES, GATE_OPEN, liftDestination, liftDirections, liftDoorSide, liftLevels, type StationTransit } from './StationTransit';
 import { PLATFORM_HEADROOM, type MetroLine, type MetroStation } from './MetroLine';
 
 type Departures = { departure: string; standing: string; next: string };
@@ -26,6 +27,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     emissive: color, emissiveIntensity: .12 });
   const frame = metal(0x263b49), silver = metal(0x9daeb5), stone = metal(0xc5cbd0, .85);
   const trim = metal(terminal ? 0xb37939 : design.color), dark = metal(0x283237), wood = metal(0xa56940);
+  const foliage = metal(0x497c54, .96);
   wood.emissiveIntensity = .32;
   const glass = new MeshStandardMaterial({ color: 0x90c1ce, transparent: true, opacity: .32, depthWrite: false, roughness: .2 });
   const light = new MeshBasicMaterial({ color: terminal ? 0xffeccb : 0xddfaff });
@@ -123,7 +125,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     for (const side of [-1, 1]) {
       box(frame, side * 6, level + 3.25, left + 9.8, 4.8, 1.72, .15);
       mount(timetable, side * 6, level + 3.25, left + 9.89, 4.6, 0);
-      const x = side * 6.78;
+      const x = side * 12;
       box(frame, x, street + 2.8, left - 1.14, 3.5, 1.24, .18);
       for (const dx of [-1.22, 1.22]) box(silver, x + dx, street + 3.5, left - 1.14, .07, .24, .07);
       mount(timetable, x, street + 2.8, left - 1.25, 3.32, Math.PI);
@@ -279,18 +281,20 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     const { x, z, top, bottom } = lift;
     const low = Math.min(top, bottom), high = Math.max(top, bottom), side = liftDoorSide(lift, low);
     const height = high - low + 3.08, mid = low + height / 2;
-    const streetLift = lift.kind === 'street', through = streetLift && !plan.reception;
-    const backHeight = through ? high - low : height;
-    box(glass, x, low + backHeight / 2, z - side * .99, 2.08, backHeight, .06, 'rail-lift');
+    const levels = liftLevels(lift);
+    const through = levels.some(y => liftDoorSide(lift, y) !== side);
     for (const edge of [-1, 1]) {
-      box(glass, x + edge * 1.02, mid, z, .055, height, 2.02);
+      box(glass, x + edge * 1.02, mid, z, .055, height, 2.02, 'rail-lift');
       for (const dz of [-.97, .97]) box(frame, x + edge, mid, z + dz, .1, height, .1);
-      box(silver, x + edge * .66, mid, z - side * .92, .06, height, .08);
-    }
-    const levels = streetLift ? [high, low] : [top, lift.middle, bottom];
-    for (let i = 1; i < levels.length; i++) {
-      const h = levels[i - 1] - levels[i] - 2.78 + (through ? 3.08 : 0);
-      box(glass, x, levels[i] + 2.78 + h / 2, z + side, 1.96, h, .055);
+      box(silver, x + edge * .95, mid, z, .06, height, .08);
+      let ceiling = high + 3.08;
+      for (const y of levels) {
+        if (liftDoorSide(lift, y) !== edge) continue;
+        const h = ceiling - y - 2.78;
+        box(glass, x, ceiling - h / 2, z + edge, 1.96, h, .055);
+        ceiling = y;
+      }
+      if (ceiling > low) box(glass, x, (low + ceiling) / 2, z + edge, 1.96, ceiling - low, .055);
     }
     box(trim, x, high + 3, z, 2.16, .19, 2.14);
     const cab = moving(x, top, z);
@@ -303,28 +307,78 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     part(frame, 0, -.065, 0, 1.92, .15, 1.86);
     part(stone, 0, .018, 0, 1.85, .022, 1.8);
     part(silver, 0, 2.36, 0, 1.92, .13, 1.88);
-    part(light, 0, 2.28, 0, 1.58, .055, 1.36);
+    part(frame, 0, 2.28, 0, 1.62, .04, 1.42);
+    for (const edge of [-1, 1]) {
+      part(light, edge * .62, 2.25, 0, .13, .036, 1.28);
+      part(frame, 0, .031, edge * .74, 1.58, .008, .035);
+    }
     if (!through) {
-      part(glass, 0, 1.17, -.84, 1.82, 2.29, .05);
+      part(lift.kind === 'parking' ? brushed : glass, 0, 1.17, -.84, 1.82, 2.29, .05);
       part(silver, 0, .95, -.76, 1.75, .052, .07);
     }
     for (const edge of [-1, 1]) {
       part(silver, edge * .86, 1.15, 0, .07, 2.28, 1.76);
+      part(frame, edge * .819, .14, 0, .022, .2, 1.73);
+      for (const d of [-1, 1]) {
+        part(brushed, edge * .816, 1.15, d * .72, .024, 2.2, .055);
+        part(frame, edge * .78, .96, d * .65, .09, .09, .08);
+      }
       part(wood, edge * .8, .96, 0, .07, .065, 1.68);
     }
-    part(dark, .81, 1.34, .48, .06, .55, .28);
-    for (const y of [1.24, 1.44]) part(mint, .775, y, .48, .022, .084, .084);
+    const panelHeight = .134 * levels.length + .17;
+    part(brushed, .812, 1.71, 0, .055, panelHeight + .05, .64);
+    part(frame, .78, 1.71, 0, .032, panelHeight, .59);
+    part(light, .759, 1.71 + panelHeight / 2 - .043, 0, .013, .013, .48);
+    for (let i = -4; i <= 4; i++) part(dark, .759, 1.76 - panelHeight / 2, i * .041, .014, .038, .012);
     batchMeshes(cab);
+    for (const face of through ? [-1, 1] : [side]) for (const edge of [-1, 1]) {
+      const leaf = new Mesh(new BoxGeometry(.41, 2.25, .035), brushed);
+      const outer = new Mesh(leaf.geometry, brushed);
+      leaf.position.set(edge * .21, 1.15, face * .84);
+      outer.position.set(edge * .62, 1.15, face * .89);
+      cab.add(leaf, outer);
+      animate.push(state => {
+        const car = state?.cars[index];
+        const open = car && liftDoorSide(lift, car.y) === face ? car.open : 0;
+        leaf.position.x = edge * (.21 + .6 * open);
+        outer.position.x = edge * (.62 + .19 * open);
+      });
+    }
+    const lens = new CircleGeometry(.023, 12).rotateY(-Math.PI / 2);
+    for (const [i, to] of levels.entries()) {
+      const key = new Mesh(new BoxGeometry(.034, .116, .49), brushed);
+      key.name = 'station-lift-button';
+      key.userData = { index, to };
+      key.position.set(.751, 1.71 + ((levels.length - 1) / 2 - i) * .134, 0);
+      cab.add(key);
+      const lamp: Mesh = new Mesh(lens, dark);
+      lamp.name = 'station-lift-key-light';
+      lamp.position.set(-.019, 0, .193);
+      key.add(lamp);
+      const caption = sign(liftDestination(lift, to), .385, .098, '#123444');
+      if (caption) {
+        caption.position.set(-.019, 0, -.042);
+        caption.rotation.y = -Math.PI / 2;
+        key.add(caption);
+      }
+      animate.push(state => {
+        const status = state?.liftLight(index, to) ?? (to === top ? 'here' : 'off');
+        lamp.material = status === 'here' ? mint : status === 'requested' ? yellow : dark;
+        key.position.x = status === 'requested' ? .76 : .751;
+      });
+    }
     animate.push(state => { cab.position.y = (state?.cars[index].y ?? top); });
     for (const y of levels) {
       const side = liftDoorSide(lift, y);
       const door = moving(x, y, z + side);
       door.name = 'station-lift-doors';
-      const stops = [y === bottom ? top : bottom];
-      if (!streetLift) stops.push(y === lift.middle ? top : lift.middle);
-      const target = stops.map(to => (to < y ? '↓  ' : '↑  ') + liftDestination(lift, to)).join('  ·  ');
+      const directions = liftDirections(levels, y);
+      const target = liftDestination(lift, y) + '  ·  ' + directions.map(d => d > 0 ? '↑' : '↓').join(' ');
       for (const d of [-1, 1]) {
         box(silver, x + d * .88, y + 1.15, z + side, .27, 2.32, .15);
+        box(frame, x + d * .739, y + 1.14, z + side * 1.066, .025, 2.29, .046);
+        box(frame, x + d * .89, y + .14, z + side * 1.08, .256, .25, .038);
+        box(light, x + d * .982, y + 1.96, z + side * 1.082, .022, .49, .027);
         const leaf = new Mesh(new BoxGeometry(.36, 2.24, .046), brushed);
         const outer = new Mesh(leaf.geometry, brushed);
         leaf.position.set(d * .18, 1.14, 0);
@@ -347,35 +401,54 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       }
       box(frame, x, y + 2.54, z + side, 2.08, .51, .2);
       label(target, x, y + 2.54, z + side * 1.11, 2, side > 0 ? 0 : Math.PI);
-      if (!streetLift && y === bottom) {
+      if (lift.kind === 'platform' && y === bottom) {
         box(frame, x, y + 3.02, z + side, 2.08, .45, .2);
-        label('↑  ' + lobbyFloor + '  ·  TAXI', x, y + 3.02, z + side * 1.11, 2, side > 0 ? 0 : Math.PI, '#10644e');
+        label('↑  ' + lobbyFloor + '  ·  出口', x, y + 3.02, z + side * 1.11, 2, side > 0 ? 0 : Math.PI, '#10644e');
       }
       box(light, x, y + 2.26, z + side * 1.08, 1.46, .035, .06);
       box(dark, x + .87, y + 1.22, z + side * 1.09, .285, .75, .065);
-      for (const [i, to] of stops.entries()) {
-        const h = stops.length === 1 ? 1.22 : 1.39 - i * .34;
+      for (const [i, direction] of directions.entries()) {
+        const h = directions.length === 1 ? 1.22 : 1.39 - i * .34;
         const key = new Mesh(new BoxGeometry(.22, .23, .052), mint);
         key.name = 'station-lift-button';
-        key.userData = { index, from: y, to };
+        key.userData = { index, from: y, direction };
         key.position.set(.87, h, side * .15);
         door.add(key);
-        label(to === street ? '1F' : liftDestination(lift, to).split(' ')[0], x + .87, y + h, z + side * 1.182, .19, side > 0 ? 0 : Math.PI, '#173947', .154);
+        label(direction > 0 ? '↑' : '↓', x + .87, y + h, z + side * 1.182, .19, side > 0 ? 0 : Math.PI, '#173947', .19);
         animate.push(state => {
-          const down = state?.buttonPressed(index, y, to);
+          const down = state?.buttonPressed(index, y, direction);
           key.material = down ? yellow : mint;
           key.position.z = side * (down ? .13 : .15);
         });
       }
-      const indicator = new Mesh(new BoxGeometry(.12, .09, .04), mint);
-      indicator.position.set(.875, 1.68, side * .11);
+      const indicator = new Mesh(new BoxGeometry(.18, .056, .04), mint);
+      indicator.position.set(.87, 1.68, side * .11);
       door.add(indicator);
-      animate.push(state => { indicator.visible = Math.abs((state?.cars[index].y ?? top) - y) < .02; });
+      animate.push(state => {
+        const status = state?.liftLight(index, y) ?? (y === top ? 'here' : 'off');
+        indicator.visible = status !== 'off';
+        indicator.material = status === 'here' ? mint : yellow;
+      });
       box(silver, x, y + .028, z + side * 1.08, 1.61, .043, .18);
+      for (const dz of [1.035, 1.105]) box(frame, x, y + .051, z + side * dz, 1.56, .006, .016);
       for (let j = -3; j <= 3; j++) box(yellow, x + j * .18, y + .048, z + side * 1.52, .083, .024, .32);
     }
   }
   for (const lift of plan.platformLifts) {
+    const approach = lift.z + lift.side * 1.83;
+    for (const end of [-1, 1]) {
+      const along = end * 6.1;
+      const upper = plan.tunnel ? floor + PLATFORM_HEADROOM : level - .38;
+      for (const dz of [-.85, .85])
+        box(silver, along, (upper + floor + 3.09) / 2, approach + dz, .045, upper - floor - 3.09, .045);
+      box(frame, along, floor + 2.81, approach, .115, .58, 2.35);
+      box(mint, along, floor + 2.535, approach, .13, .032, 2.25);
+      label('↑  电梯  ·  ' + lobbyFloor + '  出口', along + end * .068, floor + 2.83, approach, 2.25,
+        end * Math.PI / 2, '#0f624d', .46);
+      const a = lift.x + end * .59;
+      for (const dz of [-.078, 0, .078])
+        box(yellow, (a + along) / 2, floor + .018, approach + dz, Math.abs(a - along), .014, .038);
+    }
     const at = lift.z + lift.side * 2.65;
     for (const y of [level, lobby]) {
       box(frame, lift.x, y + 3.24, at, 3.22, .72, .12);
@@ -524,8 +597,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     }
     label(`出站  ↑  ${lobbyFloor} 大厅`, 0, lobby + 3.17, row + .11, 4.96, 0, '#10644e');
   }
-  box(stone, 0, street - .32, plan.path, 136, .72, 3.3);
-  box(yellow, 0, street + .049, plan.path, 132, .018, .21);
+  stationPlazaModel(plan, structure, box, label, { stone, silver, frame, light, trim, yellow, dark, wood, foliage });
   for (const side of [-1, 1]) {
     const front = plan.exits[side < 0 ? 0 : 1], far = plan.exits[side < 0 ? 2 : 3];
     const run = front.z + 2.7 - plan.path;
@@ -679,7 +751,13 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     for (let x = -39; x <= 39; x += 6) {
       box(frame, x, (eaves + level) / 2, z, .25, eaves - level, .28);
       if (x === 39) continue;
-      const top = z === left && x === -3 ? lobby : eaves;
+      if (z === left && plan.parkingLifts.some(lift => lift.x === x + 3 && liftDoorSide(lift, lobby) === 1)) {
+        for (const side of [-1, 1]) box(glass, x + 3 + side * 2, (lobby + eaves) / 2, z, 1.86, eaves - lobby, .08);
+        box(glass, x + 3, (lobby + 3.08 + eaves) / 2, z, 2.14, eaves - lobby - 3.08, .08);
+        box(stone, x + 3, (lobby + level) / 2, z, 5.85, lobby - level, .08);
+        continue;
+      }
+      const top = z === left && (x === -3 || plan.plaza.elevated && Math.abs(x + 3) === plan.plaza.door) ? lobby : eaves;
       box(line.hallDepth ? stone : glass, x + 3, (top + level) / 2, z, 5.85, top - level, .08);
     }
     if (!plan.tunnel) {
@@ -695,8 +773,10 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     const name = station.name + (terminal ? '站  RAIL' : '  地铁站');
     if (z === left) {
       for (const side of [-1, 1]) {
-        box(frame, side * 20.25, lobby - .16, left - .15, 37.5, .52, .32);
-        box(trim, side * 20.25, lobby - .32, left - .33, 37.5, .12, .09);
+        for (const [a, b] of [[1.5, 4.86], [7.14, 39]]) {
+          box(frame, side * (a + b) / 2, lobby - .16, left - .15, b - a, .52, .32);
+          box(trim, side * (a + b) / 2, lobby - .32, left - .33, b - a, .12, .09);
+        }
         for (const bay of [18, 30, 36]) {
           const height = eaves - lobby - .68;
           for (let i = -3; i <= 3; i++) {
@@ -704,9 +784,9 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
             box(i % 2 ? silver : wood, x, lobby + height / 2, left - .4, .19, height, .68).rotation.y = side * .42;
           }
         }
-        box(frame, side * 9, lobby + 3.2, left - .25, 9.2, 1.9, .28);
-        box(trim, side * 9, lobby + 2.31, left - .41, 9.22, .13, .08);
-        label(side < 0 ? name + ` · ${lobbyFloor} 大厅` : '站台  ' + lanes + '  Platforms', side * 9, lobby + 3.25, left - .42, 8.82, Math.PI, '#142d3e', 1.58);
+        box(frame, side * 11, lobby + 3.2, left - .25, 7.3, 1.9, .28);
+        box(trim, side * 11, lobby + 2.31, left - .41, 7.32, .13, .08);
+        label(side < 0 ? name + ` · ${lobbyFloor} 大厅` : '站台  ' + lanes + '  Platforms', side * 11, lobby + 3.25, left - .42, 7, Math.PI, '#142d3e', 1.58);
       }
     } else label(name, 0, eaves - .75, z + .28, 7.4);
   }
@@ -731,17 +811,18 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       box(silver, side * p.x, street + 3.24, left - 1.28, .14, .14, 2.03).rotation.x = .38;
       box(frame, side * p.x, street + 3.62, left - 1.77, .14, .14, 3.16);
     }
-    const wing = side * 20.4;
-    const taxi = side * 24;
-    box(frame, taxi, street + 2.98, left - 3.32, 5.84, .82, .15);
-    box(yellow, taxi, street + 2.54, left - 3.32, 5.84, .07, .16);
-    label(side < 0 ? 'TAXI  ·  上客区' : 'TAXI  ·  下客区', taxi, street + 2.98, left - 3.41, 5.6, Math.PI, '#24323a', .76);
-    label('站台  ' + lanes + (side < 0 ? '  →' : '  ←'), taxi, street + 2.98, left - 3.23, 5.6, 0, '#10644e', .76);
-    box(silver, wing, street + 3.74, left - 1.75, 31.2, .2, 3.2);
-    box(frame, wing, street + 3.62, left - 3.31, 31.2, .39, .21);
-    box(trim, wing, street + 3.69, left - 3.43, 31.2, .2, .08);
-    box(light, wing, street + 3.41, left - 3.31, 31.1, .045, .12);
-    for (let i = 0; i < 4; i++) box(wood, wing, street + 3.59, left - 1.6 - i * .4, 31.2, .1, .27);
+    const width = plan.plaza.elevated ? 28.8 : 31.2;
+    const wing = side * (36 - width / 2);
+    const taxi = plan.plaza.taxis[side < 0 ? 0 : 1].x;
+    box(frame, taxi, plan.plaza.y + 2.98, left - 3.32, 5.84, .82, .15);
+    box(yellow, taxi, plan.plaza.y + 2.54, left - 3.32, 5.84, .07, .16);
+    label(side < 0 ? 'TAXI  ·  上客区' : 'TAXI  ·  下客区', taxi, plan.plaza.y + 2.98, left - 3.41, 5.6, Math.PI, '#24323a', .76);
+    label('站台  ' + lanes + (side < 0 ? '  →' : '  ←'), taxi, plan.plaza.y + 2.98, left - 3.23, 5.6, 0, '#10644e', .76);
+    box(silver, wing, street + 3.74, left - 1.75, width, .2, 3.2);
+    box(frame, wing, street + 3.62, left - 3.31, width, .39, .21);
+    box(trim, wing, street + 3.69, left - 3.43, width, .2, .08);
+    box(light, wing, street + 3.41, left - 3.31, width - .1, .045, .12);
+    for (let i = 0; i < 4; i++) box(wood, wing, street + 3.59, left - 1.6 - i * .4, width, .1, .27);
     for (const d of [-1, 1]) box(light, x + d * .98, street + 3.62, left - 1.86, .115, .052, 2.75);
     box(trim, side * 2.76, street + 3.06, fascia, .07, .78, .08);
     label(side > 0 ? 'B' : 'A', side * 3.22, street + 3.09, fascia, .84, Math.PI, '#10644e', .84);
@@ -865,7 +946,6 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       }
       label('↓  B1  安检  ·  检票口', side * 21.92, street + 3.43, left + 6.4, 5.5, -side * Math.PI / 2, '#163b57', .8);
     }
-    const foliage = metal(0x497c54, .96);
     for (const side of [-1, 1]) {
       const z = center + side * span / 4;
       box(frame, 0, roofBase - .21, z, 78.4, .44, .54);

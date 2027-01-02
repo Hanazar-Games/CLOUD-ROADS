@@ -167,5 +167,11 @@ it('models the platform, track and open concourse while retaining the terminal w
   expect(walk(1050, -504)).toBe(true);
   const platform = world.platform(line.terminal);
   expect(world.surface(platform.x, platform.z, platform.y + .3)).toBeCloseTo(platform.y);
+  for (const sign of [-1, 1]) {
+    const edge = railWorld(line.link.x + sign * world.train.length / 2, line.link.z + 4);
+    const walker = { ...edge, y: platform.y };
+    expect(world.constrainWalker(walker, walker.x)).toBe(true);
+    expect((walker.z - edge.z) * sign).toBeGreaterThan(.3);
+  }
   world.dispose(); airports.dispose();
 });

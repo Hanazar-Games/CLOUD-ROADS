@@ -1,8 +1,9 @@
 import { expect, test, vi } from 'vitest';
 import { CanvasTexture, MeshBasicMaterial } from 'three';
-import { DEFAULT_RAIL_GEOMETRY } from '../src/metro/MetroConfig';
+import { DEFAULT_METRO_SETTINGS, DEFAULT_RAIL_GEOMETRY } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroPhysics } from '../src/metro/MetroPhysics';
+import { MetroAutopilot } from '../src/metro/MetroAutopilot';
 import { updateCabDisplay, type CabDisplay } from '../src/metro/MetroCabDisplay';
 
 test.each([.25, 65, 130, 160])('cab speed arc meets the limit marker when travelling at %s km/h', limit => {
@@ -20,6 +21,27 @@ test.each([.25, 65, 130, 160])('cab speed arc meets the limit marker when travel
   const angle = arc.mock.calls[1][4], [x, y] = moveTo.mock.calls[0];
   expect(Math.cos(angle) * (y - 111) - Math.sin(angle) * (x - 100)).toBeCloseTo(0, 6);
   expect(Math.cos(angle) * (x - 100) + Math.sin(angle) * (y - 111)).toBeGreaterThan(0);
+  display.texture.dispose(); display.material.dispose();
+});
+
+test('the cab follows platform changes and shows the stopping station after a bypass', () => {
+  const context = { fillRect: vi.fn(), fillText: vi.fn() };
+  const display: CabDisplay = { kind: 'controls', style: 'standard', context: context as unknown as CanvasRenderingContext2D, key: '',
+    texture: new CanvasTexture({} as HTMLCanvasElement), material: new MeshBasicMaterial() };
+  const line = new MetroLine(DEFAULT_METRO_SETTINGS.layout), train = new MetroPhysics(line), driver = new MetroAutopilot(train);
+  train.resetAt(line.stationX(8) + 30);
+  const screen = () => {
+    context.fillText.mockClear();
+    updateCabDisplay(display, train, driver);
+    return context.fillText.mock.calls.map(([text]) => text);
+  };
+  expect(screen()).toContain('1 号站台');
+  expect(driver.selectPlatform(2)).toBe(true);
+  expect(screen()).toContain('2 号站台');
+  driver.toggleSkip();
+  expect(screen()).toContain(line.stationAt(10).name);
+  expect(driver.selectPlatform()).toBe(true);
+  expect(screen()).toEqual(expect.arrayContaining(['2 号站台', line.stationAt(9).name]));
   display.texture.dispose(); display.material.dispose();
 });
 

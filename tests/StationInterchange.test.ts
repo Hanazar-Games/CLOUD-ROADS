@@ -32,7 +32,7 @@ test('a new journey has four usable, independently accessible, level platforms',
       expect(train.station?.id).toBe(8);
       expect(train.toggleDoors()).toBe(true);
       const sign = lane < 2 ? 1 : -1;
-      for (const dx of [-50, 0, 50]) {
+      for (const dx of [-train.length / 2, 0, train.length / 2]) {
         const x = station.x + dx, p = line.platform(station, lane, x);
         expect(line.centerZ(x, 'main', lane) - p.z).toBeCloseTo(sign * 4.05);
         expect(line.pedestrianSurface(x, p.z, train.length, p.y + .05)).toBeCloseTo(plan.floor);
@@ -98,7 +98,7 @@ test('underground stations have a street-level waiting hall, a second-floor lobb
   for (const lift of plan.platformLifts) {
     expect(liftDestination(lift, plan.floor)).toBe('B1 站台');
     expect(liftDestination(lift, plan.lobby)).toBe('2F 大厅');
-    for (const dx of [-45, 37]) {
+    for (const dx of [-8, 8]) {
       const x = station.x + dx, p = line.platform(station, lift.lane, x);
       const h = line.stationCeiling(x, p.z, p.y + 1.65)! - p.y;
       expect(h).toBeGreaterThan(3.6);

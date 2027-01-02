@@ -103,6 +103,8 @@ test('airport and station wayfinding retain route codes, destinations, floor num
   expect(read('↓  1F/B2  4 号站台入口')).toBe('↓ 1F/B2 Platform 4 entrance');
   expect(read('←  A  出口  Exit  C  →')).toBe('← A Exit C →');
   expect(read('售票处  Tickets')).toBe('Tickets');
+  expect(read('车站 B1 售票口')).toBe('Station B1 Tickets');
+  expect(read('←  出口  ·  盘旋车道')).toBe('← Exit · Spiral ramp');
   expect(read('站台  1 / 4  Platforms')).toBe('Platforms 1 / 4');
   expect(read('A  云海1234站 · 2F 大厅')).toBe('A Yunhai 1234 Station · 2F Lobby');
   for (const language of ['en', 'ja', 'ko', 'es'] as const) {
@@ -121,6 +123,27 @@ test('airport and station wayfinding retain route codes, destinations, floor num
   world.dispose();
 });
 
+test('shares identical signs within a station and repaints each shared texture once per language', () => {
+  const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const update = () => world.update({ x: 0, z: 0 }, railPose(line.track(line.stationX(0))));
+  update();
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  world['invalidateStations']();
+  const boards = scene.getObjectByName('metro-station-0')!.getObjectsByProperty('name', 'rail-wayfinding') as Mesh[];
+  const mapOf = (board: Mesh) => (board as NonNullable<ReturnType<MetroWorld['sign']>>).material.map!;
+  const repeated = boards.filter(board => (mapOf(board).image as unknown as ReturnType<typeof canvas>).labels.includes('←  公共电梯'));
+  expect(repeated).toHaveLength(2);
+  expect(repeated[0].position.y).not.toBe(repeated[1].position.y);
+  expect(repeated[0].geometry).toBe(repeated[1].geometry);
+  const map = mapOf(repeated[0]), initial = map.version;
+  expect(map === mapOf(repeated[1])).toBe(true);
+  document.documentElement.lang = 'en';
+  update();
+  expect(map.version).toBe(initial + 1);
+  expect((map.image as unknown as ReturnType<typeof canvas>).labels.at(-1)).toBe('← Public lift');
+  world.dispose();
+});
+
 test('platform maps show the two adjoining stops in viewing order and update with the language', () => {
   const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const station = line.stationAt(8), update = () => world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));
@@ -129,6 +152,9 @@ test('platform maps show the two adjoining stops in viewing order and update wit
   world['invalidateStations']();
   const maps = scene.getObjectByName('metro-station-8')!.getObjectsByProperty('name', 'metro-platform-map') as Mesh[];
   expect(maps).toHaveLength(2);
+  const signs = scene.getObjectByName('metro-station-8')!.getObjectsByProperty('name', 'metro-platform-sign') as Mesh[];
+  expect(signs).toHaveLength(2);
+  for (const sign of signs) expect(Math.abs(sign.position.x - line.hallPlan(station).platformLifts[0].x)).toBeGreaterThan(3.5);
   const labels = maps.map(mesh => {
     const board = mesh as NonNullable<ReturnType<MetroWorld['sign']>>;
     return (board.material.map!.image as unknown as ReturnType<typeof canvas>).labels;
@@ -194,11 +220,12 @@ test.each([2, 4])('road and security arrows point to the passages on both sides 
     boards.set(board, text);
     return board;
   }, 250);
-  expect(boards.size).toBe(4);
+  expect(boards.size).toBe(5);
   for (const [board, text] of boards) {
     const { x, z } = board.position;
     const target = text.includes('站前路') ? plan.path : plan.securityZ - 1;
-    const arrow = new Vector3(text.includes('→') ? 1 : -1, 0, 0).applyQuaternion(board.quaternion);
+    const arrow = text.startsWith('↑') ? new Vector3(0, 0, -1) : new Vector3(text.includes('→') ? 1 : -1, 0, 0);
+    arrow.applyQuaternion(board.quaternion);
     expect.soft(arrow.z * (target + (bend?.(x) ?? 0) - z), text).toBeGreaterThan(0);
   }
   disposeAircraftObject(root);

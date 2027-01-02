@@ -1,19 +1,35 @@
 import type { WalkingPhysics } from '../walking/WalkingPhysics';
 import type { MetroLine, MetroStation } from './MetroLine';
+import { constrainRamp, RAMP_EXTENT } from './StationRamp';
+import { parkingFloor } from './StationPlaza';
 import { railLocal, railWorld } from './RailFrame';
 
-export type StationEffect = 'security' | 'gate' | 'lift';
+export type StationEffect = 'security' | 'gate' | 'lift' | 'liftOpen' | 'liftClose';
 export const GATE_OPEN = .75;
 export const GATE_LANES = [-3.36, -1.68, 0, 1.68, 3.36];
 type Hall = ReturnType<MetroLine['hallPlan']>;
-type Stop = { index: number; from: number; to: number; destination: string };
+type Landing = { index: number; from: number; levels: number[]; directions: number[] };
 type Lift = Hall['lifts'][number];
 
 export function liftDoorSide(lift: Lift, y: number) {
+  if (lift.kind === 'parking' && y === lift.ticket && (lift.ticket !== lift.top || lift.x > 0)) return 1;
   return lift.kind === 'street' && y === lift.top ? 1 : lift.side;
 }
 
+export function liftLevels(lift: Lift) {
+  if (lift.kind === 'parking' && lift.ticket !== lift.top) return [lift.top, lift.ticket, lift.middle, lift.bottom];
+  return lift.kind === 'street' ? [lift.top, lift.bottom].sort((a, b) => b - a) : [lift.top, lift.middle, lift.bottom];
+}
+
+export function liftDirections(levels: number[], from: number) {
+  return [1, -1].filter(direction => levels.some(y => (y - from) * direction > 0));
+}
+
 export function liftDestination(lift: Lift, to: number) {
+  if (lift.kind === 'parking') {
+    if (to === lift.ticket && liftDoorSide(lift, to) === 1) return '车站 ' + lift.floors.lobby + ' 售票口';
+    return to === lift.top ? '站前广场' : to === lift.middle ? '车库 B1' : '车库 B2';
+  }
   if (to === lift.top) return lift.floors.lobby + ' 大厅';
   if (lift.kind === 'street') return lift.floors.reception ? '1F 接待厅' : '街面';
   return to === lift.middle ? lift.floors.waiting + ' 候车厅' : lift.floors.platform + ' 站台';
@@ -30,19 +46,25 @@ export class StationTransit {
   private exiting = false;
   readonly gates = GATE_LANES.map(() => 0);
   readonly cars: { y: number; open: number }[] = [];
-  private stop?: Stop;
-  private alternate?: Stop;
-  get alternative() { return this.alternate?.destination; }
+  private landing?: Landing;
   waiting = 0;
-  private ride?: Stop & { phase: number; elapsed: number; initial: number; x: number; z: number };
+  private ride?: Landing & { direction: number; to?: number; phase: number; elapsed: number; initial: number; x: number; z: number };
   get riding() { return !!this.ride; }
-  get destination() { return this.ride?.destination ?? this.stop?.destination; }
+  get choosing() { return this.ride?.phase === 3 && this.ride.to === undefined; }
+  get destination() {
+    const ride = this.ride;
+    if (ride?.to !== undefined) return liftDestination(this.plan!.lifts[ride.index], ride.to);
+  }
+  get choices() {
+    if (this.choosing) return this.ride!.levels.map(y => liftDestination(this.plan!.lifts[this.ride!.index], y));
+    return this.landing?.directions.map(d => d > 0 ? '↑ 上行' : '↓ 下行') ?? [];
+  }
   hint = '';
 
   constructor(private readonly line: MetroLine, private readonly elevation: number) {}
 
   reset() {
-    this.station = this.plan = this.ride = this.stop = this.alternate = undefined;
+    this.station = this.plan = this.ride = this.landing = undefined;
     this.waiting = 0;
     this.screened = this.paid = this.exiting = false;
     this.previous = NaN;
@@ -51,20 +73,49 @@ export class StationTransit {
     this.hint = '';
   }
 
-  buttonPressed(index: number, from: number, to: number) {
-    return this.ride?.index === index && this.ride.from === from && this.ride.to === to;
+  buttonPressed(index: number, from: number, direction: number) {
+    return this.ride?.index === index && this.ride.from === from && this.ride.direction === direction && this.ride.phase < 3;
   }
 
-  pressButton(index: number, from: number, to: number) {
-    if (this.stop?.index !== index || this.stop.from !== from) return false;
-    if (this.stop.to === to) return this.call();
-    return this.alternate?.to === to && this.call(true);
+  liftLight(index: number, floor: number) {
+    const ride = this.ride;
+    if (ride?.index === index) {
+      if (ride.phase === 0 || ride.phase === 4) return (ride.phase === 0 ? ride.from : ride.to) === floor ? 'requested' : 'off';
+      if (ride.phase === 3 && ride.to === floor) return 'requested';
+    }
+    return Math.abs(this.cars[index].y - floor) < .02 ? 'here' : 'off';
+  }
+
+  pressButton({ index, from, direction, to }: { index: number; from?: number; direction?: number; to?: number }) {
+    if (to !== undefined) return this.ride?.index === index && this.selectFloor(to);
+    const landing = this.landing;
+    if (!landing || landing.index !== index || landing.from !== from || !landing.directions.includes(direction!)) return false;
+    return this.call(landing.directions[1] === direction);
+  }
+
+  activate(index: number) {
+    if (this.choosing) return this.selectFloor(index === Math.max(2, this.ride!.levels.length) ? this.ride!.from : this.ride!.levels[index]);
+    return index < 2 && this.call(index === 1);
   }
 
   call(alternate = false) {
-    const stop = alternate ? this.alternate : this.stop;
-    if (!stop || this.ride) return false;
-    this.ride = { ...stop, phase: 0, elapsed: 0, initial: this.cars[stop.index].y, x: NaN, z: NaN };
+    const landing = this.landing, direction = landing?.directions[alternate ? 1 : 0];
+    if (!landing || !direction || this.ride) return false;
+    const { from, index } = landing;
+    const levels = landing.levels.filter(y => y !== from).sort((a, b) => {
+      const priority = (y: number) => (y - from) * direction > 0 ? Math.abs(y - from) : Infinity;
+      return priority(a) - priority(b);
+    });
+    this.ride = { ...landing, direction, levels, phase: 0, elapsed: 0, initial: this.cars[index].y, x: NaN, z: NaN };
+    this.landing = undefined;
+    return true;
+  }
+
+  selectFloor(to: number) {
+    const ride = this.ride;
+    if (!ride || !this.choosing || to !== ride.from && !ride.levels.includes(to)) return false;
+    ride.to = to;
+    if (to === ride.from) ride.phase = 6;
     return true;
   }
 
@@ -82,6 +133,29 @@ export class StationTransit {
       else body.x += (Math.sign(b + previousX - body.x) || 1) * (depth / 2 + .31) - b;
       return true;
     };
+    const point = { x: dx, z: across };
+    if (constrainRamp(plan.ramp, point, height, .42)) {
+      body.x += point.z - across;
+      body.z -= point.x - dx;
+      return true;
+    }
+    const parking = parkingFloor(plan, dx, across, height, .5);
+    if (parking) {
+      for (const rect of plan.walls) if (solid(rect.x, rect.z, rect.w, rect.d)) return true;
+      for (const rect of parking.obstacles) if (solid(rect.x, rect.z, rect.w, rect.d)) return true;
+      return plan.parkingLifts.some(lift => solid(lift.x, lift.z, 2.08, 1.98));
+    }
+    const atPlaza = Math.abs(height - plan.plaza.y) < 2.5;
+    if (plan.plaza.elevated && Math.abs(height - plan.street) < 1.2) {
+      for (const x of [9, 27]) if (solid(dx < 0 ? -x : x, plan.left - .75, .85, .95)) return true;
+    }
+    if (atPlaza) {
+      if (plan.plaza.elevated)
+        for (const p of plan.canopyPosts) if (p.x > 3 && solid(dx < 0 ? -p.x : p.x, p.z, .24, .24)) return true;
+      for (const seat of plan.plaza.seats) if (solid(seat.x, seat.z, seat.w, seat.d)) return true;
+      for (const car of plan.plaza.taxis) if (solid(car.x, car.z, car.w, car.d)) return true;
+      for (const rect of plan.plaza.barriers) if (solid(rect.x, rect.z, rect.w, rect.d)) return true;
+    }
     if (distance > 64) {
       const near = plan.exits[dx < 0 ? 0 : 1], far = plan.exits[dx < 0 ? 2 : 3];
       if (Math.abs(height - plan.street) < 2) {
@@ -182,6 +256,7 @@ export class StationTransit {
     }
     if (distance <= 39) for (const wall of [left, right]) {
       if (Math.abs(across - wall) >= .36) continue;
+      if (atPlaza && wall === left && Math.abs(distance - plan.plaza.door) < 2.45) continue;
       const before = across + previousX - body.x - wall;
       body.x += wall + (Math.sign(before) || (wall === left ? 1 : -1)) * .36 - across;
       return true;
@@ -221,13 +296,15 @@ export class StationTransit {
   update(person: WalkingPhysics, dt: number, sound: (event: StationEffect) => void) {
     if (this.paid && !this.exiting) this.waiting += dt;
     if (this.ride) {
+      if (this.choosing) return;
       if (dt > 0) this.travel(person, dt, sound);
       return;
     }
     const { x, z } = railLocal(person.x, person.z);
     const id = this.line.nearestStationId(x), center = this.line.stationX(id), dx = x - center;
-    const offset = z - this.line.centerZ(x), limit = this.line.stationTrackSpan(center) + 32;
-    const onApproach = offset < -limit && Math.abs(dx) <= 6 && z >= this.line.stationForecourt(this.line.stationAt(id)).startZ;
+    const offset = z - this.line.centerZ(x), limit = this.line.stationTrackSpan(center) + 38;
+    const onApproach = offset < -limit && (Math.abs(dx) <= 6 && z >= this.line.stationForecourt(this.line.stationAt(id)).startZ
+      || dx >= -RAMP_EXTENT - 2 && dx <= -6 && offset >= -limit - 50);
     if (Math.abs(dx) > (this.paid ? 325 : 98) || (Math.abs(offset) > limit && !onApproach)) {
       if (this.station) this.reset();
       return;
@@ -241,21 +318,23 @@ export class StationTransit {
     const plan = this.plan!, across = z - this.line.centerZ(x) + this.line.centerZ(this.station.x);
     const height = person.y - this.elevation, { level, left, right, floors } = plan;
     const ticketing = height >= plan.lobby - .4 && height <= plan.lobby + 2.5 && Math.abs(dx) < 30 && across >= left && across <= right;
-    this.stop = this.alternate = undefined;
+    this.landing = undefined;
     this.hint = '';
     for (const [index, lift] of plan.lifts.entries()) {
       if (Math.abs(dx - lift.x) > 1.2 || !person.grounded) continue;
-      const floors = lift.kind === 'street' ? [lift.top, lift.bottom] : [lift.top, lift.middle, lift.bottom];
+      const floors = liftLevels(lift);
       const from = floors.find(y => {
         const front = (across - lift.z) * liftDoorSide(lift, y);
         return Math.abs(height - y) < .35 && front >= 1.1 && front <= 3.2;
       });
       if (from === undefined || lift.kind === 'platform' && from !== lift.bottom && !this.paid) continue;
-      const stop = (to: number) => ({ index, from, to, destination: liftDestination(lift, to) });
-      this.stop = stop(from === lift.bottom ? lift.top : lift.bottom);
-      if (lift.kind === 'platform') this.alternate = stop(from === lift.middle ? lift.top : lift.middle);
+      this.landing = { index, from, levels: floors, directions: liftDirections(floors, from) };
     }
-    if (ticketing) {
+    const parking = parkingFloor(plan, dx, across, height);
+    if (parking) {
+      this.previous = NaN;
+      this.hint = parking.name + ' · 乘直梯前往广场或售票口';
+    } else if (ticketing) {
       const { securityZ, gateZ } = plan;
       const passed = (row: number) => (this.previous < row && across >= row) || (this.previous >= row && across < row);
       const lane = GATE_LANES.findIndex(x => Math.abs(x - dx) < .6);
@@ -295,6 +374,8 @@ export class StationTransit {
         this.hint = this.exiting ? `${floors.waiting} 候车厅 · 请上 ${floors.lobby} 出闸` : `${floors.waiting} 候车厅 · 沿两端站台入口下至 ${floors.platform}`;
       } else if (plan.reception && Math.abs(height - plan.street) < .35 && Math.abs(dx) < 39 && across >= left && across < right) {
         this.hint = '1F 接待厅 · 乘电梯或走两侧扶梯至 B1 安检检票';
+      } else if (Math.abs(height - plan.plaza.y) < .35 && across < left && across >= plan.plaza.front && Math.abs(dx) <= plan.garage.half) {
+        this.hint = '站前广场 · 出租车接送 · 车库 B1 / B2';
       } else if (Math.abs(height - plan.street) < .35 && across < left) {
         this.hint = `进站 · 乘直梯或走两侧楼梯到 ${floors.lobby} 大厅`;
       } else if (Math.abs(dx) < 39 && Math.abs(height - plan.floor) < .35 &&
@@ -310,22 +391,24 @@ export class StationTransit {
   }
 
   private travel(person: WalkingPhysics, dt: number, sound: (event: StationEffect) => void) {
-    const ride = this.ride!, { index, phase, initial, from, to } = ride;
+    const ride = this.ride!, { index, phase, initial, from } = ride;
+    const to = ride.to ?? from;
     const plan = this.plan!, lift = plan.lifts[index], car = this.cars[index];
     const x = this.station!.x + lift.x;
     const cab = railWorld(x, lift.z + this.line.centerZ(x) - this.line.centerZ(this.station!.x));
     const side = liftDoorSide(lift, to);
-    const speed = lift.kind === 'street' ? Math.min(7, 2.2 + Math.abs(lift.top - lift.bottom) / 14) : 2.2;
+    const speed = lift.kind !== 'platform' ? Math.min(7, 2.2 + Math.abs(lift.top - lift.bottom) / 14) : 2.2;
     const duration = [Math.abs(initial - from) / (speed + .4), .48, 1, .48, Math.abs(to - from) / speed, .48, .85, .48][phase];
+    if (!ride.elapsed && phase % 2) sound(phase === 1 || phase === 5 ? 'liftOpen' : 'liftClose');
     ride.elapsed += dt;
     const t = smooth(Math.min(1, ride.elapsed / Math.max(.001, duration)));
     if (Number.isNaN(ride.x)) { ride.x = person.x; ride.z = person.z; }
     if (phase === 0) car.y = initial + (from - initial) * t;
     if (phase === 1 || phase === 5) car.open = t;
     if (phase === 3 || phase === 7) car.open = 1 - t;
-    if (phase === 4) {
-      car.y = from + (to - from) * t;
-      const turn = side * Math.PI / 2 - person.heading;
+    if (phase === 4) car.y = from + (to - from) * t;
+    if (phase === 2 || phase === 4 || phase === 6 && from === to) {
+      const turn = (phase === 2 ? 0 : side * Math.PI / 2) - person.heading;
       const last = smooth(Math.max(0, (ride.elapsed - dt) / duration));
       person.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * (t - last) / (1 - last);
     }
@@ -339,7 +422,12 @@ export class StationTransit {
     if (phase === 4 || phase === 0 && Math.abs(initial - from) > .01) sound('lift');
     ride.elapsed = 0;
     if (++ride.phase === 8) {
-      this.ride = this.stop = undefined;
+      if (lift.kind !== 'platform') {
+        this.paid = this.screened = this.exiting = false;
+        this.gates.fill(0);
+        this.waiting = 0;
+      }
+      this.ride = undefined;
       this.hint = '';
       this.previous = NaN;
     }

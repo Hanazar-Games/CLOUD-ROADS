@@ -18,7 +18,8 @@ test('reserves depot space at the configured cadence and finds distant entries d
   const first = line.nextDepot(line.airport.tunnelEnd, 1)!;
   const second = line.nextDepot(first.end, 1)!;
   expect(second.id - first.id).toBe(5);
-  expect(first.end - first.start).toBeGreaterThan(2000);
+  const offset = line.geometry.yardOffset + (line.trackCount - 1) * line.geometry.separation;
+  expect(first.end - first.start).toBeCloseTo(line.bayLength + 24 + 2 * Math.ceil(Math.sqrt(6 * offset * line.geometry.radius)));
   expect(line.branchBetween(first.id)).toBeUndefined();
   for (const x of [first.start, first.end]) {
     expect(line.track(x, 'depot').z).toBeCloseTo(line.track(x).z, 6);

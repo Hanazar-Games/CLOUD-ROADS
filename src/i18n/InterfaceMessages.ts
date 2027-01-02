@@ -63,6 +63,27 @@ ${parameterHelpMessages}
 航站楼方向	To terminal	ターミナル方面	터미널 방면	Hacia la terminal
 2F 大厅 ↔ 街面	2F Lobby ↔ Street	2F ロビー ↔ 地上	2F 로비 ↔ 지상	Vestíbulo 2F ↔ Calle
 2F 大厅 · 街面	2F Lobby · Street level	2F ロビー · 地上	2F 로비 · 지상	Vestíbulo 2F · Nivel de calle
+站前广场	Station plaza	駅前広場	역 광장	Plaza
+街面	Street	地上	지상	Calle
+汽车升降台	Car lift	自動車用リフト	차량 리프트	Elevador de coches
+↑ 上行	↑ Up	↑ 上り	↑ 위로	↑ Subir
+↓ 下行	↓ Down	↓ 下り	↓ 아래로	↓ Bajar
+原层离开	Step out	この階で降りる	현재 층에서 내리기	Salir aquí
+轿厢内 · 请选择楼层	Inside lift · Choose a floor	乗車中 · 行き先階を選択	탑승 중 · 층 선택	En el ascensor · Elige una planta
+已呼叫电梯 · 正在进厢	Lift called · Boarding	呼び出し済み · 乗り込み中	호출 완료 · 탑승 중	Ascensor llamado · Entrando
+站前广场 · 出租车接送 · 车库 B1 / B2	Station plaza · Taxi bays · Parking B1 / B2	駅前広場 · タクシー乗降場 · 駐車場 B1 / B2	역 광장 · 택시 승하차장 · 주차장 B1 / B2	Plaza · Taxis · Aparcamiento B1 / B2
+乘电梯到站前广场	Lift to station plaza	駅前広場へ	역 광장으로 이동	Ascensor a la plaza
+电梯运行中 · 前往站前广场	Lift in motion · Station plaza	移動中 · 駅前広場	이동 중 · 역 광장	En movimiento · Plaza
+车库 B1 · 乘直梯前往广场或售票口	Garage B1 · Lift to plaza or tickets	駐車場 B1 · エレベーターで広場・きっぷ売り場へ	주차장 B1 · 승강기로 광장 또는 매표소 이동	Garaje B1 · Ascensor a la plaza o taquilla
+乘电梯到车库 B1	Lift to garage B1	駐車場 B1 へ	주차장 B1 이동	Ascensor al garaje B1
+电梯运行中 · 前往车库 B1	Lift in motion · Garage B1	移動中 · 駐車場 B1	이동 중 · 주차장 B1	En movimiento · Garaje B1
+车库 B2 · 乘直梯前往广场或售票口	Garage B2 · Lift to plaza or tickets	駐車場 B2 · エレベーターで広場・きっぷ売り場へ	주차장 B2 · 승강기로 광장 또는 매표소 이동	Garaje B2 · Ascensor a la plaza o taquilla
+乘电梯到车库 B2	Lift to garage B2	駐車場 B2 へ	주차장 B2 이동	Ascensor al garaje B2
+电梯运行中 · 前往车库 B2	Lift in motion · Garage B2	移動中 · 駐車場 B2	이동 중 · 주차장 B2	En movimiento · Garaje B2
+乘电梯到车站 B1 售票口	Lift to station B1 · Tickets	駅 B1 きっぷ売り場へ	역 B1 매표소 이동	Ascensor a la estación B1 · Taquilla
+电梯运行中 · 前往车站 B1 售票口	Lift in motion · Tickets B1	移動中 · B1 きっぷ売り場	이동 중 · B1 매표소	En movimiento · Taquilla B1
+乘电梯到车站 2F 售票口	Lift to station 2F · Tickets	駅 2F きっぷ売り場へ	역 2F 매표소 이동	Ascensor a la estación 2F · Taquilla
+电梯运行中 · 前往车站 2F 售票口	Lift in motion · Tickets 2F	移動中 · 2F きっぷ売り場	이동 중 · 2F 매표소	En movimiento · Taquilla 2F
 乘电梯到M 候车厅	Lift to M · Waiting hall	M 待合室へ	M 대합실로 이동	Ascensor a M · Sala de espera
 乘电梯到1F 候车厅	Lift to 1F · Waiting hall	1F 待合室へ	1F 대합실로 이동	Ascensor a 1F · Sala de espera
 乘电梯到1F 站台	Lift to 1F · Platform	1F ホームへ	1F 승강장으로 이동	Ascensor a 1F · Andén
@@ -576,7 +597,7 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 高架站	Elevated stations	高架駅	고가역	Estaciones elevadas
 站台目标长度	Target platform length	ホームの目標長	승강장 목표 길이	Longitud objetivo del andén
 水平站台	Level platform	水平ホーム	수평 승강장	Andén horizontal
-正线站台全长水平，弯道只改变方向，坡道从站外开始。目标长度填 0 可随编组调整，长列车会自动加长站台，最长 650 米。	Main-line platforms stay level through curves. Grades begin outside stations. Enter 0 to size platforms automatically. Longer trains extend the platform up to 650 m.	本線のホームはカーブでも全長にわたり水平です。勾配は駅の外から始まります。目標の長さに 0 を入力すると編成に応じて調整し、長い列車には最大 650 m まで延長します。	본선 승강장은 곡선에서도 전체가 수평입니다. 경사는 역 밖에서 시작됩니다. 목표 길이에 0을 입력하면 편성에 맞춰 자동 조정되며 긴 열차에 맞춰 최대 650 m까지 연장됩니다.	Los andenes de la línea principal se mantienen horizontales incluso en curva. Las pendientes empiezan fuera de la estación. Introduce 0 para ajustar la longitud automáticamente. El andén se alarga para trenes largos hasta un máximo de 650 m.
+目标长度填 0，站台按整列车长生成。填入更大的值可以加长站台，最长 650 米。检修库始终按整列车长生成。站台保持水平，坡道从站外开始。	Set 0 to match the train length, or enter a longer platform length up to 650 m. Maintenance bays always match the train. Grades start beyond the level platform.	0 で編成と同じ長さに設定します。より長いホームも 650 m まで指定できます。検修庫は編成と同じ長さです。ホームは水平で、勾配は駅の外から始まります。	0을 입력하면 승강장이 열차 길이에 맞춰집니다. 최대 650 m까지 연장할 수 있습니다. 정비고는 항상 열차 길이에 맞춰집니다. 승강장은 수평이며 경사는 역 밖에서 시작됩니다.	Usa 0 para igualar la longitud del tren o elige un andén más largo de hasta 650 m. La nave de mantenimiento mide lo mismo que el tren. Las pendientes empiezan fuera del andén horizontal.
 正线最小曲线半径	Minimum main-line curve radius	本線の最小曲線半径	본선 최소 곡선 반경	Radio mínimo de curva en vía principal
 正线弯道横移	Main-line curve offset	本線曲線の横方向変位	본선 곡선 횡오프셋	Desplazamiento lateral de la curva
 站间弯道数	Curves between stations	駅間の曲線数	역 사이 곡선 수	Curvas entre estaciones
@@ -728,9 +749,11 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 直通线	Through track	通過線	통과 선로	Vía de paso
 入口侧站台	Entrance-side platform	入口側ホーム	입구 쪽 승강장	Andén del lado de la entrada
 外侧站台	Outer platform	外側ホーム	바깥쪽 승강장	Andén exterior
-跳过下一站 · Y	Skip next stop · Y	次の駅を通過 · Y	다음 역 통과 · Y	Omitir la próxima parada · Y
-取消跳站 · Y	Cancel skip · Y	通過を取り消す · Y	통과 취소 · Y	Cancelar omisión · Y
-自动驾驶直通	Autopilot runs through	自動運転で通過	자동 운전으로 통과	El piloto automático pasa sin parar
+进站 · ↵	Stop · ↵	停車 · ↵	정차 · ↵	Parar · ↵
+过站 · Y	Pass · Y	通過 · Y	통과 · Y	Pasar · Y
+选站台	Select platform	ホーム選択	승강장 선택	Elegir andén
+进站道岔已锁定	Approach locked	進路鎖錠中	진입 경로 잠김	Entrada bloqueada
+检修库	Maintenance bay	検修庫	정비고	Nave de mantenimiento
 城市快起型	Urban metro	都市型メトロ	도시형 전동차	Metro urbano
 市域快线型	Regional rapid metro	広域快速メトロ	광역 급행 전동차	Metro regional rápido
 紫线涂装 · 短车鼻 · 高频站间启停	Purple livery · Short nose · Frequent stops	紫の帯・短い先頭部・高頻度停車	보라색 도색 · 짧은 전두부 · 잦은 정차	Librea púrpura · Morro corto · Paradas frecuentes
