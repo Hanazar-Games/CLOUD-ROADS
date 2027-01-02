@@ -72,14 +72,21 @@ ${parameterHelpMessages}
 轿厢内 · 请选择楼层	Inside lift · Choose a floor	乗車中 · 行き先階を選択	탑승 중 · 층 선택	En el ascensor · Elige una planta
 已呼叫电梯 · 正在进厢	Lift called · Boarding	呼び出し済み · 乗り込み中	호출 완료 · 탑승 중	Ascensor llamado · Entrando
 站前广场 · 出租车接送 · 车库 B1 / B2	Station plaza · Taxi bays · Parking B1 / B2	駅前広場 · タクシー乗降場 · 駐車場 B1 / B2	역 광장 · 택시 승하차장 · 주차장 B1 / B2	Plaza · Taxis · Aparcamiento B1 / B2
+站前广场 · 出租车接送 · 车库 B3 / B4	Station plaza · Taxi bays · Parking B3 / B4	駅前広場 · タクシー乗降場 · 駐車場 B3 / B4	역 광장 · 택시 승하차장 · 주차장 B3 / B4	Plaza · Taxis · Aparcamiento B3 / B4
 乘电梯到站前广场	Lift to station plaza	駅前広場へ	역 광장으로 이동	Ascensor a la plaza
 电梯运行中 · 前往站前广场	Lift in motion · Station plaza	移動中 · 駅前広場	이동 중 · 역 광장	En movimiento · Plaza
 车库 B1 · 乘直梯前往广场或售票口	Garage B1 · Lift to plaza or tickets	駐車場 B1 · エレベーターで広場・きっぷ売り場へ	주차장 B1 · 승강기로 광장 또는 매표소 이동	Garaje B1 · Ascensor a la plaza o taquilla
+车库 B3 · 乘直梯前往广场或售票口	Garage B3 · Lift to plaza or tickets	駐車場 B3 · エレベーターで広場・きっぷ売り場へ	주차장 B3 · 승강기로 광장 또는 매표소 이동	Garaje B3 · Ascensor a la plaza o taquilla
 乘电梯到车库 B1	Lift to garage B1	駐車場 B1 へ	주차장 B1 이동	Ascensor al garaje B1
+乘电梯到车库 B3	Lift to garage B3	駐車場 B3 へ	주차장 B3 이동	Ascensor al garaje B3
 电梯运行中 · 前往车库 B1	Lift in motion · Garage B1	移動中 · 駐車場 B1	이동 중 · 주차장 B1	En movimiento · Garaje B1
+电梯运行中 · 前往车库 B3	Lift in motion · Garage B3	移動中 · 駐車場 B3	이동 중 · 주차장 B3	En movimiento · Garaje B3
 车库 B2 · 乘直梯前往广场或售票口	Garage B2 · Lift to plaza or tickets	駐車場 B2 · エレベーターで広場・きっぷ売り場へ	주차장 B2 · 승강기로 광장 또는 매표소 이동	Garaje B2 · Ascensor a la plaza o taquilla
+车库 B4 · 乘直梯前往广场或售票口	Garage B4 · Lift to plaza or tickets	駐車場 B4 · エレベーターで広場・きっぷ売り場へ	주차장 B4 · 승강기로 광장 또는 매표소 이동	Garaje B4 · Ascensor a la plaza o taquilla
 乘电梯到车库 B2	Lift to garage B2	駐車場 B2 へ	주차장 B2 이동	Ascensor al garaje B2
+乘电梯到车库 B4	Lift to garage B4	駐車場 B4 へ	주차장 B4 이동	Ascensor al garaje B4
 电梯运行中 · 前往车库 B2	Lift in motion · Garage B2	移動中 · 駐車場 B2	이동 중 · 주차장 B2	En movimiento · Garaje B2
+电梯运行中 · 前往车库 B4	Lift in motion · Garage B4	移動中 · 駐車場 B4	이동 중 · 주차장 B4	En movimiento · Garaje B4
 乘电梯到车站 B1 售票口	Lift to station B1 · Tickets	駅 B1 きっぷ売り場へ	역 B1 매표소 이동	Ascensor a la estación B1 · Taquilla
 电梯运行中 · 前往车站 B1 售票口	Lift in motion · Tickets B1	移動中 · B1 きっぷ売り場	이동 중 · B1 매표소	En movimiento · Taquilla B1
 乘电梯到车站 2F 售票口	Lift to station 2F · Tickets	駅 2F きっぷ売り場へ	역 2F 매표소 이동	Ascensor a la estación 2F · Taquilla
@@ -113,29 +120,29 @@ M 候车厅 · 沿两端站台入口下至 1F	M Waiting hall · Platforms at bot
 B1 大厅 ↔ 街面	B1 Lobby ↔ Street	B1 ロビー ↔ 地上	B1 로비 ↔ 지상	Vestíbulo B1 ↔ Calle
 B1 大厅 · 街面	B1 Lobby · Street level	B1 ロビー · 地上	B1 로비 · 지상	Vestíbulo B1 · Nivel de calle
 乘电梯到B2 候车厅	Lift to B2 · Waiting hall	B2 待合室へ	B2 대합실로 이동	Ascensor a B2 · Sala de espera
-乘电梯到B3 站台	Lift to B3 · Platform	B3 ホームへ	B3 승강장으로 이동	Ascensor a B3 · Andén
+乘电梯到B5 站台	Lift to B5 · Platform	B5 ホームへ	B5 승강장으로 이동	Ascensor a B5 · Andén
 1F 接待厅 · 乘电梯或走两侧扶梯至 B1 安检检票	1F Reception · Take the lift or side escalators to security and ticket gates on B1	1F 受付 · エレベーターか両側のエスカレーターでB1の保安検査・改札へ	1F 안내 홀 · 승강기나 양쪽 에스컬레이터로 B1 보안 검색대와 개찰구로 이동하세요	1F Recepción · Baja en ascensor o por las escaleras mecánicas laterales al control y los tornos de B1
 乘电梯到1F 接待厅	Lift to 1F · Reception	1F 受付へ	1F 안내 홀로 이동	Ascensor a 1F · Recepción
 电梯运行中 · 前往1F 接待厅	Lift in motion · 1F Reception	移動中 · 1F 受付へ	이동 중 · 1F 안내 홀	En movimiento · 1F Recepción
 乘电梯到B1 大厅	Lift to B1 · Lobby	B1 ロビーへ	B1 로비로 이동	Ascensor a B1 · Vestíbulo
 电梯运行中 · 前往B2 候车厅	Lift in motion · B2 Waiting hall	移動中 · B2 待合室	이동 중 · B2 대합실	En movimiento · B2 Sala de espera
-电梯运行中 · 前往B3 站台	Lift in motion · B3 Platform	移動中 · B3 ホームへ	이동 중 · B3 승강장	En movimiento · B3 Andén
+电梯运行中 · 前往B5 站台	Lift in motion · B5 Platform	移動中 · B5 ホームへ	이동 중 · B5 승강장	En movimiento · B5 Andén
 电梯运行中 · 前往B1 大厅	Lift in motion · B1 Lobby	移動中 · B1 ロビーへ	이동 중 · B1 로비	En movimiento · B1 Vestíbulo
 B1 进出站大厅 · 请从安检门通过	B1 Lobby · Walk through security	B1 ロビー · 検査ゲートを通ってください	B1 로비 · 보안 검색대를 통과하세요	B1 Vestíbulo · Pasa por el control
 进站 · 乘直梯或走两侧楼梯到 B1 大厅	Entrance · Take the lift or side stairs to the B1 lobby	入口 · エレベーターか両側の階段でB1ロビーへ	입구 · 승강기나 양쪽 계단으로 B1 로비로 이동하세요	Entrada · Sube al vestíbulo de B1 en ascensor o por las escaleras laterales
-B3 站台 · 出站请上 B1 出闸	B3 Platform · Exit via the gates on B1	B3 ホーム · 出口はB1の改札へ	B3 승강장 · B1 개찰구로 나가세요	B3 Andén · Salida por los tornos de B1
+B5 站台 · 出站请上 B1 出闸	B5 Platform · Exit via the gates on B1	B5 ホーム · 出口はB1の改札へ	B5 승강장 · B1 개찰구로 나가세요	B5 Andén · Salida por los tornos de B1
 B2 候车厅 · 请上 B1 出闸	B2 Waiting hall · Go up to the exit gates on B1	B2 待合室 · 出口はB1の改札へ	B2 대합실 · B1 개찰구로 나가세요	B2 Sala de espera · Salida por B1
-B2 候车厅 · 沿两端站台入口下至 B3	B2 Waiting hall · Platforms at both ends, down to B3	B2 待合室 · 両端の入口からB3ホームへ	B2 대합실 · 양쪽 끝에서 B3 승강장으로	B2 Sala de espera · Acceso al andén por ambos extremos
+B2 候车厅 · 沿两端站台入口下至 B5	B2 Waiting hall · Platforms at both ends, down to B5	B2 待合室 · 両端の入口からB5ホームへ	B2 대합실 · 양쪽 끝에서 B5 승강장으로	B2 Sala de espera · Acceso al andén por ambos extremos
 B1 出站 · 沿绿色指引前往出口	B1 · Follow green signs to the exits	B1 · 緑の案内に従い出口へ	B1 · 녹색 표지판을 따라 출구로	B1 · Sigue las señales verdes
 B1 出站 · 请先出闸	B1 · Pass through the exit gates	B1 · 出場改札へ	B1 · 개찰구로 나가세요	B1 · Pasa por los tornos de salida
-B1 检票口 · 下至 B2 候车厅或 B3 站台	B1 Gates · Down to B2 waiting hall or B3 platforms	B1 改札 · B2 待合室、B3 ホームへ	B1 개찰구 · B2 대합실 또는 B3 승강장으로	B1 Tornos · Baja a la sala de B2 o al andén de B3
+B1 检票口 · 下至 B2 候车厅或 B5 站台	B1 Gates · Down to B2 waiting hall or B5 platforms	B1 改札 · B2 待合室、B5 ホームへ	B1 개찰구 · B2 대합실 또는 B5 승강장으로	B1 Tornos · Baja a la sala de B2 o al andén de B5
 乘电梯到地铁站台	Lift to metro platform	エレベーターで地下鉄ホームへ	승강기로 지하철 승강장 이동	Ascensor al andén
 乘电梯到值机大厅	Lift to check-in hall	エレベーターで出発ロビーへ	승강기로 탑승 수속장 이동	Ascensor a facturación
 请先驶回正线一股道。	Return to main track 1 first.	本線の1番線に戻ってください。	먼저 본선 1번 선로로 돌아가세요.	Vuelve a la vía principal 1.
 稳健	Cautious	慎重	신중	Prudente
 直达机场	Airport express	空港直行	공항 직행	Directo al aeropuerto
 {number} 号站台	Platform {number}	{number} 番ホーム	{number}번 승강장	Andén {number}
-{number} 号股道	Track {number}	{number} 番線	{number}번 선로	Vía {number}
+双线区间 · {number} 线	Double track · Line {number}	複線区間 · {number} 番線	복선 구간 · {number}번 선로	Vía doble · Línea {number}
 云海{number}站	Yunhai {number} Station	雲海{number}駅	윈하이 {number}역	Estación Yunhai {number}
 云海{number}	Yunhai {number}	雲海{number}	윈하이 {number}	Yunhai {number}
 云海	Yunhai	雲海	윈하이	Yunhai
@@ -592,7 +599,7 @@ A 自动驾驶 · Q 切换模式 · R 换向 · Space 紧急制动	A automatic o
 线路与车站布置	Line and station layout	路線と駅の配置	노선 및 역 배치	Trazado de la línea y las estaciones
 地上地下混合 · 遇山穿隧，跨谷架桥	Mixed line · Mountain tunnels and valley bridges	地上・地下混在 · 山岳トンネルと谷の高架橋	지상·지하 혼합 · 산악 터널과 계곡 교량	Línea mixta · Túneles de montaña y viaductos
 地面站	Surface stations	地上駅	지상역	Estaciones en superficie
-四层车站 · 1F 接待 / B1 安检检票 / B2 候车 / B3 站台	Four levels · 1F reception / B1 security & gates / B2 waiting / B3 platforms	4フロア · 1F 受付 / B1 保安検査・改札 / B2 待合室 / B3 ホーム	4개 층 · 1F 안내 / B1 보안 검색 및 개찰 / B2 대합실 / B3 승강장	Cuatro niveles · 1F recepción / B1 seguridad y tornos / B2 espera / B3 andenes
+六层车站 · 1F 出租车 / B1 检票 / B2 候车 / B3–B4 停车 / B5 站台	Six levels · 1F taxis / B1 gates / B2 waiting / B3–B4 parking / B5 platforms	6フロア · 1F タクシー / B1 改札 / B2 待合室 / B3–B4 駐車場 / B5 ホーム	6개 층 · 1F 택시 / B1 개찰 / B2 대합실 / B3–B4 주차 / B5 승강장	Seis niveles · 1F taxis / B1 tornos / B2 espera / B3–B4 aparcamiento / B5 andenes
 地下站	Underground stations	地下駅	지하역	Estaciones subterráneas
 高架站	Elevated stations	高架駅	고가역	Estaciones elevadas
 站台目标长度	Target platform length	ホームの目標長	승강장 목표 길이	Longitud objetivo del andén
@@ -745,7 +752,11 @@ V 驾驶室 · Z 外部视角 · F 自由视角	V cab · Z exterior views · F f
 高架	Viaduct	高架	고가교	Viaducto
 铁路走廊 · 高架桥与道岔	Rail corridors · Viaducts and points	鉄道回廊・高架橋と分岐	철도 회랑 · 고가교와 분기기	Corredores ferroviarios · Viaductos y desvíos
 车站站台	Station platform	駅のホーム	역 승강장	Andén de la estación
-出发股道	Departure track	出発線	출발 선로	Vía de salida
+区间正线	Main tracks	本線	본선	Vías principales
+1F 出租车站	1F Taxi stand	1F タクシー乗り場	1F 택시 승강장	1F Taxis
+1F 接待厅	1F Reception	1F 受付	1F 안내 홀	1F Recepción
+B1 安检检票 → B2 候车 → B5 站台	B1 Security & gates → B2 Waiting → B5 Platforms	B1 保安検査・改札 → B2 待合室 → B5 ホーム	B1 보안 검색 및 개찰 → B2 대합실 → B5 승강장	B1 Control y tornos → B2 Espera → B5 Andenes
+车库 B3 / B4 · 乘公共电梯或走盘旋坡道	B3 / B4 Parking · Public lift or spiral ramp	B3 / B4 駐車場 · 公共エレベーターまたはらせんスロープ	B3 / B4 주차장 · 공용 승강기 또는 나선형 경사로	B3 / B4 Aparcamiento · Ascensor público o rampa en espiral
 直通线	Through track	通過線	통과 선로	Vía de paso
 入口侧站台	Entrance-side platform	入口側ホーム	입구 쪽 승강장	Andén del lado de la entrada
 外侧站台	Outer platform	外側ホーム	바깥쪽 승강장	Andén exterior

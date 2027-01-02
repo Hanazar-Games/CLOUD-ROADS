@@ -40,12 +40,12 @@ it('sounds each lift door stroke once, including a return to the same floor', ()
     expect(transit.selectFloor(to)).toBe(true);
     for (let i = 0; i < 500 && transit.riding; i++) { tick(0); tick(); }
     tick();
-    expect(effects.splice(0)).toEqual(to === lift.top ? ['liftClose'] : ['liftClose', 'lift', 'liftOpen', 'liftClose']);
+    expect(effects.splice(0)).toEqual(to === lift.top ? ['liftClose'] : ['liftClose', 'liftStart', 'lift', 'liftOpen', 'liftClose']);
   }
   world.dispose();
 });
 
-it('lights only the requested deck when the cab passes through garage B1', () => {
+it('lights only the requested deck when the cab passes through garage B3', () => {
   const { plan, move, tick, transit, world } = setup('buried');
   const lift = plan.parkingLifts[0], index = plan.lifts.indexOf(lift);
   move(lift.x, lift.z - 2.36, lift.top);
@@ -106,7 +106,10 @@ it.each(['buried', 'underground', 'viaduct', 'surface'])('connects the public %s
   const { plan, line, station, move, tick, transit, world, person, blocked } = setup(structure);
   const { parkingLifts: [lift], plaza, parking } = plan;
   expect(plaza.y).toBe(Math.max(plan.lobby, plan.street));
-  expect(parking[0].y).toBeLessThan(plan.floor - 4);
+  if (structure === 'buried') {
+    expect(parking[0].y).toBeLessThan(plan.level - 4);
+    expect(parking[1].y).toBeGreaterThan(plan.floor);
+  } else expect(parking[0].y).toBeLessThan(plan.floor - 4);
   expect(parking[1].y).toBeLessThan(parking[0].y - 3);
   expect(line.concourseSurface(station.x, plaza.curb - 2)).toBeCloseTo(plan.street);
   expect(line.concourseSurface(station.x, plaza.curb - 2, plaza.y + .5)).toBeCloseTo(plaza.y);
@@ -146,7 +149,7 @@ it('opens both garage lifts on the unpaid side and rejects paid floors even from
     expect(transit.call()).toBe(true);
     expect(transit.selectFloor(plan.lobby)).toBe(false);
     for (let i = 0; i < 1000 && !transit.choosing; i++) tick();
-    expect(transit.choices).toEqual(['车库 B1', '车站 B1 售票口', '站前广场']);
+    expect(transit.choices).toEqual(['车库 B3', '车站 B1 售票口', '站前广场']);
     expect(transit.selectFloor(plan.level)).toBe(false);
     expect(transit.pressButton({ index: plan.lifts.indexOf(lift), to: plan.floor })).toBe(false);
     expect(transit.pressButton({ index: 0, to: plan.floor })).toBe(false);

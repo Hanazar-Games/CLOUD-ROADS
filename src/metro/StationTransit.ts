@@ -4,7 +4,7 @@ import { constrainRamp, RAMP_EXTENT } from './StationRamp';
 import { parkingFloor } from './StationPlaza';
 import { railLocal, railWorld } from './RailFrame';
 
-export type StationEffect = 'security' | 'gate' | 'lift' | 'liftOpen' | 'liftClose';
+export type StationEffect = 'security' | 'gate' | 'lift' | 'liftOpen' | 'liftClose' | 'liftStart';
 export const GATE_OPEN = .75;
 export const GATE_LANES = [-3.36, -1.68, 0, 1.68, 3.36];
 type Hall = ReturnType<MetroLine['hallPlan']>;
@@ -28,7 +28,7 @@ export function liftDirections(levels: number[], from: number) {
 export function liftDestination(lift: Lift, to: number) {
   if (lift.kind === 'parking') {
     if (to === lift.ticket && liftDoorSide(lift, to) === 1) return '车站 ' + lift.floors.lobby + ' 售票口';
-    return to === lift.top ? '站前广场' : to === lift.middle ? '车库 B1' : '车库 B2';
+    return to === lift.top ? '站前广场' : lift.parking[to === lift.middle ? 0 : 1].name;
   }
   if (to === lift.top) return lift.floors.lobby + ' 大厅';
   if (lift.kind === 'street') return lift.floors.reception ? '1F 接待厅' : '街面';
@@ -374,8 +374,8 @@ export class StationTransit {
         this.hint = this.exiting ? `${floors.waiting} 候车厅 · 请上 ${floors.lobby} 出闸` : `${floors.waiting} 候车厅 · 沿两端站台入口下至 ${floors.platform}`;
       } else if (plan.reception && Math.abs(height - plan.street) < .35 && Math.abs(dx) < 39 && across >= left && across < right) {
         this.hint = '1F 接待厅 · 乘电梯或走两侧扶梯至 B1 安检检票';
-      } else if (Math.abs(height - plan.plaza.y) < .35 && across < left && across >= plan.plaza.front && Math.abs(dx) <= plan.garage.half) {
-        this.hint = '站前广场 · 出租车接送 · 车库 B1 / B2';
+      } else if (Math.abs(height - plan.plaza.y) < .35 && across < left && across >= plan.plaza.front && Math.abs(dx) <= plan.plaza.half) {
+        this.hint = '站前广场 · 出租车接送 · 车库 ' + plan.parking.map(p => p.code).join(' / ');
       } else if (Math.abs(height - plan.street) < .35 && across < left) {
         this.hint = `进站 · 乘直梯或走两侧楼梯到 ${floors.lobby} 大厅`;
       } else if (Math.abs(dx) < 39 && Math.abs(height - plan.floor) < .35 &&
@@ -400,6 +400,7 @@ export class StationTransit {
     const speed = lift.kind !== 'platform' ? Math.min(7, 2.2 + Math.abs(lift.top - lift.bottom) / 14) : 2.2;
     const duration = [Math.abs(initial - from) / (speed + .4), .48, 1, .48, Math.abs(to - from) / speed, .48, .85, .48][phase];
     if (!ride.elapsed && phase % 2) sound(phase === 1 || phase === 5 ? 'liftOpen' : 'liftClose');
+    if (!ride.elapsed && phase === 4 && from !== to) sound('liftStart');
     ride.elapsed += dt;
     const t = smooth(Math.min(1, ride.elapsed / Math.max(.001, duration)));
     if (Number.isNaN(ride.x)) { ride.x = person.x; ride.z = person.z; }

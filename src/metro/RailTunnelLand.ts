@@ -33,7 +33,7 @@ export class RailTunnelLand {
     if (tunnel) {
       if (branch) return;
       const bore = line.mountainBore(x), a = bore.north - .55, b = bore.south + .55;
-      const left = main - 46, right = b + 92, height = bore.crown + .65;
+      const left = main - 46, right = b + 92, height = line.hallDepth ? line.tunnelRoofY(x) : bore.crown + .65;
       const ends = Math.min(x - tunnel.start, tunnel.end - x);
       const gain = ease(ends / 52);
       const crest = (z: number) => Math.min(line.naturalY(x, z)!, height + Math.min(ends * 1.2, 55 + (z - a) * .75));

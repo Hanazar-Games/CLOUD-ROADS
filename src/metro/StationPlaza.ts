@@ -4,24 +4,30 @@ import { railLocal } from './RailFrame';
 
 type Rect = { x: number; z: number; w: number; d: number };
 const HALF_WIDTH = 37;
+export const DEEP_GARAGE_HALF = 64;
 
-export function stationPlaza(left: number, right: number, street: number, lobby: number, floor: number) {
+export function stationPlaza(left: number, right: number, street: number, lobby: number, floor: number, waiting?: number) {
   const y = Math.max(street, lobby);
-  const garage = { half: HALF_WIDTH, front: left - 12, back: Math.min(right - 2, left + 42), clearance: 3.48 };
-  const plaza = { y, elevated: y > street, front: garage.front, door: 24, curb: left - 3.5,
+  const deep = waiting !== undefined;
+  // Spread the two parking rows end to end to keep the paid stairwells outside the garage.
+  const garage = { half: deep ? DEEP_GARAGE_HALF : HALF_WIDTH, front: left - 12,
+    back: deep ? left + 13.6 : Math.min(right - 2, left + 42), clearance: 3.48, deep };
+  const plaza = { y, half: HALF_WIDTH, elevated: y > street, front: garage.front, door: 24, curb: left - 3.5,
     barriers: y > street ? parkingWalls({ ...garage, back: left }) : [],
     seats: [-30, -12, 12, 30].map(x => ({ x, z: left - 1.06, w: 4.3, d: .74 })),
     taxis: [-18, 18].map(x => ({ x, z: left - 5.12, w: 4.65, d: 1.86 })) };
-  const first = Math.min(floor - 6, street - 4.6);
+  const first = deep ? waiting - 4.6 : Math.min(floor - 6, street - 4.6);
   const guide = { x: 0, z: left - 1.03, w: 4.4, d: .19 };
   const parking = [first, first - 4.2].map((y, i) => {
-    const rows = [left + 5, garage.back - 5];
+    const rows = deep ? [garage.back - 3.4, garage.back - 3.4] : [left + 5, garage.back - 5];
     const slots = rows.flatMap((z, row) => Array.from({ length: 20 }, (_, j) => ({
-      x: (j - 9.5) * 3, z, w: 1.86, d: 4.65, occupied: (j + i * 2 + row) % 4 === 1,
+      x: (j - 9.5) * 3 + (deep ? (row ? 31 : -31) : 0), z, w: 1.86, d: 4.65, occupied: (j + i * 2 + row) % 4 === 1,
       code: (row ? 'B' : 'A') + String(20 - j).padStart(2, '0'),
     })));
-    const columns = [-30, -15, 0, 15, 30].flatMap(x => rows.map(z => ({ x, z: z + (z === rows[0] ? 3.6 : -3.6), w: .65, d: .65 })));
-    return { y, name: '车库 B' + (i + 1), slots, columns, obstacles: [guide, ...columns, ...slots.filter(s => s.occupied)] };
+    const columns = deep ? [-54, -42, -36, -12, 12, 36, 42, 54].map(x => ({ x, z: left + 1, w: .65, d: .65 }))
+      : [-30, -15, 0, 15, 30].flatMap(x => rows.map(z => ({ x, z: z + (z === rows[0] ? 3.6 : -3.6), w: .65, d: .65 })));
+    const code = 'B' + (i + (deep ? 3 : 1));
+    return { y, code, name: '车库 ' + code, slots, columns, obstacles: [guide, ...columns, ...slots.filter(s => s.occupied)] };
   });
   const ramp = stationRamp(garage.front, street, first, parking[1].y);
   const walls = parkingWalls(garage, ramp);
@@ -36,9 +42,10 @@ export function plazaPosition(line: MetroLine, worldX: number, worldZ: number, m
   const { x, z } = railLocal(worldX, worldZ);
   if (x < line.openStart) return;
   const id = line.nearestStationId(x), center = line.stationX(id), dx = x - center;
-  if (dx < -RAMP_EXTENT - margin || dx > HALF_WIDTH + margin) return;
+  if (Math.abs(dx) > DEEP_GARAGE_HALF + margin) return;
   const across = z - line.centerZ(x) + line.centerZ(center);
   const plan = line.hallPlan(line.stationAt(id));
+  if (dx < -Math.max(RAMP_EXTENT, plan.garage.half) - margin || dx > plan.garage.half + margin) return;
   if (across >= plan.ramp.z - plan.ramp.outer - margin && across <= plan.garage.back + margin)
     return { dx, across, plan };
 }

@@ -37,6 +37,9 @@ it('gives station cues space in the music mix without ducking for silent or canc
   audio.musicVolume = .6;
   audio.unlock(); await Promise.resolve();
   audio.stationEffect('lift');
+  const end = audio['stationCueUntil'];
+  audio.stationEffect('gate');
+  expect(audio['stationCueUntil']).toBe(end);
   audio.update(.2, idle);
   expect(audio['musicDuck']).toBeLessThan(.95);
   context.currentTime += 1;
@@ -66,9 +69,9 @@ it('plays distinct station cues through the effects bus and respects mute and pa
   const audio = new AudioSystem();
   audio.unlock(); await Promise.resolve();
   const start = context.oscillators.length;
-  for (const event of ['security', 'gate', 'lift'] as const) audio.stationEffect(event);
+  for (const event of ['security', 'gate', 'liftStart', 'lift'] as const) audio.stationEffect(event);
   const tones = context.oscillators.slice(start);
-  expect(new Set(tones.map(t => t.frequency.value)).size).toBeGreaterThanOrEqual(3);
+  expect(new Set(tones.map(t => t.frequency.value)).size).toBeGreaterThanOrEqual(5);
   expect(tones.every(t => t.stop.mock.calls.length === 1)).toBe(true);
   audio.sfxVolume = 0; audio.stationEffect('security');
   audio.sfxVolume = 1; audio.effectsVolume = 0; audio.stationEffect('gate');

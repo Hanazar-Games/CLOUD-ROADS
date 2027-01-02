@@ -546,7 +546,7 @@ export class MetroSession {
     setText(this.values.next, atTerminal ? '云海国际机场铁路总站' : inYard ? '云海车辆段'
       : station ? `${station.name}站` : next ? `下一站 ${next.name}` : train.stoppingLane ? '线路终点' : '直通线');
     setText(this.values.distance, inYard ? `距接轨 ${Math.round(line.turnout - train.x)} m`
-      : atTerminal || station ? `${atTerminal ? train.lane + 1 : train.line.platformNumber(train.mainLane)} 号站台` : !next && !train.stoppingLane ? `${train.lane + 1} 号股道`
+      : atTerminal || station ? `${atTerminal ? train.lane + 1 : train.line.platformNumber(train.mainLane)} 号站台` : !next && !train.stoppingLane ? `双线区间 · ${line.throughLanes.indexOf(line.throughLane(train.mainLane)) + 1} 线`
         : `${Math.round(next ? Math.abs(next.x - train.x) : train.endDistance)} m`);
     const upcoming = train.nextStation;
     const destination = train.destination;

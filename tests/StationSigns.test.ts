@@ -367,7 +367,7 @@ test('keeps directions visible on both sides of the terminal sign below the roof
   for (const side of [-1, 1]) {
     const desk = [...boards].filter(([board]) => Math.abs(board.position.z - left - 11) < .2
       && board.position.y > street + 2.3 && Math.cos(board.rotation.y) * side > .95);
-    expect(desk.map(([, text]) => text).join(' ')).toMatch(/1F.*B1.*B2.*B3/);
+    expect(desk.map(([, text]) => text).join(' ')).toMatch(/1F.*B1.*B2.*B5/);
     const sign = [...boards].find(([board, label]) => Math.abs(board.position.z - center) < 1
       && Math.cos(board.rotation.y) * side > .95 && label.includes(side < 0 ? 'B1' : '出口'));
     expect(sign).toBeDefined();

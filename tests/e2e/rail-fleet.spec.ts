@@ -7,6 +7,7 @@ test('dispatches both heavy engines with alternating mixed wagons on the origina
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=HEAVY-FLEET');
   await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('airport');
   await page.locator('#rail-kind').selectOption('freight');
   await page.locator('#metro-config').click();
   await page.getByText('货运编组', { exact: true }).click();

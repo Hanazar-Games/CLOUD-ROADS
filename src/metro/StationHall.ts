@@ -975,7 +975,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       const z = desk.z + side * .09, angle = side < 0 ? Math.PI : 0;
       label(station.name + '站  ·  1F  旅客服务', 0, street + 3.77, z, 8.9, angle, '#14344b', .83);
       label('B1  安检  ·  检票口', -side * 2.25, street + 2.91, z, 4.4, angle, '#10644e', .72);
-      label('B2  候车厅  ·  B3  站台', side * 2.25, street + 2.91, z, 4.4, angle, '#163b57', .72);
+      label(waiting + '  候车厅  ·  ' + platform + '  站台', side * 2.25, street + 2.91, z, 4.4, angle, '#163b57', .72);
       box(silver, side * 3.75, street + 4.57, desk.z, .08, .62, .08);
       box(yellow, side * 21, street + .064, left + 6.4, 36, .014, .19);
       box(frame, side * 22, street + 3.43, left + 6.4, .14, .92, 5.8);

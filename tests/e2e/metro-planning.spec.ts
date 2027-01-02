@@ -5,6 +5,7 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-AIRPORT-STATION-PLAN');
   await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('airport');
   await expect(page.locator('#rail-departure')).toHaveValue('airport');
   await page.locator('#metro-config').click();
   await page.locator('#metro-spacing').selectOption('random');
@@ -13,9 +14,9 @@ test('starts at the airport, saves random station spacing and runs a 25-car metr
   await page.locator('#metro-spacing-seed').fill('73');
   await page.locator('#metro-cars').fill('25');
   await page.locator('#metro-car-length').fill('25');
-  await expect(page.locator('#metro-editor-preview')).toContainText('随机站距 1167–1600 m');
+  await expect(page.locator('#metro-editor-preview')).toContainText('随机站距 1219–1600 m');
   await expect(page.locator('#metro-editor-preview')).toContainText('水平站台 644.2 m · 检修库 644.2 m');
-  await expect(page.locator('#metro-editor-preview')).toContainText('道岔所需最小站距 1167 m');
+  await expect(page.locator('#metro-editor-preview')).toContainText('道岔所需最小站距 1219 m');
   await page.locator('#metro-editor-apply').click();
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
@@ -73,7 +74,7 @@ test('validates the 102-vehicle freight limit and reserves enough space for both
   await page.locator('#metro-editor-apply').click();
   await expect(page.locator('#metro-editor')).toBeVisible();
   await page.locator('#rail-cargo-coal').fill('0');
-  await expect(page.locator('#metro-editor-preview')).toContainText('固定站距 1173 m');
+  await expect(page.locator('#metro-editor-preview')).toContainText('固定站距 1225 m');
   await expect(page.locator('#metro-first-gap')).toHaveValue('700');
   await page.locator('#metro-editor-apply').click();
   await page.locator('#metro-board').click();
@@ -88,5 +89,5 @@ test('validates the 102-vehicle freight limit and reserves enough space for both
   await expect.poll(position).not.toBe(airport);
   const first = await position();
   await page.locator('#rail-station-number').fill('3'); await page.locator('#rail-jump button').click();
-  await expect.poll(async () => first - (await position())).toBe(1173);
+  await expect.poll(async () => first - (await position())).toBe(1225);
 });

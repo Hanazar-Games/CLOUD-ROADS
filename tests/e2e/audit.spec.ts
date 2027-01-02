@@ -153,7 +153,7 @@ test('shows the current release, archives the previous baseline and isolates dia
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-release="current"]')).toContainText(version);
   await expect(dialog.locator('[data-release="current"]')).toContainText(releaseTitle);
-  await expect(dialog.locator('#release-history article').first()).toContainText('v5.13.2 · 站台双语站名牌、邻站里程与出站指引');
+  await expect(dialog.locator('#release-history article').first()).toContainText('v5.13.3 · 机场总站十座站台与进站视角');
   await expect(dialog.locator('#release-history')).not.toContainText('v' + version + ' ·');
   await expect(dialog.locator('[data-release="history"]')).toContainText('1.3.1');
   await expect(dialog.locator('[data-release="history"]')).toContainText('机场精修 · 连续滑行与机坪引导');

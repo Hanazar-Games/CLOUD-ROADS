@@ -47,11 +47,11 @@ test('shows the remaining distance after calling at a platform from a through tr
   await page.locator('#rail-station-track').selectOption('2');
   await page.locator('#metro-board').click();
   const distance = page.locator('[data-metro-value="distance"]');
-  await expect(distance).toHaveText('3 号股道');
+  await expect(distance).toHaveText('双线区间 · 1 线');
   await page.keyboard.press('Digit2');
   await expect(distance).toHaveText(/^\d+ m$/);
   await page.keyboard.press('KeyY');
-  await expect(distance).toHaveText('3 号股道');
+  await expect(distance).toHaveText('双线区间 · 1 线');
 });
 
 test('rail weather shares the world setting and leaves the driving keys available', async ({ page }, info) => {
@@ -272,11 +272,12 @@ test('boards from the outer platform, changes metro model and queues a skipped s
   await expect(position).toHaveText(entrance);
 
   await page.locator('#rail-departure').selectOption('mainline');
-  await expect(track.locator('option')).toHaveCount(6);
+  await expect(track.locator('option')).toHaveCount(2);
   await expect(track.locator('option').filter({ hasText: '直通线' })).toHaveCount(2);
-  await track.selectOption('1');
+  await track.selectOption('2');
   await page.locator('#metro-board').click();
-  await expect(hud).toHaveAttribute('data-rail-lane', '2');
+  await expect(hud).toHaveAttribute('data-rail-lane', '3');
+  await page.keyboard.press('Digit2');
   await expect(hud.locator('[data-metro-value="next"]')).toContainText('云海');
   await expect(skip).toBeEnabled();
   await expect(hud.locator('[data-metro-action="airport"]')).toBeDisabled();

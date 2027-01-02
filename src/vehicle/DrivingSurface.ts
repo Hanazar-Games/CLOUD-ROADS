@@ -74,7 +74,7 @@ export class DrivingSurface {
         if (ramp !== undefined) return { height: station.elevation + ramp, grip: 1 };
         const floor = parkingFloor(plan, dx, across, max, 2);
         if (floor) return { height: station.elevation + floor.y, grip: 1 };
-        if (Math.abs(dx) <= plan.garage.half && across >= plan.plaza.front && across < plan.left)
+        if (Math.abs(dx) <= plan.plaza.half && across >= plan.plaza.front && across < plan.left)
           ceiling = Math.min(ceiling, reference + 1);
       }
     }
@@ -202,14 +202,14 @@ export class DrivingSurface {
     if (!metro || car.motionSpeed > .1 || car.trailers.length || car.profile.height > GARAGE_HEIGHT_LIMIT) return;
     const location = plazaPosition(metro.line, car.x, car.z);
     if (!location) return;
-    const { plan: { carLift, carStops }, dx, across } = location;
+    const { plan: { carLift, carStops, parking }, dx, across } = location;
     const s = Math.abs(Math.sin(car.heading)), c = Math.abs(Math.cos(car.heading));
     const { length, width } = car.profile;
     if (2 * Math.abs(dx - carLift.x) + c * length + s * width > carLift.w
       || 2 * Math.abs(across - carLift.z) + s * length + c * width > carLift.d) return;
     const feet = car.y - car.profile.radius - car.profile.rest - metro.elevation;
     const current = carStops.findIndex(y => y !== undefined && Math.abs(y - feet) < .35);
-    if (current >= 0) return { current, carStops };
+    if (current >= 0) return { current, carStops, parking };
   }
 
   useStationLift(car: VehiclePhysics, stop: number) {
@@ -349,7 +349,7 @@ export class DrivingSurface {
     if (!floor && !upper && Math.abs(feet - plan.street) >= 1) return;
     const blocked = floor ? plan.walls.some(hit) || floor.obstacles.some(hit) ||
       plan.parkingLifts.some(lift => hit({ ...lift, w: 2.08, d: 2.08 })) :
-      hit({ x: 0, z: plan.plaza.curb, w: 2 * plan.garage.half, d: .14 }) ||
+      hit({ x: 0, z: plan.plaza.curb, w: 2 * plan.plaza.half, d: .14 }) ||
       upper && (plan.plaza.taxis.some(hit) || plan.plaza.barriers.some(hit));
     if (blocked) {
       car.z -= point.x - dx;

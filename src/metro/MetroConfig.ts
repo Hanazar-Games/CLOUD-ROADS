@@ -208,7 +208,7 @@ export const METRO_COUPLER_GAP = .8;
 export const DEFAULT_METRO_LAYOUT: MetroLayout = Object.freeze({ firstGap: 1359, secondGap: 1425 });
 export const PLATFORM_TRACK_SPACING = 9.6;
 const stationLayout = Object.freeze({ ...DEFAULT_METRO_LAYOUT, track: Object.freeze({ ...DEFAULT_RAIL_GEOMETRY,
-  structure: 'buried' as const, tracks: 6, separation: PLATFORM_TRACK_SPACING }) });
+  structure: 'buried' as const, tracks: 6, separation: PLATFORM_TRACK_SPACING, sidingInterval: 0 }) });
 export const DEFAULT_METRO_CONSIST: MetroConsist = Object.freeze({ carLength: 18.4, cars: 3, doors: 3 });
 export const DEFAULT_METRO_SETTINGS: MetroSettings = Object.freeze({ layout: stationLayout, consist: DEFAULT_METRO_CONSIST,
   model: DEFAULT_METRO_MODEL, kind: 'metro', freight: DEFAULT_RAIL_FREIGHT, controls: 'simulation', npcTraffic: true, traffic: DEFAULT_RAIL_TRAFFIC, tuning: DEFAULT_RAIL_TUNING });
@@ -353,13 +353,15 @@ export function stationThroat(layout: MetroLayout) {
   const track = layout.track ?? DEFAULT_RAIL_GEOMETRY;
   const branches = track.tracks >= 6 ? track.tracks / 2 - 1 : 0;
   const length = layout.platformReserve ?? track.platformLength;
-  const flat = Math.max(100, length / 2 + 12);
+  const flat = Math.max(70, length / 2 + 12);
   // The quintic's second derivative peaks below 6. Reserve a third of the curvature for the main line.
   const sweep = 6 * branches * track.separation;
-  const minGap = branches ? Math.ceil(2 * (flat + Math.sqrt(1.5 * sweep * track.radius) + 14)) : 0;
+  const minimum = Math.sqrt(1.5 * sweep * track.radius);
+  const minGap = branches ? Math.ceil(2 * (flat + minimum + 40)) : 0;
   const firstGap = Math.max(layout.firstGap, minGap);
   const secondGap = layout.spacing === 'fixed' ? firstGap : Math.max(layout.secondGap, minGap);
-  const run = Math.min(Math.min(firstGap, secondGap) / 2 - flat - 14, Math.max(260, Math.sqrt(sweep * track.radius) * 2.15));
+  const target = track.structure === 'buried' ? 1.9 : 2.15;
+  const run = Math.min(Math.min(firstGap, secondGap) / 2 - flat - 40, target * Math.sqrt(sweep * track.radius));
   return { flat, branches, firstGap, secondGap, run, curvature: branches ? sweep / run ** 2 : 0 };
 }
 

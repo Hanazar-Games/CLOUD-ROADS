@@ -3,13 +3,66 @@ import { expect, test } from 'vitest';
 import { DEFAULT_METRO_SETTINGS, readRailGeometry, serviceLayout } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroWorld } from '../src/metro/MetroWorld';
-import { railWorld } from '../src/metro/RailFrame';
+import { railPose, railWorld } from '../src/metro/RailFrame';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { WalkingPhysics } from '../src/walking/WalkingPhysics';
 
 const layout = serviceLayout(DEFAULT_METRO_SETTINGS);
 const centers = (line: MetroLine, x: number) =>
   Array.from({ length: line.trackCount }, (_, lane) => line.centerZ(x, 'main', lane));
+
+test('direct main-line entry is on the double track, clear of both station fans', () => {
+  const line = new MetroLine(layout);
+  for (const id of [0, 4, 8, 15, 1234]) {
+    const station = line.stationAt(id);
+    const { x } = line.departure('mainline', station, 1, 0, layout.bayLength);
+    expect(x - station.x).toBeGreaterThan(line.stationLead);
+    expect(line.stationX(id + 1) - x).toBeGreaterThan(line.stationLead);
+    for (const sign of [-1, 1]) {
+      expect(new Set(centers(line, station.x + sign * 440)).size).toBe(2);
+      expect(new Set(centers(line, x + sign * 24)).size).toBe(2);
+    }
+  }
+});
+
+test('the ten airport platforms merge into two rendered leads before the airport tunnel', () => {
+  const line = new MetroLine(layout), scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  const { platformEnd, tunnelStart } = line.airport;
+  const lanes = Array.from({ length: 10 }, (_, i) => i);
+  try {
+    for (const x of [platformEnd, platformEnd + 450, tunnelStart, line.airport.firstJoin - 100]) {
+      const expected = x === platformEnd ? 10 : 2;
+      const pose = line.track(x, 'airport', 0);
+      world.train.resetAt(x, 'airport');
+      world.update({ x: 0, z: 0 }, railPose(pose));
+      const rails: Object3D[] = [];
+      scene.traverse(node => {
+        if (node.userData.railRoute === 'airport' && node.position.x <= x && x < node.userData.railEnd) rails.push(node);
+      });
+      expect(rails).toHaveLength(expected);
+      const paths = lanes.map(lane => line.track(x, 'airport', lane));
+      expect(new Set(paths.map(p => p.z)).size).toBe(expected);
+      for (const [lane, path] of paths.entries()) {
+        const lead = rails.find(rail => line.centerZ(x, 'airport', rail.userData.railLane) === path.z);
+        expect(lead, String(lane)).toBeDefined();
+        expect(path.bank).toBeCloseTo(line.track(x, 'airport', lead!.userData.railLane).bank, 5);
+      }
+    }
+  } finally { world.dispose(); }
+});
+
+test.each([100.1, 320, 1600])('airport throat stays ordered and smooth with radius %f m', radius => {
+  const line = new MetroLine({ ...layout, track: { ...layout.track!, radius } });
+  let worst = 0, gap = Infinity;
+  for (let x = line.airport.platformEnd; x < line.airport.join; x += 2) {
+    for (let lane = 0; lane < 10; lane++) {
+      worst = Math.max(worst, Math.abs(line.curvature(x, 'airport', lane)));
+      if (lane) gap = Math.min(gap, line.centerZ(x, 'airport', lane) - line.centerZ(x, 'airport', lane - 1));
+    }
+  }
+  expect(worst).toBeLessThan(1 / radius);
+  expect(gap).toBeGreaterThanOrEqual(-1e-6);
+});
 
 test.each([6, 8, 10])('fans two through tracks into %i station tracks and back on smooth opposing leads', tracks => {
   const track = readRailGeometry({ tracks, structure: 'buried', mainOnly: true, curve: 0 })!;

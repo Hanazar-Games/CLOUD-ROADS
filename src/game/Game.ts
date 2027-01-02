@@ -329,6 +329,8 @@ export class Game {
     }, { signal: this.events.signal });
     for (const id of ['aircraft-toggle', 'aircraft-settings']) element(id).addEventListener('click', () => this.teleportAirport(), { signal: this.events.signal });
     element('metro-toggle').addEventListener('click', () => this.teleportMetro(), { signal: this.events.signal });
+    element('rail-taxi').addEventListener('click', () => this.teleportMetro('station', true), { signal: this.events.signal });
+    element('rail-entrance').addEventListener('click', () => this.teleportMetro('station'), { signal: this.events.signal });
     const departures = element<HTMLDetailsElement>('metro-dock');
     departures.querySelector('summary')!.addEventListener('click', () => {
       if (departures.open && this.walking.active) this.canvas.focus();
@@ -408,7 +410,7 @@ export class Game {
       const lane = Number(stationTrack.value);
       const { line } = this.world.metro;
       const available = this.railDeparture === 'station' ? line.platformLanesAt(this.railDepartureStation).includes(lane)
-        : this.railDeparture === 'mainline' && Number.isInteger(lane) && lane >= 0 && lane < line.trackCount;
+        : this.railDeparture === 'mainline' && line.throughLanes.includes(lane);
       if (this.metro || !this.input.enabled || !available) return;
       this.stopTravel();
       this.placeAtRailDeparture(this.nearestMetroStation(), lane);
@@ -941,16 +943,19 @@ export class Game {
     setHidden(element('rail-freight-model-label'), metro.kind !== 'freight');
     setHidden(element('rail-platform-label'), !this.atAirportDeparture);
     const tracks = element<HTMLSelectElement>('rail-station-track'), station = this.railDeparture === 'station';
-    const lanes = station ? metro.line.platformLanesAt(this.railDepartureStation) : Array.from({ length: metro.line.trackCount }, (_, lane) => lane);
+    const levels = station && !!metro.line.hallDepth;
+    setHidden(element('rail-intro'), levels);
+    setHidden(element('rail-levels'), !levels);
+    const lanes = station ? metro.line.platformLanesAt(this.railDepartureStation) : metro.line.throughLanes;
     setHidden(element('rail-station-track-label'), (!station && this.railDeparture !== 'mainline') || lanes.length < 2);
-    setText('rail-track-caption', station ? '车站站台' : '出发股道');
+    setText('rail-track-caption', station ? '车站站台' : '区间正线');
     const laneKey = lanes.join() + '/' + metro.line.platformLanes.join() + '/' + station;
     if (tracks.dataset.lanes !== laneKey) {
       tracks.dataset.lanes = laneKey;
-      tracks.replaceChildren(...lanes.map(lane => new Option(`${station ? metro.line.platformNumber(lane) : lane + 1} · ${lane === 0 ? '入口侧站台'
-        : lane === metro.line.trackCount - 1 ? '外侧站台' : metro.line.platformLanes.includes(lane) ? '中间站台' : '直通线'}`, String(lane))));
+      tracks.replaceChildren(...lanes.map((lane, i) => new Option(`${station ? metro.line.platformNumber(lane) : i + 1} · ${!station ? '直通线' : lane === 0 ? '入口侧站台'
+        : lane === metro.line.trackCount - 1 ? '外侧站台' : '中间站台'}`, String(lane))));
     }
-    const activeLane = metro.train.mainLane;
+    const activeLane = station ? metro.train.mainLane : metro.line.throughLane(metro.train.mainLane);
     if (tracks.value !== String(activeLane) && lanes.includes(activeLane)) tracks.value = String(activeLane);
     const freight = element<HTMLSelectElement>('rail-freight-model'), model = metro.freight.model ?? 'atlas';
     const platform = element<HTMLSelectElement>('rail-platform'), lane = String(metro.train.route === 'airport' ? metro.train.lane : metro.train.airportLane);
@@ -986,20 +991,22 @@ export class Game {
     this.placeAtRailPoint(onPlatform ? subway.platform(station, subway.train.mainLane) : subway.entrance(station));
   }
 
-  private placeAtRailDeparture(station: MetroStation, selectedLane?: number): void {
+  private placeAtRailDeparture(station: MetroStation, selectedLane?: number, plaza = false): void {
     const { line, train, elevation } = this.world.metro;
     if (this.world.network.active.id !== 'root') this.world.network.reset();
     if (this.railDeparture === 'yard' && !this.fitsRailYard()) this.railDeparture = 'airport';
     this.railDepartureStation = station.id;
     const lane = selectedLane ?? train.mainLane;
     train.lane = this.atAirportDeparture ? selectedLane ?? train.airportLane
-      : this.railDeparture === 'station' && line.platformLanesAt(station.id).includes(lane)
-        || this.railDeparture === 'mainline' && lane < line.trackCount ? lane : 0;
+      : this.railDeparture === 'mainline' ? line.throughLane(lane)
+      : this.railDeparture === 'station' && line.platformLanesAt(station.id).includes(lane) ? lane : 0;
+
     const departure = line.departure(this.railDeparture, station, 1, train.lane, train.length);
     this.world.metro.resetTraffic();
     train.resetAt(departure.x, departure.route);
     train.direction = departure.direction;
-    if (this.railDeparture === 'station') this.placeAtMetroStation(station);
+    if (plaza && this.railDeparture === 'station' && line.hallDepth) this.placeAtRailPoint(this.world.metro.taxiStand(station));
+    else if (this.railDeparture === 'station') this.placeAtMetroStation(station);
     else this.placeAtRailPoint(railPose({ ...departure, x: departure.accessX, y: departure.y + elevation }));
   }
 
@@ -1023,13 +1030,13 @@ export class Game {
     this.canvas.focus();
   }
 
-  private teleportMetro(place?: RailDeparture): void {
+  private teleportMetro(place?: RailDeparture, plaza = !place): void {
     if (this.aviation || this.aviationLoading || this.contextLost || !this.input.enabled || this.world.searching) return;
     this.flushGraphics(); this.settings.close(); this.releaseNotes.close(); this.stopTravel();
     element<HTMLDialogElement>('roadbook-dialog').close();
     element<HTMLDetailsElement>('metro-dock').open = true;
-    if (place) this.railDeparture = place;
-    this.placeAtRailDeparture(this.nearestMetroStation());
+    this.railDeparture = place ?? (this.world.metro.line.hallDepth ? 'station' : this.railDeparture);
+    this.placeAtRailDeparture(this.nearestMetroStation(), undefined, plaza);
   }
 
   private boardMetro(): void {

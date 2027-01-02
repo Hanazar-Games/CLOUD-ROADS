@@ -15,7 +15,7 @@ test('a new journey has four usable, independently accessible, level platforms',
   const line = new MetroLine(layout), station = line.stationAt(8), plan = line.hallPlan(station);
   expect(line.platformLanesAt(8)).toEqual([0, 1, 4, 5]);
   expect(plan.street).toBeGreaterThan(plan.lobby);
-  expect(plan.floors).toMatchObject({ reception: '1F', lobby: 'B1', waiting: 'B2', platform: 'B3' });
+  expect(plan.floors).toMatchObject({ reception: '1F', lobby: 'B1', waiting: 'B2', platform: 'B5' });
   expect(plan.openings.every(o => o.end <= -10 || o.start >= 10)).toBe(true);
   expect(plan.platformLifts).toHaveLength(4);
   expect(plan.openings).toHaveLength(8);

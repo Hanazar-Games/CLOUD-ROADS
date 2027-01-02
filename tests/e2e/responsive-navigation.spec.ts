@@ -27,9 +27,29 @@ for (const [width, height] of [[320, 240], [390, 450], [640, 360], [390, 844]]) 
   });
 }
 
+test('opens the six-level taxi plaza with public shortcuts and two departure tracks', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await page.locator('#metro-toggle').click();
+  await expect(page.locator('#station-hint')).toContainText('站前广场', { timeout: 20000 });
+  await expect(page.locator('#rail-levels')).toContainText('B5 站台');
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    if (width < height) expect((await page.locator('#metro-dock').boundingBox())!.y).toBeGreaterThan(height * .4);
+    await page.locator('#rail-entrance').click();
+    await expect(page.locator('#station-hint')).toContainText('1F 接待厅');
+    await page.locator('#rail-taxi').click();
+    await expect(page.locator('#station-hint')).toContainText('车库 B3 / B4');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.locator('#rail-departure').selectOption('mainline');
+  await expect(page.locator('#rail-station-track option')).toHaveCount(2);
+  await expect(page.locator('#rail-levels')).toBeHidden();
+});
+
 test('the airport departure sheet leaves the platform title visible and boarding accessible', async ({ page }) => {
   await page.goto('/?seed=CLOUD-ROAD-001');
   await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('airport');
   await expect(page.locator('#rail-departure')).toHaveValue('airport');
   for (const [width, height] of [[1024, 768], [844, 390], [390, 844]]) {
     await page.setViewportSize({ width, height });

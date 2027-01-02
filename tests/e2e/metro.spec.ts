@@ -12,6 +12,7 @@ test('connects the main-line terminal platform, baggage hall and train cab', asy
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-TERMINAL');
   await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('airport');
   await page.locator('#rail-departure').selectOption('terminal');
   await expect(page.locator('#terminal-up')).toBeVisible();
   await expect(page.locator('#metro-board')).toBeEnabled({ timeout: 20000 });
@@ -250,8 +251,8 @@ test('drives a customized freight train from the depot, changes control mode and
   await page.locator('#metro-board').click();
   await expect(hud).toHaveAttribute('data-rail-route', 'main');
   await expect(hud).toHaveAttribute('data-rail-mode', 'simple');
-  await expect(value('limit-source')).toHaveText('隧道限速');
-  await expect(value('limit')).toHaveText('60');
+  await expect(value('limit-source')).toHaveText('正线限速');
+  await expect(value('limit')).toHaveText('92');
   await action('return').click();
   await page.locator('#metro-config').click();
   await expect(page.locator('#rail-speed')).toHaveValue('92');
@@ -604,9 +605,9 @@ test('walks out to the taxi plaza and takes the public lift via both decks to un
   await expect(lift).toContainText('↓ 下行');
   await lift.click();
   const third = page.locator('#station-lift-third');
-  await expect(third).toContainText('车库 B2', { timeout: 16000 });
+  await expect(third).toContainText('车库 B4', { timeout: 16000 });
   await expect(lift).toContainText('车站 B1 售票口');
-  await expect(alt).toContainText('车库 B1');
+  await expect(alt).toContainText('车库 B3');
   await expect(page.locator('#station-lift-panel')).not.toContainText(/候车厅|站台/);
   await expect(page.locator('#walking-speed')).toBeHidden();
   for (const [width, height] of [[375, 667], [844, 390], [1440, 900]]) {
@@ -631,7 +632,7 @@ test('walks out to the taxi plaza and takes the public lift via both decks to un
   expect(p2).toBeLessThan(y - 10);
   await page.screenshot({ path: info.outputPath('parking-p2.png') });
   await lift.click();
-  await expect(lift).toContainText('车库 B1', { timeout: 16000 });
+  await expect(lift).toContainText('车库 B3', { timeout: 16000 });
   await lift.click();
   await expect(alt).toContainText('↓ 下行', { timeout: 16000 });
   expect((await position())[1]).toBeCloseTo(p2 + 4.2, 0);
@@ -660,7 +661,7 @@ test('clears 2F gates on foot and rides the three-stop lift via the 1F lounge', 
   await page.locator('#rail-station-number').fill('5');
   await page.locator('#rail-jump button').click();
   const position = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
-  await expect.poll(async () => (await position())[2]).toBeCloseTo(-2812, 0);
+  await expect.poll(async () => (await position())[2]).toBeCloseTo(-2809, 0);
   const [start, street] = await position();
   const lift = page.locator('#station-lift'), hint = page.locator('#station-hint');
   const walk = async (key: string, until: () => Promise<unknown>) => {
@@ -708,7 +709,7 @@ test('uses the street lift in both directions and steps back inside the 2F lobby
   const lift = page.locator('#station-lift'), hint = page.locator('#station-hint');
   const position = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
   await expect(hint).toContainText('2F 进出站大厅');
-  await expect.poll(async () => (await position())[2]).toBeCloseTo(2756, 0);
+  await expect.poll(async () => (await position())[2]).toBeCloseTo(2759, 0);
   const [entry, lobby] = await position();
   await page.locator('#world').focus();
   await page.keyboard.down('KeyS');
@@ -756,7 +757,7 @@ test('walks from B1 to the street-level waiting hall at the station under the ai
   await page.locator('#rail-jump button').click();
   await expect(page.locator('#metro-departure')).toHaveValue('4');
   const position = async () => (await page.locator('[data-metric="Walking position"]').textContent())!.split(',').map(Number);
-  await expect.poll(async () => (await position())[2]).toBeCloseTo(-2812, 0);
+  await expect.poll(async () => (await position())[2]).toBeCloseTo(-2809, 0);
   const streetY = (await position())[1] - 4.7;
   await page.locator('#metro-board').click();
   const hud = page.locator('#metro-hud');
@@ -849,7 +850,7 @@ test('continues a station jump after leaving rail settings', async ({ page }) =>
   });
   await page.locator('#metro-cars').fill('9');
   await expect(page.locator('#rail-jump-submit')).toHaveText('取消定位');
-  await expect(page.locator('#rail-departure')).toHaveValue('airport');
+  await expect(page.locator('#rail-departure')).toHaveValue('station');
   await expect(page.locator('#metro-cars')).toHaveValue('9');
   await page.locator('#metro-editor-close').click();
   await expect(page.locator('#metro-departure')).toHaveValue('2');

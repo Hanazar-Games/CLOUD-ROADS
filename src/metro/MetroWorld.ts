@@ -238,6 +238,12 @@ export class MetroWorld {
     return false;
   }
 
+  taxiStand(station: MetroStation) {
+    const { left, plaza } = this.line.hallPlan(station), x = station.x - 9;
+    return railPose({ x, z: left - 11.25 + this.line.centerZ(x) - this.line.centerZ(station.x),
+      y: this.elevation + plaza.y, heading: Math.PI + 1.07 });
+  }
+
   entrance(station: MetroStation) {
     const point = this.line.departure('station', station);
     return railPose({ ...point, y: this.elevation + point.y });
@@ -749,13 +755,15 @@ export class MetroWorld {
         && train.x + train.length / 2 + 3 >= start && train.x - train.length / 2 - 3 <= end;
       const approaching = (t: MetroPhysics) => t.laneAt(track.position.x) === lane && t.routeAt(track.position.x) !== 'airport'
         && Math.abs(t.x - track.position.x) < t.length / 2 + 160;
-      const diverging = route === 'airport' ? train.route === route && train.lane === id
+      const lead = route === 'airport' ? this.line.airportLead(id) : undefined;
+      const diverging = route === 'airport' ? train.route === route && (lead === id ? this.line.airportLead(train.lane) : train.lane) === id
         : route === 'station' ? approaching(train) || opponents?.some(approaching)
         : route === 'depot' ? train.mainLane === lane && train.depot?.id === id && (!occupied || train.route === route)
         : occupied ? train.route === route : train.sidingSelected;
       const lever = track.getObjectByName('rail-points-lever');
       if (lever) lever.rotation.z = diverging ? -.45 : .45;
-      const side = route === 'station' ? Math.sign(lane - this.line.throughLane(lane)) : route === 'siding' && lane === 0 ? -1 : 1;
+      const side = route === 'station' ? Math.sign(lane - this.line.throughLane(lane))
+        : (lead !== undefined && id < lead || route === 'siding' && lane === 0) ? -1 : 1;
       track.getObjectByName('rail-points-blades')!.position.x = side * (diverging ? .082 : -.027);
       const indicator = track.getObjectByName('rail-points-indicator') as Mesh<BoxGeometry, MeshBasicMaterial> | undefined;
       indicator?.material.color.setHex(diverging ? 0xf3c271 : 0x81ddc0);
@@ -967,6 +975,11 @@ export class MetroWorld {
         }
       }
       for (const tunnel of this.line.mountainsIn(start, end)) {
+        if (this.line.hallDepth) {
+          const a = Math.max(tunnel.start, start), b = Math.min(tunnel.end, end);
+          if (a < b) chunk.add(this.createMountainTunnel({ start: a, end: b }));
+          continue;
+        }
         const center = (tunnel.start + tunnel.end) / 2;
         if (center >= start && center < end) chunk.add(this.createMountainTunnel(tunnel));
       }
@@ -1683,7 +1696,7 @@ export class MetroWorld {
       for (const z of [bore.north + .14, bore.south - .14])
         this.box(root, lamp, x - center, line.railY(x) + 3.06, z, RUNNING_LAMP_LENGTH, .16, .21).rotation.y = angle;
     }
-    for (const x of [start, end]) {
+    if (!line.hallDepth) for (const x of [start, end]) {
       const bore = line.mountainBore(x), dx = x - center, y = line.railY(x), outward = Math.sign(dx);
       const width = bore.south - bore.north, mid = (bore.north + bore.south) / 2;
       this.box(root, coping, dx, y + 6.87, mid, 2.7, .54, width + 2.6);
@@ -1735,10 +1748,13 @@ export class MetroWorld {
     for (const dx of stationLamps(line)) lamps(dx);
     const { speed, tunnelSpeed } = line.geometry;
     const board = (limit: number, color: string) => this.sign(Number.isFinite(limit) ? String(limit) : '∞', .8, .76, color, '#14232a');
-    const entry = board(Math.min(speed || Infinity, tunnelSpeed || Infinity), '#ffcd68');
-    const exit = board(speed || Infinity, '#c5f3d9');
+    const portals = [-1, 1].filter(out => !line.linkedBore(out < 0 ? station.id - 1 : station.id));
+    const entry = portals.length ? board(Math.min(speed || Infinity, tunnelSpeed || Infinity), '#ffcd68') : undefined;
+    const exit = portals.length ? board(speed || Infinity, '#c5f3d9') : undefined;
     for (const out of [-1, 1]) {
       const dx = half * out, x = station.x + dx, section = line.stationBore(station, x, length);
+      for (const offset of portalLamps) lamps(dx - out * offset, true);
+      if (!portals.includes(out)) continue;
       const shift = z - line.centerZ(x), top = TUNNEL_ROOF + level;
       this.box(root, coping, dx, top + .16, shift + (section.north + section.south) / 2, 2.6, .32, section.south - section.north + 2.7);
       for (const sign of [-1, 1]) {
@@ -1759,11 +1775,11 @@ export class MetroWorld {
           this.box(root, coping, along, y - .56 + h, edge + sign * (.65 + i * .21), 3.14, .22, 1.27);
         }
       }
-      for (const offset of portalLamps) lamps(dx - out * offset, true);
     }
     railTunnelLighting(line, station.x - half, station.x + half)?.bind([concrete, lining.material], station.x);
     batchMeshes(root);
-    root.children.find(child => (child as Mesh).material === marker)!.name = 'rail-portal-markers';
+    const markers = root.children.find(child => (child as Mesh).material === marker);
+    if (markers) markers.name = 'rail-portal-markers';
     if (bend) bendPlatformMeshes(root, bend, dx => line.datum(station.x + dx) - level);
     root.add(lining);
     const land = this.tunnelLand.mesh(station.x - half, station.x + half);

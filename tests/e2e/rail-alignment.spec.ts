@@ -5,6 +5,7 @@ test('configures rail alignment and independent speed limits and restores them a
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?seed=CLOUD-RAIL-ALIGNMENT');
   await page.locator('#metro-toggle').click();
+  await page.locator('#rail-departure').selectOption('airport');
   await page.locator('#metro-config').click();
   await page.locator('#metro-spacing').selectOption('fixed');
   await page.locator('#metro-first-gap').fill('2800');

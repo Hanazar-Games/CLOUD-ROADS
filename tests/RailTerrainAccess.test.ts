@@ -14,6 +14,30 @@ it('defaults to sweeping rail curves and compact directional interchange ramps',
   expect(DEFAULT_OPTIONS.rampRadius).toBe(200);
 });
 
+it.each([6, 8.4, 10])('joins buried stations under a ridge without false portals or gaps at depth %f', depth => {
+  const track = readRailGeometry({ structure: 'buried', tracks: 6, mainOnly: true, depth });
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track }, 0, DEFAULT_OPTIONS, 1, undefined, '', () => 63);
+  const stop = line.stationX(12), half = line.geometry.tunnelLength / 2;
+  for (let x = stop; x < line.stationX(13); x += 16) {
+    expect(line.inTunnel(x)).toBe(true);
+    expect(line.portalDistance(x)).toBeGreaterThan(50);
+    expect(line.boreCeiling(x, line.centerZ(x))! - line.railY(x)).toBeGreaterThan(4.9);
+  }
+  const z = line.centerZ(stop + half);
+  expect(line.boreCeiling(stop + half - .01, z)).toBeCloseTo(line.boreCeiling(stop + half + .01, z)!, 2);
+  expect(line.roofSurface(stop + half - .01, z)).toBeCloseTo(line.roofSurface(stop + half + .01, z)!, 2);
+  const scene = new Scene(), world = new MetroWorld(scene, 0, line);
+  try {
+    world.update({ x: 0, z: 0 }, railPose(line.track(stop + 700)));
+    const tunnels = scene.getObjectsByProperty('name', 'metro-tunnel').filter(g => g.position.x >= stop && g.position.x <= stop + 1400);
+    expect(tunnels.length).toBeGreaterThan(2);
+    for (const root of tunnels) {
+      expect(root.getObjectByName('rail-bore-lining')).toBeDefined();
+      expect(root.getObjectByName('rail-portal-markers')).toBeUndefined();
+    }
+  } finally { world.dispose(); }
+});
+
 it('preserves a sustained ridge with a separate walkable surface and clear bore', () => {
   const layout = { ...DEFAULT_METRO_LAYOUT, track: { ...DEFAULT_RAIL_GEOMETRY, mainOnly: true } };
   const ref = new MetroLine(layout), x = (ref.stationX(14) + ref.stationX(15)) / 2;
@@ -91,7 +115,7 @@ it('keeps the entire buried station below its walkable plaza, with street access
   for (const id of [0, 3, 7, 12]) {
     const station = line.stationAt(id), plan = line.hallPlan(station);
     expect(plan.street - plan.lobby).toBeGreaterThan(5);
-    expect(plan.floors.platform).toBe('B3');
+    expect(plan.floors.platform).toBe('B5');
     expect(liftDestination(plan.streetLift, plan.lobby)).toContain('B1');
     expect(plan.exits.every(e => e.flights.at(-1)?.bottom === plan.street)).toBe(true);
     const z = line.centerZ(station.x);

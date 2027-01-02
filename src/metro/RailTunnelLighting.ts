@@ -50,7 +50,7 @@ export function railTunnelLighting(line: MetroLine, start: number, end: number, 
   }
   if (!airport) for (const tunnel of line.mountainsIn(start - 18, end + 18)) {
     strip ??= new TunnelLightStrip(start, end);
-    for (const x of terminalLamps(line, tunnel.start, tunnel.end)) strip.lamp(x, tunnel.start, tunnel.end);
+    for (const x of terminalLamps(line, Math.max(start - 18, tunnel.start), Math.min(end + 18, tunnel.end))) strip.lamp(x, tunnel.start, tunnel.end);
   }
   if (!airport) for (const { id, x } of line.stationsIn(start - half, end + half)) {
     if (x >= from && x <= to) {

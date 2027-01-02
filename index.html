@@ -18,7 +18,12 @@
       <button type="button" id="terminal-down" hidden>乘电梯到地铁站台</button>
       <details id="metro-dock" class="travel-dock" open hidden>
         <summary class="dock-heading"><h2>铁路出发</h2></summary>
-        <div class="dock-heading"><p>选择列车与出发位置，开始铁路旅程。</p></div>
+        <div class="dock-heading" id="rail-intro"><p>选择列车与出发位置，开始铁路旅程。</p></div>
+        <div id="rail-levels" hidden>
+          <div><button id="rail-taxi" type="button">1F 出租车站</button><button id="rail-entrance" type="button">1F 接待厅</button></div>
+          <p>B1 安检检票 → B2 候车 → B5 站台</p>
+          <p>车库 B3 / B4 · 乘公共电梯或走盘旋坡道</p>
+        </div>
         <div class="metro-departure-fields">
           <label for="rail-departure">出发位置 <select id="rail-departure"><option value="station">车站</option><option value="terminal">中央航站楼 · 正线始发</option><option value="yard">云海车辆段</option><option value="mainline">直接上正线</option><option value="airportReturn">正线回机场</option><option value="airport">云海国际机场铁路总站</option></select></label>
           <label for="rail-kind">列车类型 <select id="rail-kind"><option value="metro">客运地铁</option><option value="freight">货运列车</option></select></label>
@@ -544,7 +549,7 @@
               <label for="rail-bedWidth">道床宽度 <span>m</span></label><input id="rail-bedWidth" type="number" required />
               <label for="rail-roadOffset">铁路与主路横向间距 <span>m</span></label><input id="rail-roadOffset" type="number" required />
               <label for="rail-roadVariation">铁路间距变化幅度 <span>m</span></label><input id="rail-roadVariation" type="number" required />
-              <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合 · 遇山穿隧，跨谷架桥</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="buried">四层车站 · 1F 接待 / B1 安检检票 / B2 候车 / B3 站台</option><option value="viaduct">高架站</option></select>
+              <label for="rail-structure">线路与车站布置</label><select id="rail-structure"><option value="ground">地上地下混合 · 遇山穿隧，跨谷架桥</option><option value="surface">地面站</option><option value="underground">地下站</option><option value="buried">六层车站 · 1F 出租车 / B1 检票 / B2 候车 / B3–B4 停车 / B5 站台</option><option value="viaduct">高架站</option></select>
               <label for="rail-station-style">车站样式</label><select id="rail-station-style"><option value="metro">地铁站</option><option value="terminal">铁路客运站</option></select>
               <label for="rail-stationExits">车站出入口数量 <span></span></label><input id="rail-stationExits" type="number" required />
               <label for="rail-platformLength">站台目标长度 <span>m</span></label><input id="rail-platformLength" type="number" required />

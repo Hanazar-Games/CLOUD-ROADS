@@ -27,7 +27,7 @@ export function railBoreLining(line: MetroLine, section: MetroStation | Mountain
   const tint = new Color();
   const row = (dx: number, rib: boolean) => {
     const x = center + dx, bore = mountain ? line.mountainBore(x) : line.stationBore(section, x, trainLength);
-    const y = line.railY(x), roof = mountain ? bore.crown + .65
+    const y = line.railY(x), roof = mountain ? line.hallDepth ? line.tunnelRoofY(x) : bore.crown + .65
       : Math.abs(dx) <= HALL_HALF ? line.hallY(x) : line.tunnelRoofY(x);
     const vertex = (z: number, h: number, color: number, along = dx) => {
       positions.push(along, h, z);
@@ -54,7 +54,7 @@ export function railBoreLining(line: MetroLine, section: MetroStation | Mountain
       }
     }
     const arc = [...arch.slice(0, divisions + 1), ...arch.slice(divisions + 1).reverse()];
-    if (Math.abs(dx) === half) {
+    if (Math.abs(dx) === half && !(mountain ? line.hallDepth : line.linkedBore(dx < 0 ? section.id - 1 : section.id))) {
       // Solid spandrel and jambs follow the real opening at either portal.
       const front = dx + Math.sign(dx) * 1.24;
       const rim = arc.map((index, i) => {

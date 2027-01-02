@@ -209,7 +209,9 @@ export function createFlyoverTracks(line: MetroLine, x: number, y: number): Grou
 
 export function createRailTurnout(line: MetroLine, x: number, lane: number, branch: { id: number; start: number; end: number },
   route: 'siding' | 'depot' | 'airport' | 'station' = 'siding'): Group {
-  const root = new Group(), body = new Group(), blades = new Group(), point = line.track(x, 'main', lane);
+  const lead = route === 'airport' ? line.airportLead(branch.id) : undefined;
+  const point = lead !== undefined && lead !== branch.id ? line.track(x, 'airport', lead) : line.track(x, 'main', lane);
+  const root = new Group(), body = new Group(), blades = new Group();
   root.name = route === 'siding' ? 'rail-turnout' : `rail-${route}-turnout`;
   root.userData.railPoints = { ...branch, lane, route };
   root.position.set(point.x, point.y, point.z); root.rotation.set(point.pitch, -point.heading, point.bank, 'YXZ');

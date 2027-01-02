@@ -689,6 +689,7 @@ export class DrivingSystem {
       if (lift) this.liftButtons.forEach((button, i) => {
         button.hidden = lift.carStops[i] === undefined;
         button.disabled = i === lift.current;
+        if (i >= 2 && button.textContent !== lift.parking[i - 2].code) button.textContent = lift.parking[i - 2].code;
       });
       this.describePilot();
       const speedRatio = Math.min(1, this.car.motionSpeed / this.car.maxSpeed);

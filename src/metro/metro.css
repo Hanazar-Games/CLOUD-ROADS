@@ -150,6 +150,12 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-airport, #metro-speed-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #terminal-down { position: absolute; z-index: 6; bottom: max(90px, 15vh); left: 50%; transform: translateX(-50%); background: #14384a; }
 #metro-dock[hidden] { display: none; }
+#rail-levels { margin: 4px 0 12px; padding-bottom: 10px; border-bottom: 1px solid #79e5ed30; }
+#rail-levels div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+#rail-levels button { color: #e6f4f7; border: 1px solid #78bbd35e; background: #193748; min-height: 36px; font-size: 12px; }
+#rail-levels #rail-taxi { color: #ffe193; border-color: #efbd5459; background: #e7b54a12; }
+#rail-levels p { margin: 0; color: #b7ece9; font-size: 12px; line-height: 1.65; }
+#rail-levels p + p { color: #adc6cf; font-size: 11px; }
 #metro-dock > summary { cursor: pointer; color: #b7ece9; }
 #metro-dock > summary h2 { display: inline-block; vertical-align: middle; }
 #metro-dock:not([open]) { width: fit-content; padding: 10px 16px; }
@@ -178,6 +184,18 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 }
 @media (max-width: 559px) and (min-height: 581px) {
   #metro-dock:has(~ #walk-hud #station-lift:not([hidden])) { --station-space: 184px; }
+  #metro-dock[open]:has(#rail-levels:not([hidden])):has(~ #walk-hud #station-lift[hidden]) {
+    --dock-top: min(53dvh, 100dvh - 436px);
+    max-height: calc(100dvh - var(--dock-top) - var(--dock-bottom) - 74px);
+    padding: 12px;
+    scroll-padding-bottom: 70px;
+  }
+  #metro-dock[open]:not([hidden]):has(#rail-levels:not([hidden])) ~ #walk-hud #station-departures { display: none; }
+  #metro-dock[open]:has(#rail-levels:not([hidden])) .metro-dock-actions {
+    grid-template-columns: 1fr 1fr 1.3fr; bottom: -12px; margin: 10px -12px -12px; padding: 8px 12px;
+  }
+  #metro-dock:has(#rail-levels:not([hidden])) .metro-dock-actions button { min-width: 0; padding: 4px; font-size: 11px; }
+  #metro-dock:has(#rail-levels:not([hidden])) #rail-road { grid-column: auto; }
 }
 @media (max-width: 559px) and (max-height: 360px) {
   #metro-dock { --station-space: 68px; }

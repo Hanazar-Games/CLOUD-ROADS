@@ -1,5 +1,7 @@
 import { TerrainChunk } from '../src/terrain/TerrainChunk';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
+import { excavateTunnelMouths } from '../src/terrain/TunnelExcavation';
+import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { CHUNK_SIZE } from '../src/world/ChunkPlanner';
 import { railWorld } from '../src/metro/RailFrame';
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Raycaster, Vector3 } from 'three';
@@ -8,6 +10,24 @@ import { readRailGeometry } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { stationHall } from '../src/metro/StationHall';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
+
+it('clears hillside triangles inside both garage wings without removing the street above', () => {
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track: readRailGeometry({ structure: 'buried' }) });
+  const station = line.stationAt(2), plan = line.hallPlan(station);
+  for (const dx of [-51, 51]) {
+    const along = station.x + dx;
+    const point = railWorld(along, plan.left + 5 + line.centerZ(along) - line.centerZ(station.x));
+    const ox = Math.floor(point.x / CHUNK_SIZE) * CHUNK_SIZE, oz = Math.floor(point.z / CHUNK_SIZE) * CHUNK_SIZE;
+    const at = (y: number) => {
+      const positions = new Float32Array([[0, 0], [1, 0], [0, 1]].flatMap(([x, z]) => [point.x - ox + x, y + 200, point.z - oz + z]));
+      return excavateTunnelMouths({ positions, normals: new Float32Array(9).fill(1), colors: new Float32Array(9),
+        vegetation: new Float32Array() }, new Uint16Array([0, 1, 2]), [], DEFAULT_OPTIONS, ox, oz, line, 200);
+    };
+    for (const deck of plan.parking) expect(at(deck.y + 1).indices).toHaveLength(0);
+    expect(at(plan.street).indices).toBeUndefined();
+    expect(at(plan.floor).indices).toBeUndefined();
+  }
+});
 
 it('keeps the hillside below the top of the parking ramp retaining wall', () => {
   const { height } = new TerrainGenerator('CLOUD-ROAD-001');
@@ -111,7 +131,20 @@ it.each(['buried', 'viaduct', 'surface', 'underground'])('builds accessible taxi
   expect(labels).toContain('A01–A20');
   expect(labels).toContain('B01–B20');
   expect(labels.filter(l => l === '↑  电梯  ·  ' + plan.floors.lobby + '  出口')).toHaveLength(plan.platformLifts.length * 2);
-  expect(plan.parking.map(p => p.name)).toEqual(['车库 B1', '车库 B2']);
+  const deep = structure === 'buried';
+  expect(plan.parking.map(p => p.name)).toEqual(deep ? ['车库 B3', '车库 B4'] : ['车库 B1', '车库 B2']);
+  if (deep) {
+    expect(labels.join(' ')).not.toMatch(/车库 B[12]|B3 {2}站台/);
+    expect(labels.join(' ')).toContain('B5  站台');
+    expect(labels.filter(l => l === '1F   TAXI STAND')).toHaveLength(2);
+    expect(labels.filter(l => l.includes('A01–A20') && l.includes('B01–B20'))).toHaveLength(4);
+    expect(plan.parking[0].y + plan.garage.clearance).toBeLessThan(plan.level - .4);
+    expect(plan.parking[1].y).toBeGreaterThan(plan.floor + 3);
+    expect(plan.garage.back).toBeLessThan(Math.min(...plan.holes.map(h => h.z - h.halfWidth)) - 1);
+    for (const floor of plan.parking) for (const x of [-55, 55]) {
+      expect(line.concourseSurface(station.x + x, plan.left + 4 + (line.platformBend(station)?.(x) ?? 0), floor.y + .4)).toBe(floor.y);
+    }
+  }
   const { ramp } = plan;
   expect(ramp.x).toBeLessThan(0);
   expect(hits(ramp.x, plan.street + .6, ramp.front - 1, new Vector3(1, 0, 0), ramp.half + .5)).toHaveLength(0);

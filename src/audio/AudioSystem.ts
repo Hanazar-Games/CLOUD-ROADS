@@ -637,7 +637,12 @@ export class AudioSystem {
       beep(closing ? 152 : 203, closing ? .42 : 0, .105, .055);
       return;
     }
-    this.stationCueUntil = context.currentTime + (event === 'lift' ? .46 : .26);
+    if (event === 'liftStart') {
+      beep(78, 0, .54, .062);
+      beep(156, .035, .36, .021);
+      return;
+    }
+    this.stationCueUntil = Math.max(this.stationCueUntil, context.currentTime + (event === 'lift' ? .46 : .26));
     if (event === 'security') { beep(1650, 0, .082, .13); beep(1650, .11, .082, .11); }
     else if (event === 'gate') { this.pulse(this.clickGain!, .12 * this.effectsVolume, .04); beep(1170, .025, .18, .14); }
     else { beep(775, 0, .46, .14); beep(1554, 0, .21, .044); }

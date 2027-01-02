@@ -10,7 +10,7 @@ function route(gap: number, stationExits = 4) {
   return new MetroLine({ firstGap: gap, secondGap: gap, track });
 }
 
-it.each(['metro', 'terminal'])('covers the four-level %s reception with a glazed roof above the B1 slab', stationStyle => {
+it.each(['metro', 'terminal'])('covers the six-level %s reception with a glazed roof above the B1 slab', stationStyle => {
   const track = readRailGeometry({ tracks: 8, structure: 'buried', stationStyle });
   const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track }), station = line.stationAt(3);
   const plan = line.hallPlan(station), root = new Group();

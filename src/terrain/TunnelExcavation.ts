@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { railLocal, railWorld } from '../metro/RailFrame';
-import { RAMP_EXTENT } from '../metro/StationRamp';
+import { DEEP_GARAGE_HALF } from '../metro/StationPlaza';
 import type { MetroLine } from '../metro/MetroLine';
 import { AIRPORT_ACCESS } from '../aviation/AirportAccess';
 import { HUB_LAYOUT } from '../aviation/airport-layout.js';
@@ -28,22 +28,32 @@ function airportRamps(originX: number, originZ: number, halfWidth: number): Plan
   return cuts;
 }
 
-function stationRamps(line: MetroLine, originX: number, originZ: number): Plane[][] {
+function stationRamps(line: MetroLine, originX: number, originZ: number, elevation: number): Plane[][] {
   const local = railLocal(originX, originZ);
   const cuts: Plane[][] = [];
-  for (const station of line.stationsIn(local.x - CHUNK_SIZE, local.x + RAMP_EXTENT + 1)) {
-    if (station.roadEnd < local.z || station.roadEnd > local.z + CHUNK_SIZE + 90) continue;
-    const { ramp } = line.hallPlan(station), center = line.centerZ(station.x);
+  for (const station of line.stationsIn(local.x - CHUNK_SIZE - DEEP_GARAGE_HALF, local.x + DEEP_GARAGE_HALF)) {
+    if (station.roadEnd < local.z - 90 || station.roadEnd > local.z + CHUNK_SIZE + 110) continue;
+    const { ramp, garage, parking } = line.hallPlan(station), center = line.centerZ(station.x);
     const point = (dx: number, dz: number) => {
       const along = station.x + ramp.x + dx;
       return { x: ramp.z + dz + line.centerZ(along) - center - local.z, z: local.x - along };
     };
-    const middle = point(0, 0);
-    if (middle.x < -26 || middle.x > CHUNK_SIZE + 26) continue;
-    const cut = (points: { x: number; z: number }[]) => cuts.push(points.map((a, i) => {
+    const cut = (points: { x: number; z: number }[], limits: Plane[] = []) => cuts.push(limits.concat(points.map((a, i): Plane => {
       const b = points[(i + 1) % points.length], x = a.z - b.z, z = b.x - a.x;
       return [x, 0, z, x * a.x + z * a.z];
-    }));
+    })));
+    if (garage.deep) {
+      const top = elevation + parking[0].y + garage.clearance + .28, bottom = elevation + parking[1].y - .32;
+      const front = garage.front - ramp.z - .4, back = garage.back - ramp.z + .4;
+      for (let dx = -garage.half; dx < garage.half; dx += 16) {
+        const a = dx - ramp.x, b = a + 16;
+        const corners = [point(a, back), point(b, back), point(b, front), point(a, front)];
+        if (corners[0].z < 0 || corners[1].z > CHUNK_SIZE || corners.every(p => p.x < 0 || p.x > CHUNK_SIZE)) continue;
+        cut(corners, [[0, 1, 0, top], [0, -1, 0, -bottom]]);
+      }
+    }
+    const middle = point(0, 0);
+    if (middle.x < -26 || middle.x > CHUNK_SIZE + 26 || middle.z < -17 || middle.z > CHUNK_SIZE + 17) continue;
     const radius = ramp.outer + .3;
     cut(Array.from({ length: 24 }, (_, i) => point(radius * Math.sin(i * Math.PI / 12), radius * Math.cos(i * Math.PI / 12))));
     const w = ramp.half + .08, end = ramp.front - ramp.z + .2;
@@ -77,7 +87,7 @@ export function excavateTunnelMouths(data: TerrainData, topology: Uint16Array, r
     }
   }
   const ramps = airportRamps(originX, originZ, accessRoadProfile(options).halfWidth);
-  ramps.push(...stationRamps(line, originX, originZ));
+  ramps.push(...stationRamps(line, originX, originZ, elevation));
   if (!edges.length && !ramps.length) return data;
   const index = new RoadIndex(edges), profile = roadProfile(options), reach = profile.outerHalfWidth + 8;
   const volumes = new Map<number, Plane[][]>();
