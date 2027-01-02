@@ -154,6 +154,15 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
 #metro-dock > summary h2 { display: inline-block; vertical-align: middle; }
 #metro-dock:not([open]) { width: fit-content; padding: 10px 16px; }
 #metro-dock:not([open]) h2 { font-size: 15px; margin: 0; }
+@media (min-width: 640px) and (orientation: landscape) {
+  #metro-dock[open]:has(#rail-departure option[value="airport"]:checked) { width: clamp(244px, 30vw, 380px); }
+}
+@media (orientation: portrait) and (min-height: 640px) {
+  #metro-dock:has(#rail-departure option[value="airport"]:checked) {
+    --dock-top: 40dvh;
+    --dock-bottom: 156px;
+  }
+}
 @media (min-width: 560px) and (max-width: 1160px) {
   #metro-dock[open]:not([hidden]) ~ #walk-hud { left: 16px; transform: none; width: clamp(200px, 100vw - 436px, 330px); }
   #metro-dock:has(~ #walk-hud:not([hidden])) { max-width: calc(100vw - 244px); }

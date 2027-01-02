@@ -6,7 +6,7 @@ import { disposeAircraftObject } from '../aviation/aircraft-models.js';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { detailSurface } from '../render/SurfaceDetail';
 import { RAIL_ORIGIN, RAIL_ROTATION, railLocal, railPose } from './RailFrame';
-import { AIRPORT_PLATFORM_COUNT, BRIDGE_DECK_Y, BRIDGE_MIN_LIFT, CATENARY_MAST_OFFSET, PLATFORM_DEPTH, PLATFORM_HEIGHT, PLATFORM_HEADROOM, TUNNEL_ROOF, type MetroLine, type MetroStation, type MountainTunnel, type RailDepot } from './MetroLine';
+import { AIRPORT_PLATFORM_COUNT, AIRPORT_PLATFORM_SPACING, BRIDGE_DECK_Y, BRIDGE_MIN_LIFT, CATENARY_MAST_OFFSET, PLATFORM_DEPTH, PLATFORM_HEIGHT, PLATFORM_HEADROOM, TUNNEL_ROOF, type MetroLine, type MetroStation, type MountainTunnel, type RailDepot } from './MetroLine';
 import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, DEFAULT_RAIL_TRAFFIC, DEFAULT_METRO_CONSIST, DEFAULT_METRO_MODEL, DEFAULT_RAIL_FREIGHT, DEFAULT_RAIL_TUNING, FREIGHT_LOCOMOTIVE_LENGTH, FREIGHT_MODELS, METRO_MODELS,
   METRO_CABS, METRO_COUPLER_GAP, METRO_NOSE_DEPTH, METRO_ROOF_COLORS, RAIL_BOGIE_FRACTION, RAIL_CARGO_TYPES, cabPartitionDepth, carDoors, inwardDoors, freightForSupply,
   type RailTrafficSettings, type MetroConsist, type MetroModelId, type RailCargo, type RailControls, type RailFreight, type RailKind, type RailRoute, type RailTuning } from './MetroConfig';
@@ -26,6 +26,7 @@ import { StationTransit } from './StationTransit';
 import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { PORTAL_LAMP_LENGTH, RUNNING_LAMP_LENGTH, lightTerminalTube, portalLamps, railTunnelLighting, stationLamps, terminalLamps } from './RailTunnelLighting';
 import { airportRailTunnel } from './AirportRailTunnel';
+import { airportWaitingBay, bayPosts, blockAirportBay, linkPosts, mountAirportSigns } from './AirportPlatform';
 import { createRailSignals, stationDistance } from './RailSignals';
 import { addGangway } from './RailGangway';
 import { addRailCatenary, CONTACT_SHOE_Y, railContactPoint } from './RailCatenary';
@@ -317,6 +318,13 @@ export class MetroWorld {
     const y = body.y - this.elevation;
     if (this.blockTrain(body, x, y, z, this.train)) return true;
     for (const { train } of this.traffic.services) if (this.blockTrain(body, x, y, z, train)) return true;
+    const along = x - this.line.airport.stop;
+    if (along >= -14 && along <= 25 && y > -.35 && y < 3.5) {
+      const offset = z - (this.line.centerZ(this.line.airport.stop, 'airport') - 4.45);
+      const lane = Math.round(offset / AIRPORT_PLATFORM_SPACING);
+      if (lane >= 0 && lane < AIRPORT_PLATFORM_COUNT
+        && blockAirportBay(body, along, offset - lane * AIRPORT_PLATFORM_SPACING, previousX, previousZ)) return true;
+    }
     for (const parked of this.airportPlatforms?.children ?? []) {
       if (!parked.visible || parked.userData.parkedLane === undefined || y < -1 || y > 5) continue;
       for (const car of parked.children) {
@@ -1469,30 +1477,55 @@ export class MetroWorld {
     this.box(concourse, deckLight, length / 2 + 10, 7.58, (first + last) / 2, 12, .045, last - first + 10);
     const sign = this.sign('云海国际机场铁路总站', 18, 1.82);
     if (sign) { sign.rotation.y = Math.PI / 2; sign.position.set(length / 2 + 25.6, 6.65, (first + last) / 2); root.add(sign); }
+    const bay = airportWaitingBay(), transferBoard = this.sign('↑  航站楼换乘', 4.1, .8, '#0f624d');
+    const run = Math.max(0, deck - 14), count = Math.ceil(run / 19);
+    const posts = Array.from({ length: count }, (_, i) => -length / 2 + (i + .5) * run / count);
+    const supports = [...posts.map(x => x - detailCenter), ...bayPosts.map(x => x + detail / 2)];
     for (let lane = 0; lane < AIRPORT_PLATFORM_COUNT; lane++) {
       const center = this.line.centerZ(platformEnd, 'airport', lane), platform = center - 4.45;
       const metroModel = metro[lane], freightModel = freight[lane - metro.length];
       const name = metroModel ? METRO_MODELS[metroModel].name : FREIGHT_MODELS[freightModel].name;
-      const number = this.sign(`${String(lane + 1).padStart(2, '0')}  ${name}`, 5.7, .92);
-      if (number) { number.rotation.y = Math.PI / 2; number.position.set(length / 2 - 6, 3.64, platform); root.add(number); }
+      const marker = length / 2 - 6;
+      const number = this.sign(`${String(lane + 1).padStart(2, '0')}  ${name}`, 3.6, .7);
+      if (number) { number.rotation.y = Math.PI / 2; number.position.set(marker + .096, 3.64, platform); root.add(number); }
+      this.box(structures, beams, marker, 3.64, platform, .16, .83, 3.75);
+      for (const side of [-1, 1]) this.box(structures, concrete, marker, 4.86, platform + side * 1.34, .06, 1.64, .06);
+      const waiting = bay.clone();
+      waiting.userData.detailLane = lane;
+      waiting.position.set(stop - middle, .35, platform);
+      const title = this.sign('', 4.1, .8);
+      if (title && transferBoard) {
+        this.paintPanel(title, 960, 164, (ctx, language) =>
+          drawPlatformTitle(ctx, '机场总站', lane + 1, '1F', metroModel ? '#087971' : '#985325', language));
+        mountAirportSigns(waiting, title, transferBoard);
+      }
+      root.add(waiting);
       this.box(structures, concrete, -link / 2, .18, platform, deck, .35, 4.75);
       this.box(structures, concrete, deck / 2, .18, platform, link, .35, 3.6);
       this.box(structures, yellow, -link / 2, .363, platform + 2.18, deck, .025, .18);
-      this.box(structures, beams, stop - middle - 7, .375, platform, 3.2, .015, 3.1);
       for (const direction of [-1, 1]) this.box(structures, deckLight, length / 2 - 8, .375, platform + direction * .6, 7.5, .02, .06);
-      const posts: number[] = [];
-      const count = Math.max(2, Math.ceil(deck / 25));
-      for (let i = 0; i < count; i++) posts.push(-length / 2 + (i + .5) * deck / count);
       if (this.stationKit) {
-        const fixtures = this.stationKit.build(detail, 4.75, false, lane, undefined, posts.map(x => x - detailCenter));
+        const fixtures = this.stationKit.build(detail, 4.75, false, lane, undefined, supports);
         fixtures.userData.detailLane = lane;
         fixtures.position.set(detailCenter, .365, platform); root.add(fixtures);
       }
       this.box(structures, glass, -link / 2, 5.78, platform, deck, .26, 5.16);
+      this.box(structures, beams, deck / 2, 5.78, platform, link, .26, 3.94);
+      for (const side of [-1, 1]) {
+        this.box(structures, concrete, -link / 2, 5.56, platform + side * 2.28, deck, .18, .45);
+        this.box(structures, glass, deck / 2, 5.54, platform + side * 1.84, link, .24, .24);
+      }
+      for (const d of linkPosts) {
+        this.box(structures, beams, stop - middle + d, 3, platform - 1.62, .2, 5.35, .21);
+        this.box(structures, deckLight, stop - middle + d, 5.61, platform, 1.15, .06, .48);
+      }
       for (const x of posts) {
         this.box(structures, beams, x, 3.04, platform - 1.67, .24, 5.45, .24);
-        this.box(structures, deckLight, x, 5.61, platform, 2.4, .06, .24);
-        if (!this.stationKit || x + 3.2 < detailCenter - detail / 2) this.box(structures, beams, x + 2.1, .82, platform - 1.1, 2.2, .13, .66);
+        this.box(structures, concrete, x, 4.75, platform - .84, .17, 2.32, .16).rotation.x = .81;
+        this.box(structures, beams, x, 5.54, platform, .32, .18, 4.42);
+        for (const dz of [-1.25, 0, 1.25]) this.box(structures, deckLight, x, 5.43, platform + dz, .25, .055, .25);
+        if (x + 3.2 < stop - middle - 14 && (!this.stationKit || x + 3.2 < detailCenter - detail / 2))
+          this.box(structures, beams, x + 2.1, .82, platform - 1.1, 2.2, .13, .66);
       }
       const parked = new Group();
       parked.userData.parkedLane = lane;

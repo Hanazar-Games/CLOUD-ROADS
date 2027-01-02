@@ -10,7 +10,7 @@ type Interior = {
   frame: Material; trim: Material; light: Material; steel: Material;
 };
 
-function seatShell() {
+export function seatShell() {
   const section = new Shape();
   section.moveTo(-.08, .94);
   section.quadraticCurveTo(-.01, .82, 0, .6);

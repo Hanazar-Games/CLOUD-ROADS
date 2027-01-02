@@ -91,6 +91,37 @@ test('curved escalators keep the step edges at the same mileage across the entir
   } finally { disposeAircraftObject(root); world.dispose(); }
 });
 
+test.each([14, 56.8, 632])('airport waiting bays fit %i m platforms and leave the centre aisle clear without GLBs', length => {
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, bayLength: length });
+  const world = new MetroWorld(new Scene(), 0, line);
+  const root = world['createAirportPlatforms']();
+  try {
+    root.updateMatrixWorld(true);
+    const bays = root.getObjectsByProperty('name', 'airport-waiting-bay');
+    expect(bays).toHaveLength(10);
+    for (const lane of [0, 9]) {
+      const { accessX, y, z } = line.departure('airport', undefined, 1, lane);
+      const bay = bays[lane], bounds = new Box3().setFromObject(bay);
+      expect(bounds.min.x).toBeGreaterThanOrEqual(line.airport.platformStart);
+      expect(bounds.max.z).toBeLessThan(z + 2.45);
+      expect(bounds.min.z).toBeGreaterThan(z - 2.45);
+      const eye = new Vector3(accessX, y + 1.65, z);
+      expect(new Raycaster(eye, new Vector3(-1, 0, 0), 0, 13).intersectObject(bay)).toHaveLength(0);
+      const behind = railWorld(accessX - 8, z);
+      expect(world.constrainWalker({ ...behind, y }, behind.x)).toBe(false);
+      const seat = railWorld(accessX - 8, z - 1.25);
+      expect(world.constrainWalker({ ...seat, y }, behind.x)).toBe(true);
+      for (const [along, across] of [[-3, -2.05], [5, -1.62], [15, -1.62], [24, -1.62]]) {
+        const fixture = railWorld(accessX + along, z + across);
+        expect(world.constrainWalker({ ...fixture, y }, behind.x)).toBe(true);
+        expect(world.constrainWalker({ ...fixture, y: y + 6 }, behind.x)).toBe(false);
+      }
+      const hit = new Raycaster(new Vector3(accessX - 8, y + 1.2, z - 1.25), new Vector3(0, -1, 0)).intersectObject(bay)[0];
+      expect(hit?.point.y - y).toBeCloseTo(.48, 1);
+    }
+  } finally { disposeAircraftObject(root); world.dispose(); }
+});
+
 test.each([1, 3, 9])('a %i-car terminal has visible station names and clear access to the airport lift', cars => {
   const consist = { ...DEFAULT_METRO_SETTINGS.consist, cars, carLength: 14 };
   const line = new MetroLine(serviceLayout({ ...DEFAULT_METRO_SETTINGS, consist }));

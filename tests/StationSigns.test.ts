@@ -144,6 +144,31 @@ test('shares identical signs within a station and repaints each shared texture o
   world.dispose();
 });
 
+test('all ten airport arrivals face their numbered overhead sign and share it with the waiting bay', () => {
+  const line = new MetroLine(serviceLayout(DEFAULT_METRO_SETTINGS));
+  const world = new MetroWorld(new Scene(), 0, line);
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  const root = world['createAirportPlatforms']();
+  try {
+    root.updateMatrixWorld(true);
+    const bays = root.getObjectsByProperty('name', 'airport-waiting-bay');
+    expect(bays).toHaveLength(AIRPORT_METRO_MODELS.length + AIRPORT_FREIGHT_MODELS.length);
+    for (const [lane, bay] of bays.entries()) {
+      const { accessX, y, z, heading } = line.departure('airport', undefined, 1, lane, world.train.length);
+      const signs = bay.getObjectsByProperty('name', 'airport-platform-title') as NonNullable<ReturnType<MetroWorld['sign']>>[];
+      expect(signs).toHaveLength(2);
+      expect(signs[0].material).toBe(signs[1].material);
+      const { labels } = signs[0].material.map!.image as ReturnType<typeof canvas>;
+      expect(labels).toEqual(expect.arrayContaining(['机场总站', 'Airport terminal', String(lane + 1), '站台']));
+      const eye = new Vector3(accessX, y + 1.65, z);
+      const target = signs[0].getWorldPosition(new Vector3()).sub(eye);
+      const forward = new Vector3(Math.sin(heading), 0, -Math.cos(heading));
+      expect(forward.dot(target.clone().normalize())).toBeGreaterThan(.94);
+      expect(new Raycaster(eye, target.normalize(), 0, 9).intersectObject(root)[0].object).toBe(signs[0]);
+    }
+  } finally { disposeAircraftObject(root); world.dispose(); }
+});
+
 test('platform maps show the two adjoining stops in viewing order and update with the language', () => {
   const line = new MetroLine(), scene = new Scene(), world = new MetroWorld(scene, 0, line);
   const station = line.stationAt(8), update = () => world.update({ x: 0, z: 0 }, railPose(line.track(station.x)));

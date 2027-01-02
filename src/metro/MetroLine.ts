@@ -1546,7 +1546,7 @@ export class MetroLine {
     }
     if (place === 'airport') {
       const { stop } = this.airport, x = stop - length / 2;
-      return { x, y: .35, z: this.centerZ(stop, 'airport', lane) - 4.45, route: 'airport' as const, heading: Math.PI, direction, accessX: stop };
+      return { x, y: .35, z: this.centerZ(stop, 'airport', lane) - 4.45, route: 'airport' as const, heading: Math.PI * 1.5, direction, accessX: stop };
     }
     if (place === 'station') {
       const { lobby, left, street, reception } = this.hallPlan(station);

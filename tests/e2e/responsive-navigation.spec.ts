@@ -27,6 +27,21 @@ for (const [width, height] of [[320, 240], [390, 450], [640, 360], [390, 844]]) 
   });
 }
 
+test('the airport departure sheet leaves the platform title visible and boarding accessible', async ({ page }) => {
+  await page.goto('/?seed=CLOUD-ROAD-001');
+  await page.locator('#metro-toggle').click();
+  await expect(page.locator('#rail-departure')).toHaveValue('airport');
+  for (const [width, height] of [[1024, 768], [844, 390], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const dock = (await page.locator('#metro-dock').boundingBox())!;
+    if (width > height) expect(dock.x).toBeGreaterThan(width / 2 + height * .2);
+    else expect(dock.y).toBeGreaterThan(height * .37);
+    await page.locator('#metro-board').click({ trial: true });
+    await expect(page.locator('#metro-board')).toBeInViewport({ ratio: 1 });
+    expect(await page.locator('#metro-dock').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+});
+
 test('overflow navigation keeps keyboard access to settings and release notes', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 450 });
   await page.goto('/?seed=CLOUD-UI-KEYBOARD');
