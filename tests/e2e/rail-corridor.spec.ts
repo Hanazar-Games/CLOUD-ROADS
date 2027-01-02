@@ -76,6 +76,9 @@ test('freight without contact wires selects a diesel locomotive and can move on 
   await page.locator('#metro-config').click();
   await page.getByText('轨道生成', { exact: true }).first().click();
   await page.locator('#rail-supply').selectOption('none');
+  await expect(page.locator('#rail-sidingInterval')).toHaveValue('0');
+  await expect(page.locator('#rail-sidingOffset')).toBeDisabled();
+  await page.locator('#rail-sidingInterval').fill('3');
   await page.locator('#rail-sidingOffset').fill('');
   await page.locator('#rail-sidingInterval').fill('0');
   await expect(page.locator('#rail-sidingOffset')).toBeDisabled();

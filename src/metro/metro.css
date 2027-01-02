@@ -186,11 +186,11 @@ body.metro-driving #app > :not(#world) { visibility: hidden; }
   #metro-dock:has(~ #walk-hud #station-lift:not([hidden])) { --station-space: 184px; }
   #metro-dock[open]:has(#rail-levels:not([hidden])):has(~ #walk-hud #station-lift[hidden]) {
     --dock-top: min(53dvh, 100dvh - 436px);
-    max-height: calc(100dvh - var(--dock-top) - var(--dock-bottom) - 74px);
+    max-height: calc(100dvh - var(--dock-top) - var(--dock-bottom) - 104px);
     padding: 12px;
     scroll-padding-bottom: 70px;
   }
-  #metro-dock[open]:not([hidden]):has(#rail-levels:not([hidden])) ~ #walk-hud #station-departures { display: none; }
+  #metro-dock[open]:not([hidden]):has(#rail-levels:not([hidden])) ~ #walk-hud > :is(strong, #walking-speed) { display: none; }
   #metro-dock[open]:has(#rail-levels:not([hidden])) .metro-dock-actions {
     grid-template-columns: 1fr 1fr 1.3fr; bottom: -12px; margin: 10px -12px -12px; padding: 8px 12px;
   }

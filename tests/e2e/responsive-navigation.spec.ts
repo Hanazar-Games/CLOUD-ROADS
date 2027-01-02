@@ -39,6 +39,7 @@ test('opens the six-level taxi plaza with public shortcuts and two departure tra
     await expect(page.locator('#station-hint')).toContainText('1F 接待厅');
     await page.locator('#rail-taxi').click();
     await expect(page.locator('#station-hint')).toContainText('车库 B3 / B4');
+    await expect(page.locator('#station-departures')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
   await page.locator('#rail-departure').selectOption('mainline');
