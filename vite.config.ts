@@ -19,5 +19,8 @@ function multiplayerRooms(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [multiplayerRooms()],
-  test: { include: ['tests/**/*.test.ts'] },
+  test: {
+    include: ['tests/**/*.test.ts'],
+    testTimeout: process.env.CI ? 15_000 : 5_000,
+  },
 });
