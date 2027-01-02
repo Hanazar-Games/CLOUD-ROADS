@@ -3,12 +3,13 @@ import { translate, type Language } from '../i18n/Localization';
 import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { stationPlazaModel } from './StationPlazaModel';
+import type { PlatformGuide } from './StationSigns';
 import { bendPlatformMeshes } from './MetroStationKit';
 import { GATE_LANES, GATE_OPEN, liftDestination, liftDirections, liftDoorSide, liftLevels, type StationTransit } from './StationTransit';
 import { PLATFORM_HEADROOM, type MetroLine, type MetroStation } from './MetroLine';
 
 type Departures = { departure: string; standing: string; next: string };
-type Sign = (label: string, width: number, height: number, background?: string) => Mesh | undefined;
+type Sign = (label: string, width: number, height: number, background?: string, guide?: PlatformGuide) => Mesh | undefined;
 
 export function stationHall(parent: Group, line: MetroLine, station: MetroStation, sign: Sign, trainLength: number) {
   const animate: ((state?: StationTransit) => void)[] = [];
@@ -54,8 +55,9 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   };
   const signAngle = (x: number, angle: number) => !bend || Math.abs(angle) === Math.PI / 2
     ? angle : angle - Math.atan(bend(x + .5) - bend(x - .5));
-  const label = (text: string, x: number, y: number, z: number, width: number, angle = 0, bg = '#173947', height = width / 5) => {
-    const board = sign(text, width, height, bg);
+  const label = (text: string, x: number, y: number, z: number, width: number, angle = 0, bg = '#173947', height = width / 5,
+    guide?: PlatformGuide) => {
+    const board = sign(text, width, height, bg, guide);
     if (!board) return;
     board.name = 'rail-wayfinding';
     board.position.set(x, y, z + (bend?.(x) ?? 0));
@@ -230,9 +232,11 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     for (let z = Math.ceil((l - left) / 2) * 2 + left; z < r; z += 2)
       box(joint, (a + b) / 2, level + .024, z, b - a, .008, .022);
   });
+  const hasEscalator = (end: number) => line.trackCount >= 6 || trainLength > 200 || end < 0;
+  const wayOut = '↑  ' + waiting + '  候车厅 · ' + lobbyFloor + '  出口';
   for (const [index, gap] of openings.entries()) {
     const number = Math.floor(index / 2) + 1;
-    const powered = line.trackCount >= 6 || trainLength > 200 || gap.start < 0;
+    const powered = hasEscalator(gap.start);
     const signX = Math.sign(gap.end), x1 = signX > 0 ? gap.start : gap.end, x2 = signX > 0 ? gap.end : gap.start;
     const mid = (x1 + x2) / 2, run = gap.end - gap.start;
     const split = powered && signX > 0;
@@ -254,7 +258,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     box(light, marker, floor + 2.94, gap.z, .14, .032, 2.78);
     for (const edge of [-1.46, 1.46])
       box(silver, marker, (floor + 3.65 + level) / 2, gap.z + edge, .052, level - floor - 3.65, .052);
-    label('↑  ' + waiting + '  候车 · 出站', marker - signX * .08, floor + 3.32, gap.z, 3.04, -signX * Math.PI / 2, '#10644e');
+    label(wayOut, marker - signX * .08, floor + 3.32, gap.z, 3.04, -signX * Math.PI / 2, '#10644e', .61, powered ? '扶梯' : '楼梯');
     box(trim, x2, level + 2.9, gap.z, .1, .78, 3.67);
     const post = lobby - level - 3.26;
     for (const side of [-1, 1]) box(silver, x2, lobby - post / 2, gap.z + side * 1.42, .045, post, .045);
@@ -473,9 +477,10 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       box(frame, along, floor + 3.02, approach, .13, .96, 2.62);
       box(mint, along, floor + 2.55, approach, .14, .032, 2.54);
       label('↑  电梯  ·  ' + lobbyFloor + '  出口', along + end * .078, floor + 3.02, approach, 2.48,
-        end * Math.PI / 2, '#0f624d', .55);
+        end * Math.PI / 2, '#0f624d', .81, '电梯');
       if (compact && timetable) mount(timetable, along - end * .078, floor + 3.02, approach, 2.48, -end * Math.PI / 2);
-      else label('↑  ' + waiting + '  候车 · 出站', along - end * .078, floor + 3.02, approach, 2.48, -end * Math.PI / 2, '#10644e', .55);
+      else label(wayOut, along - end * .078, floor + 3.02, approach, 2.48,
+        -end * Math.PI / 2, '#10644e', .81, hasEscalator(end) ? '扶梯' : '楼梯');
       const a = lift.x + end * .59, landing = end * (openings[1].start - .97);
       if (end * (landing - a) < .15) continue;
       for (const dz of [-.078, 0, .078])

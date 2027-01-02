@@ -11,7 +11,7 @@ const dark = new Color(0x162530);
 type Sign = (text: string, width: number, height: number, background?: string, color?: string) => Mesh | undefined;
 type Face = { x: number; lane: number; direction: 1 | -1; aspect: number };
 
-function stationDistance(line: MetroLine, from: number, to: number, lane: number) {
+export function stationDistance(line: MetroLine, from: number, to: number, lane: number) {
   const steps = Math.max(1, Math.ceil(Math.abs(to - from) / 32)), step = (to - from) / steps;
   let distance = 0, y = line.railY(from, 'main', lane), z = line.centerZ(from, 'main', lane);
   for (let i = 1; i <= steps; i++) {

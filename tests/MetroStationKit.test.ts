@@ -91,7 +91,7 @@ test('curved escalators keep the step edges at the same mileage across the entir
   } finally { disposeAircraftObject(root); world.dispose(); }
 });
 
-test.each([1, 3])('a %i-car terminal has visible station names and clear access to the airport lift', cars => {
+test.each([1, 3, 9])('a %i-car terminal has visible station names and clear access to the airport lift', cars => {
   const consist = { ...DEFAULT_METRO_SETTINGS.consist, cars, carLength: 14 };
   const line = new MetroLine(serviceLayout({ ...DEFAULT_METRO_SETTINGS, consist }));
   const world = new MetroWorld(new Scene(), 0, line, consist);
@@ -103,9 +103,10 @@ test.each([1, 3])('a %i-car terminal has visible station names and clear access 
   const root = world['terminalPlatform']();
   try {
     const signs = root.children.filter(node => node.userData.text?.includes('中央航站楼'));
-    expect(signs).toHaveLength(2);
+    expect(signs).toHaveLength(cars === 9 ? 4 : 2);
+    expect(new Set(signs.map(node => (node as Mesh).material)).size).toBe(1);
     for (const sign of signs) {
-      const half = (sign as Mesh<PlaneGeometry>).geometry.parameters.width / 2;
+      const half = (sign as Mesh<PlaneGeometry>).geometry.parameters.width * sign.scale.x / 2;
       expect(Math.abs(sign.position.x) - half).toBeGreaterThan(2.2);
       expect(Math.abs(sign.position.x) + half).toBeLessThan(world.train.length / 2);
     }

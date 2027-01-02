@@ -9,6 +9,7 @@ const labels: Record<string, [string, string, string, string]> = {
   盘旋车道: ['Spiral ramp', '螺旋スロープ', '나선형 경사로', 'Rampa en espiral'],
   检票后换乘: ['Beyond gates', '改札内で乗換', '개찰 후 환승', 'Tras los tornos'],
   当前层: ['You are here', '現在階', '현재 층', 'Planta actual'],
+  本站: ['You are here', '当駅', '현재 역', 'Está aquí'],
   公共电梯: ['Public lift', '一般用エレベーター', '공용 승강기', 'Ascensor público'],
   售票口: ['Tickets', 'きっぷ売り場', '매표소', 'Taquilla'],
   限高: ['Clearance', '高さ制限', '높이 제한', 'Altura máx.'],
@@ -95,25 +96,120 @@ export function drawPlatformNumber(ctx: CanvasRenderingContext2D, number: number
   }
 }
 
-export function drawPlatformMap(ctx: CanvasRenderingContext2D, stops: string[], accent: string, language: Language) {
-  ctx.fillStyle = '#f1f5ef';
-  ctx.fillRect(0, 0, 768, 144);
+export function drawPlatformTitle(ctx: CanvasRenderingContext2D, name: string, number: number | 'T1', floor: string, accent: string, language: Language) {
+  ctx.fillStyle = '#102d40';
+  ctx.fillRect(0, 0, 960, 164);
   ctx.fillStyle = accent;
-  ctx.fillRect(0, 0, 768, 9);
-  if (stops[0]) ctx.fillRect(0, 98, 384, 10);
-  if (stops[2]) ctx.fillRect(384, 98, 384, 10);
+  ctx.fillRect(0, 0, 152, 164);
+  ctx.fillRect(791, 0, 169, 164);
+  ctx.fillStyle = '#f4faf6';
+  const y = floor ? 19 : 42;
+  ctx.beginPath(); ctx.roundRect(39, y, 74, 73, 16); ctx.fill();
+  ctx.fillStyle = accent;
+  ctx.fillRect(47, y + 13, 58, 28);
+  for (const x of [54, 98]) {
+    ctx.beginPath(); ctx.arc(x, y + 56, 6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#f4faf6';
+  ctx.fillRect(73, y + 13, 6, 28);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.font = 'bold 43px sans-serif';
+  if (floor) ctx.fillText(floor, 76, 128, 134);
+  ctx.font = 'bold 94px sans-serif';
+  ctx.fillText(String(number), 875, 61, 143);
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText(stationSignText(number === 'T1' ? '航站楼' : '站台', language), 875, 132, 145);
+  ctx.fillStyle = '#adcfda';
+  ctx.font = '600 37px sans-serif';
+  ctx.fillText(stationSignText(name, language === 'zh-CN' ? 'en' : 'zh-CN'), 471, 130, 585);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 84px sans-serif';
+  ctx.fillText(stationSignText(name, language), 471, 59, 594);
+}
+
+export function drawPillarNumber(ctx: CanvasRenderingContext2D, number: number, floor: string, accent: string) {
+  ctx.fillStyle = '#102d40';
+  ctx.fillRect(0, 0, 128, 192);
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, 134, 128, 58);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 122px sans-serif';
+  ctx.fillText(String(number), 64, 71, 110);
+  ctx.font = 'bold 43px sans-serif';
+  ctx.fillText(floor, 64, 166, 112);
+}
+
+export type PlatformGuide = '电梯' | '扶梯' | '楼梯';
+
+export function drawPlatformGuide(ctx: CanvasRenderingContext2D, height: number, guide: PlatformGuide,
+  floors: { waiting: string; lobby: string }, language: Language) {
+  ctx.fillStyle = '#102d40';
+  ctx.fillRect(0, 0, 600, height);
+  ctx.fillStyle = '#087156';
+  ctx.fillRect(411, 0, 189, height);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.save();
+  ctx.translate(0, height * .32);
+  ctx.beginPath();
+  ctx.moveTo(42, -31); ctx.lineTo(72, 0); ctx.lineTo(12, 0); ctx.fill();
+  ctx.fillRect(35, -3, 14, 36);
+  if (guide === '电梯') {
+    ctx.beginPath(); ctx.roundRect(92, -32, 75, 67, 8); ctx.fill();
+    ctx.fillStyle = '#102d40';
+    for (const x of [100, 133]) ctx.fillRect(x, -24, 26, 59);
+  } else if (guide === '扶梯') {
+    ctx.beginPath(); ctx.arc(124, -22, 8, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillRect(116, -10, 16, 23);
+    ctx.beginPath();
+    ctx.moveTo(88, 18); ctx.lineTo(108, 18); ctx.lineTo(149, -23); ctx.lineTo(172, -23);
+    ctx.lineTo(172, -8); ctx.lineTo(155, -8); ctx.lineTo(114, 33); ctx.lineTo(88, 33); ctx.fill();
+  } else {
+    for (let i = 0; i < 4; i++) ctx.fillRect(88 + i * 21, 21 - i * 16, 21, 12 + i * 16);
+  }
+  ctx.restore();
+  const size = height > 140 ? 49 : 37;
+  ctx.font = 'bold ' + size + 'px sans-serif';
+  ctx.fillText(stationSignText(guide, language), 96, height * .78, 175);
+  for (const [x, floor, label] of [[298, floors.waiting, '候车厅'], [505, floors.lobby, '出口']] as const) {
+    ctx.font = 'bold ' + Math.round(height * .53) + 'px sans-serif';
+    ctx.fillText(floor, x, height * .33, 166);
+    ctx.font = 'bold ' + size + 'px sans-serif';
+    ctx.fillText(stationSignText(label, language), x, height * .78, 176);
+  }
+}
+
+type MapStop = { name: string; distance: number };
+
+export function drawPlatformMap(ctx: CanvasRenderingContext2D, stops: (MapStop | undefined)[], accent: string, language: Language) {
+  ctx.fillStyle = '#f5f8f2';
+  ctx.fillRect(0, 0, 960, 180);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 32px sans-serif';
+  ctx.fillText(stationSignText('本站', language), 480, 28, 255);
+  for (const i of [0, 2]) {
+    const stop = stops[i];
+    if (!stop) continue;
+    const km = (stop.distance / 1000).toFixed(1) + ' km';
+    ctx.fillText(i === 0 ? '← ' + km : km + ' →', i === 0 ? 154 : 806, 28, 277);
+    ctx.fillRect(i === 0 ? 154 : 480, 135, 326, 12);
+  }
   for (const [i, stop] of stops.entries()) {
     if (!stop) continue;
-    const here = i === 1, x = 119 + 265 * i;
-    ctx.fillStyle = here ? '#112e3c' : '#405662';
-    ctx.font = here ? 'bold 43px sans-serif' : 'bold 30px sans-serif';
-    ctx.fillText(stationSignText(stop, language), x, 50, here ? 268 : 218);
-    for (const [radius, color] of [[here ? 25 : 16, accent], [here ? 15 : 9, '#f1f5ef']] as const) {
+    const here = i === 1, x = 154 + 326 * i;
+    ctx.fillStyle = '#102d40';
+    ctx.font = here ? 'bold 55px sans-serif' : 'bold 42px sans-serif';
+    ctx.fillText(stationSignText(stop.name, language), x, 83, here ? 324 : 278);
+    for (const [radius, color] of [[here ? 29 : 19, accent], [here ? 16 : 11, '#f5f8f2']] as const) {
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(x, 103, radius, 0, Math.PI * 2);
+      ctx.arc(x, 141, radius, 0, Math.PI * 2);
       ctx.fill();
     }
   }

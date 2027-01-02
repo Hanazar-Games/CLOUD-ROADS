@@ -1,4 +1,4 @@
-import { Group, Mesh, Raycaster, Scene, Vector3 } from 'three';
+import { Group, InstancedMesh, Matrix4, Mesh, Raycaster, Scene, Vector3 } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 import { translate } from '../src/i18n/Localization';
@@ -183,6 +183,83 @@ test('each boarding platform identifies its own number and level above the secon
       expect(Math.cos(badge.rotation.y) * line.platformSide(lane, station.id)).toBeGreaterThan(.95);
       expect(badge.position.y - plan.floor).toBeGreaterThan(1.9);
     }
+  } finally { disposeAircraftObject(root); world.dispose(); }
+});
+
+test('boarding signs separate the station name, level and platform number and repeat them on the pillars', () => {
+  const line = new MetroLine(serviceLayout(DEFAULT_METRO_SETTINGS)), station = line.stationAt(0);
+  const world = new MetroWorld(new Scene(), 0, line), plan = line.hallPlan(station);
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  const root = world['createStation'](station);
+  try {
+    const titles = root.getObjectsByProperty('name', 'metro-platform-sign') as Mesh[];
+    const pillars = root.getObjectsByProperty('name', 'metro-platform-pillar-signs') as InstancedMesh[];
+    const image = (m: Mesh) => (m as NonNullable<ReturnType<MetroWorld['sign']>>).material.map!.image as ReturnType<typeof canvas>;
+    expect(titles).toHaveLength(plan.platforms.length);
+    for (const [i, { lane }] of plan.platforms.entries()) {
+      const number = String(line.platformNumber(lane));
+      expect(image(titles[i]).labels).toEqual(expect.arrayContaining([station.name, 'Yunhai 001', number, '站台', plan.floors.platform]));
+      expect(pillars[i].count).toBe(6);
+      expect(image(pillars[i]).labels).toEqual(expect.arrayContaining([number, plan.floors.platform]));
+      const transform = new Matrix4();
+      for (let j = 0; j < pillars[i].count; j++) {
+        pillars[i].getMatrixAt(j, transform);
+        const facing = new Vector3(0, 0, 1).transformDirection(transform);
+        if (j % 3 === 0) expect(facing.z * line.platformSide(lane, station.id)).toBeGreaterThan(.9);
+        else expect(facing.x * (j % 3 === 1 ? -1 : 1)).toBeGreaterThan(.9);
+      }
+    }
+  } finally { disposeAircraftObject(root); world.dispose(); }
+});
+
+test('route arrows and distances reverse with the platform and omit unreachable neighbours', () => {
+  const line = new MetroLine(serviceLayout(DEFAULT_METRO_SETTINGS));
+  const world = new MetroWorld(new Scene(), 0, line);
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  for (const id of [0, 1]) {
+    const root = world['createStation'](line.stationAt(id));
+    try {
+      const maps = root.getObjectsByProperty('name', 'metro-platform-map') as Mesh[];
+      const distances = maps.map(m => {
+        const { labels } = (m as NonNullable<ReturnType<MetroWorld['sign']>>).material.map!.image as ReturnType<typeof canvas>;
+        return labels.filter(label => label.includes(' km'));
+      });
+      if (!id) {
+        expect(distances[0]).toHaveLength(2);
+        expect(distances[1]).toHaveLength(1);
+        expect(distances[1][0]).toMatch(/ km →$/);
+        expect(distances[3][0]).toMatch(/^← /);
+      } else {
+        expect(distances[1]).toHaveLength(2);
+        expect(distances[1][0].slice(2)).toBe(distances[2][1].slice(0, -2));
+        expect(distances[1][1].slice(0, -2)).toBe(distances[2][0].slice(2));
+      }
+    } finally { disposeAircraftObject(root); }
+  }
+  world.dispose();
+});
+
+test.each(['buried', 'viaduct'] as const)('platform guides distinguish the waiting and exit floors in a %s station', structure => {
+  const line = new MetroLine({ firstGap: 1400, secondGap: 1400, track: { ...DEFAULT_RAIL_GEOMETRY, structure } });
+  const station = line.stationAt(8), plan = line.hallPlan(station);
+  const world = new MetroWorld(new Scene(), 0, line);
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  const root = world['createStation'](station);
+  try {
+    const boards = root.getObjectsByProperty('name', 'rail-wayfinding') as NonNullable<ReturnType<MetroWorld['sign']>>[];
+    const labels = (b: typeof boards[number]) => (b.material.map!.image as ReturnType<typeof canvas>).labels;
+    const guides = boards.filter(board => labels(board).includes('候车厅') && labels(board).includes('出口'));
+    expect(guides.length).toBeGreaterThanOrEqual(plan.openings.length + 2 * plan.platformLifts.length);
+    for (const board of guides)
+      expect(labels(board)).toEqual(expect.arrayContaining([plan.floors.waiting, plan.floors.lobby]));
+    const lifts = guides.filter(board => labels(board).includes('电梯'));
+    expect(lifts).toHaveLength(plan.platformLifts.length * 2);
+    expect(lifts[0].material).toBe(lifts[1].material);
+    expect(guides.some(board => labels(board).includes('扶梯'))).toBe(true);
+    const material = lifts[0].material, version = material.map!.version;
+    for (const board of lifts) world['signUpdates'].get(board.material)!('en');
+    expect(material.map!.version).toBe(version + 1);
+    expect(labels(lifts[0])).toEqual(expect.arrayContaining(['Lift', 'Waiting hall', 'Exit']));
   } finally { disposeAircraftObject(root); world.dispose(); }
 });
 

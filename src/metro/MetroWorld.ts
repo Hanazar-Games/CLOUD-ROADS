@@ -21,12 +21,12 @@ import { HALL_HALF, railBoreLining, terminalVault } from './RailBore';
 import { RailTunnelLand, type RailLandscape } from './RailTunnelLand';
 import { stationHall } from './StationHall';
 import { PLATFORM_INTERIOR_HALF, platformInterior, terminalSeatOffset } from './PlatformInterior';
-import { drawPlatformMap, drawPlatformNumber, drawStationLabel, stationSignText } from './StationSigns';
+import { drawPillarNumber, drawPlatformGuide, drawPlatformMap, drawPlatformNumber, drawPlatformTitle, drawStationLabel, stationSignText } from './StationSigns';
 import { StationTransit } from './StationTransit';
 import { TunnelLightStrip } from '../tunnel/TunnelLightStrip';
 import { PORTAL_LAMP_LENGTH, RUNNING_LAMP_LENGTH, lightTerminalTube, portalLamps, railTunnelLighting, stationLamps, terminalLamps } from './RailTunnelLighting';
 import { airportRailTunnel } from './AirportRailTunnel';
-import { createRailSignals } from './RailSignals';
+import { createRailSignals, stationDistance } from './RailSignals';
 import { addGangway } from './RailGangway';
 import { addRailCatenary, CONTACT_SHOE_Y, railContactPoint } from './RailCatenary';
 import { RailTraffic } from './RailTraffic';
@@ -880,12 +880,20 @@ export class MetroWorld {
     platformInterior(root, hall, { center: 4.9, floor: 0, half: 3.24, side: -1, length, foot: Math.min(14, length / 2),
       shaft: { start: -2.175, end: 2.175 }, seats: [-offset, offset], roof: 4.91,
       frame: metal, trim: teal, light, steel: stone });
-    for (const x of [-offset, offset]) {
-      this.box(hall, metal, x, 2.36, 7.72, 4.1, .95, .15);
-      this.box(hall, light, x, 1.9, 7.63, 3.98, .04, .05);
-      const name = this.sign('中央航站楼   T1', 3.98, .81);
-      if (name) { name.position.set(x, 2.36, 7.63); name.rotation.y = Math.PI; root.add(name); }
-    }
+    const terminalName = this.sign('中央航站楼   T1', 3.98, .81);
+    if (terminalName) this.paintPanel(terminalName, 960, 164, (ctx, language) =>
+      drawPlatformTitle(ctx, this.line.terminal.name, 'T1', '', '#087971', language));
+    const nameplate = (x: number, y: number, z: number, width: number, height: number) => {
+      this.box(hall, metal, x, y, z + .09, width + .12, height + .14, .15);
+      this.box(hall, light, x, y - height / 2 - .055, z, width, .04, .05);
+      if (!terminalName) return;
+      const name = terminalName.clone();
+      name.position.set(x, y, z);
+      name.rotation.y = Math.PI;
+      name.scale.set(width / 3.98, height / .81, 1);
+      root.add(name);
+    };
+    for (const x of [-offset, offset]) nameplate(x, 2.36, 7.63, 3.98, .81);
     for (let x = -reach; x <= reach; x += 10) {
       this.box(hall, metal, x, 4.78, 4.84, .18, .28, 6.35);
       if (Math.abs(x) > PLATFORM_INTERIOR_HALF) this.box(hall, light, x, 4.63, 3.2, 9.7, .08, .22);
@@ -893,8 +901,7 @@ export class MetroWorld {
       this.box(hall, stone, x, 2.32, 7.78, .58, 4.64, .63);
       this.box(hall, teal, x, 1.89, 7.76, .61, .41, .69);
       if (x % 40 === 0) {
-        const sign = this.sign('中央航站楼   T1', 5.9, .94);
-        if (sign) { sign.position.set(x, 2.21, 7.32); sign.rotation.y = Math.PI; root.add(sign); }
+        nameplate(x, 2.21, 7.32, 5.9, .94);
       } else {
         this.box(hall, metal, x, .45, 6.97, 3.45, .12, .63);
         this.box(hall, metal, x, .79, 7.24, 3.45, .63, .1);
@@ -1943,16 +1950,28 @@ export class MetroWorld {
       const accent = '#' + trim.color.getHexString(), number = this.line.platformNumber(lane);
       const back = center - side * (platformWidth / 2 - .393);
       const angle = (x: number) => (side < 0 ? Math.PI : 0) - Math.atan(bend ? bend(x + .5) - bend(x - .5) : 0);
+      const pillar = posts.length && this.sign('', .47, .705);
+      if (pillar && pillar.material.map) {
+        this.paintPanel(pillar, 128, 192, ctx => drawPillarNumber(ctx, number, floors.platform, accent));
+        const faces = new InstancedMesh(pillar.geometry, pillar.material, posts.length * 3);
+        faces.name = 'metro-platform-pillar-signs';
+        const matrix = new Matrix4();
+        let index = 0;
+        for (const x of posts) {
+          this.box(structure, trim, x, near.y + 2.58, pillarZ, .568, .79, .568);
+          for (const end of [0, -1, 1]) {
+            const along = x + end * .29;
+            matrix.makeRotationY(end ? end * Math.PI / 2 : angle(x));
+            matrix.setPosition(along, near.y + 2.58, pillarZ + (end ? 0 : side * .29) + (bend?.(along) ?? 0));
+            faces.setMatrixAt(index++, matrix);
+          }
+        }
+        parent.add(faces);
+      }
       const badge = seats.length > 1 && this.sign('', 2.1, 1.4);
-      if (badge && badge.material.map) {
-        const x = seats[0], texture = badge.material.map, canvas = texture.image as HTMLCanvasElement;
-        canvas.width = 480; canvas.height = 320;
-        const paint = (language: Language) => {
-          drawPlatformNumber(canvas.getContext('2d')!, number, floors.platform, accent, language);
-          texture.needsUpdate = true;
-        };
-        paint(document.documentElement.lang as Language);
-        this.signUpdates.set(badge.material, paint);
+      if (badge) {
+        const x = seats[0];
+        this.paintPanel(badge, 480, 320, (ctx, language) => drawPlatformNumber(ctx, number, floors.platform, accent, language));
         badge.name = 'metro-platform-number';
         badge.position.set(x, near.y + 2.19, back + side * .06 + (bend?.(x) ?? 0));
         badge.rotation.y = angle(x);
@@ -1961,18 +1980,14 @@ export class MetroWorld {
       }
       const sites = [3.2, ...benches.filter((_, i) => i % 2 === 0)];
       const chart = this.sign('', 4.8, .9);
-      if (chart && chart.material.map) {
-        const texture = chart.material.map, canvas = texture.image as HTMLCanvasElement;
-        canvas.width = 768; canvas.height = 144;
-        const stops = [this.line.nextStation(station.x, -1, lane)?.name ?? '', station.name,
-          this.line.nextStation(station.x, 1, lane)?.name ?? ''];
-        if (side < 0) stops.reverse();
-        const paint = (language: Language) => {
-          drawPlatformMap(canvas.getContext('2d')!, stops, accent, language);
-          texture.needsUpdate = true;
+      if (chart) {
+        const adjacent = (direction: 1 | -1) => {
+          const stop = this.line.nextStation(station.x, direction, lane);
+          return stop && { name: stop.name, distance: stationDistance(this.line, station.x, stop.x, lane) };
         };
-        paint(document.documentElement.lang as Language);
-        this.signUpdates.set(chart.material, paint);
+        const stops = [adjacent(-1), { name: station.name, distance: 0 }, adjacent(1)];
+        if (side < 0) stops.reverse();
+        this.paintPanel(chart, 960, 180, (ctx, language) => drawPlatformMap(ctx, stops, accent, language));
         const maps = new InstancedMesh(chart.geometry, chart.material, sites.length), matrix = new Matrix4();
         maps.name = 'metro-platform-map';
         for (const [i, along] of sites.entries()) {
@@ -1983,8 +1998,10 @@ export class MetroWorld {
         }
         parent.add(maps);
       }
-      const board = this.sign(`${station.name} · ${number}`, 4.5, .82, accent);
+      const board = this.sign('', 4.8, .82);
       if (board) {
+        this.paintPanel(board, 960, 164, (ctx, language) =>
+          drawPlatformTitle(ctx, station.name, number, floors.platform, accent, language));
         for (const [i, along] of sites.entries()) {
           if (underground && !this.line.inTunnel(station.x + along)) continue;
           const height = near.y + 2.9;
@@ -1993,8 +2010,8 @@ export class MetroWorld {
           sign.position.set(along, height, back + side * .083 + (bend?.(along) ?? 0));
           sign.rotation.y = angle(along);
           parent.add(sign);
-          this.box(structure, canopy, along, height, back, 4.62, .94, .14);
-          this.box(structure, streetLight, along, height - .445, back, 4.5, .026, .16);
+          this.box(structure, canopy, along, height, back, 4.93, .94, .14);
+          this.box(structure, streetLight, along, height - .445, back, 4.8, .026, .16);
           for (const dx of [-1.68, 1.68]) this.box(structure, canopy, along + dx, height, back - side * .17, .08, .42, .3);
         }
       }
@@ -2026,12 +2043,16 @@ export class MetroWorld {
     const access = this.line.stationAccess(station);
     this.walkway(staticParts, platform, x, access.startZ, access.endZ - 2.16, access.startY, access.endY, access.halfWidth * 2, false);
     const signs = new Map<string, Mesh>();
-    this.halls.set(root, stationHall(root, this.line, station, (text, width, height, background) => {
+    this.halls.set(root, stationHall(root, this.line, station, (text, width, height, background, guide) => {
       if (!text) return this.sign(text, width, height, background);
-      const key = `${width}/${height}/${background}/${text}`;
+      const key = `${width}/${height}/${background}/${text}/${guide}`;
       const existing = signs.get(key);
       if (existing) return new Mesh(existing.geometry, existing.material);
-      const board = this.sign(text, width, height, background);
+      const board = this.sign(guide ? '' : text, width, height, background);
+      if (board && guide) {
+        const pixels = Math.round(600 * height / width);
+        this.paintPanel(board, 600, pixels, (ctx, language) => drawPlatformGuide(ctx, pixels, guide, floors, language));
+      }
       if (board) signs.set(key, board);
       return board;
     }, this.train.length));
@@ -2054,6 +2075,24 @@ export class MetroWorld {
     deck.position.set(alongX ? middle : across, (high + low) / 2 - .085, alongX ? across : middle);
     deck.rotation.set(alongX ? 0 : -Math.atan2(drop, run), 0, alongX ? Math.atan2(drop, run) : 0);
     root.add(deck);
+  }
+
+  private paintPanel(panel: Mesh<PlaneGeometry, MeshBasicMaterial>, width: number, height: number,
+    draw: (ctx: CanvasRenderingContext2D, language: Language) => void) {
+    const texture = panel.material.map;
+    if (!texture) return;
+    const canvas = texture.image as HTMLCanvasElement;
+    canvas.width = width; canvas.height = height;
+    const context = canvas.getContext('2d')!;
+    let painted: Language | undefined;
+    const paint = (language: Language) => {
+      if (painted === language) return;
+      draw(context, language);
+      painted = language;
+      texture.needsUpdate = true;
+    };
+    paint(document.documentElement.lang as Language);
+    this.signUpdates.set(panel.material, paint);
   }
 
   private sign(text: string, width = signWidth, height = .86, background = '#194e58', color = '#f4f5ed') {
