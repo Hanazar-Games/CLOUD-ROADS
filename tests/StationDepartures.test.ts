@@ -5,6 +5,23 @@ import { MetroWorld } from '../src/metro/MetroWorld';
 import { StationTransit } from '../src/metro/StationTransit';
 import { stationHall } from '../src/metro/StationHall';
 import { MetroAutopilot } from '../src/metro/MetroAutopilot';
+import { DEFAULT_METRO_SETTINGS, serviceLayout } from '../src/metro/MetroConfig';
+import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
+
+test.each([1, 3])('a %i-car platform shows departures facing the waiting area, not beyond the end wall', cars => {
+  const layout = serviceLayout({ ...DEFAULT_METRO_SETTINGS, consist: { ...DEFAULT_METRO_SETTINGS.consist, cars } });
+  const line = new MetroLine(layout), station = line.stationAt(0), plan = line.hallPlan(station);
+  const root = new Group();
+  stationHall(root, line, station, (_, w, h) => new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial()), layout.bayLength!);
+  const screens = root.getObjectsByProperty('name', 'station-departures').filter(m => m.position.y < plan.level);
+  expect(screens).toHaveLength(plan.platforms.length * 2);
+  for (const screen of screens) {
+    expect(Math.abs(screen.position.x)).toBeLessThan(Math.min(plan.openings[1].start, layout.bayLength! / 2));
+    expect(screen.position.x * Math.sin(screen.rotation.y)).toBeLessThan(0);
+    expect(screen.position.y - plan.floor).toBeGreaterThan(2.6);
+  }
+  disposeAircraftObject(root);
+});
 
 test('station boards describe departures only for real passenger services, including a manual departure and the next arrival', () => {
   const line = new MetroLine(), world = new MetroWorld(new Scene(), 0, line);

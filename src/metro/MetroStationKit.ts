@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, Object3D,
 } from 'three';
 import { stationColors } from './StationDesign';
+import { PLATFORM_INTERIOR_HALF } from './PlatformInterior';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batchMeshes } from '../aviation/model-utils.js';
 import { disposeAircraftObject } from '../aviation/aircraft-models.js';
@@ -154,7 +155,7 @@ export class MetroStationKit {
       add(trim, x, .83, -.35, .09, .16, width - 1.1);
     }
     const wallFace = -width / 2 + .16;
-    for (const [from, to] of [[-length / 2, -6], [38, length / 2]]) {
+    for (const [from, to] of [[-length / 2, -PLATFORM_INTERIOR_HALF], [PLATFORM_INTERIOR_HALF, length / 2]]) {
       if (to <= from) continue;
       if (underground) {
         const wall = part('wall-panel');

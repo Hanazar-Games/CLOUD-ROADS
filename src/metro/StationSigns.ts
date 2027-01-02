@@ -54,6 +54,47 @@ const labels: Record<string, [string, string, string, string]> = {
   临港内燃: ['Lingang Diesel', '臨港ディーゼル', '린강 디젤', 'Lingang diésel'],
 };
 
+export function drawPlatformNumber(ctx: CanvasRenderingContext2D, number: number, floor: string, accent: string, language: Language) {
+  ctx.fillStyle = '#e9f1ed';
+  ctx.fillRect(0, 0, 480, 320);
+  ctx.fillStyle = '#eca651';
+  ctx.beginPath(); ctx.arc(393, 159, 41, 0, Math.PI * 2); ctx.fill();
+  for (const [layer, color] of ['#97bdc0', '#558996', '#194358'].entries()) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, 320);
+    for (let x = 0; x <= 480; x += 16) {
+      const ridge = 32 * Math.sin(x / 46 + layer * 4) + 10 * Math.cos(x / 17 + layer);
+      ctx.lineTo(x, 201 + layer * 38 + ridge);
+    }
+    ctx.lineTo(480, 320);
+    ctx.fill();
+  }
+  ctx.fillStyle = accent;
+  ctx.beginPath(); ctx.arc(119, 123, 92, 0, Math.PI * 2); ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 139px sans-serif';
+  ctx.fillText(String(number), 119, 130, 140);
+  ctx.fillStyle = '#163748';
+  ctx.font = 'bold 58px sans-serif';
+  ctx.fillText(floor, 299, 68);
+  ctx.font = 'bold 42px sans-serif';
+  ctx.fillText(stationSignText('站台', language), 299, 132, 150);
+  ctx.fillStyle = '#f9f2d9';
+  ctx.fillRect(0, 258, 480, 6);
+  for (let x = 14; x < 475; x += 60) ctx.fillRect(x, 264, 6, 56);
+  for (let i = 0; i < 4; i++) {
+    const x = 103 + i * 70;
+    ctx.fillStyle = '#fffdf0';
+    ctx.beginPath(); ctx.roundRect(x, 229, 68, 26, 6); ctx.fill();
+    ctx.fillStyle = '#194358';
+    for (let j = 0; j < 5; j++) ctx.fillRect(x + 5 + j * 12, 234, 9, 10);
+    ctx.fillStyle = accent; ctx.fillRect(x, 248, 68, 4);
+  }
+}
+
 export function drawPlatformMap(ctx: CanvasRenderingContext2D, stops: string[], accent: string, language: Language) {
   ctx.fillStyle = '#f1f5ef';
   ctx.fillRect(0, 0, 768, 144);

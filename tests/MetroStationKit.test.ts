@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, vi } from 'vitest';
-import { Box3, Matrix4, Object3D, Scene, Vector3, type InstancedMesh, type Mesh, type MeshStandardMaterial } from 'three';
+import { Box3, Matrix4, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Raycaster, Scene, Vector3, type InstancedMesh, type MeshStandardMaterial } from 'three';
 import { HeightFunction } from '../src/terrain/HeightFunction';
 import { DEFAULT_OPTIONS } from '../src/world/WorldOptions';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { MetroLine } from '../src/metro/MetroLine';
-import { railPose } from '../src/metro/RailFrame';
+import { railPose, railWorld } from '../src/metro/RailFrame';
 import { placeRailVehicle } from '../src/metro/TrainPose';
 import { carDoors, readRailGeometry, serviceLayout, DEFAULT_METRO_SETTINGS } from '../src/metro/MetroConfig';
 import { MetroStationKit, platformSupports } from '../src/metro/MetroStationKit';
@@ -16,6 +16,104 @@ async function loadKit(): Promise<MetroStationKit> {
   expect(file.length).toBeLessThan(100_000);
   return MetroStationKit.parse(Uint8Array.from(file).buffer);
 }
+
+test.each(['buried', 'surface', 'viaduct'] as const)('fits seats, recessed lights and both stair landings to every short %s platform', async structure => {
+  const layout = serviceLayout(DEFAULT_METRO_SETTINGS);
+  const line = new MetroLine({ ...layout, track: { ...layout.track!, structure } });
+  const station = line.stationAt(8), plan = line.hallPlan(station);
+  const world = new MetroWorld(new Scene(), 0, line);
+  world['stationKit'] = await loadKit();
+  const root = world['createStation'](station);
+  try {
+    root.updateMatrixWorld(true);
+    const down = new Vector3(0, -1, 0);
+    const fixtures = root.getObjectsByProperty('name', 'metro-platform-downlights') as InstancedMesh[];
+    expect(fixtures).toHaveLength(plan.platforms.length);
+    expect(fixtures.every(m => m.count >= 16)).toBe(true);
+    for (const { lane, halfWidth } of plan.platforms) {
+      const side = line.platformSide(lane, station.id);
+      const shaft = plan.platformLifts.find(l => l.lane === lane)!;
+      const bend = line.platformBend(station)?.(shaft.x) ?? 0;
+      const inside = new Vector3(station.x + shaft.x, plan.floor + 3.55, shaft.z - side * .76 + bend);
+      expect(new Raycaster(inside, new Vector3(0, 1, 0), 0, .61).intersectObject(root)).toHaveLength(0);
+      for (const dx of [-4.5, 3.2]) {
+        const x = station.x + dx, { z, y } = line.platform(station, lane, x);
+        const seat = z - side * (halfWidth - .7);
+        const hit = new Raycaster(new Vector3(x, y + .95, seat), down, 0, .7).intersectObject(root)[0];
+        expect(hit?.point.y - y).toBeCloseTo(.48, 1);
+        const blocked = (across: number) => {
+          const p = railWorld(x, across);
+          return world.constrainWalker({ ...p, y }, p.x, p.z);
+        };
+        expect(blocked(seat)).toBe(true);
+        expect(blocked(z)).toBe(false);
+      }
+      for (const gap of plan.openings.filter(g => g.z === line.platform(station, lane).z)) {
+        const x = station.x + (gap.start + gap.end) / 2, z = line.platform(station, lane, x).z;
+        const ray = new Raycaster(new Vector3(x, plan.level + .5, z + .55), down, 0, plan.level - plan.floor);
+        expect(ray.intersectObject(root)[0].point.y).toBeCloseTo((plan.level + plan.floor) / 2, 0);
+      }
+    }
+  } finally { disposeAircraftObject(root); world.dispose(); }
+});
+
+test('a two-track station keeps the escalator handrail outside the adjacent lift', () => {
+  const line = new MetroLine(), station = line.stationAt(8), plan = line.hallPlan(station);
+  const world = new MetroWorld(new Scene(), 0, line), root = world['createStation'](station);
+  try {
+    root.updateMatrixWorld(true);
+    for (const lift of plan.platformLifts) {
+      const x = station.x + lift.x - .94;
+      const z = line.platform(station, lift.lane, x).z - lift.side * 1.495;
+      const inside = new Vector3(x, plan.floor + .1, z);
+      expect(new Raycaster(inside, new Vector3(0, 1, 0), 0, 1).intersectObject(root)).toHaveLength(0);
+    }
+  } finally { disposeAircraftObject(root); world.dispose(); }
+});
+
+test('curved escalators keep the step edges at the same mileage across the entire flight', () => {
+  const layout = serviceLayout(DEFAULT_METRO_SETTINGS);
+  const line = new HeightFunction('CLOUD-ROAD-001', DEFAULT_OPTIONS.terrain, DEFAULT_OPTIONS.roadType, DEFAULT_OPTIONS,
+    { ...layout, track: { ...layout.track!, structure: 'surface' } }).metroLine;
+  const world = new MetroWorld(new Scene(), 0, line), station = line.stationAt(8);
+  const root = world['createStation'](station);
+  try {
+    expect(Math.abs(line.platformBend(station)!(24))).toBeGreaterThan(.1);
+    const steps = root.getObjectsByProperty('name', 'rail-escalator') as InstancedMesh[];
+    const edges = root.getObjectByName('rail-escalator-edges') as InstancedMesh;
+    expect(edges.count).toBe(steps.reduce((n, flight) => n + flight.count, 0));
+    const transform = new Matrix4();
+    for (const mesh of [...steps, edges]) {
+      mesh.getMatrixAt(Math.floor(mesh.count / 3), transform);
+      expect(transform.elements[8]).toBeCloseTo(0, 5);
+      expect(Math.abs(transform.elements[2])).toBeGreaterThan(.0001);
+    }
+  } finally { disposeAircraftObject(root); world.dispose(); }
+});
+
+test.each([1, 3])('a %i-car terminal has visible station names and clear access to the airport lift', cars => {
+  const consist = { ...DEFAULT_METRO_SETTINGS.consist, cars, carLength: 14 };
+  const line = new MetroLine(serviceLayout({ ...DEFAULT_METRO_SETTINGS, consist }));
+  const world = new MetroWorld(new Scene(), 0, line, consist);
+  vi.spyOn(world as unknown as { sign: MetroWorld['sign'] }, 'sign').mockImplementation((text, w, h) => {
+    const sign = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial());
+    sign.userData.text = text;
+    return sign;
+  });
+  const root = world['terminalPlatform']();
+  try {
+    const signs = root.children.filter(node => node.userData.text?.includes('中央航站楼'));
+    expect(signs).toHaveLength(2);
+    for (const sign of signs) {
+      const half = (sign as Mesh<PlaneGeometry>).geometry.parameters.width / 2;
+      expect(Math.abs(sign.position.x) - half).toBeGreaterThan(2.2);
+      expect(Math.abs(sign.position.x) + half).toBeLessThan(world.train.length / 2);
+    }
+    expect(root.getObjectByName('metro-platform-downlights')).toBeDefined();
+    const passage = railWorld(line.link.x, line.link.z + 5.3);
+    expect(world.constrainWalker({ ...passage, y: line.link.y + 1.04 }, passage.x)).toBe(false);
+  } finally { disposeAircraftObject(root); world.dispose(); }
+});
 
 test.each([102, 134, 220, 420])('fits sourced platform details to a %i m station while keeping its exit clear', async length => {
   const kit = await loadKit(), root = kit.build(length, 4.8, true, 0);

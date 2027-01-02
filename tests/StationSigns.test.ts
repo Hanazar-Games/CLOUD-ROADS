@@ -2,7 +2,7 @@ import { Group, Mesh, Raycaster, Scene, Vector3 } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import { disposeAircraftObject } from '../src/aviation/aircraft-models.js';
 import { translate } from '../src/i18n/Localization';
-import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, FREIGHT_MODELS, METRO_MODELS, DEFAULT_RAIL_GEOMETRY } from '../src/metro/MetroConfig';
+import { AIRPORT_FREIGHT_MODELS, AIRPORT_METRO_MODELS, FREIGHT_MODELS, METRO_MODELS, DEFAULT_RAIL_GEOMETRY, DEFAULT_METRO_SETTINGS, serviceLayout } from '../src/metro/MetroConfig';
 import { MetroLine } from '../src/metro/MetroLine';
 import { MetroWorld } from '../src/metro/MetroWorld';
 import { railPose } from '../src/metro/RailFrame';
@@ -165,6 +165,25 @@ test('platform maps show the two adjoining stops in viewing order and update wit
   update();
   expect(labels[1].slice(-3)).toEqual(['Yunhai 010', 'Yunhai 009', 'Yunhai 008']);
   world.dispose();
+});
+
+test('each boarding platform identifies its own number and level above the second seat bank', () => {
+  const line = new MetroLine(serviceLayout(DEFAULT_METRO_SETTINGS)), station = line.stationAt(0);
+  const world = new MetroWorld(new Scene(), 0, line), plan = line.hallPlan(station);
+  vi.stubGlobal('document', { createElement: canvas, documentElement: { lang: 'zh-CN' } });
+  const root = world['createStation'](station);
+  try {
+    const badges = root.getObjectsByProperty('name', 'metro-platform-number') as Mesh[];
+    expect(badges).toHaveLength(plan.platforms.length);
+    for (const [i, badge] of badges.entries()) {
+      const { lane } = plan.platforms[i];
+      const { labels } = (badge as NonNullable<ReturnType<MetroWorld['sign']>>).material.map!.image as ReturnType<typeof canvas>;
+      expect(labels).toContain(String(line.platformNumber(lane)));
+      expect(labels).toContain(plan.floors.platform);
+      expect(Math.cos(badge.rotation.y) * line.platformSide(lane, station.id)).toBeGreaterThan(.95);
+      expect(badge.position.y - plan.floor).toBeGreaterThan(1.9);
+    }
+  } finally { disposeAircraftObject(root); world.dispose(); }
 });
 
 test('a station rebuilt while out of range uses the current language on return', () => {

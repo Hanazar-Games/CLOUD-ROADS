@@ -112,15 +112,16 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     line(195, '下一班到站', info.next || translate('暂无班次', language), '#ffcd70', '#0b1d27');
     panel.needsUpdate = true;
   };
+  const compact = line.platformLength(station, trainLength) < 76;
+  const mount = (source: Mesh, x: number, y: number, z: number, width: number, angle: number) => {
+    const face = source.clone();
+    face.name = source === clock ? 'station-clock' : 'station-departures';
+    face.scale.setScalar(width / (source === clock ? 4.9 : 4.6));
+    face.position.set(x, y, z + (bend?.(x) ?? 0));
+    face.rotation.y = signAngle(x, angle);
+    details.add(face);
+  };
   if (clock && timetable) {
-    const mount = (source: Mesh, x: number, y: number, z: number, width: number, angle: number) => {
-      const face = source.clone();
-      face.name = source === clock ? 'station-clock' : 'station-departures';
-      face.scale.setScalar(width / (source === clock ? 4.9 : 4.6));
-      face.position.set(x, y, z + (bend?.(x) ?? 0));
-      face.rotation.y = signAngle(x, angle);
-      details.add(face);
-    };
     mount(clock, 0, lobby + 3.18, gateZ - .115, 4.98, Math.PI);
     for (const side of [-1, 1]) {
       box(frame, side * 6, level + 3.25, left + 9.8, 4.8, 1.72, .15);
@@ -130,7 +131,7 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       for (const dx of [-1.22, 1.22]) box(silver, x + dx, street + 3.5, left - 1.14, .07, .24, .07);
       mount(timetable, x, street + 2.8, left - 1.25, 3.32, Math.PI);
     }
-    for (const gap of openings) {
+    if (!compact) for (const gap of openings) {
       const side = Math.sign(gap.start);
       box(frame, side * 35, floor + 3.1, gap.z, .16, 1.21, 3.34);
       for (const facing of [-1, 1]) mount(timetable, side * 35 + facing * .1, floor + 3.1, gap.z, 3.22, facing * Math.PI / 2);
@@ -155,6 +156,10 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
     return mesh;
   };
   const steps = stairBatch('rail-exit-steps', stone), escalators = stairBatch('rail-exit-escalators', frame);
+  const nosings = new InstancedMesh(new BoxGeometry(), yellow, openings.length * 2 * treadCount(floor, level));
+  nosings.name = 'rail-escalator-edges';
+  nosings.count = 0;
+  details.add(nosings);
   const flight = (x1: number, x2: number, y1: number, y2: number, z: number, width: number, powered: boolean, kind = 'platform') => {
     const count = treadCount(y1, y2), step = (x2 - x1) / count, height = (y2 - y1) / count;
     const treads = kind === 'exit' ? powered ? escalators! : steps!
@@ -165,18 +170,42 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
       treads.receiveShadow = true;
       details.add(treads);
     }
-    const transform = new Matrix4(), scale = new Matrix4().makeScale(Math.abs(step) + .015, Math.abs(height) + .025, width - .16);
+    const depth = Math.abs(step) + .015, rise = Math.abs(height) + .025;
+    const transform = new Matrix4(), scale = new Matrix4().makeScale(depth, rise, width - .16);
+    const edgeStrip = powered && kind === 'platform' ? new Matrix4()
+      .makeScale(.033 / depth, .018 / rise, (width - .19) / (width - .16))
+      .setPosition(Math.sign(step) * (.02 / depth - .5), .51, 0) : undefined;
+    const dir = Math.sign(step);
+    const apron = x1 < 0 ? Math.min(.62, plan.shafts[0].start - x1 - .05) : .62;
+    const nose = x1 - dir * (apron - .16);
     for (let i = 0; i < count; i++) {
       const x = x1 + (i + .5) * step;
-      transform.makeRotationY(-Math.atan((bend?.(x + .5) ?? 0) - (bend?.(x - .5) ?? 0))).multiply(scale);
+      transform.copy(scale);
+      // The stair stringers follow z(x). Rotating each tread would stagger its two ends.
+      if (bend) transform.elements[2] = bend(x + depth / 2) - bend(x - depth / 2);
       transform.setPosition(x, y1 + (i + .5) * height - Math.abs(height) / 2, z + (bend?.(x) ?? 0));
       treads.setMatrixAt(treads.count++, transform);
+      if (edgeStrip) nosings.setMatrixAt(nosings.count++, transform.multiply(edgeStrip));
     }
     slope(silver, x1, x2, y1 - .23, y2 - .23, z, .32, width);
     for (const edge of [z - width / 2 + .055, z + width / 2 - .055]) {
       slope(powered ? glass : silver, x1, x2, y1 + .48, y2 + .48, edge, .98, .075);
       slope(dark, x1, x2, y1 + 1, y2 + 1, edge, .095, .12);
       if (powered) slope(light, x1, x2, y1 + .15, y2 + .15, edge, .042, .092);
+      if (edgeStrip) {
+        slope(silver, x1, x2, y1 + .08, y2 + .08, edge, .16, .12);
+        box(glass, (x1 + nose) / 2, y1 + .52, edge, apron - .16, .95, .075);
+        box(dark, (x1 + nose) / 2, y1 + 1, edge, apron - .16, .095, .12);
+        box(frame, nose, y1 + .59, edge, .15, .8, .14);
+        box(mint, nose - dir * .08, y1 + .84, edge, .02, .112, .095);
+        box(silver, x1 - dir * apron / 2, y1 + .105, edge, apron, .21, .15);
+      }
+    }
+    if (edgeStrip) {
+      box(silver, x1 - dir * apron / 2, y1 + .016, z, apron, .025, width - .16);
+      box(yellow, x1 - dir * .052, y1 + .031, z, .098, .01, width - .17);
+      if (apron > .45) for (const edge of [-1, 1])
+        box(mint, x1 - dir * .34, y1 + .034, z + edge * .083, .23, .008, .041).rotation.y = dir * edge * .7;
     }
     box(yellow, x2 + Math.sign(x2 - x1) * .21, y2 + .039, z, .3, .017, width);
   };
@@ -437,17 +466,22 @@ export function stationHall(parent: Group, line: MetroLine, station: MetroStatio
   for (const lift of plan.platformLifts) {
     const approach = lift.z + lift.side * 1.83;
     for (const end of [-1, 1]) {
-      const along = end * 6.1;
+      const along = end * Math.min(6.1, openings[1].start - .22);
       const upper = plan.tunnel ? floor + PLATFORM_HEADROOM : level - .38;
       for (const dz of [-.85, .85])
-        box(silver, along, (upper + floor + 3.09) / 2, approach + dz, .045, upper - floor - 3.09, .045);
-      box(frame, along, floor + 2.81, approach, .115, .58, 2.35);
-      box(mint, along, floor + 2.535, approach, .13, .032, 2.25);
-      label('↑  电梯  ·  ' + lobbyFloor + '  出口', along + end * .068, floor + 2.83, approach, 2.25,
-        end * Math.PI / 2, '#0f624d', .46);
-      const a = lift.x + end * .59;
+        box(silver, along, (upper + floor + 3.48) / 2, approach + dz, .045, upper - floor - 3.48, .045);
+      box(frame, along, floor + 3.02, approach, .13, .96, 2.62);
+      box(mint, along, floor + 2.55, approach, .14, .032, 2.54);
+      label('↑  电梯  ·  ' + lobbyFloor + '  出口', along + end * .078, floor + 3.02, approach, 2.48,
+        end * Math.PI / 2, '#0f624d', .55);
+      if (compact && timetable) mount(timetable, along - end * .078, floor + 3.02, approach, 2.48, -end * Math.PI / 2);
+      else label('↑  ' + waiting + '  候车 · 出站', along - end * .078, floor + 3.02, approach, 2.48, -end * Math.PI / 2, '#10644e', .55);
+      const a = lift.x + end * .59, landing = end * (openings[1].start - .97);
+      if (end * (landing - a) < .15) continue;
       for (const dz of [-.078, 0, .078])
-        box(yellow, (a + along) / 2, floor + .018, approach + dz, Math.abs(a - along), .014, .038);
+        box(yellow, (a + landing) / 2, floor + .018, approach + dz, Math.abs(a - landing), .014, .038);
+      for (let i = -4; i <= 4; i++)
+        box(yellow, landing, floor + .023, approach + i * .12, .29, .017, .057);
     }
     const at = lift.z + lift.side * 2.65;
     for (const y of [level, lobby]) {

@@ -588,9 +588,10 @@ export class MetroLine {
       top: publicArea.plaza.y, ticket: lobby, middle: publicArea.parking[0].y, bottom: publicArea.parking[1].y }));
     const lifts = [...platformLifts, streetLift, ...parkingLifts];
     const shaft = (lift: typeof lifts[number]) => ({ start: lift.x - 1.1, end: lift.x + 1.1, z: lift.z, halfWidth: 1.04 });
-    const holes = [...openings, ...platformLifts.map(shaft)];
+    const shafts = platformLifts.map(shaft);
+    const holes = [...openings, ...shafts];
     const upperHoles = [...transfers.map(t => ({ start: Math.min(t.from, t.to), end: Math.max(t.from, t.to),
-      z: t.z, halfWidth: t.halfWidth })), ...platformLifts.map(shaft)];
+      z: t.z, halfWidth: t.halfWidth })), ...shafts];
     const path = left - 2, court = this.stationForecourt(station);
     const bollard = { x: 4.65, z: court.startZ + .64, width: .21 };
     const canopyPosts = [3, 9, 15, 21, 27, 33].map(x => ({ x, z: left - .34, width: .29 }));
@@ -615,7 +616,7 @@ export class MetroLine {
     const design = stationDesign(this.bendSeed, station.id);
     const eaves = lobby + (!reception && this.geometry.stationStyle === 'terminal' ? 7.8 : 4.85);
     const roofBase = reception ? street + 5.2 : eaves;
-    return { ...publicArea, parkingLifts, left, right, reception, design, eaves, roofBase, planters, trackSpan, floors, kiosk, restroom, benches, partitions, fixtures, columns, platforms, openings, holes, upperHoles, lifts, platformLifts, streetLift, tunnel,
+    return { ...publicArea, parkingLifts, left, right, reception, design, eaves, roofBase, planters, trackSpan, floors, kiosk, restroom, benches, partitions, fixtures, columns, platforms, openings, shafts, holes, upperHoles, lifts, platformLifts, streetLift, tunnel,
       securityZ: left + 6.4, gateZ: left + 10, exits, transfers, street, lobby, level, floor, path, exitLow, exitHigh, court, bollard, canopyPosts };
   }
 
